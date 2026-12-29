@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cognito and secure access: users, APIs and files</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/secure-access">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Cognito and secure access: users, APIs and files</h1>
+<div class="stage"><div>
+<video id="video" src="secure-access.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="D"><h3>Question 1</h3><p>A web application needs sign-up, sign-in and password reset for its customers. After signing in, customers call the company&#x27;s own API. They never call AWS services directly.</p>
+<p>What does the developer need?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. An IAM user for each customer</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. A Cognito identity pool only</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. An API key for each customer</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. A Cognito user pool</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A user pool manages sign-up, sign-in and password resets, and issues tokens that the API can check. An identity pool provides AWS credentials, which these customers don&#x27;t need. IAM users are for people who work with the AWS account. API keys identify clients for usage limits and have no sign-in.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="B"><h3>Question 2</h3><p>A partner calls a REST API with a token that only the partner&#x27;s own service can check. The developer wants to avoid calling that service on every request.</p>
+<p>Which solution should the developer use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. A Cognito authoriser with a shorter token lifetime</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A Lambda authoriser with caching turned on</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. IAM authorisation with shared access keys</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. A usage plan with an API key for the partner</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A Lambda authoriser can call the partner&#x27;s service, and caching reuses the result for a set time. A Cognito authoriser accepts tokens from its own user pool. Shared access keys are long-term credentials and leave the token unchecked. An API key limits usage and doesn&#x27;t check a token.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="A"><h3>Question 3</h3><p>A company serves members&#x27; files from Amazon S3 through Amazon CloudFront with signed cookies. A security test shows that files can also be opened with their S3 addresses.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Make the bucket private and allow only the distribution with origin access control</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Replace the signed cookies with a signed URL for every file</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Add an AWS WAF rate-based rule to the distribution</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Give every file a long, random name in the bucket</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Origin access control makes CloudFront the only way to reach the files, so the signed cookies can&#x27;t be bypassed. Signed URLs would leave the bucket open in the same way. A rate limit slows requests but doesn&#x27;t block them. Random names only hide the files, and anyone with the address can still open them.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Letting the right people in<span>0:00</span></button></li><li><button type="button" class="seek" data-time="23.24">User pool or identity pool?<span>0:23</span></button></li><li><button type="button" class="seek" data-time="65.08">Three tokens<span>1:05</span></button></li><li><button type="button" class="seek" data-time="102.24">Choosing an authoriser<span>1:42</span></button></li><li><button type="button" class="seek" data-time="153.96">A valid token isn&#x27;t enough<span>2:33</span></button></li><li><button type="button" class="seek" data-time="186.8">Sharing private files<span>3:06</span></button></li><li><button type="button" class="seek" data-time="213.84">Closing the side door<span>3:33</span></button></li><li><button type="button" class="seek" data-time="241.24">AWS WAF: filtering bad traffic<span>4:01</span></button></li><li><button type="button" class="seek" data-time="277.48">Recap<span>4:37</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-09.html">manus/day-09</a> · <a href="../gemini/day-04.html">gemini/day-04</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Letting the right people in</h3><button type="button" class="line" data-time="0.0">IAM is for people and services inside AWS. But your application has customers. They won&#x27;t have AWS accounts, and you still need to know who they are, and what they can do.</button><button type="button" class="line" data-time="12.36">So first, how do users sign in?</button><button type="button" class="line" data-time="15.04">Second, how does your API decide whether to accept a request?</button><button type="button" class="line" data-time="19.24">And third, how do you share private files safely?</button><h3>User pool or identity pool?</h3><button type="button" class="line" data-time="23.24">Amazon Cognito has two parts, with confusingly similar names.</button><button type="button" class="line" data-time="28.28">A user pool answers the question, who are you? An identity pool answers, what may you use in AWS?</button><button type="button" class="line" data-time="35.48">A user pool gives your application tokens. An identity pool gives it temporary AWS credentials.</button><button type="button" class="line" data-time="42.76">So choose a user pool for sign-up and sign-in. Choose an identity pool when the app itself talks to an AWS service, such as uploading straight to S3. It can even give limited access to guests, who haven&#x27;t signed in.</button><button type="button" class="line" data-time="56.2">They often work together. The user signs in with the user pool, and the identity pool exchanges the token for credentials.</button><h3>Three tokens</h3><button type="button" class="line" data-time="65.08">After signing in, your app receives three tokens.</button><button type="button" class="line" data-time="68.96">The ID token describes the user, with details such as their name and email.</button><button type="button" class="line" data-time="74.28">The access token describes what they&#x27;re allowed to do. It&#x27;s the usual choice for calling an API.</button><button type="button" class="line" data-time="80.6">Those two last for an hour by default. The refresh token lasts for thirty days by default, and gets new ones without asking the user to sign in again.</button><button type="button" class="line" data-time="90.12">Remember that these tokens are signed, but they aren&#x27;t encrypted. Anyone holding one can read it. They just can&#x27;t change it without being noticed. So never put a secret inside.</button><h3>Choosing an authoriser</h3><button type="button" class="line" data-time="102.24">Now the request reaches API Gateway. An authoriser decides whether it gets any further. Look at what the caller has.</button><button type="button" class="line" data-time="110.92">If it has AWS credentials, use IAM. That suits other AWS services, and other accounts.</button><button type="button" class="line" data-time="117.88">If it has a token from Cognito, a REST API has a Cognito authoriser. An HTTP API uses its JWT authoriser.</button><button type="button" class="line" data-time="128.4">That same JWT authoriser accepts tokens from other standard sign-in providers as well.</button><button type="button" class="line" data-time="135.56">And for anything unusual, such as a partner&#x27;s own token format, write a Lambda authoriser. Turn on caching, so that it doesn&#x27;t run for every request.</button><button type="button" class="line" data-time="145.12">An API key isn&#x27;t on this list. It identifies a client, so you can limit their usage. It doesn&#x27;t prove who they are.</button><h3>A valid token isn&#x27;t enough</h3><button type="button" class="line" data-time="153.96">Here&#x27;s a mistake that causes real security breaches.</button><button type="button" class="line" data-time="158.12">The authoriser checks the token, and it&#x27;s valid. The user is who they say they are. But that doesn&#x27;t mean that they own the data they&#x27;re asking for.</button><button type="button" class="line" data-time="166.88">So your function must take the user ID from the verified token. Never take it from the request body, or the address, because the caller can type anything there.</button><button type="button" class="line" data-time="176.6">Then return only the data that belongs to that user.</button><button type="button" class="line" data-time="180.24">If someone can see another customer&#x27;s orders by changing a number, this is the step that&#x27;s missing.</button><h3>Sharing private files</h3><button type="button" class="line" data-time="186.8">Next, private files. There are three ways to share them for a limited time.</button><button type="button" class="line" data-time="192.4">For a simple upload or download, use an S3 presigned URL.</button><button type="button" class="line" data-time="196.96">If users are spread around the world, and speed matters, use CloudFront with a signed URL.</button><button type="button" class="line" data-time="202.84">And if a user needs lots of files, such as a streaming video or a members&#x27; area, use signed cookies. The addresses don&#x27;t change, and one set of cookies covers them all.</button><h3>Closing the side door</h3><button type="button" class="line" data-time="213.84">There&#x27;s a catch with CloudFront. You&#x27;ve protected the front door, but what about the bucket behind it? If people can reach the bucket directly, they can skip all your checks.</button><button type="button" class="line" data-time="224.52">So keep the bucket private.</button><button type="button" class="line" data-time="226.88">Then use origin access control, which lets only your distribution read from it.</button><button type="button" class="line" data-time="232.08">You may also see origin access identity in older questions. It did the same job, and origin access control is its replacement.</button><h3>AWS WAF: filtering bad traffic</h3><button type="button" class="line" data-time="241.24">Some traffic shouldn&#x27;t reach your application at all. AWS WAF is a firewall that looks inside web requests.</button><button type="button" class="line" data-time="248.92">Managed rules block common attacks, such as SQL injection and cross-site scripting. You don&#x27;t write any code.</button><button type="button" class="line" data-time="256.32">Rate-based rules limit how many requests can come from one address.</button><button type="button" class="line" data-time="260.72">It works with CloudFront, load balancers and REST APIs. It doesn&#x27;t attach directly to an HTTP API, so you&#x27;d put CloudFront in front.</button><button type="button" class="line" data-time="270.48">WAF doesn&#x27;t know your users, though. It works alongside your authoriser, and doesn&#x27;t replace it.</button><h3>Recap</h3><button type="button" class="line" data-time="277.48">Back to our three questions.</button><button type="button" class="line" data-time="280.12">Who is this user? A user pool signs them in, and gives your app tokens. An identity pool gives AWS credentials.</button><button type="button" class="line" data-time="288.72">May they call this API? The authoriser checks the token. Then your own code checks that the data is theirs.</button><button type="button" class="line" data-time="296.48">May they open this file? Use a presigned URL, a signed URL or signed cookies, and keep the bucket private.</button><button type="button" class="line" data-time="303.92">In the lab, you&#x27;ll create two users, and prove that neither can see the other&#x27;s notes. That one test will teach you more than any slide.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 4.084, "text": "IAM is for people and services inside AWS."}, {"start": 4.364, "end": 6.476, "text": "But your application has customers."}, {"start": 6.756, "end": 9.175340659340659, "text": "They won't have AWS accounts, and you\nstill"}, {"start": 9.175340659340659, "end": 11.876, "text": "need to know who they are, and what they\ncan do."}, {"start": 12.459999999999999, "end": 14.572, "text": "So first, how do users sign in?"}, {"start": 15.139999999999999, "end": 18.788, "text": "Second, how does your API decide whether\nto accept a request?"}, {"start": 19.34, "end": 22.028, "text": "And third, how do you share private files\nsafely?"}, {"start": 23.74, "end": 27.793333333333333, "text": "Amazon Cognito has two parts, with\nconfusingly similar names."}, {"start": 28.380000000000003, "end": 30.98266666666667, "text": "A user pool answers the question, who are\nyou?"}, {"start": 31.262666666666668, "end": 34.996, "text": "An identity pool answers, what may you use\nin AWS?"}, {"start": 35.58, "end": 38.22533333333333, "text": "A user pool gives your application tokens."}, {"start": 38.50533333333333, "end": 42.30266666666667, "text": "An identity pool gives it temporary AWS\ncredentials."}, {"start": 42.86, "end": 45.42, "text": "So choose a user pool for sign-up and\nsign-in."}, {"start": 45.699999999999996, "end": 48.7842508250825, "text": "Choose an identity pool when the app\nitself talks"}, {"start": 48.78425082508251, "end": 52.05733333333333, "text": "to an AWS service, such as uploading\nstraight to S3."}, {"start": 52.33733333333333, "end": 55.72933333333334, "text": "It can even give limited access to guests,\nwho haven't signed in."}, {"start": 56.300000000000004, "end": 57.85733333333334, "text": "They often work together."}, {"start": 58.13733333333334, "end": 60.38070175438597, "text": "The user signs in with the user pool,"}, {"start": 60.38070175438597, "end": 63.897333333333336, "text": "and the identity pool exchanges the token\nfor credentials."}, {"start": 65.58, "end": 68.50266666666667, "text": "After signing in, your app receives three\ntokens."}, {"start": 69.05999999999999, "end": 73.81733333333332, "text": "The ID token describes the user, with\ndetails such as their name and email."}, {"start": 74.38, "end": 77.30266666666667, "text": "The access token describes what they're\nallowed to do."}, {"start": 77.58266666666667, "end": 80.12133333333334, "text": "It's the usual choice for calling an API."}, {"start": 80.69999999999999, "end": 83.00399999999999, "text": "Those two last for an hour by default."}, {"start": 83.28399999999999, "end": 86.24138181818181, "text": "The refresh token lasts for thirty days by\ndefault,"}, {"start": 86.24138181818181, "end": 89.66266666666665, "text": "and gets new ones without asking the user\nto sign in again."}, {"start": 90.22, "end": 93.65466666666667, "text": "Remember that these tokens are signed, but\nthey aren't encrypted."}, {"start": 93.93466666666667, "end": 95.96133333333334, "text": "Anyone holding one can read it."}, {"start": 96.24133333333334, "end": 98.71600000000001, "text": "They just can't change it without being\nnoticed."}, {"start": 98.99600000000001, "end": 101.04400000000001, "text": "So never put a secret inside."}, {"start": 102.74, "end": 105.34266666666666, "text": "Now the request reaches API Gateway."}, {"start": 105.62266666666666, "end": 108.48133333333332, "text": "An authoriser decides whether it gets any\nfurther."}, {"start": 108.76133333333333, "end": 110.44666666666666, "text": "Look at what the caller has."}, {"start": 111.02, "end": 113.81466666666667, "text": "If it has AWS credentials, use IAM."}, {"start": 114.09466666666667, "end": 117.40133333333334, "text": "That suits other AWS services, and other\naccounts."}, {"start": 117.97999999999999, "end": 123.01466666666666, "text": "If it has a token from Cognito, a REST API\nhas a Cognito authoriser."}, {"start": 123.29466666666666, "end": 127.94533333333332, "text": "An HTTP API uses its JWT authoriser."}, {"start": 128.5, "end": 131.91232941176472, "text": "That same JWT authoriser accepts tokens\nfrom"}, {"start": 131.91232941176472, "end": 135.092, "text": "other standard sign-in providers as well."}, {"start": 135.66, "end": 138.43213483146067, "text": "And for anything unusual, such as a\npartner's"}, {"start": 138.43213483146067, "end": 141.14266666666666, "text": "own token format, write a Lambda\nauthoriser."}, {"start": 141.42266666666666, "end": 144.64399999999998, "text": "Turn on caching, so that it doesn't run\nfor every request."}, {"start": 145.22, "end": 147.37466666666666, "text": "An API key isn't on this list."}, {"start": 147.65466666666669, "end": 150.83333333333334, "text": "It identifies a client, so you can limit\ntheir usage."}, {"start": 151.11333333333334, "end": 152.77733333333333, "text": "It doesn't prove who they are."}, {"start": 154.46, "end": 157.63866666666667, "text": "Here's a mistake that causes real security\nbreaches."}, {"start": 158.22, "end": 160.86533333333333, "text": "The authoriser checks the token, and it's\nvalid."}, {"start": 161.14533333333333, "end": 163.08666666666667, "text": "The user is who they say they are."}, {"start": 163.36666666666667, "end": 166.39600000000002, "text": "But that doesn't mean that they own the\ndata they're asking for."}, {"start": 166.98, "end": 170.73466666666667, "text": "So your function must take the user ID\nfrom the verified token."}, {"start": 171.01466666666667, "end": 173.8055157894737, "text": "Never take it from the request body, or\nthe address,"}, {"start": 173.80551578947367, "end": 176.11333333333332, "text": "because the caller can type anything\nthere."}, {"start": 176.7, "end": 179.772, "text": "Then return only the data that belongs to\nthat user."}, {"start": 180.34, "end": 182.85689795918367, "text": "If someone can see another customer's\norders by"}, {"start": 182.85689795918367, "end": 185.588, "text": "changing a number, this is the step that's\nmissing."}, {"start": 187.3, "end": 188.92133333333334, "text": "Next, private files."}, {"start": 189.20133333333334, "end": 191.91066666666666, "text": "There are three ways to share them for a\nlimited time."}, {"start": 192.5, "end": 196.48933333333332, "text": "For a simple upload or download, use an S3\npresigned URL."}, {"start": 197.06, "end": 199.2683595505618, "text": "If users are spread around the world,"}, {"start": 199.2683595505618, "end": 202.37199999999999, "text": "and speed matters, use CloudFront with a\nsigned URL."}, {"start": 202.94, "end": 204.9108552188552, "text": "And if a user needs lots of files,"}, {"start": 204.91085521885523, "end": 208.6786666666667, "text": "such as a streaming video or a members'\narea, use signed cookies."}, {"start": 208.95866666666666, "end": 212.64933333333332, "text": "The addresses don't change, and one set of\ncookies covers them all."}, {"start": 214.34, "end": 216.196, "text": "There's a catch with CloudFront."}, {"start": 216.476, "end": 219.82533333333333, "text": "You've protected the front door, but what\nabout the bucket behind it?"}, {"start": 220.10533333333333, "end": 224.052, "text": "If people can reach the bucket directly,\nthey can skip all your checks."}, {"start": 224.62, "end": 226.412, "text": "So keep the bucket private."}, {"start": 226.98, "end": 231.60933333333332, "text": "Then use origin access control, which lets\nonly your distribution read from it."}, {"start": 232.18, "end": 235.80666666666667, "text": "You may also see origin access identity in\nolder questions."}, {"start": 236.08666666666667, "end": 240.03333333333333, "text": "It did the same job, and origin access\ncontrol is its replacement."}, {"start": 241.74, "end": 244.34266666666667, "text": "Some traffic shouldn't reach your\napplication at all."}, {"start": 244.62266666666667, "end": 248.44133333333335, "text": "AWS WAF is a firewall that looks inside\nweb requests."}, {"start": 249.01999999999998, "end": 254.05466666666666, "text": "Managed rules block common attacks, such\nas SQL injection and cross-site scripting."}, {"start": 254.33466666666666, "end": 255.84933333333333, "text": "You don't write any code."}, {"start": 256.42, "end": 260.26, "text": "Rate-based rules limit how many requests\ncan come from one address."}, {"start": 260.82000000000005, "end": 264.42533333333336, "text": "It works with CloudFront, load balancers\nand REST APIs."}, {"start": 264.7053333333334, "end": 270.0173333333334, "text": "It doesn't attach directly to an HTTP API,\nso you'd put CloudFront in front."}, {"start": 270.58000000000004, "end": 272.6066666666667, "text": "WAF doesn't know your users, though."}, {"start": 272.8866666666667, "end": 276.30000000000007, "text": "It works alongside your authoriser, and\ndoesn't replace it."}, {"start": 277.98, "end": 279.66533333333336, "text": "Back to our three questions."}, {"start": 280.22, "end": 281.6066666666667, "text": "Who is this user?"}, {"start": 281.88666666666666, "end": 284.9373333333333, "text": "A user pool signs them in, and gives your\napp tokens."}, {"start": 285.21733333333333, "end": 288.268, "text": "An identity pool gives AWS credentials."}, {"start": 288.82000000000005, "end": 290.6333333333334, "text": "May they call this API?"}, {"start": 290.91333333333336, "end": 292.9186666666667, "text": "The authoriser checks the token."}, {"start": 293.19866666666667, "end": 295.99333333333334, "text": "Then your own code checks that the data is\ntheirs."}, {"start": 296.58000000000004, "end": 298.244, "text": "May they open this file?"}, {"start": 298.524, "end": 301.7133333333333, "text": "Use a presigned URL, a signed URL or\nsigned cookies,"}, {"start": 301.71333333333337, "end": 303.4306666666667, "text": "and keep the bucket private."}, {"start": 304.02000000000004, "end": 305.97162352941183, "text": "In the lab, you'll create two users,"}, {"start": 305.9716235294118, "end": 308.628, "text": "and prove that neither can see the other's\nnotes."}, {"start": 308.908, "end": 311.404, "text": "That one test will teach you more than any\nslide."}], "checkpoints": [{"time": 102.24, "number": 1}, {"time": 186.8, "number": 2}, {"time": 277.48, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

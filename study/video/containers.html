@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Containers: Docker, ECR and ECS</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/containers">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Containers: Docker, ECR and ECS</h1>
+<div class="stage"><div>
+<video id="video" src="containers.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="A"><h3>Question 1</h3><p>A container image is very large because it contains the tools that were used to compile the application. The tools aren&#x27;t needed when the application runs.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Use a multi-stage build that copies only the compiled application</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Delete the tools in the last instruction of the Dockerfile</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Give the ECS task more memory and CPU</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Push the image to a public repository</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A multi-stage build leaves the tools in an earlier stage, so they never reach the final image. Deleting them in a later instruction hides the files, but the earlier layer still contains them. Task size and the type of repository don&#x27;t change the size of the image.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="C"><h3>Question 2</h3><p>A task on AWS Fargate starts normally and sends logs to Amazon CloudWatch. When the application uploads a file to Amazon S3, the logs show <code>AccessDenied</code>.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Add S3 permissions to the task execution role</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Attach a NAT gateway to the task&#x27;s subnet</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Add S3 permissions to the task role</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Turn on enhanced scanning for the image</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Application code uses the task role, so the S3 permission belongs there. The execution role is already working, because the image was pulled and logs are arriving. A missing network route would usually cause a timeout and not an access error. Scanning looks for vulnerabilities.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="B"><h3>Question 3</h3><p>An ECS service gets its database password through the <code>secrets</code> field in its task definition. The password was rotated this morning, and the running tasks can no longer connect.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Add the new password to the Dockerfile</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Force a new deployment of the service</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Increase the task&#x27;s memory setting</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Turn on immutable tags for the repository</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The secret is read when a container starts, so new tasks are needed to pick up the new value. A password in a Dockerfile is exposed to anyone who can pull the image. Memory and tag settings have nothing to do with the value of the secret.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">From your laptop to AWS<span>0:00</span></button></li><li><button type="button" class="seek" data-time="31.16">The five words you need<span>0:31</span></button></li><li><button type="button" class="seek" data-time="66.6">A better Dockerfile<span>1:06</span></button></li><li><button type="button" class="seek" data-time="107.52">Pushing to ECR<span>1:47</span></button></li><li><button type="button" class="seek" data-time="140.08">Looking after your images<span>2:20</span></button></li><li><button type="button" class="seek" data-time="173.6">Fargate or EC2?<span>2:53</span></button></li><li><button type="button" class="seek" data-time="211.4">Task role or execution role?<span>3:31</span></button></li><li><button type="button" class="seek" data-time="251.72">Passwords and rotation<span>4:11</span></button></li><li><button type="button" class="seek" data-time="281.88">Releasing a new version<span>4:41</span></button></li><li><button type="button" class="seek" data-time="319.04">Recap<span>5:19</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../gemini/day-10-11.html">gemini/day-10-11</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>From your laptop to AWS</h3><button type="button" class="line" data-time="0.0">It works on my machine. Every developer has said it, and containers are the answer. A container packages your code with everything it needs, so it runs the same way everywhere.</button><button type="button" class="line" data-time="11.44">In this video, we&#x27;ll follow one application from your laptop to AWS.</button><button type="button" class="line" data-time="16.36">First, we&#x27;ll build a small, safe image with Docker.</button><button type="button" class="line" data-time="19.64">Then, we&#x27;ll store it in Amazon ECR.</button><button type="button" class="line" data-time="22.64">And then we&#x27;ll run it on Amazon ECS, and give it the right permissions. That last part is where most of the exam questions are.</button><h3>The five words you need</h3><button type="button" class="line" data-time="31.16">Let&#x27;s get the vocabulary straight, because the words build on each other.</button><button type="button" class="line" data-time="35.8">A Dockerfile is the recipe.</button><button type="button" class="line" data-time="38.28">Docker follows the recipe to make an image, and you store that image in ECR.</button><button type="button" class="line" data-time="43.6">In ECS, a task definition says which image to run, with how much memory, and which roles.</button><button type="button" class="line" data-time="49.96">A task is one running copy of that definition.</button><button type="button" class="line" data-time="53.28">And a service keeps the number of tasks that you asked for. If one fails, the service replaces it.</button><button type="button" class="line" data-time="59.4">You can&#x27;t edit a task definition. You register a new revision, and update the service to use it.</button><h3>A better Dockerfile</h3><button type="button" class="line" data-time="66.6">Here&#x27;s a Dockerfile that follows good practice.</button><button type="button" class="line" data-time="70.0">Notice that it has two stages. The first installs the packages. The second starts fresh, and copies in only what the application needs. The build tools stay behind, so the final image is smaller, and there&#x27;s less to attack.</button><button type="button" class="line" data-time="84.6">The list of packages is copied before the code. When only your code changes, Docker can reuse the packages that it already installed.</button><button type="button" class="line" data-time="92.96">And the application doesn&#x27;t run as the root user. If someone breaks in, they can do less damage.</button><button type="button" class="line" data-time="99.0">One more rule. Never put a secret in an image. Deleting it in a later step doesn&#x27;t remove it from the earlier layers.</button><h3>Pushing to ECR</h3><button type="button" class="line" data-time="107.52">Next, we store the image in Amazon ECR. The order of these steps is worth learning.</button><button type="button" class="line" data-time="113.92">The repository normally has to exist before you push.</button><button type="button" class="line" data-time="117.44">Then log in. You ask ECR for a password, and pass it to Docker. The user name is always AWS, and the token lasts for twelve hours. So if a push that worked yesterday is refused today, log in again.</button><button type="button" class="line" data-time="131.44">Build the image, and tag it with the full address of your registry. The tag tells Docker where to send it.</button><button type="button" class="line" data-time="137.88">Then push.</button><h3>Looking after your images</h3><button type="button" class="line" data-time="140.08">ECR can also look after your images, and each feature matches a phrase in the exam.</button><button type="button" class="line" data-time="146.4">To remove old images automatically, add a lifecycle policy. No code needed.</button><button type="button" class="line" data-time="152.56">To stop someone overwriting a tag, turn on immutable tags. Then version one is always version one.</button><button type="button" class="line" data-time="159.52">Basic scanning checks the operating system packages for known problems.</button><button type="button" class="line" data-time="164.04">Enhanced scanning uses Amazon Inspector. It checks your programming language packages too, and it can keep checking as new problems are discovered.</button><h3>Fargate or EC2?</h3><button type="button" class="line" data-time="173.6">Where do the containers actually run? You have two main choices.</button><button type="button" class="line" data-time="178.6">With Fargate, AWS runs the servers. You say how much processor and memory each task needs, and that&#x27;s what you pay for. If the question asks for the least operational overhead, choose Fargate.</button><button type="button" class="line" data-time="191.24">With EC2, you manage the servers yourself. Choose it when you need a special type of machine, or full control of the host.</button><button type="button" class="line" data-time="198.72">On Fargate, each task has its own network interface. So in a private subnet, it needs a route to ECR, through a NAT gateway or VPC endpoints. Without one, it can&#x27;t download the image.</button><h3>Task role or execution role?</h3><button type="button" class="line" data-time="211.4">Now for the most important slide in this video. An ECS task can have two roles, and the exam loves to swap them.</button><button type="button" class="line" data-time="219.56">The task role is used by your code. The execution role is used by ECS itself, to get your task running.</button><button type="button" class="line" data-time="227.0">So if your code reads from DynamoDB, that permission belongs in the task role. Pulling the image from ECR, and sending logs to CloudWatch, belong in the execution role.</button><button type="button" class="line" data-time="238.28">The symptoms are different too. If the application starts, and then gets access denied, fix the task role. If the task never starts, because it can&#x27;t pull the image, look at the execution role, or the network.</button><h3>Passwords and rotation</h3><button type="button" class="line" data-time="251.72">Your application probably needs a password or two.</button><button type="button" class="line" data-time="255.48">Refer to them in the secrets section of the task definition. ECS fetches them from Secrets Manager. A plain environment variable would show the value to anyone who can read the definition.</button><button type="button" class="line" data-time="267.8">But the secret is read only once, when the container starts.</button><button type="button" class="line" data-time="271.52">So after a password is rotated, the tasks that are running still have the old one. Force a new deployment, and ECS starts fresh tasks with the new value.</button><h3>Releasing a new version</h3><button type="button" class="line" data-time="281.88">Finally, how do you release a new version without upsetting your users?</button><button type="button" class="line" data-time="286.56">A rolling update is the simplest. ECS replaces the tasks a few at a time.</button><button type="button" class="line" data-time="292.44">Blue green runs the new version beside the old one. You test it, move the traffic across, and can go back quickly.</button><button type="button" class="line" data-time="299.28">A canary sends a small share of real traffic first. If all is well, the rest follows.</button><button type="button" class="line" data-time="305.0">And linear moves the traffic in equal steps.</button><button type="button" class="line" data-time="308.04">For a rolling update, the minimum healthy percent sets how many tasks must stay up. The deployment circuit breaker can spot a release that&#x27;s failing, and roll it back for you.</button><h3>Recap</h3><button type="button" class="line" data-time="319.04">So, from your laptop to AWS.</button><button type="button" class="line" data-time="322.32">Build in two stages, don&#x27;t run as root, and keep secrets out of the image.</button><button type="button" class="line" data-time="326.92">Store it in ECR. Log in, tag, push, and let a lifecycle policy tidy up.</button><button type="button" class="line" data-time="333.28">Then run it on ECS. The task role is for your code. The execution role is for ECS.</button><button type="button" class="line" data-time="340.8">If you remember only one thing, make it that last one. The lab in your study guide has you run a task that fails with access denied, and then fix the correct role. It&#x27;s well worth the ten minutes.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 2.036, "text": "It works on my machine."}, {"start": 2.316, "end": 5.537333333333333, "text": "Every developer has said it, and\ncontainers are the answer."}, {"start": 5.817333333333333, "end": 8.98123076923077, "text": "A container packages your code with\neverything it needs,"}, {"start": 8.98123076923077, "end": 10.958666666666668, "text": "so it runs the same way everywhere."}, {"start": 11.54, "end": 15.870666666666665, "text": "In this video, we'll follow one\napplication from your laptop to AWS."}, {"start": 16.46, "end": 19.169333333333334, "text": "First, we'll build a small, safe image\nwith Docker."}, {"start": 19.740000000000002, "end": 22.172, "text": "Then, we'll store it in Amazon ECR."}, {"start": 22.740000000000002, "end": 26.686666666666667, "text": "And then we'll run it on Amazon ECS, and\ngive it the right permissions."}, {"start": 26.96666666666667, "end": 29.974666666666668, "text": "That last part is where most of the exam\nquestions are."}, {"start": 31.66, "end": 35.32933333333333, "text": "Let's get the vocabulary straight, because\nthe words build on each other."}, {"start": 35.9, "end": 37.82, "text": "A Dockerfile is the recipe."}, {"start": 38.38, "end": 43.116, "text": "Docker follows the recipe to make an\nimage, and you store that image in ECR."}, {"start": 43.7, "end": 46.9969696969697, "text": "In ECS, a task definition says which image\nto run,"}, {"start": 46.9969696969697, "end": 49.50266666666667, "text": "with how much memory, and which roles."}, {"start": 50.06, "end": 52.812000000000005, "text": "A task is one running copy of that\ndefinition."}, {"start": 53.38, "end": 56.196000000000005, "text": "And a service keeps the number of tasks\nthat you asked for."}, {"start": 56.476, "end": 58.92933333333333, "text": "If one fails, the service replaces it."}, {"start": 59.5, "end": 61.69733333333333, "text": "You can't edit a task definition."}, {"start": 61.977333333333334, "end": 65.412, "text": "You register a new revision, and update\nthe service to use it."}, {"start": 67.1, "end": 69.51066666666667, "text": "Here's a Dockerfile that follows good\npractice."}, {"start": 70.1, "end": 72.21199999999999, "text": "Notice that it has two stages."}, {"start": 72.492, "end": 74.58266666666667, "text": "The first installs the packages."}, {"start": 74.86266666666667, "end": 79.044, "text": "The second starts fresh, and copies in\nonly what the application needs."}, {"start": 79.324, "end": 80.89373643410852, "text": "The build tools stay behind,"}, {"start": 80.89373643410853, "end": 84.14533333333334, "text": "so the final image is smaller, and there's\nless to attack."}, {"start": 84.69999999999999, "end": 87.30266666666665, "text": "The list of packages is copied before the\ncode."}, {"start": 87.58266666666665, "end": 89.21822222222221, "text": "When only your code changes,"}, {"start": 89.21822222222221, "end": 92.48933333333332, "text": "Docker can reuse the packages that it\nalready installed."}, {"start": 93.05999999999999, "end": 95.74799999999999, "text": "And the application doesn't run as the\nroot user."}, {"start": 96.02799999999999, "end": 98.52399999999999, "text": "If someone breaks in, they can do less\ndamage."}, {"start": 99.1, "end": 100.27333333333333, "text": "One more rule."}, {"start": 100.55333333333333, "end": 102.452, "text": "Never put a secret in an image."}, {"start": 102.732, "end": 106.33733333333333, "text": "Deleting it in a later step doesn't remove\nit from the earlier layers."}, {"start": 108.02, "end": 110.81466666666667, "text": "Next, we store the image in Amazon ECR."}, {"start": 111.09466666666667, "end": 113.44133333333333, "text": "The order of these steps is worth\nlearning."}, {"start": 114.02, "end": 116.964, "text": "The repository normally has to exist\nbefore you push."}, {"start": 117.53999999999999, "end": 118.692, "text": "Then log in."}, {"start": 118.972, "end": 122.02266666666667, "text": "You ask ECR for a password, and pass it to\nDocker."}, {"start": 122.30266666666667, "end": 126.804, "text": "The user name is always AWS, and the token\nlasts for twelve hours."}, {"start": 127.084, "end": 130.988, "text": "So if a push that worked yesterday is\nrefused today, log in again."}, {"start": 131.54, "end": 134.97466666666665, "text": "Build the image, and tag it with the full\naddress of your registry."}, {"start": 135.25466666666665, "end": 137.4093333333333, "text": "The tag tells Docker where to send it."}, {"start": 137.98, "end": 138.89733333333334, "text": "Then push."}, {"start": 140.58, "end": 145.9346666666667, "text": "ECR can also look after your images, and\neach feature matches a phrase in the exam."}, {"start": 146.5, "end": 150.44666666666666, "text": "To remove old images automatically, add a\nlifecycle policy."}, {"start": 150.72666666666666, "end": 152.09199999999998, "text": "No code needed."}, {"start": 152.66, "end": 156.32933333333332, "text": "To stop someone overwriting a tag, turn on\nimmutable tags."}, {"start": 156.60933333333332, "end": 159.06266666666664, "text": "Then version one is always version one."}, {"start": 159.62, "end": 163.56666666666666, "text": "Basic scanning checks the operating system\npackages for known problems."}, {"start": 164.14, "end": 166.67866666666666, "text": "Enhanced scanning uses Amazon Inspector."}, {"start": 166.95866666666666, "end": 169.5072888888889, "text": "It checks your programming language\npackages too,"}, {"start": 169.5072888888889, "end": 172.42000000000002, "text": "and it can keep checking as new problems\nare discovered."}, {"start": 174.1, "end": 176.12666666666667, "text": "Where do the containers actually run?"}, {"start": 176.40666666666667, "end": 178.11333333333334, "text": "You have two main choices."}, {"start": 178.7, "end": 181.452, "text": "With Fargate, AWS runs the servers."}, {"start": 181.732, "end": 186.48933333333332, "text": "You say how much processor and memory each\ntask needs, and that's what you pay for."}, {"start": 186.76933333333332, "end": 190.75866666666664, "text": "If the question asks for the least\noperational overhead, choose Fargate."}, {"start": 191.34, "end": 193.836, "text": "With EC2, you manage the servers yourself."}, {"start": 194.116, "end": 198.23333333333335, "text": "Choose it when you need a special type of\nmachine, or full control of the host."}, {"start": 198.82, "end": 201.99866666666665, "text": "On Fargate, each task has its own network\ninterface."}, {"start": 202.27866666666665, "end": 205.29181609195402, "text": "So in a private subnet, it needs a route\nto ECR,"}, {"start": 205.29181609195402, "end": 207.74, "text": "through a NAT gateway or VPC endpoints."}, {"start": 208.02, "end": 210.21733333333336, "text": "Without one, it can't download the image."}, {"start": 211.9, "end": 214.54533333333333, "text": "Now for the most important slide in this\nvideo."}, {"start": 214.82533333333333, "end": 219.092, "text": "An ECS task can have two roles, and the\nexam loves to swap them."}, {"start": 219.66, "end": 221.79333333333332, "text": "The task role is used by your code."}, {"start": 222.07333333333332, "end": 226.51066666666665, "text": "The execution role is used by ECS itself,\nto get your task running."}, {"start": 227.1, "end": 232.00666666666666, "text": "So if your code reads from DynamoDB, that\npermission belongs in the task role."}, {"start": 232.28666666666666, "end": 235.03866666666667, "text": "Pulling the image from ECR, and sending\nlogs"}, {"start": 235.03866666666667, "end": 237.79066666666668, "text": "to CloudWatch, belong in the execution\nrole."}, {"start": 238.38, "end": 240.108, "text": "The symptoms are different too."}, {"start": 240.388, "end": 244.74, "text": "If the application starts, and then gets\naccess denied, fix the task role."}, {"start": 245.02, "end": 248.16846204620464, "text": "If the task never starts, because it can't\npull the image,"}, {"start": 248.1684620462046, "end": 250.50266666666667, "text": "look at the execution role, or the\nnetwork."}, {"start": 252.22, "end": 254.99333333333334, "text": "Your application probably needs a password\nor two."}, {"start": 255.57999999999998, "end": 259.07866666666666, "text": "Refer to them in the secrets section of\nthe task definition."}, {"start": 259.35866666666664, "end": 262.1746666666666, "text": "ECS fetches them from Secrets Manager."}, {"start": 262.45466666666664, "end": 264.85871264367813, "text": "A plain environment variable would show\nthe"}, {"start": 264.85871264367813, "end": 267.3186666666666, "text": "value to anyone who can read the\ndefinition."}, {"start": 267.90000000000003, "end": 271.05733333333336, "text": "But the secret is read only once, when the\ncontainer starts."}, {"start": 271.62, "end": 276.1, "text": "So after a password is rotated, the tasks\nthat are running still have the old one."}, {"start": 276.38, "end": 280.668, "text": "Force a new deployment, and ECS starts\nfresh tasks with the new value."}, {"start": 282.38, "end": 286.0706666666667, "text": "Finally, how do you release a new version\nwithout upsetting your users?"}, {"start": 286.66, "end": 288.79333333333335, "text": "A rolling update is the simplest."}, {"start": 289.0733333333333, "end": 291.9533333333333, "text": "ECS replaces the tasks a few at a time."}, {"start": 292.54, "end": 295.27066666666667, "text": "Blue green runs the new version beside the\nold one."}, {"start": 295.55066666666664, "end": 298.7933333333333, "text": "You test it, move the traffic across, and\ncan go back quickly."}, {"start": 299.38, "end": 302.3666666666667, "text": "A canary sends a small share of real\ntraffic first."}, {"start": 302.64666666666665, "end": 304.5453333333333, "text": "If all is well, the rest follows."}, {"start": 305.1, "end": 307.5746666666667, "text": "And linear moves the traffic in equal\nsteps."}, {"start": 308.14000000000004, "end": 312.7906666666667, "text": "For a rolling update, the minimum healthy\npercent sets how many tasks must stay up."}, {"start": 313.0706666666667, "end": 315.2378962962963, "text": "The deployment circuit breaker can spot a"}, {"start": 315.2378962962963, "end": 317.828, "text": "release that's failing, and roll it back\nfor you."}, {"start": 319.54, "end": 321.844, "text": "So, from your laptop to AWS."}, {"start": 322.42, "end": 326.4306666666667, "text": "Build in two stages, don't run as root,\nand keep secrets out of the image."}, {"start": 327.02000000000004, "end": 328.83333333333337, "text": "Store it in ECR."}, {"start": 329.11333333333334, "end": 332.80400000000003, "text": "Log in, tag, push, and let a lifecycle\npolicy tidy up."}, {"start": 333.38, "end": 335.364, "text": "Then run it on ECS."}, {"start": 335.64399999999995, "end": 337.47866666666664, "text": "The task role is for your code."}, {"start": 337.7586666666666, "end": 340.3186666666666, "text": "The execution role is for ECS."}, {"start": 340.90000000000003, "end": 343.86533333333335, "text": "If you remember only one thing, make it\nthat last one."}, {"start": 344.1453333333333, "end": 347.0026043613707, "text": "The lab in your study guide has you run a\ntask that"}, {"start": 347.00260436137074, "end": 350.14000000000004, "text": "fails with access denied, and then fix the\ncorrect role."}, {"start": 350.42, "end": 352.23333333333335, "text": "It's well worth the ten minutes."}], "checkpoints": [{"time": 107.52, "number": 1}, {"time": 251.72, "number": 2}, {"time": 319.04, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

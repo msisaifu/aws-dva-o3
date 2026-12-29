@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IAM and STS: who can do what</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/iam">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>IAM and STS: who can do what</h1>
+<div class="stage"><div>
+<video id="video" src="iam.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="C"><h3>Question 1</h3><p>An application on Amazon EC2 reads from an Amazon S3 bucket by using access keys saved in a file on the server. A security review requires the removal of all long-term credentials.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Move the access keys into environment variables</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Encrypt the file that holds the access keys</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Attach a role to the instance and delete the access keys</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Add the application&#x27;s IAM user to a group</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>An instance role supplies temporary credentials that the SDK finds and refreshes automatically. Moving or encrypting the keys still leaves long-term credentials in use. A group changes how permissions are managed, not the type of credentials.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="A"><h3>Question 2</h3><p>A role&#x27;s identity-based policy allows <code>s3:GetObject</code> on a bucket in the same account. The bucket policy denies all requests that don&#x27;t use HTTPS. The role sends a request over HTTP.</p>
+<p>What is the result?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Denied, because an explicit deny overrides the allow</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Allowed, because the role&#x27;s own policy allows it</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Allowed, because both are in the same account</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Denied, because bucket policies replace IAM policies</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The request matches an explicit deny, and that wins over any allow. Being in the same account means that one allow can be enough, but only when nothing denies the request. S3 evaluates the bucket policy together with IAM policies, so it doesn&#x27;t replace them.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="B,D"><h3>Question 3</h3><p>A Lambda function in account A must read a DynamoDB table in account B. The team wants to use a role in account B.</p>
+<p>Which steps are needed? (Select TWO.)</p><label class="option"><input type="checkbox" name="q3" value="A"><span>A. Create access keys in account B and store them in the function</span></label><label class="option"><input type="checkbox" name="q3" value="B"><span>B. Create a role in account B that trusts the function&#x27;s role</span></label><label class="option"><input type="checkbox" name="q3" value="C"><span>C. Add a permissions boundary to the table in account B</span></label><label class="option"><input type="checkbox" name="q3" value="D"><span>D. Allow the function&#x27;s role to call <code>sts:AssumeRole</code> on the new role</span></label><label class="option"><input type="checkbox" name="q3" value="E"><span>E. Move the function to the same Region as the root user</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Account B&#x27;s role must trust the caller, and the caller must be allowed to assume it. The function then uses the temporary credentials that it receives. Access keys are long-term credentials. A boundary applies to users and roles, not tables, and grants nothing. The root user has no Region.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Why was this request denied?<span>0:00</span></button></li><li><button type="button" class="seek" data-time="28.44">Users, groups and roles<span>0:28</span></button></li><li><button type="button" class="seek" data-time="64.52">A role has two sides<span>1:04</span></button></li><li><button type="button" class="seek" data-time="103.76">Policies that grant, and policies that limit<span>1:43</span></button></li><li><button type="button" class="seek" data-time="147.0">How AWS decides<span>2:27</span></button></li><li><button type="button" class="seek" data-time="187.48">Crossing accounts<span>3:07</span></button></li><li><button type="button" class="seek" data-time="230.92">Which credentials is my code using?<span>3:50</span></button></li><li><button type="button" class="seek" data-time="272.64">Session limits worth knowing<span>4:32</span></button></li><li><button type="button" class="seek" data-time="292.36">Least privilege in practice<span>4:52</span></button></li><li><button type="button" class="seek" data-time="331.4">Recap<span>5:31</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../gemini/day-01-02.html">gemini/day-01-02</a> · <a href="../manus/day-08.html">manus/day-08</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Why was this request denied?</h3><button type="button" class="line" data-time="0.0">Your code is perfect, but AWS says access denied. Every developer meets this message, and it&#x27;s behind a large share of the exam&#x27;s security questions.</button><button type="button" class="line" data-time="10.32">The good news is that AWS follows clear rules, and you only need three questions to work through them.</button><button type="button" class="line" data-time="16.72">First, which identity is really making the request?</button><button type="button" class="line" data-time="20.24">Second, which policies apply to it?</button><button type="button" class="line" data-time="23.0">And third, where does temporary access come from, and how does it cross accounts?</button><h3>Users, groups and roles</h3><button type="button" class="line" data-time="28.44">Let&#x27;s start with identities.</button><button type="button" class="line" data-time="31.24">A user has a password or access keys that last until someone changes them. That&#x27;s a risk, so use them only when nothing else will work.</button><button type="button" class="line" data-time="39.96">A group is just a way to give several users the same permissions. A group can&#x27;t assume a role, and you can&#x27;t name one as the principal in a policy.</button><button type="button" class="line" data-time="48.56">A role is what you want most of the time. Nobody owns it. Someone or something assumes it, and gets credentials that expire.</button><button type="button" class="line" data-time="57.12">In the exam, if an answer stores access keys in code or on a server, look for the answer that uses a role.</button><h3>A role has two sides</h3><button type="button" class="line" data-time="64.52">A role has two kinds of policy, and mixing them up is a classic mistake.</button><button type="button" class="line" data-time="69.72">The trust policy says who may assume the role. That might be the Lambda service, or another AWS account.</button><button type="button" class="line" data-time="76.8">If the caller is trusted, STS hands back temporary credentials. There are three parts: an access key, a secret key and a session token. Leave out the token, and every request fails.</button><button type="button" class="line" data-time="88.88">The permissions policy says what the role can do once it&#x27;s assumed.</button><button type="button" class="line" data-time="92.96">So if assuming the role fails, look at the trust policy, and check that the caller is allowed to assume it. If the role works but an action is denied, look at the permissions.</button><h3>Policies that grant, and policies that limit</h3><button type="button" class="line" data-time="103.76">Now the policies. Sort them into two groups: those that grant access, and those that only limit it.</button><button type="button" class="line" data-time="110.96">An identity-based policy is attached to a user, group or role, and grants permissions.</button><button type="button" class="line" data-time="116.52">A resource-based policy is attached to something like a bucket, a queue or a function. It names who is allowed in.</button><button type="button" class="line" data-time="123.84">A permissions boundary sets the most that a user or role can ever have. It&#x27;s the answer when developers must create roles, but not exceed a limit.</button><button type="button" class="line" data-time="132.88">A service control policy does the same job for whole accounts in an organisation.</button><button type="button" class="line" data-time="138.28">Remember that boundaries and service control policies never grant anything. If nothing else allows the action, it&#x27;s still denied.</button><h3>How AWS decides</h3><button type="button" class="line" data-time="147.0">Here is how AWS puts them together.</button><button type="button" class="line" data-time="150.52">It looks for an explicit deny first. If any policy that applies says deny, it&#x27;s over. No allow can beat it.</button><button type="button" class="line" data-time="158.24">Next, it checks the limits. If there&#x27;s a boundary or a service control policy, it has to permit the action.</button><button type="button" class="line" data-time="165.32">Then it looks for an allow, from the identity&#x27;s policy or the resource&#x27;s policy.</button><button type="button" class="line" data-time="170.24">And if nothing says allow, the answer is no.</button><button type="button" class="line" data-time="173.32">Let&#x27;s try one. A role&#x27;s policy allows S3 and DynamoDB. Its boundary allows S3 and SQS. What can the role use? Only S3, because that&#x27;s the only service in both.</button><h3>Crossing accounts</h3><button type="button" class="line" data-time="187.48">Things change when a request crosses from one account to another.</button><button type="button" class="line" data-time="192.08">Inside one account, an allow on either side is usually enough. KMS keys are the main exception, because the key&#x27;s own policy always matters.</button><button type="button" class="line" data-time="201.6">Across accounts, both sides must agree. The caller&#x27;s account must allow the request, and so must the account that owns the resource. If one side is missing, it&#x27;s denied.</button><button type="button" class="line" data-time="212.24">The usual design is a role in the other account. You assume it, and while you&#x27;re using it, you have only that role&#x27;s permissions.</button><button type="button" class="line" data-time="220.08">If an outside company needs access to your account, add an external ID to the trust policy. It stops that company from being tricked into using your role for someone else.</button><h3>Which credentials is my code using?</h3><button type="button" class="line" data-time="230.92">Sometimes the policy is right, but the identity is wrong. The SDK looks for credentials in several places, and stops at the first ones it finds.</button><button type="button" class="line" data-time="240.88">For Python, it starts with anything passed in the code.</button><button type="button" class="line" data-time="244.44">Then it checks environment variables.</button><button type="button" class="line" data-time="247.24">Then the credentials and config files on your machine.</button><button type="button" class="line" data-time="250.8">And near the end, the role attached to the container or the instance.</button><button type="button" class="line" data-time="254.88">That explains a common puzzle. An application on EC2 ignores its role, because somebody left old keys in an environment variable. The keys are found first.</button><button type="button" class="line" data-time="265.68">When you aren&#x27;t sure, ask STS for the caller identity. It tells you exactly who you are.</button><h3>Session limits worth knowing</h3><button type="button" class="line" data-time="272.64">A few numbers come up again and again.</button><button type="button" class="line" data-time="275.76">When you assume a role, the session lasts one hour by default.</button><button type="button" class="line" data-time="279.68">You can ask for up to twelve hours, but only if the role&#x27;s own maximum allows it.</button><button type="button" class="line" data-time="284.76">When one role assumes another, that&#x27;s called role chaining, and it&#x27;s limited to one hour, whatever the role&#x27;s settings say.</button><h3>Least privilege in practice</h3><button type="button" class="line" data-time="292.36">Least privilege means giving only what&#x27;s needed. Here&#x27;s what that looks like day to day.</button><button type="button" class="line" data-time="298.36">Name the exact actions and the exact resources. Avoid wildcards.</button><button type="button" class="line" data-time="303.68">Check which resource each action uses. Listing works on the bucket itself. Reading works on the objects inside it. Swap them, and both are denied.</button><button type="button" class="line" data-time="313.64">To give a role to a service, such as a new Lambda function, you need permission to pass that role. Limit it to the roles you really use.</button><button type="button" class="line" data-time="321.6">Then test. The policy simulator shows whether an action would be allowed, and Access Analyzer finds mistakes and statements that are too broad.</button><h3>Recap</h3><button type="button" class="line" data-time="331.4">Let&#x27;s return to our three questions.</button><button type="button" class="line" data-time="334.48">Which identity is it? Use roles wherever you can, and check the caller identity when something looks odd.</button><button type="button" class="line" data-time="341.68">Which policies apply? An explicit deny always wins. Then come the limits. Then you need an allow.</button><button type="button" class="line" data-time="349.6">And for access across accounts, both sides must say yes.</button><button type="button" class="line" data-time="353.36">For practice, open the IAM lab in your study guide. Assume a role from the command line, and read the error you get when you try something it can&#x27;t do. The message tells you more than you might expect.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 3.913333333333333, "text": "Your code is perfect, but AWS says access\ndenied."}, {"start": 4.193333333333333, "end": 6.220000000000001, "text": "Every developer meets this message,"}, {"start": 6.220000000000001, "end": 9.868, "text": "and it's behind a large share of the\nexam's security questions."}, {"start": 10.42, "end": 13.08223102310231, "text": "The good news is that AWS follows clear\nrules,"}, {"start": 13.08223102310231, "end": 16.26533333333333, "text": "and you only need three questions to work\nthrough them."}, {"start": 16.82, "end": 19.785333333333334, "text": "First, which identity is really making the\nrequest?"}, {"start": 20.34, "end": 22.537333333333333, "text": "Second, which policies apply to it?"}, {"start": 23.1, "end": 27.238666666666667, "text": "And third, where does temporary access\ncome from, and how does it cross accounts?"}, {"start": 28.94, "end": 30.753333333333334, "text": "Let's start with identities."}, {"start": 31.34, "end": 36.03333333333333, "text": "A user has a password or access keys that\nlast until someone changes them."}, {"start": 36.31333333333333, "end": 39.492, "text": "That's a risk, so use them only when\nnothing else will work."}, {"start": 40.06, "end": 43.516000000000005, "text": "A group is just a way to give several\nusers the same permissions."}, {"start": 43.796, "end": 48.105333333333334, "text": "A group can't assume a role, and you can't\nname one as the principal in a policy."}, {"start": 48.660000000000004, "end": 50.94266666666667, "text": "A role is what you want most of the time."}, {"start": 51.22266666666667, "end": 52.588, "text": "Nobody owns it."}, {"start": 52.868, "end": 56.665333333333336, "text": "Someone or something assumes it, and gets\ncredentials that expire."}, {"start": 57.22, "end": 60.241612698412695, "text": "In the exam, if an answer stores access\nkeys in code"}, {"start": 60.241612698412695, "end": 63.32133333333333, "text": "or on a server, look for the answer that\nuses a role."}, {"start": 65.02, "end": 69.26533333333333, "text": "A role has two kinds of policy, and mixing\nthem up is a classic mistake."}, {"start": 69.82, "end": 72.29466666666666, "text": "The trust policy says who may assume the\nrole."}, {"start": 72.57466666666667, "end": 76.32933333333334, "text": "That might be the Lambda service, or\nanother AWS account."}, {"start": 76.89999999999999, "end": 81.124, "text": "If the caller is trusted, STS hands back\ntemporary credentials."}, {"start": 81.404, "end": 85.45733333333332, "text": "There are three parts: an access key, a\nsecret key and a session token."}, {"start": 85.73733333333332, "end": 88.404, "text": "Leave out the token, and every request\nfails."}, {"start": 88.97999999999999, "end": 92.47866666666665, "text": "The permissions policy says what the role\ncan do once it's assumed."}, {"start": 93.05999999999999, "end": 96.09174842767294, "text": "So if assuming the role fails, look at the\ntrust policy,"}, {"start": 96.09174842767295, "end": 98.79866666666666, "text": "and check that the caller is allowed to\nassume it."}, {"start": 99.07866666666666, "end": 102.57733333333333, "text": "If the role works but an action is denied,\nlook at the permissions."}, {"start": 104.26, "end": 105.62533333333334, "text": "Now the policies."}, {"start": 105.90533333333335, "end": 108.82933333333335, "text": "Sort them into two groups: those that\ngrant access,"}, {"start": 108.82933333333334, "end": 110.492, "text": "and those that only limit it."}, {"start": 111.05999999999999, "end": 113.80848627450979, "text": "An identity-based policy is attached to a\nuser,"}, {"start": 113.8084862745098, "end": 116.03066666666666, "text": "group or role, and grants permissions."}, {"start": 116.61999999999999, "end": 118.74680784313725, "text": "A resource-based policy is attached to"}, {"start": 118.74680784313725, "end": 121.37733333333333, "text": "something like a bucket, a queue or a\nfunction."}, {"start": 121.65733333333333, "end": 123.36399999999999, "text": "It names who is allowed in."}, {"start": 123.94, "end": 127.972, "text": "A permissions boundary sets the most that\na user or role can ever have."}, {"start": 128.252, "end": 132.39066666666668, "text": "It's the answer when developers must\ncreate roles, but not exceed a limit."}, {"start": 132.98, "end": 137.80133333333333, "text": "A service control policy does the same job\nfor whole accounts in an organisation."}, {"start": 138.38, "end": 142.64666666666668, "text": "Remember that boundaries and service\ncontrol policies never grant anything."}, {"start": 142.92666666666668, "end": 145.80666666666667, "text": "If nothing else allows the action, it's\nstill denied."}, {"start": 147.5, "end": 150.06, "text": "Here is how AWS puts them together."}, {"start": 150.62, "end": 152.81733333333335, "text": "It looks for an explicit deny first."}, {"start": 153.09733333333335, "end": 155.8706666666667, "text": "If any policy that applies says deny, it's\nover."}, {"start": 156.15066666666667, "end": 157.772, "text": "No allow can beat it."}, {"start": 158.34, "end": 159.98266666666666, "text": "Next, it checks the limits."}, {"start": 160.2626666666667, "end": 164.84933333333336, "text": "If there's a boundary or a service control\npolicy, it has to permit the action."}, {"start": 165.42, "end": 166.9073924050633, "text": "Then it looks for an allow,"}, {"start": 166.9073924050633, "end": 169.772, "text": "from the identity's policy or the\nresource's policy."}, {"start": 170.34, "end": 172.85733333333334, "text": "And if nothing says allow, the answer is\nno."}, {"start": 173.42, "end": 174.7, "text": "Let's try one."}, {"start": 174.98, "end": 178.32933333333332, "text": "A role's policy allows S3 and DynamoDB."}, {"start": 178.60933333333332, "end": 181.10533333333333, "text": "Its boundary allows S3 and SQS."}, {"start": 181.38533333333334, "end": 182.81466666666668, "text": "What can the role use?"}, {"start": 183.09466666666665, "end": 186.29466666666664, "text": "Only S3, because that's the only service\nin both."}, {"start": 187.98, "end": 191.628, "text": "Things change when a request crosses from\none account to another."}, {"start": 192.18, "end": 195.95600000000002, "text": "Inside one account, an allow on either\nside is usually enough."}, {"start": 196.23600000000002, "end": 201.12133333333335, "text": "KMS keys are the main exception, because\nthe key's own policy always matters."}, {"start": 201.7, "end": 203.98266666666666, "text": "Across accounts, both sides must agree."}, {"start": 204.26266666666666, "end": 206.69701098901098, "text": "The caller's account must allow the\nrequest,"}, {"start": 206.69701098901098, "end": 209.2973333333333, "text": "and so must the account that owns the\nresource."}, {"start": 209.5773333333333, "end": 211.77466666666666, "text": "If one side is missing, it's denied."}, {"start": 212.34, "end": 215.284, "text": "The usual design is a role in the other\naccount."}, {"start": 215.56400000000002, "end": 219.61733333333336, "text": "You assume it, and while you're using it,\nyou have only that role's permissions."}, {"start": 220.18, "end": 223.27475555555557, "text": "If an outside company needs access to your\naccount,"}, {"start": 223.27475555555557, "end": 225.64133333333336, "text": "add an external ID to the trust policy."}, {"start": 225.92133333333334, "end": 229.74, "text": "It stops that company from being tricked\ninto using your role for someone else."}, {"start": 231.42, "end": 234.87599999999998, "text": "Sometimes the policy is right, but the\nidentity is wrong."}, {"start": 235.15599999999998, "end": 238.13162352941174, "text": "The SDK looks for credentials in several\nplaces,"}, {"start": 238.13162352941174, "end": 240.4253333333333, "text": "and stops at the first ones it finds."}, {"start": 240.98, "end": 243.96666666666667, "text": "For Python, it starts with anything passed\nin the code."}, {"start": 244.54, "end": 246.78, "text": "Then it checks environment variables."}, {"start": 247.34, "end": 250.348, "text": "Then the credentials and config files on\nyour machine."}, {"start": 250.9, "end": 254.42000000000002, "text": "And near the end, the role attached to the\ncontainer or the instance."}, {"start": 254.98, "end": 256.8786666666667, "text": "That explains a common puzzle."}, {"start": 257.15866666666665, "end": 259.63751202749137, "text": "An application on EC2 ignores its role,"}, {"start": 259.6375120274914, "end": 263.324, "text": "because somebody left old keys in an\nenvironment variable."}, {"start": 263.604, "end": 265.2253333333333, "text": "The keys are found first."}, {"start": 265.78000000000003, "end": 269.23600000000005, "text": "When you aren't sure, ask STS for the\ncaller identity."}, {"start": 269.516, "end": 271.45733333333334, "text": "It tells you exactly who you are."}, {"start": 273.14, "end": 275.29466666666667, "text": "A few numbers come up again and again."}, {"start": 275.86, "end": 279.20933333333335, "text": "When you assume a role, the session lasts\none hour by default."}, {"start": 279.78000000000003, "end": 284.3026666666667, "text": "You can ask for up to twelve hours, but\nonly if the role's own maximum allows it."}, {"start": 284.86, "end": 287.91381420765026, "text": "When one role assumes another, that's\ncalled role chaining,"}, {"start": 287.91381420765026, "end": 291.17466666666667, "text": "and it's limited to one hour, whatever the\nrole's settings say."}, {"start": 292.86, "end": 295.48400000000004, "text": "Least privilege means giving only what's\nneeded."}, {"start": 295.764, "end": 297.89733333333334, "text": "Here's what that looks like day to day."}, {"start": 298.46000000000004, "end": 301.42533333333336, "text": "Name the exact actions and the exact\nresources."}, {"start": 301.70533333333333, "end": 303.19866666666667, "text": "Avoid wildcards."}, {"start": 303.78000000000003, "end": 306.04133333333334, "text": "Check which resource each action uses."}, {"start": 306.3213333333333, "end": 308.3693333333333, "text": "Listing works on the bucket itself."}, {"start": 308.64933333333335, "end": 311.01733333333334, "text": "Reading works on the objects inside it."}, {"start": 311.2973333333333, "end": 313.17466666666667, "text": "Swap them, and both are denied."}, {"start": 313.74, "end": 316.84125085910654, "text": "To give a role to a service, such as a new\nLambda function,"}, {"start": 316.84125085910654, "end": 318.83866666666665, "text": "you need permission to pass that role."}, {"start": 319.1186666666666, "end": 321.14533333333327, "text": "Limit it to the roles you really use."}, {"start": 321.70000000000005, "end": 322.7026666666667, "text": "Then test."}, {"start": 322.9826666666667, "end": 326.4054452926209, "text": "The policy simulator shows whether an\naction would be allowed,"}, {"start": 326.40544529262087, "end": 330.2146666666667, "text": "and Access Analyzer finds mistakes and\nstatements that are too broad."}, {"start": 331.9, "end": 333.99066666666664, "text": "Let's return to our three questions."}, {"start": 334.58000000000004, "end": 336.244, "text": "Which identity is it?"}, {"start": 336.524, "end": 341.196, "text": "Use roles wherever you can, and check the\ncaller identity when something looks odd."}, {"start": 341.78000000000003, "end": 343.38000000000005, "text": "Which policies apply?"}, {"start": 343.66, "end": 345.79333333333335, "text": "An explicit deny always wins."}, {"start": 346.0733333333333, "end": 347.4386666666667, "text": "Then come the limits."}, {"start": 347.71866666666665, "end": 349.12666666666667, "text": "Then you need an allow."}, {"start": 349.70000000000005, "end": 352.87866666666673, "text": "And for access across accounts, both sides\nmust say yes."}, {"start": 353.46000000000004, "end": 356.6813333333334, "text": "For practice, open the IAM lab in your\nstudy guide."}, {"start": 356.96133333333336, "end": 358.7637823129252, "text": "Assume a role from the command line,"}, {"start": 358.7637823129252, "end": 361.868, "text": "and read the error you get when you try\nsomething it can't do."}, {"start": 362.148, "end": 364.5373333333334, "text": "The message tells you more than you might\nexpect."}], "checkpoints": [{"time": 103.76, "number": 1}, {"time": 230.92, "number": 2}, {"time": 331.4, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

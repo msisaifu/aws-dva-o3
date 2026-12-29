@@ -48,6 +48,8 @@ SPOKEN = {
     "GB": "gigabytes", "KB": "kilobytes", "ms": "milliseconds", ".NET": "dot net",
     "/tmp": "slash temp", "$LATEST": "dollar latest", "boto3": "boto three", "IaC": "I.A.C.",
     "400": "four hundred", "401": "four oh one", "403": "four oh three", "404": "four oh four",
+    "OIDC": "O.I.D.C.", "JWT": "J.W.T.", "TLS": "T.L.S.", "RDS": "R.D.S.", "EBS": "E.B.S.", "NAT": "nat",
+    "SaaS": "sass", "SSE-S3": "S.S.E. S3", "SSE-KMS": "S.S.E. K.M.S.",
     "429": "four twenty-nine", "502": "five oh two", "504": "five oh four",
 }
 SPOKEN_RE = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, sorted(SPOKEN, key=len, reverse=True))) + r")(?!\w)")
@@ -352,7 +354,7 @@ def write_page(name, video, cues, transcript, chapters, checkpoints):
 <p class="muted">Read more: {sources}</p>
 <details><summary>Transcript (select a line to jump to it)</summary><div class="transcript">{words}</div></details>
 </main>
-<script>window.LESSON = {data};</script><script>{read("lang.js")}</script><script>{read("lesson.js")}</script><script>{read("player.js")}</script>
+<script>window.LESSON = {data};</script><script>{read("lang.js")}</script><script>{read("lesson.js")}</script><script>{read("player.js")}</script><script src="../../offline.js"></script>
 </body></html>
 """, encoding="utf-8")
 

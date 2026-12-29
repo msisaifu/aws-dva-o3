@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messaging: SQS, SNS, EventBridge, Kinesis and Step Functions</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/messaging">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Messaging: SQS, SNS, EventBridge, Kinesis and Step Functions</h1>
+<div class="stage"><div>
+<video id="video" src="messaging.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="B"><h3>Question 1</h3><p>A worker takes about three minutes to process each message from an SQS standard queue that uses the default settings. Many messages are processed more than once.</p>
+<p>What should the developer change FIRST?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Turn on long polling for the queue</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Set the visibility timeout to more than three minutes</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Shorten the message retention period</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Add more workers to read from the queue</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The default visibility timeout is 30 seconds, so each message reappears while it is still being processed. Long polling reduces empty responses. Shorter retention could lose messages. More workers would pick up the duplicates even sooner.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="D"><h3>Question 2</h3><p>A company publishes each new order once. Billing, shipping and analytics must each receive every order and process it at their own speed, even after being offline for an hour.</p>
+<p>Which design should the developer use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. One SQS queue that is shared by the three services</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A Lambda function that calls the three services in turn</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. One FIFO queue with a message group for each service</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. An SNS topic with a separate SQS queue for each service</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SNS sends a copy to each queue, and each queue holds its messages until its service is ready. Services that share one queue, standard or FIFO, compete for messages, so each order normally reaches only one of them. Calling the services in turn ties them together, so one failure affects the others.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="A"><h3>Question 3</h3><p>A sports application receives a constant flow of player positions. Three applications read the same data, and a new one must be able to process yesterday&#x27;s data again in order.</p>
+<p>Which service should the developer use?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Amazon Kinesis Data Streams</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Amazon SQS with a FIFO queue</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Amazon SNS with a filter policy</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. AWS Step Functions with an Express workflow</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A data stream keeps records for a set time, so several applications can read them independently, in order within each shard, and go back over older data. Consumers of a queue share its messages and can&#x27;t replay them once deleted. A standard SNS topic doesn&#x27;t store messages for later. Step Functions coordinates steps and doesn&#x27;t store a stream.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Which service fits?<span>0:00</span></button></li><li><button type="button" class="seek" data-time="32.36">SQS: work that can wait<span>0:32</span></button></li><li><button type="button" class="seek" data-time="73.4">Queue settings that matter<span>1:13</span></button></li><li><button type="button" class="seek" data-time="105.88">When one message in a batch fails<span>1:45</span></button></li><li><button type="button" class="seek" data-time="142.16">SNS: tell everyone at once<span>2:22</span></button></li><li><button type="button" class="seek" data-time="177.08">EventBridge: route by content<span>2:57</span></button></li><li><button type="button" class="seek" data-time="205.8">Kinesis: streams of data<span>3:25</span></button></li><li><button type="button" class="seek" data-time="252.12">Step Functions: coordinate the steps<span>4:12</span></button></li><li><button type="button" class="seek" data-time="287.64">Recap<span>4:47</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../gemini/day-08-09.html">gemini/day-08-09</a> · <a href="../manus/day-06.html">manus/day-06</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Which service fits?</h3><button type="button" class="line" data-time="0.0">An online shop takes an order. Billing, shipping and analytics all need to know. If the shop calls each one directly, a single slow service holds up everything.</button><button type="button" class="line" data-time="10.68">Messaging services break that link. AWS has several, and the exam loves asking which one fits. Three questions will usually get you there.</button><button type="button" class="line" data-time="20.4">Must the work wait until someone is ready for it?</button><button type="button" class="line" data-time="23.6">Do several systems need the same message?</button><button type="button" class="line" data-time="26.64">And does the data need to be replayed, or do the steps need to be coordinated?</button><h3>SQS: work that can wait</h3><button type="button" class="line" data-time="32.36">SQS is a queue. Messages wait there until a consumer is ready, for up to fourteen days.</button><button type="button" class="line" data-time="39.48">When a consumer receives a message, SQS hides it from everyone else for a while. That&#x27;s the visibility timeout, and it&#x27;s thirty seconds by default.</button><button type="button" class="line" data-time="48.64">The consumer does its work.</button><button type="button" class="line" data-time="51.0">When it finishes, it must delete the message. Receiving a message doesn&#x27;t remove it.</button><button type="button" class="line" data-time="56.52">If the consumer crashes, or takes too long, the message appears again and someone else picks it up.</button><button type="button" class="line" data-time="62.32">So if messages are being processed twice, the visibility timeout is probably shorter than the work. Make it longer, and make sure that processing a message twice does no harm.</button><h3>Queue settings that matter</h3><button type="button" class="line" data-time="73.4">Three settings come up all the time.</button><button type="button" class="line" data-time="76.4">Long polling waits up to twenty seconds for a message to arrive. If the question mentions a high cost from empty responses, this is the answer.</button><button type="button" class="line" data-time="85.2">A FIFO queue keeps messages in order, and removes duplicates. Order is kept within a message group. So give each customer their own group, and different customers can be processed at the same time.</button><button type="button" class="line" data-time="97.32">And a dead-letter queue catches messages that fail too many times. They stop blocking everyone else, and you can study what went wrong.</button><h3>When one message in a batch fails</h3><button type="button" class="line" data-time="105.88">When Lambda reads from a queue, it takes messages in batches. That raises a good question. What if nine succeed, and one fails?</button><button type="button" class="line" data-time="114.92">By default, if your function throws an error, all ten come back, including the nine that worked.</button><button type="button" class="line" data-time="120.52">To fix that, turn on partial batch responses in the event source mapping.</button><button type="button" class="line" data-time="125.2">Then return the IDs of the messages that failed. Lambda deletes the rest.</button><button type="button" class="line" data-time="130.48">One warning. If you catch an error, log it and return normally, Lambda thinks that everything worked. The failed message is deleted, and it never reaches the dead-letter queue.</button><h3>SNS: tell everyone at once</h3><button type="button" class="line" data-time="142.16">A queue gives each message to one consumer. But our order has to reach three services. That&#x27;s what SNS is for.</button><button type="button" class="line" data-time="150.4">You publish the message once, to a topic.</button><button type="button" class="line" data-time="153.32">SNS pushes a copy to every subscriber.</button><button type="button" class="line" data-time="156.64">And here&#x27;s the pattern to remember. Subscribe a separate queue for each service. This is called fan-out. If shipping is offline, its messages wait safely, and billing doesn&#x27;t notice.</button><button type="button" class="line" data-time="168.36">If a subscriber wants only some of the messages, add a filter policy to its subscription. The publisher doesn&#x27;t have to change.</button><h3>EventBridge: route by content</h3><button type="button" class="line" data-time="177.08">EventBridge also sends events to several places, but it&#x27;s smarter about where they go.</button><button type="button" class="line" data-time="183.36">You write rules that look inside the event. For example, send orders over five hundred dollars to the fraud team.</button><button type="button" class="line" data-time="190.32">It receives events from AWS services, and from software partners. If you see either of those in a question, think of EventBridge.</button><button type="button" class="line" data-time="198.92">It can also keep an archive, and replay past events. That&#x27;s very useful after you&#x27;ve fixed a bug.</button><h3>Kinesis: streams of data</h3><button type="button" class="line" data-time="205.8">Now think bigger: clicks on a website, or readings from thousands of sensors, arriving all the time. That&#x27;s streaming data, and it belongs in Kinesis.</button><button type="button" class="line" data-time="215.72">Data Streams keeps records for a day by default, and for up to a year. Several applications can read the same data, each at its own position, and go back to replay it.</button><button type="button" class="line" data-time="226.24">Data Firehose simply delivers the data somewhere, such as S3, with no consumer code to write.</button><button type="button" class="line" data-time="232.64">In a data stream, the consumers normally share the read throughput of each shard. If they start falling behind, enhanced fan-out gives each one its own.</button><button type="button" class="line" data-time="241.76">Each shard accepts one megabyte, or one thousand records, every second. A partition key picks the shard, so choose one with plenty of different values.</button><h3>Step Functions: coordinate the steps</h3><button type="button" class="line" data-time="252.12">Sometimes you don&#x27;t need to send a message. You need to run several steps in order, with retries, choices and error handling. Step Functions does that for you.</button><button type="button" class="line" data-time="262.56">There are two types. A Standard workflow can run for up to a year. An Express workflow stops at five minutes.</button><button type="button" class="line" data-time="270.12">Only a Standard workflow can pause and wait for something outside, such as a manager&#x27;s approval.</button><button type="button" class="line" data-time="276.16">So choose Standard for long processes that you need to track, and Express for large numbers of short tasks.</button><button type="button" class="line" data-time="282.6">You can&#x27;t switch type later, so decide before you create it.</button><h3>Recap</h3><button type="button" class="line" data-time="287.64">Here&#x27;s the short version.</button><button type="button" class="line" data-time="290.24">SQS holds work until someone is ready. SNS tells everyone at once. Put them together for fan-out.</button><button type="button" class="line" data-time="297.84">EventBridge routes events by what&#x27;s inside them.</button><button type="button" class="line" data-time="301.12">Kinesis handles streams that you can replay, and Step Functions coordinates a process from start to finish.</button><button type="button" class="line" data-time="307.84">Next time you read a scenario, look for those words before you look at the answers. Then try the fan-out lab in your study guide, and send one bad message to see where it ends up.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 2.42, "text": "An online shop takes an order."}, {"start": 2.7, "end": 5.238666666666667, "text": "Billing, shipping and analytics all need\nto know."}, {"start": 5.518666666666666, "end": 10.212, "text": "If the shop calls each one directly, a\nsingle slow service holds up everything."}, {"start": 10.78, "end": 12.956, "text": "Messaging services break that link."}, {"start": 13.236, "end": 17.353333333333335, "text": "AWS has several, and the exam loves asking\nwhich one fits."}, {"start": 17.633333333333333, "end": 19.916, "text": "Three questions will usually get you\nthere."}, {"start": 20.5, "end": 23.124, "text": "Must the work wait until someone is ready\nfor it?"}, {"start": 23.700000000000003, "end": 26.153333333333336, "text": "Do several systems need the same message?"}, {"start": 26.740000000000002, "end": 31.156000000000002, "text": "And does the data need to be replayed, or\ndo the steps need to be coordinated?"}, {"start": 32.86, "end": 34.50266666666666, "text": "SQS is a queue."}, {"start": 34.782666666666664, "end": 39.028, "text": "Messages wait there until a consumer is\nready, for up to fourteen days."}, {"start": 39.58, "end": 44.166666666666664, "text": "When a consumer receives a message, SQS\nhides it from everyone else for a while."}, {"start": 44.446666666666665, "end": 48.18, "text": "That's the visibility timeout, and it's\nthirty seconds by default."}, {"start": 48.74, "end": 50.510666666666665, "text": "The consumer does its work."}, {"start": 51.1, "end": 53.510666666666665, "text": "When it finishes, it must delete the\nmessage."}, {"start": 53.79066666666667, "end": 56.03066666666667, "text": "Receiving a message doesn't remove it."}, {"start": 56.620000000000005, "end": 58.91333333333334, "text": "If the consumer crashes, or takes too\nlong,"}, {"start": 58.913333333333334, "end": 61.846666666666664, "text": "the message appears again and someone else\npicks it up."}, {"start": 62.42, "end": 64.7494693877551, "text": "So if messages are being processed twice,"}, {"start": 64.7494693877551, "end": 67.988, "text": "the visibility timeout is probably shorter\nthan the work."}, {"start": 68.268, "end": 72.21466666666667, "text": "Make it longer, and make sure that\nprocessing a message twice does no harm."}, {"start": 73.9, "end": 75.94800000000001, "text": "Three settings come up all the time."}, {"start": 76.5, "end": 79.91333333333333, "text": "Long polling waits up to twenty seconds\nfor a message to arrive."}, {"start": 80.19333333333334, "end": 84.71600000000001, "text": "If the question mentions a high cost from\nempty responses, this is the answer."}, {"start": 85.3, "end": 89.11866666666667, "text": "A FIFO queue keeps messages in order, and\nremoves duplicates."}, {"start": 89.39866666666667, "end": 91.44666666666667, "text": "Order is kept within a message group."}, {"start": 91.72666666666667, "end": 93.75333333333334, "text": "So give each customer their own group,"}, {"start": 93.75333333333333, "end": 96.84666666666666, "text": "and different customers can be processed\nat the same time."}, {"start": 97.41999999999999, "end": 101.00399999999999, "text": "And a dead-letter queue catches messages\nthat fail too many times."}, {"start": 101.28399999999999, "end": 104.67599999999999, "text": "They stop blocking everyone else, and you\ncan study what went wrong."}, {"start": 106.38, "end": 109.81466666666667, "text": "When Lambda reads from a queue, it takes\nmessages in batches."}, {"start": 110.09466666666667, "end": 111.908, "text": "That raises a good question."}, {"start": 112.18799999999999, "end": 114.44933333333333, "text": "What if nine succeed, and one fails?"}, {"start": 115.02, "end": 117.40484210526316, "text": "By default, if your function throws an\nerror,"}, {"start": 117.40484210526316, "end": 120.05466666666666, "text": "all ten come back, including the nine that\nworked."}, {"start": 120.61999999999999, "end": 124.716, "text": "To fix that, turn on partial batch\nresponses in the event source mapping."}, {"start": 125.3, "end": 128.052, "text": "Then return the IDs of the messages that\nfailed."}, {"start": 128.332, "end": 129.99599999999998, "text": "Lambda deletes the rest."}, {"start": 130.57999999999998, "end": 131.66799999999998, "text": "One warning."}, {"start": 131.94799999999998, "end": 134.6085363984674, "text": "If you catch an error, log it and return\nnormally,"}, {"start": 134.60853639846744, "end": 136.57733333333334, "text": "Lambda thinks that everything worked."}, {"start": 136.85733333333332, "end": 140.95333333333332, "text": "The failed message is deleted, and it\nnever reaches the dead-letter queue."}, {"start": 142.66, "end": 145.24133333333333, "text": "A queue gives each message to one\nconsumer."}, {"start": 145.52133333333333, "end": 147.84666666666666, "text": "But our order has to reach three services."}, {"start": 148.12666666666667, "end": 149.91866666666667, "text": "That's what SNS is for."}, {"start": 150.5, "end": 152.868, "text": "You publish the message once, to a topic."}, {"start": 153.42, "end": 156.15066666666667, "text": "SNS pushes a copy to every subscriber."}, {"start": 156.73999999999998, "end": 158.51066666666665, "text": "And here's the pattern to remember."}, {"start": 158.79066666666665, "end": 161.15866666666665, "text": "Subscribe a separate queue for each\nservice."}, {"start": 161.43866666666665, "end": 162.99599999999998, "text": "This is called fan-out."}, {"start": 163.27599999999998, "end": 167.884, "text": "If shipping is offline, its messages wait\nsafely, and billing doesn't notice."}, {"start": 168.46, "end": 171.26436363636364, "text": "If a subscriber wants only some of the\nmessages,"}, {"start": 171.26436363636364, "end": 173.60133333333334, "text": "add a filter policy to its subscription."}, {"start": 173.88133333333334, "end": 175.88666666666668, "text": "The publisher doesn't have to change."}, {"start": 177.58, "end": 180.5676705882353, "text": "EventBridge also sends events to several\nplaces,"}, {"start": 180.5676705882353, "end": 182.87066666666666, "text": "but it's smarter about where they go."}, {"start": 183.46, "end": 185.84933333333333, "text": "You write rules that look inside the\nevent."}, {"start": 186.12933333333334, "end": 189.84133333333332, "text": "For example, send orders over five hundred\ndollars to the fraud team."}, {"start": 190.42, "end": 194.89999999999998, "text": "It receives events from AWS services, and\nfrom software partners."}, {"start": 195.18, "end": 198.46533333333335, "text": "If you see either of those in a question,\nthink of EventBridge."}, {"start": 199.01999999999998, "end": 201.96399999999997, "text": "It can also keep an archive, and replay\npast events."}, {"start": 202.244, "end": 204.612, "text": "That's very useful after you've fixed a\nbug."}, {"start": 206.3, "end": 208.50272053872055, "text": "Now think bigger: clicks on a website,"}, {"start": 208.50272053872055, "end": 212.03866666666667, "text": "or readings from thousands of sensors,\narriving all the time."}, {"start": 212.31866666666667, "end": 215.24133333333333, "text": "That's streaming data, and it belongs in\nKinesis."}, {"start": 215.82, "end": 219.916, "text": "Data Streams keeps records for a day by\ndefault, and for up to a year."}, {"start": 220.196, "end": 222.77486315789474, "text": "Several applications can read the same\ndata,"}, {"start": 222.77486315789474, "end": 225.764, "text": "each at its own position, and go back to\nreplay it."}, {"start": 226.34, "end": 229.45327536231883, "text": "Data Firehose simply delivers the data\nsomewhere,"}, {"start": 229.45327536231886, "end": 232.18533333333335, "text": "such as S3, with no consumer code to\nwrite."}, {"start": 232.73999999999998, "end": 236.89999999999998, "text": "In a data stream, the consumers normally\nshare the read throughput of each shard."}, {"start": 237.17999999999998, "end": 241.27599999999998, "text": "If they start falling behind, enhanced\nfan-out gives each one its own."}, {"start": 241.85999999999999, "end": 246.16933333333333, "text": "Each shard accepts one megabyte, or one\nthousand records, every second."}, {"start": 246.44933333333333, "end": 250.908, "text": "A partition key picks the shard, so choose\none with plenty of different values."}, {"start": 252.62, "end": 255.00933333333333, "text": "Sometimes you don't need to send a\nmessage."}, {"start": 255.28933333333333, "end": 259.79066666666665, "text": "You need to run several steps in order,\nwith retries, choices and error handling."}, {"start": 260.0706666666667, "end": 262.0973333333333, "text": "Step Functions does that for you."}, {"start": 262.66, "end": 264.0253333333334, "text": "There are two types."}, {"start": 264.30533333333335, "end": 266.908, "text": "A Standard workflow can run for up to a\nyear."}, {"start": 267.188, "end": 269.6413333333333, "text": "An Express workflow stops at five minutes."}, {"start": 270.22, "end": 272.92192280701755, "text": "Only a Standard workflow can pause and\nwait for"}, {"start": 272.92192280701755, "end": 275.6813333333333, "text": "something outside, such as a manager's\napproval."}, {"start": 276.26000000000005, "end": 279.6483773584906, "text": "So choose Standard for long processes that\nyou need to track,"}, {"start": 279.64837735849056, "end": 282.148, "text": "and Express for large numbers of short\ntasks."}, {"start": 282.70000000000005, "end": 286.4333333333334, "text": "You can't switch type later, so decide\nbefore you create it."}, {"start": 288.14, "end": 289.78266666666667, "text": "Here's the short version."}, {"start": 290.34000000000003, "end": 292.92133333333334, "text": "SQS holds work until someone is ready."}, {"start": 293.20133333333337, "end": 295.2706666666667, "text": "SNS tells everyone at once."}, {"start": 295.5506666666667, "end": 297.3853333333334, "text": "Put them together for fan-out."}, {"start": 297.94, "end": 300.64933333333335, "text": "EventBridge routes events by what's inside\nthem."}, {"start": 301.22, "end": 303.7791949685535, "text": "Kinesis handles streams that you can\nreplay,"}, {"start": 303.77919496855344, "end": 307.38533333333334, "text": "and Step Functions coordinates a process\nfrom start to finish."}, {"start": 307.94, "end": 309.59463414634143, "text": "Next time you read a scenario,"}, {"start": 309.59463414634143, "end": 312.4626666666666, "text": "look for those words before you look at\nthe answers."}, {"start": 312.74266666666665, "end": 315.3060709219858, "text": "Then try the fan-out lab in your study\nguide,"}, {"start": 315.3060709219858, "end": 318.0973333333333, "text": "and send one bad message to see where it\nends up."}], "checkpoints": [{"time": 142.16, "number": 1}, {"time": 205.8, "number": 2}, {"time": 287.64, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

@@ -11,6 +11,8 @@ import time
 import webbrowser
 from pathlib import Path
 
+import offline
+
 STUDY = Path(__file__).resolve().parent
 PROJECT = STUDY.parent
 sys.dont_write_bytecode = True
@@ -306,7 +308,7 @@ def render(path, track, lesson, english=None):
 <main><p class="muted">DVA-C03 · {track.capitalize()} {text["track"]}</p><h1>{title}</h1>
 {main}</main>
 </div>
-<script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script>
+<script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script><script src="../../offline.js"></script>
 </body>
 </html>
 """
@@ -365,7 +367,8 @@ def write_index():
             bangla = page.with_suffix(".bn.html")
             rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
         tabs.append((track, track.capitalize(), rows, f"<code>/{track} day-1</code>"))
-    videos = [f"<li>{both(entry(p), entry(p) + english_only)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]
+    save = lambda p: f' <button type="button" class="save" data-save="study/video/{p.stem}.mp4" hidden></button>'
+    videos = [f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]
     tabs.append(("videos", both("Videos", "ভিডিও"), videos, "<code>/video lambda</code>"))
     buttons = "".join(f'<button type="button" role="tab" id="tab-{key}" aria-controls="panel-{key}">{label}</button>'
                       for key, label, _, _ in tabs)
@@ -379,8 +382,9 @@ def write_index():
 <body><header><a href="../index.html">{both("Home", "হোম")}</a>{language_switch("#", "#", "en")}</header>
 <div class="layout single"><main><h1>{both("DVA-C03 study lessons", "DVA-C03 পাঠসমূহ")}</h1>
 <div role="tablist" aria-label="Lessons / পাঠ">{buttons}</div>
-{panels}</main></div><script>{read("lang.js")}</script><script>{read("tabs.js")}</script></body></html>
+{panels}</main></div><script>{read("lang.js")}</script><script>{read("tabs.js")}</script><script src="../offline.js"></script></body></html>
 """, encoding="utf-8")
+    offline.write()
 
 
 # ---------- Commands ----------
