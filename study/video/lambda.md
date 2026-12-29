@@ -1,6 +1,6 @@
 # AWS Lambda: how it runs, fails and scales
 
-**Sources:** gemini/day-03.md, manus/day-03.md
+**Sources:** labs/lambda.md, gemini/day-03.md, manus/day-03.md
 
 ## Three questions that unlock Lambda
 

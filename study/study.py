@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan and build study lessons for the manus and gemini tracks."""
+"""Plan and build study lessons for the manus and gemini tracks, and the hands-on labs."""
 import argparse
 import html
 import re
@@ -20,12 +20,17 @@ sys.path.insert(0, str(PROJECT / "mock-exams"))
 from build import parse_question  # noqa: E402  Lessons and mock exams share one question format.
 
 REQUIRED = ["Objectives", "Exam traps and keywords", "Flashcards", "Sources"]
+REQUIRED_LAB = ["Objectives", "Clean up", "Flashcards", "Sources"]
+# Lessons that have a full lab get a link to it in the header.
+# Every lab is written in these three languages, in this order.
+CODE = {"python": "Python", "node": "Node.js", "rust": "Rust"}
+LABS = {"gemini/day-03": "lambda", "manus/day-03": "lambda"}
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
-    "en": {"all": "All lessons", "track": "track", "contents": "Contents", "question": "Question",
+    "en": {"all": "All lessons", "lab": "Hands-on lab", "code": "Code", "track": "track", "contents": "Contents", "question": "Question",
            "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
-    "bn": {"all": "সব পাঠ", "track": "ট্র্যাক", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+    "bn": {"all": "সব পাঠ", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "Clean up": "পরিষ্কার করা", "track": "ট্র্যাক", "contents": "সূচিপত্র", "question": "প্রশ্ন",
            "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
            "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
            "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
@@ -122,7 +127,7 @@ def table(lines):
     return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-BLOCK_START = re.compile(r"```|#{1,6} |\||> |- |\d+\. ")
+BLOCK_START = re.compile(r"```|:::|#{1,6} |\||> |- |\d+\. ")
 
 
 def markdown(text):
@@ -145,7 +150,13 @@ def markdown(text):
             body = take(r"(?!```)")
             i += 1
             out.append(flow(body) if line[3:].strip() == "flow"
-                       else f"<pre><code>{html.escape(chr(10).join(body))}</code></pre>")
+                       else f"<pre{' class=output' if line[3:].strip() == 'text' else ''}><code>{html.escape(chr(10).join(body))}</code></pre>")
+        elif match := re.match(r"::: ?(python|node|rust)$", line):  # A part for one programming language.
+            i += 1
+            body = take(r"(?!:::$)")
+            i += 1
+            out.append(f'<div class="code-part" data-code="{match.group(1)}"><p class="code-name">{CODE[match.group(1)]}</p>'
+                       f'{markdown(chr(10).join(body))}</div>')
         elif match := re.match(r"(#{1,6}) (.+)", line):
             level = len(match.group(1))
             out.append(f"<h{level}>{inline(match.group(2))}</h{level}>")
@@ -192,9 +203,11 @@ def parse_lesson(path):
         errors.append("the first line must be '# title'")
     chunks = re.split(r"^## (.+)$", parts[0], flags=re.M)
     sections = [(name.strip(), body.strip()) for name, body in zip(chunks[1::2], chunks[2::2])]
-    for name in REQUIRED:
+    for name in REQUIRED_LAB if path.parent.name == "labs" else REQUIRED:
         if name not in dict(sections):
             errors.append(f"missing section '## {name}'")
+    if path.parent.name == "labs":
+        errors += check_languages(parts[0])
     if parts[0].count("\n```") % 2:
         errors.append("a code block is not closed")
     for line in dict(sections).get("Flashcards", "").splitlines():
@@ -210,6 +223,22 @@ def parse_lesson(path):
         "cards": cards,
         "questions": questions,
     }, errors
+
+
+def check_languages(text):
+    """Each step with code for one language must have it for all three."""
+    errors = []
+    markers = re.findall(r"^:::.*$", text, re.M)
+    names = [m[3:].strip() for m in markers]
+    if not names:
+        errors.append("a lab needs '::: python', '::: node' and '::: rust' parts")
+    if names != ["python", "", "node", "", "rust", ""] * (len(names) // 6) or len(names) % 6:
+        errors.append("language parts must come in threes, each closed with ':::': python, node, rust")
+    for block in re.split(r"^#{2,3} .*$", text, flags=re.M):
+        count = [len(re.findall(rf"^::: ?{name}$", block, re.M)) for name in CODE]
+        if len(set(count)) > 1:
+            errors.append(f"a step doesn't cover every language: {block.strip()[:60]!r}")
+    return errors
 
 
 def render_cards(cards):
@@ -229,6 +258,7 @@ def compare(english, bangla):
         "list items": lambda t: len(re.findall(r"^(?:- |\d+\. )", t, re.M)),
         "flashcards": lambda t: t.count(" :: "),
         "flow boxes": lambda t: [len(re.split(r"\n| \| ", b.strip())) for b in re.findall(r"^```flow\n(.*?)^```", t, re.M | re.S)],
+        "language parts": lambda t: re.findall(r"^:::.*$", t, re.M),
         "code blocks": lambda t: re.findall(r"^```(?!flow)\w+\n.*?^```", t, re.M | re.S),
         "links": lambda t: re.findall(r"\]\((https?://[^)]+)\)", t),
         "question domains": lambda t: re.findall(r"^\*\*Domain:\*\* (.+)$", t.partition("## Question 1")[2], re.M),
@@ -285,8 +315,16 @@ def render(path, track, lesson, english=None):
         answers = "".join(f'<div class="key"><h3>{text["question"]} {q["number"]}: {", ".join(q["answer"])}</h3>'
                           f'{markdown(q["explanation"])}</div>' for q in lesson["questions"])
         content.append(f'<section class="answer-key"><h2>{text["answers"]}</h2>{answers}</section>')
+    picker = ""
+    if track == "labs":
+        buttons = "".join(f'<button type="button" data-pick="{key}">{name}</button>' for key, name in CODE.items())
+        picker = f'<div class="code-picker" role="group" aria-label="{text["code"]}"><span>{text["code"]}:</span>{buttons}</div>'
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
+    kind = text["lab"] if track == "labs" else f'{track.capitalize()} {text["track"]}'
+    lab = LABS.get(f"{track}/{base}")
+    lab_link = f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}</a>' if lab else ""
+    lab_script = f'<script>{(STUDY / "lab.js").read_text(encoding="utf-8")}</script>' if track == "labs" else ""
     main = f"""{markdown(lesson["intro"])}
 {"".join(content)}"""
     if english:  # Ticks are saved under the English wording, so both languages share progress.
@@ -302,13 +340,13 @@ def render(path, track, lesson, english=None):
 <style>{(STUDY / "lesson.css").read_text(encoding="utf-8")}</style>
 </head>
 <body data-lesson="{track}/{base}">
-<header><a href="../index.html#{track}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a><span id="progress"></span>{switch}</header>
+<header><a href="../index.html#{track}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a>{lab_link}<span id="progress"></span>{switch}</header>
 <div class="layout">
 <nav aria-label="{text["contents"]}"><ol>{toc}</ol></nav>
-<main><p class="muted">DVA-C03 · {track.capitalize()} {text["track"]}</p><h1>{title}</h1>
-{main}</main>
+<main><p class="muted">DVA-C03 · {kind}</p><h1>{title}</h1>
+{picker}{main}</main>
 </div>
-<script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script><script src="../../offline.js"></script>
+<script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script>{lab_script}<script src="../../offline.js"></script>
 </body>
 </html>
 """
@@ -367,6 +405,9 @@ def write_index():
             bangla = page.with_suffix(".bn.html")
             rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
         tabs.append((track, track.capitalize(), rows, f"<code>/{track} day-1</code>"))
+    labs = [f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>"
+            for p in sorted((STUDY / "labs").glob("*.html")) if not p.name.endswith(".bn.html")]
+    tabs.append(("labs", both("Labs", "ল্যাব"), labs, "<code>study.py build labs lambda</code>"))
     save = lambda p: f' <button type="button" class="save" data-save="study/video/{p.stem}.mp4" hidden></button>'
     videos = [f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]
     tabs.append(("videos", both("Videos", "ভিডিও"), videos, "<code>/video lambda</code>"))
@@ -441,13 +482,16 @@ def build(track, chosen, langs, open_after, pdf=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["plan", "build"])
-    parser.add_argument("track", choices=["manus", "gemini"])
-    parser.add_argument("days", nargs="+", help="for example day-1,2,3 or 4-6")
+    parser.add_argument("track", choices=["manus", "gemini", "labs"])
+    parser.add_argument("days", nargs="+", help="for example day-1,2,3 or 4-6; for labs, a name such as lambda")
     parser.add_argument("--open", action="store_true", help="open the result in the browser")
     parser.add_argument("--lang", choices=["en", "bn"], help="build one language only")
     parser.add_argument("--no-pdf", action="store_true", help="update the web pages only")
     args = parser.parse_args()
-    chosen = select(args.track, parse_days(args.days))
+    if args.track == "labs":
+        chosen = [(STUDY / "labs" / f"{name}.md", [], "") for name in args.days]
+    else:
+        chosen = select(args.track, parse_days(args.days))
     if not chosen:
         sys.exit(1)
     if args.command == "plan":
