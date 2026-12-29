@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.13,<3.14"
-# dependencies = ["moto[server,all]>=5.2", "boto3"]
+# dependencies = ["moto[server,all]>=5.2", "boto3", "jsonschema"]
 # ///
 """Run a lab's commands, in Python, Node.js and Rust, against a local AWS simulator.
 
     uv run study/lab.py lambda                    all three languages, in zsh
     uv run study/lab.py lambda --code rust --shell bash
 
-Nothing reaches AWS: the credentials are fake, and curl and sam deploy are replaced.
+Nothing reaches AWS: the credentials are fake, sam deploy is skipped, and curl reaches only the
+small API Gateway in lab_gateway.py.
 Needs the AWS CLI, Node.js and uv. Tools for the tests are kept in ~/.cache/dva-lab:
 - node/ holds the AWS SDK:  npm install @aws-sdk/client-dynamodb @aws-sdk/lib-dynamodb
 - cargo/ and rustup/ hold Rust, installed by rustup-init with CARGO_HOME and RUSTUP_HOME set
@@ -142,7 +143,7 @@ def serve(port):
                    "AWS_LAMBDA_LOG_GROUP_NAME": self.logs_group_name, "AWS_LAMBDA_LOG_STREAM_NAME": "lab",
                    "AWS_LAMBDA_LOG_FORMAT": "JSON", "AWS_LAMBDA_LOG_LEVEL": "INFO",
                    "AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "x", "AWS_ENDPOINT_URL": f"http://localhost:{port}",
-                   "LAB_OPT": str(layer), **self.environment_vars}
+               **self.environment_vars}
             limit = int(self.timeout)
             try:
                 if (task / "bootstrap").exists():
@@ -166,6 +167,10 @@ def serve(port):
         return json.dumps(reply.get("ok", reply.get("error"))), "error" in reply, logs
 
     models.LambdaFunction._invoke_lambda = invoke
+    import moto.server
+    from lab_gateway import Gateway
+    start = moto.server.run_simple
+    moto.server.run_simple = lambda host, number, app, **options: start(host, number, Gateway(port).wrap(app), **options)
     from moto.server import main as moto_main
     moto_main(["-p", str(port)])
 
@@ -190,7 +195,18 @@ def script_for(text, code):
 
 SHIMS = {
     "sleep": "exit 0",
-    "curl": 'echo "(web request skipped) API_URL=$API_URL"',
+    # Requests to an API go to lab_gateway.py. The signature isn't checked, only whether there is one.
+    "curl": f"""args=()
+for arg in "$@"; do
+  case "$arg" in
+    https://checkip.amazonaws.com*) echo 203.0.113.10; exit;;
+    https://*.execute-api.*.amazonaws.com*) found=yes
+      arg=$(printf %s "$arg" | sed -E "s|https://([a-z0-9]+)[.]execute-api[.][^/]+|$AWS_ENDPOINT_URL/_lab/\\1|");;
+  esac
+  args+=("$arg")
+done
+[ -n "$found" ] || {{ echo "(web request skipped) API_URL=$API_URL"; exit; }}
+exec {shutil.which('curl')} "${{args[@]}}\"""",
     "sam": 'if [ "$1" = validate ]; then exec uvx -q --python 3.13 --from aws-sam-cli sam "$@"; fi\necho "(skipped) sam $*"',
     # The real build makes Linux programs. Tests need programs that run on this computer.
     "cargo": f"""set -e
@@ -239,7 +255,7 @@ def run(topic, code, shell, port):
 
 def summary(output):
     """The lines worth reading: step titles, what functions returned, and every error."""
-    keep = re.compile(r'^####|^\{"|rror|usage:|not found|no matches|skipped|\[sam|valid SAM|Unknown|^"|panicked')
+    keep = re.compile(r'^####|^HTTP |^x-version|^access-control|^\{"|rror|usage:|not found|no matches|skipped|\[sam|valid SAM|Unknown|^"|panicked')
     return "\n".join(line[:260] for line in output.read_text().splitlines() if keep.search(line))
 
 

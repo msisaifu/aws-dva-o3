@@ -1,6 +1,6 @@
 # Amazon API Gateway: choose, secure, troubleshoot
 
-**Sources:** gemini/day-04.md, manus/day-04.md
+**Sources:** labs/api-gateway.md, gemini/day-04.md, manus/day-04.md
 
 ## The front door to your application
 

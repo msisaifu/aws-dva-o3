@@ -44,6 +44,8 @@ Save this as `app.py`:
 - Keep values that later steps need in `lab.env`. A script started with `./` sees only exported variables.
 - Files are introduced with "Save this as `name`:", straight before the code block. `study/lab.py` depends on those words.
 - To change a line in a saved file, use a command, so that it can be tested.
+- The short `op=…,value=…` form for AWS CLI options can't hold `{` or `}`. Put such values in a JSON file.
+- `curl` calls to an API Gateway address are answered by `study/lab_gateway.py`, a small copy of API Gateway. If a lab needs a feature that it lacks, add it there, following the AWS documentation.
 - Mark sample output as a `text` block. It gets no Copy button.
 
 ## Required sections

@@ -24,7 +24,7 @@ REQUIRED_LAB = ["Objectives", "Clean up", "Flashcards", "Sources"]
 # Lessons that have a full lab get a link to it in the header.
 # Every lab is written in these three languages, in this order.
 CODE = {"python": "Python", "node": "Node.js", "rust": "Rust"}
-LABS = {"gemini/day-03": "lambda", "manus/day-03": "lambda"}
+LABS = {"gemini/day-03": "lambda", "manus/day-03": "lambda", "gemini/day-04": "api-gateway", "manus/day-04": "api-gateway"}
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
