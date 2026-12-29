@@ -8,6 +8,10 @@
   let state = null;
   let exam = null;
   let confirming = false;
+  let view = home;
+
+  // Interface text in the selected language. Questions stay in English, like the real exam.
+  const t = (en, bn) => (document.documentElement.lang === "bn" ? bn : en);
 
   // Text is always inserted as text nodes, so question content can't inject HTML.
   function el(tag, props = {}, ...children) {
@@ -41,7 +45,7 @@
   }
 
   // The fingerprint stops a saved attempt being resumed after its set was edited.
-  const fingerprint = (set) => JSON.stringify(set.questions).length + ":" + set.questions.length;
+  const fingerprint = (set) => JSON.stringify(set.questions, (key, value) => (key === "explanation_bn" ? undefined : value)).length + ":" + set.questions.length;
   const picked = (i) => state.answers[i] || [];
   const isCorrect = (q, i) => [...picked(i)].sort().join() === q.answer.join();
   const answeredCount = () => exam.questions.filter((_, i) => picked(i).length).length;
@@ -62,8 +66,9 @@
     app.replaceChildren(...nodes.filter(Boolean));
   }
 
-  function go(view) {
+  function go(next) {
     confirming = false;
+    view = next;
     view();
     window.scrollTo(0, 0);
     app.focus({ preventScroll: true });
@@ -94,20 +99,20 @@
     tick();
     const saved = load();
     const setSelect = el("select", {}, ...data.exams.map((e) =>
-      el("option", { value: e.id, selected: e.id === data.selected }, `${e.title} (${e.questions.length} questions)`)));
+      el("option", { value: e.id, selected: e.id === data.selected }, `${e.title} (${t(`${e.questions.length} questions`, `${e.questions.length}টি প্রশ্ন`)})`)));
     const modeSelect = el("select", {},
-      el("option", { value: "exam" }, "Exam: timed, answers at the end"),
-      el("option", { value: "practice" }, "Practice: untimed, check each answer"));
+      el("option", { value: "exam" }, t("Exam: timed, answers at the end", "পরীক্ষা: সময় ধরে, শেষে উত্তর")),
+      el("option", { value: "practice" }, t("Practice: untimed, check each answer", "অনুশীলন: সময়সীমা নেই, প্রতিটি উত্তর যাচাই")));
     show(
-      el("h1", {}, "Choose a mock exam"),
+      el("h1", {}, t("Choose a mock exam", "একটি মক পরীক্ষা বেছে নিন")),
       saved && el("div", { className: "card row" },
-        el("span", {}, saved.finished ? "Your last attempt is saved." : "You have an unfinished attempt. Starting a new one replaces it."),
-        el("button", { onclick: () => resume(saved) }, saved.finished ? "View results" : "Resume")),
+        el("span", {}, saved.finished ? t("Your last attempt is saved.", "আপনার শেষ পরীক্ষাটি সংরক্ষিত আছে।") : t("You have an unfinished attempt. Starting a new one replaces it.", "আপনার একটি অসমাপ্ত পরীক্ষা আছে। নতুন শুরু করলে সেটি মুছে যাবে।")),
+        el("button", { onclick: () => resume(saved) }, saved.finished ? t("View results", "ফলাফল দেখুন") : t("Resume", "আবার শুরু করুন"))),
       el("div", { className: "card" },
-        el("label", { className: "field" }, "Question set", setSelect),
-        el("label", { className: "field" }, "Mode", modeSelect),
-        el("button", { className: "primary", onclick: () => start(setSelect.value, modeSelect.value) }, "Start")),
-      el("p", { className: "muted" }, "Exam mode allows two minutes a question, the same pace as the real exam."));
+        el("label", { className: "field" }, t("Question set", "প্রশ্নের সেট"), setSelect),
+        el("label", { className: "field" }, t("Mode", "ধরন"), modeSelect),
+        el("button", { className: "primary", onclick: () => start(setSelect.value, modeSelect.value) }, t("Start", "শুরু করুন"))),
+      el("p", { className: "muted" }, t("Exam mode allows two minutes a question, the same pace as the real exam.", "পরীক্ষায় প্রতি প্রশ্নে দুই মিনিট, আসল পরীক্ষার মতোই। প্রশ্নগুলো ইংরেজিতে থাকে, ব্যাখ্যা বাংলায়।")));
   }
 
   function optionList(q, i, reveal) {
@@ -116,7 +121,7 @@
       const option = q.options.find((o) => o.id === id);
       const chosen = picked(i).includes(id);
       const correct = q.answer.includes(id);
-      const tag = [chosen && "Your answer", correct && "Correct"].filter(Boolean).join(" · ");
+      const tag = [chosen && t("Your answer", "আপনার উত্তর"), correct && t("Correct", "সঠিক")].filter(Boolean).join(" · ");
       return el("label", { className: "option" + (reveal && correct ? " correct" : reveal && chosen ? " wrong" : "") },
         el("input", {
           type: multiple ? "checkbox" : "radio", name: `q${i}`, value: id, checked: chosen, disabled: reveal,
@@ -140,12 +145,12 @@
   }
 
   function navigator() {
-    return el("nav", { id: "nav", className: "nav", "aria-label": "Questions" },
+    return el("nav", { id: "nav", className: "nav", "aria-label": t("Questions", "প্রশ্নসমূহ") },
       ...exam.questions.map((_, i) => {
         const status = [picked(i).length && "answered", state.flags[i] && "flagged"].filter(Boolean);
         const button = el("button", {
           className: status.join(" "),
-          "aria-label": [`Question ${i + 1}`, ...status].join(", "),
+          "aria-label": [t(`Question ${i + 1}`, `প্রশ্ন ${i + 1}`), picked(i).length && t("answered", "উত্তর দেওয়া"), state.flags[i] && t("flagged", "চিহ্নিত")].filter(Boolean).join(", "),
           onclick: () => move(i),
         }, String(i + 1));
         if (i === state.current) button.setAttribute("aria-current", "true");
@@ -163,8 +168,8 @@
     const right = isCorrect(q, i);
     return el("div", {},
       el("p", { className: right ? "good" : "bad" },
-        el("strong", {}, right ? "Correct" : picked(i).length ? "Incorrect" : "Not answered")),
-      ...rich(q.explanation));
+        el("strong", {}, right ? t("Correct", "সঠিক") : picked(i).length ? t("Incorrect", "ভুল") : t("Not answered", "উত্তর দেওয়া হয়নি"))),
+      ...rich(t(q.explanation, q.explanation_bn || q.explanation)));
   }
 
   function question() {
@@ -176,26 +181,26 @@
     const left = exam.questions.length - answeredCount();
     show(
       el("div", { className: "card" },
-        el("p", { className: "muted" }, `Question ${i + 1} of ${exam.questions.length}` + (practice ? ` · ${q.domain}` : "")),
+        el("p", { className: "muted" }, t(`Question ${i + 1} of ${exam.questions.length}`, `প্রশ্ন ${i + 1} / ${exam.questions.length}`) + (practice ? ` · ${q.domain}` : "")),
         ...rich(q.stem),
         ...optionList(q, i, reveal),
         reveal ? explanation(q, i) : null),
       el("div", { className: "row" },
-        el("button", { disabled: i === 0, onclick: () => move(i - 1) }, "Previous"),
+        el("button", { disabled: i === 0, onclick: () => move(i - 1) }, t("Previous", "আগের")),
         practice && !reveal ? el("button", {
           id: "check", disabled: picked(i).length !== q.answer.length,
           onclick: () => { state.checked[i] = true; save(); question(); },
-        }, "Check answer") : null,
-        el("button", { className: "primary", disabled: last, onclick: () => move(i + 1) }, "Next"),
+        }, t("Check answer", "উত্তর যাচাই করুন")) : null,
+        el("button", { className: "primary", disabled: last, onclick: () => move(i + 1) }, t("Next", "পরের")),
         el("button", {
           "aria-pressed": String(Boolean(state.flags[i])),
           onclick: () => { state.flags[i] = !state.flags[i]; save(); question(); },
-        }, state.flags[i] ? "Remove flag" : "Flag for review"),
-        el("button", { onclick: () => { confirming = true; question(); } }, "Finish")),
+        }, state.flags[i] ? t("Remove flag", "চিহ্ন সরান") : t("Flag for review", "পরে দেখার জন্য চিহ্ন দিন")),
+        el("button", { onclick: () => { confirming = true; question(); } }, t("Finish", "শেষ করুন"))),
       confirming && el("div", { className: "card row", role: "alert", style: "margin-top:16px" },
-        el("span", {}, left ? `${left} unanswered. Finish anyway?` : "Finish and see your results?"),
-        el("button", { className: "primary", onclick: finish }, "Finish exam"),
-        el("button", { onclick: () => { confirming = false; question(); } }, "Keep going")),
+        el("span", {}, left ? t(`${left} unanswered. Finish anyway?`, `${left}টি প্রশ্নের উত্তর দেওয়া হয়নি। তবু শেষ করবেন?`) : t("Finish and see your results?", "শেষ করে ফলাফল দেখবেন?")),
+        el("button", { className: "primary", onclick: finish }, t("Finish exam", "পরীক্ষা শেষ করুন")),
+        el("button", { onclick: () => { confirming = false; question(); } }, t("Keep going", "চালিয়ে যান"))),
       navigator());
   }
 
@@ -221,25 +226,25 @@
     function draw() {
       review.replaceChildren(...exam.questions.flatMap((q, i) =>
         missedOnly.checked && isCorrect(q, i) ? [] : [el("div", { className: "card" },
-          el("p", { className: "muted" }, `Question ${i + 1} · ${q.domain} · ${q.topic}`),
+          el("p", { className: "muted" }, `${t("Question", "প্রশ্ন")} ${i + 1} · ${q.domain} · ${q.topic}`),
           ...rich(q.stem), ...optionList(q, i, true), explanation(q, i))]));
     }
     draw();
     show(
-      el("h1", {}, `${exam.title}: results`),
+      el("h1", {}, `${exam.title}: ${t("results", "ফলাফল")}`),
       el("div", { className: "card" },
         el("p", { className: "score" }, `${percent}%`),
-        el("p", {}, `${score} of ${total} correct. ` + (percent >= TARGET ? `You reached the ${TARGET}% practice target.` : `The practice target is ${TARGET}%.`)),
-        el("p", { className: "muted" }, "This is a raw percentage. AWS reports a scaled score from 100 to 1,000, so the two aren't directly comparable."),
+        el("p", {}, t(`${score} of ${total} correct. `, `${total}টির মধ্যে ${score}টি সঠিক। `) + (percent >= TARGET ? t(`You reached the ${TARGET}% practice target.`, `আপনি অনুশীলনের লক্ষ্য ${TARGET}% ছুঁয়েছেন।`) : t(`The practice target is ${TARGET}%.`, `অনুশীলনের লক্ষ্য ${TARGET}%।`))),
+        el("p", { className: "muted" }, t("This is a raw percentage. AWS reports a scaled score from 100 to 1,000, so the two aren't directly comparable.", "এটি সরাসরি শতাংশ। AWS 100 থেকে 1,000-এর মধ্যে scaled score দেয়, তাই দুটি সরাসরি তুলনা করা যায় না।")),
         el("table", {},
-          el("thead", {}, el("tr", {}, el("th", {}, "Domain"), el("th", {}, "Correct"), el("th", {}, "Score"))),
+          el("thead", {}, el("tr", {}, el("th", {}, t("Domain", "বিষয়ক্ষেত্র")), el("th", {}, t("Correct", "সঠিক")), el("th", {}, t("Score", "স্কোর")))),
           el("tbody", {}, ...Object.entries(domains).map(([name, d]) => el("tr", {},
             el("td", {}, name), el("td", {}, `${d.right}/${d.total}`), el("td", {}, `${Math.round((d.right / d.total) * 100)}%`)))))),
       el("div", { className: "row" },
-        el("button", { className: "primary", onclick: () => start(state.examId, state.mode) }, "Retake"),
-        el("button", { onclick: () => go(home) }, "Choose another exam")),
-      el("h2", {}, "Review"),
-      el("label", {}, missedOnly, " Show missed questions only"),
+        el("button", { className: "primary", onclick: () => start(state.examId, state.mode) }, t("Retake", "আবার দিন")),
+        el("button", { onclick: () => go(home) }, t("Choose another exam", "অন্য পরীক্ষা বেছে নিন"))),
+      el("h2", {}, t("Review", "পর্যালোচনা")),
+      el("label", {}, missedOnly, t(" Show missed questions only", " শুধু ভুল হওয়া প্রশ্ন দেখান")),
       review);
   }
 
@@ -250,7 +255,7 @@
     }
     const seconds = Math.max(0, Math.ceil((state.endsAt - Date.now()) / 1000));
     const pad = (n) => String(n).padStart(2, "0");
-    timer.textContent = `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)} left`;
+    timer.textContent = `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)} ${t("left", "বাকি")}`;
     timer.className = seconds < 300 ? "low" : "";
     if (seconds === 0) finish();
   }
@@ -260,5 +265,6 @@
     return;
   }
   setInterval(tick, 1000);
+  window.addEventListener("languagechange-site", () => { tick(); view(); });
   home();
 })();

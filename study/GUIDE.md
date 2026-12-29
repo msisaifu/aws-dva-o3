@@ -7,7 +7,8 @@ Shared instructions for the `/manus` and `/gemini` skills. Run commands from the
 1. **Plan.** Run `python3 study/study.py plan <track> <days>`. It prints each lesson's file, whether it already exists, and the exact source text for those days. If no days were given, ask which ones.
 2. **Write** each lesson marked `NEW` to the path shown. For one marked `EXISTS`, skip writing and just rebuild, unless the user said "refresh" or asked for changes.
 3. **Build.** Run `python3 study/study.py build <track> <days> --open`. This checks the lessons, then writes the interactive `.html` and the `.pdf` beside each `.md`. Fix any errors and run it again.
-4. **Report** the PDF and HTML paths for each lesson, any days without a topic, and anything you couldn't verify.
+4. **Translate.** The site is in English and Bangla. Write each new lesson's `.bn.md` by following `study/BANGLA.md`, and update it when the English changes. Then build again.
+5. **Report** the PDF and HTML paths for each lesson, any days without a topic, and anything you couldn't verify.
 
 For several days, finish and build one lesson before starting the next, so that finished work survives an interruption.
 

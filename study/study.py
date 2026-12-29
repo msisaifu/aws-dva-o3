@@ -18,6 +18,16 @@ sys.path.insert(0, str(PROJECT / "mock-exams"))
 from build import parse_question  # noqa: E402  Lessons and mock exams share one question format.
 
 REQUIRED = ["Objectives", "Exam traps and keywords", "Flashcards", "Sources"]
+# Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
+# so that they can be parsed, and are shown with these labels.
+TEXT = {
+    "en": {"all": "All lessons", "track": "track", "contents": "Contents", "question": "Question",
+           "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
+    "bn": {"all": "সব পাঠ", "track": "ট্র্যাক", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+           "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
+           "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
+           "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
+}
 CHROME = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
@@ -206,18 +216,56 @@ def render_cards(cards):
         f'<span class="back">{inline(back)}</span></button>' for front, back in cards) + "</div>"
 
 
-def render_question(q):
+def compare(english, bangla):
+    """A translation must keep the English lesson's structure, code, links and answers."""
+    errors = []
+    parts = {
+        "sections": lambda t: len(re.findall(r"^## (?!Question)", t, re.M)),
+        "subheadings": lambda t: len(re.findall(r"^### ", t, re.M)),
+        "table rows": lambda t: len(re.findall(r"^\|", t, re.M)),
+        "tasks": lambda t: len(re.findall(r"^- \[ \] ", t, re.M)),
+        "list items": lambda t: len(re.findall(r"^(?:- |\d+\. )", t, re.M)),
+        "flashcards": lambda t: t.count(" :: "),
+        "flow boxes": lambda t: [len(re.split(r"\n| \| ", b.strip())) for b in re.findall(r"^```flow\n(.*?)^```", t, re.M | re.S)],
+        "code blocks": lambda t: re.findall(r"^```(?!flow)\w+\n.*?^```", t, re.M | re.S),
+        "links": lambda t: re.findall(r"\]\((https?://[^)]+)\)", t),
+        "question domains": lambda t: re.findall(r"^\*\*Domain:\*\* (.+)$", t.partition("## Question 1")[2], re.M),
+        "answers": lambda t: re.findall(r"^\*\*Answer:\*\* (.+)$", t, re.M),
+    }
+    for name, count in parts.items():
+        a, b = count(english), count(bangla)
+        if a != b:
+            detail = f": English {a}, Bangla {b}" if not name.startswith(("code", "links")) else ""
+            errors.append(f"{name} differ from the English lesson{detail}")
+    return errors
+
+
+def render_question(q, lang="en"):
+    text = TEXT[lang]
     kind = "checkbox" if len(q["answer"]) > 1 else "radio"
     options = "".join(
         f'<label class="option"><input type="{kind}" name="q{q["number"]}" value="{o["id"]}">'
         f'<span>{o["id"]}. {inline(o["text"])}</span></label>' for o in q["options"])
     return (f'<section class="question" data-answer="{",".join(q["answer"])}">'
-            f'<h3>Question {q["number"]}</h3>{markdown(q["stem"])}{options}'
-            f'<button type="button" class="check" disabled>Check answer</button>'
+            f'<h3>{text["question"]} {q["number"]}</h3>{markdown(q["stem"])}{options}'
+            f'<button type="button" class="check" disabled>{text["check"]}</button>'
             f'<div class="explanation" hidden><p class="verdict" role="status"></p>{markdown(q["explanation"])}</div></section>')
 
 
-def render(path, track, lesson):
+def language_switch(en, bn, lang):
+    link = lambda code, label, href: (f'<a href="{href}" lang="{code}" data-lang="{code}"'
+                                      + (' aria-current="true"' if code == lang else "") + f">{label}</a>")
+    return ('<span class="lang" role="group" aria-label="Language / ভাষা">'
+            + link("en", "English", en) + link("bn", "বাংলা", bn) + "</span>")
+
+
+def render(path, track, lesson, english=None):
+    """Render a lesson page. For a Bangla lesson, pass the parsed English one as well."""
+    base = path.name.split(".")[0]
+    lang = "bn" if english else "en"
+    text = TEXT[lang]
+    label = lambda name: text.get(name, name)
+    switch = language_switch(f"{base}.html", f"{base}.bn.html", lang) if (path.parent / f"{base}.bn.md").exists() else ""
     names = [name for name, _ in lesson["sections"]]
     if lesson["questions"]:
         names.insert(names.index("Sources"), "Practice questions")
@@ -227,33 +275,38 @@ def render(path, track, lesson):
         if name == "Flashcards":
             body = render_cards(lesson["cards"])
         elif name == "Practice questions":
-            body = "".join(map(render_question, lesson["questions"])) + '<p id="quiz-score" class="muted"></p>'
+            body = "".join(render_question(q, lang) for q in lesson["questions"]) + '<p id="quiz-score" class="muted"></p>'
         else:
             body = markdown(bodies[name])
-        content.append(f'<section id="s{number}" class="part"><h2>{inline(name)}</h2>{body}</section>')
+        content.append(f'<section id="s{number}" class="part"><h2>{inline(label(name))}</h2>{body}</section>')
     if lesson["questions"]:  # Printed at the end of the PDF; hidden on screen.
-        answers = "".join(f'<div class="key"><h3>Question {q["number"]}: {", ".join(q["answer"])}</h3>'
+        answers = "".join(f'<div class="key"><h3>{text["question"]} {q["number"]}: {", ".join(q["answer"])}</h3>'
                           f'{markdown(q["explanation"])}</div>' for q in lesson["questions"])
-        content.append(f'<section class="answer-key"><h2>Answers and explanations</h2>{answers}</section>')
-    toc = "".join(f'<li><a href="#s{n}">{inline(name)}</a></li>' for n, name in enumerate(names))
+        content.append(f'<section class="answer-key"><h2>{text["answers"]}</h2>{answers}</section>')
+    toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
+    main = f"""{markdown(lesson["intro"])}
+{"".join(content)}"""
+    if english:  # Ticks are saved under the English wording, so both languages share progress.
+        keys = iter(re.findall(r"^- \[[ x]\] (.+)$", "\n".join(body for _, body in english["sections"]), re.M))
+        plain = lambda t: html.escape(re.sub(r"<[^>]+>", "", html.unescape(inline(t))), quote=True)
+        main = re.sub(r'<input type="checkbox"><span>', lambda _: f'<input type="checkbox" data-key="{plain(next(keys))}"><span>', main)
     return f"""<!DOCTYPE html>
-<html lang="en-AU">
+<html lang="{"bn" if english else "en-AU"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>{(STUDY / "lesson.css").read_text(encoding="utf-8")}</style>
 </head>
-<body data-lesson="{track}/{path.stem}">
-<header><a href="../index.html">All lessons</a><a href="{path.stem}.pdf">PDF</a><span id="progress"></span></header>
+<body data-lesson="{track}/{base}">
+<header><a href="../index.html#{track}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a><span id="progress"></span>{switch}</header>
 <div class="layout">
-<nav aria-label="Contents"><ol>{toc}</ol></nav>
-<main><p class="muted">DVA-C03 · {track.capitalize()} track</p><h1>{title}</h1>
-{markdown(lesson["intro"])}
-{"".join(content)}</main>
+<nav aria-label="{text["contents"]}"><ol>{toc}</ol></nav>
+<main><p class="muted">DVA-C03 · {track.capitalize()} {text["track"]}</p><h1>{title}</h1>
+{main}</main>
 </div>
-<script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script>
+<script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script>
 </body>
 </html>
 """
@@ -291,26 +344,42 @@ def write_pdf(source, target):
     return None
 
 
+def both(en, bn):
+    """The same text in both languages. The page shows the one that is selected."""
+    return f'<span data-l="en">{en}</span><span data-l="bn" lang="bn">{bn}</span>'
+
+
 def write_index():
-    blocks = []
-    for track in ("manus", "gemini"):
+    page_title = lambda path: re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8")).group(1)
+
+    def entry(page):
+        pdf = page.with_suffix(".pdf")
+        link = f' · <a href="{page.parent.name}/{pdf.name}">PDF</a>' if pdf.exists() else ""
+        return f'<a href="{page.parent.name}/{page.name}">{page_title(page)}</a>{link}'
+
+    english_only = ' <span class="muted">(ইংরেজি)</span>'
+    tabs = []
+    for track in ("gemini", "manus"):  # Tab order. The first tab opens by default.
         rows = []
-        for path in sorted((STUDY / track).glob("day-*.html")):
-            title = re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8")).group(1)
-            pdf = path.with_suffix(".pdf")
-            link = f' · <a href="{track}/{pdf.name}">PDF</a>' if pdf.exists() else ""
-            rows.append(f'<li><a href="{track}/{path.name}">{title}</a>{link}</li>')
-        listing = f"<ul>{''.join(rows)}</ul>" if rows else f"<p>No lessons yet. Run <code>/{track} day-1</code>.</p>"
-        blocks.append(f"<section><h2>{track.capitalize()} track</h2>{listing}</section>")
-    videos = "".join(
-        f'<li><a href="video/{path.name}">{re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8")).group(1)}</a></li>'
-        for path in sorted((STUDY / "video").glob("*.html")))
-    blocks.append("<section><h2>Video lessons</h2>"
-                  + (f"<ul>{videos}</ul>" if videos else "<p>No videos yet. Run <code>/video lambda</code>.</p>") + "</section>")
+        for page in sorted(p for p in (STUDY / track).glob("day-*.html") if not p.name.endswith(".bn.html")):
+            bangla = page.with_suffix(".bn.html")
+            rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
+        tabs.append((track, track.capitalize(), rows, f"<code>/{track} day-1</code>"))
+    videos = [f"<li>{both(entry(p), entry(p) + english_only)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]
+    tabs.append(("videos", both("Videos", "ভিডিও"), videos, "<code>/video lambda</code>"))
+    buttons = "".join(f'<button type="button" role="tab" id="tab-{key}" aria-controls="panel-{key}">{label}</button>'
+                      for key, label, _, _ in tabs)
+    panels = "".join(f'<section role="tabpanel" id="panel-{key}" aria-labelledby="tab-{key}">'
+                     + (f"<ul>{''.join(rows)}</ul>" if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
+                     + "</section>" for key, _, rows, command in tabs)
+    read = lambda file: (STUDY / file).read_text(encoding="utf-8")
     (STUDY / "index.html").write_text(f"""<!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DVA-C03 study lessons</title><style>{(STUDY / "lesson.css").read_text(encoding="utf-8")}</style></head>
-<body><div class="layout single"><main><h1>DVA-C03 study lessons</h1>{''.join(blocks)}</main></div></body></html>
+<title>DVA-C03 study lessons</title><style>{read("lesson.css")}</style></head>
+<body><header><a href="../index.html">{both("Home", "হোম")}</a>{language_switch("#", "#", "en")}</header>
+<div class="layout single"><main><h1>{both("DVA-C03 study lessons", "DVA-C03 পাঠসমূহ")}</h1>
+<div role="tablist" aria-label="Lessons / পাঠ">{buttons}</div>
+{panels}</main></div><script>{read("lang.js")}</script><script>{read("tabs.js")}</script></body></html>
 """, encoding="utf-8")
 
 
@@ -319,31 +388,46 @@ def write_index():
 def plan(track, chosen):
     for path, days, source in chosen:
         status = "EXISTS" if path.exists() else "NEW"
-        print(f"\n===== {status}: {path.relative_to(PROJECT)} (Days {', '.join(map(str, days))}) =====\n{source}")
+        bangla = "EXISTS" if path.with_suffix(".bn.md").exists() else "NEW"
+        print(f"\n===== {status}: {path.relative_to(PROJECT)} (Days {', '.join(map(str, days))}; Bangla {bangla}) =====\n{source}")
 
 
-def build(track, chosen, open_after):
+def load(path):
+    """Return (lesson, parsed English lesson or None, errors) for an English or Bangla file."""
+    lesson, errors = parse_lesson(path)
+    if not path.name.endswith(".bn.md"):
+        return lesson, None, errors
+    source = path.with_name(path.name.replace(".bn.md", ".md"))
+    errors += compare(source.read_text(encoding="utf-8"), path.read_text(encoding="utf-8"))
+    return lesson, parse_lesson(source)[0], errors
+
+
+def build(track, chosen, langs, open_after, pdf=True):
     failed, pages = False, []
-    for path, _, _ in chosen:
+    paths = [p for path, _, _ in chosen for p in (path, path.with_suffix(".bn.md"))
+             if (p.name.endswith(".bn.md") and "bn" in langs and p.exists()) or (p == path and "en" in langs)]
+    for path in paths:
         name = path.relative_to(PROJECT)
         if not path.exists():
             print(f"{name}: not written yet")
             failed = True
             continue
-        lesson, errors = parse_lesson(path)
+        lesson, english, errors = load(path)
         if errors:
             print("\n".join(f"{name}: {e}" for e in errors))
             failed = True
             continue
-        page, pdf = path.with_suffix(".html"), path.with_suffix(".pdf")
-        page.write_text(render(path, track, lesson), encoding="utf-8")
+        page, target = path.with_suffix(".html"), path.with_suffix(".pdf")
+        page.write_text(render(path, track, lesson, english), encoding="utf-8")
         pages.append(page)
         print(f"wrote {page.relative_to(PROJECT)}")
-        if problem := write_pdf(page, pdf):
+        if not pdf:
+            continue
+        if problem := write_pdf(page, target):
             print(f"{name}: PDF not updated: {problem}")
             failed = True
         else:
-            print(f"wrote {pdf.relative_to(PROJECT)}")
+            print(f"wrote {target.relative_to(PROJECT)}")
     write_index()
     if open_after and pages:
         webbrowser.open((pages[0] if len(pages) == 1 else STUDY / "index.html").as_uri())
@@ -356,13 +440,15 @@ def main():
     parser.add_argument("track", choices=["manus", "gemini"])
     parser.add_argument("days", nargs="+", help="for example day-1,2,3 or 4-6")
     parser.add_argument("--open", action="store_true", help="open the result in the browser")
+    parser.add_argument("--lang", choices=["en", "bn"], help="build one language only")
+    parser.add_argument("--no-pdf", action="store_true", help="update the web pages only")
     args = parser.parse_args()
     chosen = select(args.track, parse_days(args.days))
     if not chosen:
         sys.exit(1)
     if args.command == "plan":
         plan(args.track, chosen)
-    elif build(args.track, chosen, args.open):
+    elif build(args.track, chosen, [args.lang] if args.lang else ["en", "bn"], args.open, not args.no_pdf):
         sys.exit(1)
 
 

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 6: S3 ও event-driven integration</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="manus/day-06">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-06.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-06.html" lang="en" data-lang="en">English</a><a href="day-06.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা: Amazon S3</a></li><li><a href="#s2">মূল ধারণা: messaging</a></li><li><a href="#s3">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s4">হাতে-কলমে ল্যাব</a></li><li><a href="#s5">ফ্ল্যাশকার্ড</a></li><li><a href="#s6">অনুশীলনী প্রশ্ন</a></li><li><a href="#s7">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 6: S3 ও event-driven integration</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>গতকালের বিষয় ছিল ডেটা সংরক্ষণ। আজকের বিষয় ডেটা এক জায়গা থেকে আরেক জায়গায় পাঠানো: একটি ফাইল আসে, একটি event পাঠানো হয়, আর আলাদা আলাদা component একে অন্যের কথা না জেনেই সাড়া দেয়। পরীক্ষার জন্য মূল দক্ষতা হলো SQS, SNS ও EventBridge-এর মধ্যে সঠিকটি বেছে নেওয়া।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain the S3 features that developers configure"><span>developer-রা S3-র যেসব feature configure করেন, সেগুলো ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a presigned URL and say when it stops working"><span>presigned URL তৈরি করা এবং সেটি কখন কাজ করা বন্ধ করে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Set the visibility timeout, polling and a dead-letter queue for SQS"><span>SQS-এর জন্য visibility timeout, polling ও dead-letter queue সেট করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between SQS, SNS and EventBridge"><span>SQS, SNS ও EventBridge-এর মধ্যে সঠিকটি বেছে নেওয়া</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা: Amazon S3</h2><h3>Object, metadata ও storage</h3>
+<div class="scroll"><table><thead><tr><th>ধারণা</th><th>মূল তথ্য</th></tr></thead><tbody><tr><td>Object key</td><td>prefix-সহ পুরো নাম। সর্বোচ্চ 1,024 byte এবং case-sensitive। S3-তে সত্যিকারের কোনো folder নেই।</td></tr><tr><td>System metadata</td><td>যেমন <code>Content-Type</code></td></tr><tr><td>User metadata</td><td><code>x-amz-meta-</code> দিয়ে শুরু হওয়া header, সর্বোচ্চ 2 KB। এটি বদলাতে হলে object-টি copy করুন।</td></tr><tr><td>Consistency</td><td>নতুন object, overwrite ও delete-এর জন্য strong read-after-write</td></tr><tr><td>Versioning</td><td>default-এ বন্ধ থাকে। একবার চালু করলে suspend করা যায়, কিন্তু সরানো যায় না। সাধারণ delete একটি delete marker যোগ করে।</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Storage class</th><th>কিসের জন্য বেছে নেবেন</th></tr></thead><tbody><tr><td>Standard</td><td>ঘন ঘন access</td></tr><tr><td>Intelligent-Tiering</td><td>access-এর ধরন অজানা বা পরিবর্তনশীল</td></tr><tr><td>Standard-IA, One Zone-IA</td><td>কম access। One Zone এমন ডেটার জন্য, যা আপনি আবার তৈরি করতে পারবেন।</td></tr><tr><td>Glacier classes</td><td>archive, যা ফিরে পেতে millisecond থেকে কয়েক ঘণ্টা পর্যন্ত লাগে</td></tr></tbody></table></div>
+<p><strong>Lifecycle rule</strong> object-কে সস্তা class-এ সরায় অথবা expire করে। পুরোনো version ও অসম্পূর্ণ multipart upload মুছতেও এটি ব্যবহার করুন।</p>
+<h3>Encryption</h3>
+<p>সব নতুন object default হিসেবে <strong>SSE-S3</strong> দিয়ে encrypt হয়।</p>
+<div class="scroll"><table><thead><tr><th>Option</th><th>key কে পরিচালনা করে</th><th>কখন বেছে নেবেন</th></tr></thead><tbody><tr><td>SSE-S3</td><td>S3</td><td>default encryption-ই যথেষ্ট</td></tr><tr><td>SSE-KMS</td><td>AWS KMS</td><td>key policy, auditing বা rotation-এর নিয়ন্ত্রণ দরকার</td></tr><tr><td>DSSE-KMS</td><td>AWS KMS, দুই স্তরে</td><td>compliance-এর জন্য dual-layer encryption বাধ্যতামূলক</td></tr><tr><td>SSE-C</td><td>প্রতিটি request-এর সঙ্গে আপনি key পাঠান</td><td>key আপনার নিজের কাছেই রাখতে হবে। নতুন bucket-এ এটি এখন default হিসেবে block করা থাকে।</td></tr></tbody></table></div>
+<p>SSE-KMS থাকলে object পড়তে <strong><code>kms:Decrypt</code></strong>-ও লাগে। <code>s3:GetObject</code> allow করা থাকলেও request যদি denied হয়, তবে key যাচাই করুন।</p>
+<h3>Multipart upload</h3>
+<p>100 MB থেকে এটি ব্যবহারের কথা ভাবুন। 5 GB-র বেশি হলে এটি বাধ্যতামূলক, কারণ একটি PUT-এ সর্বোচ্চ 5 GB পাঠানো যায়। part-গুলো parallel-এ upload হয়, আর শুধু ব্যর্থ part-গুলোই retry করা হয়।</p>
+<h3>Presigned URL</h3>
+<p>presigned URL একটি object-এর ওপর একটি operation-এর জন্য সাময়িক access দেয়, user-এর AWS credentials ছাড়াই। এটি <strong>যে sign করেছে তার permission</strong> ব্যবহার করে।</p>
+<pre><code>import boto3
+
+s3 = boto3.client(&quot;s3&quot;)
+url = s3.generate_presigned_url(
+    &quot;get_object&quot;,
+    Params={&quot;Bucket&quot;: &quot;amzn-s3-demo-bucket&quot;, &quot;Key&quot;: &quot;reports/december.pdf&quot;},
+    ExpiresIn=300,      # seconds
+)</code></pre>
+<ul><li>CLI বা SDK দিয়ে তৈরি করলে মেয়াদ সর্বোচ্চ <strong>7 দিন</strong>।</li><li>কোনো <strong>role</strong> URL-টি sign করলে, role-এর session শেষ হলেই এটি কাজ করা বন্ধ করে, এমনকি URL-এর মেয়াদ আরও পরে শেষ হওয়ার কথা থাকলেও।</li><li>মেয়াদ শেষ না হওয়া পর্যন্ত এটি বহুবার ব্যবহার করা যায়, এবং যার কাছে URL আছে সে-ই ব্যবহার করতে পারে।</li><li>upload-এর জন্য একটি <code>put_object</code> request sign করুন। ফাইল সরাসরি S3-তে যায়, আপনার API-র ভেতর দিয়ে যায় না।</li></ul></section><section id="s2" class="part"><h2>মূল ধারণা: messaging</h2><h3>কোন service?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>SQS</th><th>SNS</th><th>EventBridge</th></tr></thead><tbody><tr><td>Model</td><td>Queue: consumer নিজে message টেনে নেয় (pull)</td><td>Publish ও subscribe: subscriber-দের কাছে পাঠিয়ে দেয় (push)</td><td>Event bus: rule অনুযায়ী route করে</td></tr><tr><td>প্রতিটি message কে পায়</td><td>একজন consumer</td><td>filter-এ মেলে এমন প্রত্যেক subscriber</td><td>মেলে এমন প্রতিটি rule-এর প্রতিটি target</td></tr><tr><td>message জমা রাখে</td><td>সর্বোচ্চ 14 দিন</td><td>না, শুধু delivery retry করার সময়টুকু</td><td>না, যদি না আপনি event archive করেন</td></tr><tr><td>Filtering</td><td>না</td><td>প্রতিটি subscription-এর জন্য filter policy</td><td>সমৃদ্ধ event pattern</td></tr><tr><td>শক্তি</td><td>buffering ও স্থির গতিতে processing</td><td>বিপুল পরিমাণে fan-out</td><td>AWS, SaaS ও custom event routing</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div>consumer প্রস্তুত না হওয়া পর্যন্ত message-কে কি অপেক্ষা করতে হবে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>SQS</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>content অনুযায়ী routing, অথবা AWS service বা SaaS partner-এর event কি দরকার?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>EventBridge</strong></div><div>না: সাধারণ fan-out-এর জন্য <strong>SNS</strong></div></div></div>
+<p>এগুলো একসঙ্গে ভালো কাজ করে। <strong>SNS থেকে একাধিক SQS queue</strong> হলো প্রচলিত fan-out: প্রতিটি consumer পায় নিজের কপি, নিজের গতি ও নিজের DLQ।</p>
+<h3>SQS-এর মূল বিষয়</h3>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>মান</th><th>উদ্দেশ্য</th></tr></thead><tbody><tr><td>Visibility timeout</td><td>default 30 সেকেন্ড, সর্বোচ্চ 12 ঘণ্টা</td><td>process হওয়ার সময় message-কে লুকিয়ে রাখে</td></tr><tr><td>Long polling</td><td>সর্বোচ্চ 20 সেকেন্ড</td><td>খালি response ও খরচ কমায়</td></tr><tr><td>Retention</td><td>default 4 দিন, 1 মিনিট থেকে 14 দিন</td><td>না পড়া message কত দিন রাখা হবে</td></tr><tr><td>Delay</td><td>সর্বোচ্চ 15 মিনিট</td><td>প্রথম delivery পিছিয়ে দেয়</td></tr><tr><td>Message size</td><td>সর্বোচ্চ 1 MiB</td><td>এর চেয়ে বড় payload S3-তে রাখুন</td></tr><tr><td>Batch</td><td>সর্বোচ্চ 10টি message</td><td>API call কমায়</td></tr></tbody></table></div>
+<blockquote>পুরোনো উপকরণে ভিন্ন তথ্য আছে: সেখানে SQS message-এর সীমা 256 KB বলা হয়। AWS documentation এখন বলে 1 MiB।</blockquote>
+<div class="flow"><div class="flow-row"><div>consumer একটি message receive করে, আর <strong>visibility timeout</strong> শুরু হয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>consumer message-টি process করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>সময়মতো শেষ: consumer message-টি <strong>delete</strong> করে</div><div>ব্যর্থ বা খুব ধীর: message আবার দৃশ্যমান হয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>সম্পন্ন</div><div><code>maxReceiveCount</code>-এর চেয়ে বেশি বার receive হলে এটি <strong>dead-letter queue</strong>-এ চলে যায়</div></div></div>
+<p>receive হয়েছে বলেই SQS কোনো message delete করে না। consumer-কেই তা delete করতে হয়। Lambda event source mapping ব্যবহার করলে সফলভাবে চলার পর Lambda আপনার হয়ে কাজটি করে দেয়।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Standard queue</th><th>FIFO queue</th></tr></thead><tbody><tr><td>ক্রম</td><td>Best effort</td><td>একটি message group-এর ভেতরে কঠোরভাবে বজায় থাকে</td></tr><tr><td>Delivery</td><td>At least once, তাই duplicate হতে পারে</td><td>5 মিনিটের window-র মধ্যে duplicate বাদ দেওয়া হয়</td></tr><tr><td>Throughput</td><td>প্রায় সীমাহীন</td><td>সীমিত, তবে high-throughput mode আছে</td></tr><tr><td>আবশ্যক field</td><td>নেই</td><td><code>MessageGroupId</code>, সঙ্গে deduplication ID অথবা content-based deduplication</td></tr></tbody></table></div>
+<p>message group যত বেশি, তত বেশি parallel processing সম্ভব। একটি group একবারে একটি message process করে।</p>
+<p><strong>Dead-letter queue</strong></p>
+<ul><li>DLQ-র retention source queue-র চেয়ে বেশি রাখুন। standard queue-এ message সরানোর সময় তার <strong>আসল timestamp বজায় থাকে</strong>, তাই message-এর বয়স আগের জায়গা থেকেই গোনা হয়।</li><li>কারণটি ঠিক করার পর message-গুলো ফেরত পাঠাতে <strong>redrive</strong> ব্যবহার করুন।</li></ul>
+<h3>SNS-এর মূল বিষয়</h3>
+<ul><li>subscription-এ <strong>filter policy</strong> থাকলে প্রতিটি subscriber শুধু তার দরকারি message-ই পায়। এটি default হিসেবে message attribute যাচাই করে, আর scope বদলালে message body যাচাই করে।</li><li><strong>Raw message delivery</strong> SNS-এর JSON wrapper ছাড়াই আপনার message পাঠায়।</li><li>SNS-এর DLQ হলো <strong>subscription</strong>-এর সঙ্গে যুক্ত একটি SQS queue।</li></ul>
+<h3>EventBridge-এর মূল বিষয়</h3>
+<div class="scroll"><table><thead><tr><th>বিষয়</th><th>তথ্য</th></tr></thead><tbody><tr><td>Bus</td><td>default bus AWS service-এর event পায়। custom bus আপনার অ্যাপ্লিকেশনের জন্য, আর partner bus SaaS-এর জন্য।</td></tr><tr><td>Rule</td><td>event-কে target-এর সঙ্গে মেলায়, প্রতি rule-এ সর্বোচ্চ 5টি target</td></tr><tr><td>Retry</td><td>rule-এর জন্য default হিসেবে সর্বোচ্চ 24 ঘণ্টা ও 185 বার চেষ্টা, তারপর DLQ সেট করা থাকলে সেখানে যায়</td></tr><tr><td>DLQ</td><td>একটি standard SQS queue</td></tr><tr><td>Archive ও replay</td><td>event সংরক্ষণ করে পরে আবার পাঠানো যায়</td></tr></tbody></table></div>
+<p>event pattern শুধু আপনার উল্লেখ করা field-গুলোই মেলায়:</p>
+<pre><code>{
+  &quot;source&quot;: [&quot;com.example.orders&quot;],
+  &quot;detail-type&quot;: [&quot;OrderPlaced&quot;],
+  &quot;detail&quot;: { &quot;total&quot;: [{ &quot;numeric&quot;: [&quot;&gt;&quot;, 100] }] }
+}</code></pre>
+<h3>S3 event</h3>
+<p>S3 থেকে SNS, SQS, Lambda বা EventBridge-এ notification পাঠানো যায়। delivery হয় at least once, আর ক্রমের নিশ্চয়তা নেই। SNS ও SQS destination অবশ্যই standard হতে হবে। যে bucket ও prefix function-কে trigger করে, সেখানেই কখনো output লিখবেন না, নইলে loop তৈরি হবে।</p></section><section id="s3" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Decouple&quot; বা &quot;absorb a spike&quot;</td><td>SQS</td></tr><tr><td>&quot;Several services need the same event&quot;</td><td>SNS fan-out অথবা EventBridge</td></tr><tr><td>&quot;Route events by content&quot; বা &quot;SaaS&quot;</td><td>EventBridge</td></tr><tr><td>&quot;Must be processed in order&quot;</td><td>FIFO queue</td></tr><tr><td>&quot;Messages are processed twice&quot;</td><td>visibility timeout খুব কম, আর consumer idempotent হওয়া দরকার</td></tr><tr><td>&quot;High cost from empty receives&quot;</td><td>Long polling</td></tr><tr><td>&quot;Let a user upload without AWS credentials&quot;</td><td>Presigned URL</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: এক queue-এ দুটি consumer থাকলে দুটিই সব message পায়।</strong> তারা আসলে message ভাগ করে নেয়। এর বদলে fan-out ব্যবহার করুন।</li><li><strong>ফাঁদ: Lambda function-এর তৈরি 7 দিন মেয়াদের presigned URL।</strong> role-এর credentials-এর মেয়াদ শেষ হলেই এটি ব্যর্থ হয়।</li><li><strong>ফাঁদ: S3 event destination হিসেবে FIFO queue।</strong> এটি সরাসরি সমর্থিত নয়।</li><li><strong>ফাঁদ: duplicate ঠেকাতে retention বাড়ানো।</strong> visibility timeout-এর দিকে নজর দিন।</li></ul></section><section id="s4" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>আপনি যা তৈরি করবেন: S3 upload থেকে Lambda, সেখান থেকে SQS, সঙ্গে একটি dead-letter queue। খরচ শূন্যের কাছাকাছি হওয়ার কথা।</p>
+<div class="flow"><div class="flow-row"><div>S3-র <code>incoming/</code>-এ একটি ফাইল upload করুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>S3 <code>dva-file-events</code> invoke করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>function <code>dva-files</code> queue-এ একটি message পাঠায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আপনি CLI দিয়ে message-টি receive করেন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>delete না করে 3 বার receive হলে: পরের বার receive করার চেষ্টায় এটি <code>dva-files-dlq</code>-তে চলে যায়</div></div></div>
+<pre><code>import json
+import os
+import urllib.parse
+import boto3
+
+sqs = boto3.client(&quot;sqs&quot;)
+
+def handler(event, context):
+    for record in event[&quot;Records&quot;]:
+        key = urllib.parse.unquote_plus(record[&quot;s3&quot;][&quot;object&quot;][&quot;key&quot;])
+        sqs.send_message(
+            QueueUrl=os.environ[&quot;QUEUE_URL&quot;],
+            MessageBody=json.dumps({
+                &quot;bucket&quot;: record[&quot;s3&quot;][&quot;bucket&quot;][&quot;name&quot;],
+                &quot;key&quot;: key,
+                &quot;size&quot;: record[&quot;s3&quot;][&quot;object&quot;].get(&quot;size&quot;),
+            }),
+        )</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create the standard queues dva-files and dva-files-dlq. Set the DLQ&#x27;s retention to 14 days."><span><code>dva-files</code> ও <code>dva-files-dlq</code> নামে দুটি standard queue তৈরি করুন। DLQ-র retention 14 দিন দিন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a redrive policy to dva-files with maxReceiveCount set to 3."><span><code>dva-files</code>-এ একটি redrive policy যোগ করুন, যেখানে <code>maxReceiveCount</code> হবে 3।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create the function. Allow it only sqs:SendMessage on dva-files, plus logging."><span>function-টি তৈরি করুন। একে শুধু <code>dva-files</code>-এর ওপর <code>sqs:SendMessage</code> এবং logging-এর permission দিন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a bucket and an object-created notification for the incoming/ prefix that invokes the function."><span>একটি bucket তৈরি করুন, আর <code>incoming/</code> prefix-এর জন্য একটি object-created notification দিন, যা function-টি invoke করবে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Upload a file with a space in its name. Receive the message using --wait-time-seconds 20 and check the key."><span>নামে space আছে এমন একটি ফাইল upload করুন। <code>--wait-time-seconds 20</code> দিয়ে message-টি receive করে key যাচাই করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Set the queue&#x27;s visibility timeout to 10 seconds. Receive the message repeatedly without deleting it until it moves to the DLQ."><span>queue-র visibility timeout 10 সেকেন্ড করুন। delete না করে message-টি বারবার receive করুন, যতক্ষণ না সেটি DLQ-তে চলে যায়।</span></label></li><li class="task"><label><input type="checkbox" data-key="Start a redrive from the DLQ, then receive and delete the message properly."><span>DLQ থেকে redrive শুরু করুন, তারপর message-টি receive করে ঠিকভাবে delete করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a presigned URL with aws s3 presign and --expires-in 60. Open it in a private browser window, wait a minute and try again."><span><code>aws s3 presign</code> ও <code>--expires-in 60</code> দিয়ে একটি presigned URL তৈরি করুন। browser-এর private window-তে এটি খুলুন, এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: empty and delete the bucket, then delete both queues, the function, its role and its log group. Keep them if you are starting the Day 7 project."><span>পরিষ্কার করুন: bucket খালি করে delete করুন, তারপর দুটি queue, function, তার role ও log group delete করুন। Day 7-এর project শুরু করতে চাইলে এগুলো রেখে দিন।</span></label></li></ul></section><section id="s5" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">visibility timeout কী করে?</span><span class="back">receive করা message process হওয়ার সময় সেটিকে অন্য consumer-দের কাছ থেকে লুকিয়ে রাখে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">visibility timeout-এর default ও সর্বোচ্চ মান কত?</span><span class="back">30 সেকেন্ড ও 12 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SQS-এ message সর্বোচ্চ কত দিন রাখা যায়?</span><span class="back">14 দিন। default 4 দিন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">long polling কী কমায়?</span><span class="back">খালি response, আর তাতে API call ও খরচও কমে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">message কখন DLQ-তে যায়?</span><span class="back">যখন delete না হয়ে <code>maxReceiveCount</code>-এর চেয়ে বেশি বার receive হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একাধিক consumer-এর প্রত্যেককে message-এর নিজস্ব কপি কীভাবে দেবেন?</span><span class="back">SNS-এ publish করুন, আর প্রতিটি consumer-এর জন্য আলাদা SQS queue রাখুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">FIFO queue-এ ক্রম বজায় রাখে কী?</span><span class="back"><code>MessageGroupId</code>। প্রতিটি group-এর ভেতরে ক্রম বজায় থাকে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">presigned URL কার permission ব্যবহার করে?</span><span class="back">যে identity এটি sign করেছে, তার।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CLI বা SDK দিয়ে presigned URL-এর সর্বোচ্চ মেয়াদ কত?</span><span class="back">7 দিন, তবে sign করা credentials-এর মেয়াদ আগে শেষ হলে তার আগেই।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SSE-KMS object পড়তে বাড়তি কোন permission লাগে?</span><span class="back">key-র ওপর <code>kms:Decrypt</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি EventBridge rule-এ কয়টি target থাকতে পারে?</span><span class="back">পাঁচটি।</span></button></div></section><section id="s6" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি order দেওয়া হলে billing, shipping ও analytics service-এর প্রতিটিকে নিজের গতিতে সেটি process করতে হবে। কোনো service offline থাকলে তার কোনো order হারানো চলবে না, এবং অন্য service-গুলোর ওপর প্রভাব পড়া চলবে না।</p>
+<p>developer-এর কোন design ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. একটি SQS queue, যা তিনটি service-ই poll করে</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. একটি Lambda function, যা একে একে প্রতিটি service-কে call করে</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. একটি SNS topic, সঙ্গে প্রতিটি service-এর জন্য একটি SQS queue</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. একটি SQS queue, যার visibility timeout 12 ঘণ্টা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SNS প্রতিটি queue-এ একটি করে কপি পাঠায়, আর service প্রস্তুত না হওয়া পর্যন্ত তার queue message ধরে রাখে। একটি shared queue থাকলে প্রতিটি message সাধারণত service-গুলোর মধ্যে মাত্র একটির কাছে যায়, আর visibility timeout বাড়ালেও তা বদলায় না। একে একে service-গুলোকে call করলে সেগুলো পরস্পরের সঙ্গে জড়িয়ে যায়, তাই একটি ব্যর্থ হলে বাকিগুলোও ক্ষতিগ্রস্ত হয়।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি Lambda function এমন presigned S3 URL তৈরি করে, যার মেয়াদ 7 দিন সেট করা। user-রা জানাচ্ছেন যে link-গুলো কয়েক ঘণ্টার মধ্যেই কাজ করা বন্ধ করে দেয়।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) কারণ কী?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. function যে temporary credentials দিয়ে URL sign করেছে, তার মেয়াদ শেষ হয়ে গেছে</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. bucket-এর object-গুলোর জন্য versioning চালু আছে</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. প্রতিটি presigned URL মাত্র একবার ব্যবহার করা যায়</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. object-গুলো খুব তাড়াতাড়ি S3 Standard-IA-তে সরানো হয়েছে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>যে credentials দিয়ে presigned URL sign করা হয়েছে, তার মেয়াদের পরে URL-টি আর কাজ করে না, আর function-এর role temporary credentials ব্যবহার করে। versioning বর্তমান object-এর link অকার্যকর করে না। মেয়াদ শেষ না হওয়া পর্যন্ত URL বারবার ব্যবহার করা যায়। Standard-IA-তে থাকা object তখনও সঙ্গে সঙ্গেই পড়া যায়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>Amazon EC2-তে চলা worker-রা একটি SQS standard queue poll করে। প্রতিটি job-এ প্রায় দুই মিনিট লাগে, আর queue-এ default visibility timeout ব্যবহার করা হচ্ছে। অনেক job একাধিকবার process হচ্ছে।</p>
+<p>developer-এর সবার আগে (FIRST) কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. queue-র message retention period কমানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. worker-দের জন্য long polling চালু করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. queue দ্রুত খালি করতে আরও worker যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. visibility timeout দুই মিনিটের বেশি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>default timeout 30 সেকেন্ড, তাই process চলতে থাকা অবস্থাতেই message আবার দৃশ্যমান হয়। timeout job-এর সময়ের চেয়ে বেশি হওয়া উচিত। retention কমালে message হারানোর ঝুঁকি থাকে। long polling খালি response কমায়। আরও worker থাকলে তারা duplicate-গুলো আরও তাড়াতাড়ি তুলে নেবে। তবুও job-গুলো idempotent হওয়া উচিত, কারণ standard queue একটি message একাধিকবার deliver করতে পারে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি অ্যাপ্লিকেশনের role একটি bucket-এ <code>s3:GetObject</code> allow করে। পুরোনো object পড়া যাচ্ছে, কিন্তু customer managed KMS key দিয়ে encrypt করা নতুন object <code>AccessDenied</code> ফেরত দিচ্ছে।</p>
+<p>developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. bucket-এ versioning বন্ধ করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. role-কে key-র ওপর <code>kms:Decrypt</code> ব্যবহারের permission দেওয়া</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. role-এ <code>s3:ListBucket</code> permission যোগ করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. একই role ব্যবহার করে একটি presigned URL তৈরি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SSE-KMS object পড়তে হলে object পড়ার permission-এর পাশাপাশি তার key দিয়ে decrypt করার permission-ও লাগে। versioning decryption-এ প্রভাব ফেলে না। object key জানা থাকলে সেটি পড়তে bucket list করার দরকার নেই। presigned URL signer-এর permission ব্যবহার করে, তাই এটিও একইভাবে ব্যর্থ হবে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 5</h3><p>একটি banking অ্যাপ্লিকেশনকে প্রতিটি account-এর transaction ক্রমানুসারে process করতে হবে। ভিন্ন ভিন্ন account-এর transaction একই সময়ে process করা যেতে পারে।</p>
+<p>কোন সমাধান এই শর্তগুলো পূরণ করে?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. long polling চালু করা একটি standard queue</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. একটি FIFO queue, যেখানে সব message-এর জন্য একটিই message group ID</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. একটি FIFO queue, যেখানে account ID-ই message group ID</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. 15 মিনিটের delay-সহ একটি standard queue</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>FIFO queue একটি message group-এর ভেতরে ক্রম বজায় রাখে, আর ভিন্ন ভিন্ন group parallel-এ process হতে পারে। সবকিছুর জন্য একটি group রাখলে ক্রম বজায় থাকবে, কিন্তু সব account-এর message একটি একটি করে process হতে বাধ্য হবে। long polling বা delay থাকুক বা না থাকুক, standard queue শুধু best-effort ordering দেয়।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s7" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html">S3 presigned URLs</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingServerSideEncryption.html">S3 server-side encryption</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">S3 storage classes</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingMetadata.html">S3 object metadata</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html">S3 event notifications</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html">SQS message quotas</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html">SQS visibility timeout</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">SQS dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html">SNS message filtering</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html">EventBridge retry policy</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html">EventBridge quotas</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>SNS প্রতিটি queue-এ একটি করে কপি পাঠায়, আর service প্রস্তুত না হওয়া পর্যন্ত তার queue message ধরে রাখে। একটি shared queue থাকলে প্রতিটি message সাধারণত service-গুলোর মধ্যে মাত্র একটির কাছে যায়, আর visibility timeout বাড়ালেও তা বদলায় না। একে একে service-গুলোকে call করলে সেগুলো পরস্পরের সঙ্গে জড়িয়ে যায়, তাই একটি ব্যর্থ হলে বাকিগুলোও ক্ষতিগ্রস্ত হয়।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>যে credentials দিয়ে presigned URL sign করা হয়েছে, তার মেয়াদের পরে URL-টি আর কাজ করে না, আর function-এর role temporary credentials ব্যবহার করে। versioning বর্তমান object-এর link অকার্যকর করে না। মেয়াদ শেষ না হওয়া পর্যন্ত URL বারবার ব্যবহার করা যায়। Standard-IA-তে থাকা object তখনও সঙ্গে সঙ্গেই পড়া যায়।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>default timeout 30 সেকেন্ড, তাই process চলতে থাকা অবস্থাতেই message আবার দৃশ্যমান হয়। timeout job-এর সময়ের চেয়ে বেশি হওয়া উচিত। retention কমালে message হারানোর ঝুঁকি থাকে। long polling খালি response কমায়। আরও worker থাকলে তারা duplicate-গুলো আরও তাড়াতাড়ি তুলে নেবে। তবুও job-গুলো idempotent হওয়া উচিত, কারণ standard queue একটি message একাধিকবার deliver করতে পারে।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>SSE-KMS object পড়তে হলে object পড়ার permission-এর পাশাপাশি তার key দিয়ে decrypt করার permission-ও লাগে। versioning decryption-এ প্রভাব ফেলে না। object key জানা থাকলে সেটি পড়তে bucket list করার দরকার নেই। presigned URL signer-এর permission ব্যবহার করে, তাই এটিও একইভাবে ব্যর্থ হবে।</p></div><div class="key"><h3>প্রশ্ন 5: C</h3><p>FIFO queue একটি message group-এর ভেতরে ক্রম বজায় রাখে, আর ভিন্ন ভিন্ন group parallel-এ process হতে পারে। সবকিছুর জন্য একটি group রাখলে ক্রম বজায় থাকবে, কিন্তু সব account-এর message একটি একটি করে process হতে বাধ্য হবে। long polling বা delay থাকুক বা না থাকুক, standard queue শুধু best-effort ordering দেয়।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

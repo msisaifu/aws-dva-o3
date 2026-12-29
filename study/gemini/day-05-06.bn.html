@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 5–6: Developer-দের জন্য DynamoDB ও Amazon S3</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="gemini/day-05-06">
+<header><a href="../index.html#gemini">সব পাঠ</a><a href="day-05-06.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-05-06.html" lang="en" data-lang="en">English</a><a href="day-05-06.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা: DynamoDB</a></li><li><a href="#s2">মূল ধারণা: Amazon S3</a></li><li><a href="#s3">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s4">হাতে-কলমে ল্যাব</a></li><li><a href="#s5">ফ্ল্যাশকার্ড</a></li><li><a href="#s6">অনুশীলনী প্রশ্ন</a></li><li><a href="#s7">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini ট্র্যাক</p><h1>দিন 5–6: Developer-দের জন্য DynamoDB ও Amazon S3</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>পরীক্ষায় এই দুটি data store-ই আপনি সবচেয়ে বেশি পাবেন। DynamoDB-র প্রশ্নে key design, capacity-র হিসাব ও নিরাপদ write যাচাই করা হয়। S3-র প্রশ্নে যাচাই করা হয় configuration: lifecycle, versioning, event, CORS ও upload। প্রতিটির জন্য এক দিন করে রাখুন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Choose partition keys, sort keys and indexes from access patterns"><span>Access pattern দেখে partition key, sort key ও index বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Calculate RCUs and WCUs without notes"><span>নোট না দেখে RCU ও WCU হিসাব করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Prevent lost updates with conditional writes and optimistic locking"><span>Conditional write ও optimistic locking দিয়ে lost update ঠেকানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Handle pagination and partly processed batches"><span>Pagination ও আংশিকভাবে process হওয়া batch সামলানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Configure S3 lifecycle, versioning, events, CORS and multipart upload"><span>S3 lifecycle, versioning, event, CORS ও multipart upload configure করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা: DynamoDB</h2><h3>Key</h3>
+<div class="scroll"><table><thead><tr><th>Key-র ধরন</th><th>কী দিয়ে তৈরি</th><th>কোনটি unique হতে হবে</th></tr></thead><tbody><tr><td>Simple primary key</td><td>Partition key</td><td>Partition key</td></tr><tr><td>Composite primary key</td><td>Partition key ও sort key</td><td>দুটির সমন্বয়</td></tr></tbody></table></div>
+<p>একটি item কোথায় রাখা হবে, তা partition key ঠিক করে। ভালো partition key-তে <strong>অনেক আলাদা মান থাকে এবং traffic সমানভাবে ছড়ায়</strong>, যেমন customer ID। তারিখ, status ও দেশের নাম ভালো partition key নয়, কারণ traffic অল্প কয়েকটি মানে জমা হয়।</p>
+<p>প্রতিটি partition প্রতি সেকেন্ডে সর্বোচ্চ <strong>3,000 RCU ও 1,000 WCU</strong> সামলাতে পারে। কোনো key-র এর চেয়ে বেশি লাগলে সেটি <strong>hot partition</strong>। তখন table-এ অব্যবহৃত capacity থাকলেও সেটি throttled হয়।</p>
+<blockquote>Query থেকে শুরু করে উল্টো দিকে design করুন। আগে access pattern-গুলোর তালিকা করুন, তারপর এমন key বেছে নিন যাতে প্রতিটির উত্তর একটি <code>Query</code> বা <code>GetItem</code> দিয়ে পাওয়া যায়।</blockquote>
+<h3>LSI ও GSI-র তুলনা</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Local secondary index (LSI)</th><th>Global secondary index (GSI)</th></tr></thead><tbody><tr><td>Partition key</td><td>Table-এর মতোই</td><td>আলাদা হতে পারে</td></tr><tr><td>Sort key</td><td>Table-এর থেকে আলাদা</td><td>ঐচ্ছিক, যেকোনো উপযুক্ত attribute</td></tr><tr><td>কখন তৈরি করা যায়</td><td>শুধু table তৈরির সময়</td><td>যেকোনো সময়</td></tr><tr><td>Strongly consistent read</td><td>হ্যাঁ</td><td><strong>না</strong></td></tr><tr><td>Capacity</td><td>Table-এর capacity ভাগ করে নেয়</td><td>নিজস্ব capacity আছে</td></tr><tr><td>প্রতি table-এ limit</td><td>5</td><td>Default 20</td></tr><tr><td>আকারের limit</td><td>প্রতি partition key value-তে 10 GB</td><td>এ ধরনের কোনো limit নেই</td></tr></tbody></table></div>
+<p>এর দুটি প্রভাব পরীক্ষায় প্রায়ই আসে:</p>
+<ul><li>GSI-তে যথেষ্ট write capacity না থাকলে <strong>base table-এর write-ও throttled হয়</strong>।</li><li>যেসব item-এ index-এর key attribute আছে, শুধু সেগুলোই index-এ থাকে। <strong>Sparse index</strong> এই বৈশিষ্ট্যই কাজে লাগায়, যেমন শুধু open order রাখতে।</li></ul>
+<p>GSI-র key-তে একাধিক attribute-ও ব্যবহার করা যায়: partition key-র জন্য সর্বোচ্চ চারটি এবং sort key-র জন্য চারটি।</p>
+<h3>Read consistency</h3>
+<div class="scroll"><table><thead><tr><th>Read-এর ধরন</th><th>আচরণ</th><th>প্রতি 4 KB-তে খরচ</th></tr></thead><tbody><tr><td>Eventually consistent (default)</td><td>একেবারে সাম্প্রতিক write না-ও দেখাতে পারে</td><td>0.5 RCU</td></tr><tr><td>Strongly consistent</td><td>আগের সব সফল write দেখায়</td><td>1 RCU</td></tr><tr><td>Transactional</td><td>সব item মিলিয়ে হয় সব সফল, নয়তো কিছুই নয়</td><td>2 RCU</td></tr></tbody></table></div>
+<p>Strongly consistent read-এর জন্য <code>ConsistentRead</code>-এর মান true দিন। এটি table ও LSI-তে কাজ করে, কিন্তু GSI বা stream-এ করে না।</p>
+<h3>Capacity-র হিসাব</h3>
+<p><strong>Read-এর আকার 4 KB-র গুণিতকে ওপরের দিকে round হয়। Write-এর আকার 1 KB-র গুণিতকে ওপরের দিকে round হয়।</strong> আগে প্রতিটি item round করুন, তারপর গুণ করুন।</p>
+<pre><code>RCU = (item size / 4 KB, rounded up) x reads per second x read factor
+      read factor: eventual 0.5, strong 1, transactional 2
+
+WCU = (item size / 1 KB, rounded up) x writes per second x write factor
+      write factor: standard 1, transactional 2</code></pre>
+<div class="scroll"><table><thead><tr><th>উদাহরণ</th><th>হিসাব</th><th>উত্তর</th></tr></thead><tbody><tr><td>প্রতি সেকেন্ডে 50টি strongly consistent read, 10 KB item</td><td>10 / 4 = 2.5, round করে 3; 3 x 50 x 1</td><td>150 RCU</td></tr><tr><td>প্রতি সেকেন্ডে 50টি eventually consistent read, 10 KB item</td><td>3 x 50 x 0.5</td><td>75 RCU</td></tr><tr><td>প্রতি সেকেন্ডে 20টি transactional read, 3 KB item</td><td>3 / 4 round করে 1; 1 x 20 x 2</td><td>40 RCU</td></tr><tr><td>প্রতি সেকেন্ডে 100টি write, 1.5 KB item</td><td>1.5 round করে 2; 2 x 100 x 1</td><td>200 WCU</td></tr><tr><td>প্রতি সেকেন্ডে 30টি transactional write, 2 KB item</td><td>2 x 30 x 2</td><td>120 WCU</td></tr><tr><td>প্রতি <strong>মিনিটে</strong> 600টি write, 1 KB item</td><td>600 / 60 = প্রতি সেকেন্ডে 10; 1 x 10</td><td>10 WCU</td></tr></tbody></table></div>
+<p>দুটি ব্যতিক্রম জেনে রাখা ভালো:</p>
+<ul><li><code>Query</code> যেসব item পড়ে, সেগুলোর আকার যোগ করে <strong>একবারই</strong> round করে। <code>BatchGetItem</code> প্রতিটি item আলাদা করে round করে।</li><li>Conditional write ব্যর্থ হলেও write capacity খরচ হয়।</li></ul>
+<h3>Capacity mode</h3>
+<div class="scroll"><table><thead><tr><th></th><th>On-demand</th><th>Provisioned</th></tr></thead><tbody><tr><td>কীসের জন্য টাকা দেন</td><td>Request</td><td>আপনার ঠিক করা capacity, ব্যবহার হোক বা না হোক</td></tr><tr><td>কীসের জন্য সেরা</td><td>অজানা, নতুন বা হঠাৎ ওঠানামা করা traffic</td><td>স্থির, অনুমানযোগ্য traffic</td></tr><tr><td>পরিচালনা</td><td>কিছু করতে হয় না</td><td>Auto scaling ব্যবহারের পরামর্শ দেওয়া হয়</td></tr></tbody></table></div>
+<p>AWS এখন বেশিরভাগ workload-এর জন্য on-demand-কে default ও recommended mode বলে। তবে প্রশ্নে অনুমানযোগ্য traffic ও সবচেয়ে কম খরচের ওপর জোর থাকলে সম্ভাব্য উত্তর এখনো auto scaling-সহ provisioned।</p>
+<h3>Query ও Scan-এর তুলনা</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Query</th><th>Scan</th></tr></thead><tbody><tr><td>কী পড়ে</td><td>একটি partition key value-র item</td><td>Table বা index-এর প্রতিটি item</td></tr><tr><td>কী লাগে</td><td>Partition key condition</td><td>কিছুই না</td></tr><tr><td>খরচ</td><td>যেসব key মেলে, সেই অনুযায়ী</td><td>পুরো table অনুযায়ী</td></tr></tbody></table></div>
+<ul><li>দুটিই প্রতি call-এ সর্বোচ্চ <strong>1 MB</strong> ফেরত দেয়। Response-এ <code>LastEvaluatedKey</code> থাকলে পরের page পেতে সেটি <code>ExclusiveStartKey</code> হিসেবে পাঠান।</li><li><strong>Filter expression</strong> read-এর পরে চলে, তাই ফলাফল কমায়, কিন্তু <strong>ব্যবহৃত capacity কমায় না</strong>। একটি page খালি হলেও তার পরে আরও page থাকতে পারে।</li><li><code>ScanIndexForward=False</code> query-র ফলাফল descending order-এ সাজায়।</li><li>Scan এড়ানো না গেলে parallel scan দ্রুততর, তবে এতে capacity-ও তাড়াতাড়ি খরচ হয়।</li></ul>
+<h3>Batch ও transaction operation</h3>
+<div class="scroll"><table><thead><tr><th>Operation</th><th>Limit</th><th>হয় সব, নয়তো কিছুই নয়</th><th>Condition</th></tr></thead><tbody><tr><td><code>BatchGetItem</code></td><td>100টি item, 16 MB</td><td>না</td><td>প্রযোজ্য নয়</td></tr><tr><td><code>BatchWriteItem</code></td><td>25টি put বা delete, 16 MB</td><td>না</td><td>না</td></tr><tr><td><code>TransactWriteItems</code></td><td>100টি action, 4 MB</td><td>হ্যাঁ</td><td>হ্যাঁ</td></tr></tbody></table></div>
+<p>Batch <strong>আংশিকভাবে সফল</strong> হতে পারে। <code>UnprocessedKeys</code> বা <code>UnprocessedItems</code> exponential backoff-সহ retry করুন। <code>BatchWriteItem</code> কোনো item update করতে পারে না; এটি শুধু put ও delete করে।</p>
+<h3>Conditional write ও optimistic locking</h3>
+<p>Item আগে থেকে না থাকলে তবেই তৈরি করুন:</p>
+<pre><code>client.put_item(
+    TableName=&quot;orders&quot;,
+    Item={&quot;pk&quot;: {&quot;S&quot;: &quot;ORDER#17&quot;}, &quot;status&quot;: {&quot;S&quot;: &quot;NEW&quot;}},
+    ConditionExpression=&quot;attribute_not_exists(pk)&quot;,
+)</code></pre>
+<p>Optimistic locking একটি version number যোগ করে, যাতে পুরোনো তথ্যের ভিত্তিতে করা update বাতিল হয়:</p>
+<pre><code>client.update_item(
+    TableName=&quot;orders&quot;,
+    Key={&quot;pk&quot;: {&quot;S&quot;: &quot;ORDER#17&quot;}},
+    UpdateExpression=&quot;SET #s = :s, version = :new&quot;,
+    ConditionExpression=&quot;version = :expected&quot;,
+    ExpressionAttributeNames={&quot;#s&quot;: &quot;status&quot;},
+    ExpressionAttributeValues={
+        &quot;:s&quot;: {&quot;S&quot;: &quot;PAID&quot;}, &quot;:expected&quot;: {&quot;N&quot;: &quot;3&quot;}, &quot;:new&quot;: {&quot;N&quot;: &quot;4&quot;},
+    },
+)</code></pre>
+<p><code>#s</code> লাগে, কারণ <code>status</code> একটি reserved word। Condition না মিললে DynamoDB <code>ConditionalCheckFailedException</code> ফেরত দেয়। <strong>একই request অপরিবর্তিত অবস্থায় retry করবেন না।</strong> Item-টি আবার পড়ুন, তারপর সিদ্ধান্ত নিন।</p>
+<h3>TTL ও Streams</h3>
+<ul><li><strong>TTL</strong> একটি Number attribute-এ রাখা সময় পার হলে item মুছে দেয়। সময়টি Unix epoch <strong>সেকেন্ডে</strong> রাখা হয়। Item সাধারণত কয়েক দিনের মধ্যে মুছে যায়, আর এতে write capacity খরচ হয় না। মেয়াদ শেষ হওয়া item তখনও থেকে যেতে পারে, তাই পড়ার সময় সেগুলো filter করে বাদ দিন।</li><li><strong>Streams</strong> item-এর পরিবর্তন <strong>24 ঘণ্টা</strong> ধরে রাখে। View type হলো <code>KEYS_ONLY</code>, <code>NEW_IMAGE</code>, <code>OLD_IMAGE</code> ও <code>NEW_AND_OLD_IMAGES</code>। TTL দিয়ে মুছে যাওয়া item-ও stream-এ দেখা যায়, যা archive করার কাজে লাগে।</li></ul></section><section id="s2" class="part"><h2>মূল ধারণা: Amazon S3</h2><h3>Versioning</h3>
+<p>শুরুতে bucket unversioned থাকে। Versioning একবার enable করলে পরে suspend করা যায়, কিন্তু আর কখনো unversioned অবস্থায় ফেরা যায় না।</p>
+<div class="flow"><div class="flow-row"><div>Versioned bucket-এর একটি object-এর জন্য DELETE request আসে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Version ID দেওয়া হয়নি: S3 একটি <strong>delete marker</strong> যোগ করে</div><div>Version ID দেওয়া হয়েছে: ওই version <strong>স্থায়ীভাবে মুছে যায়</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>GET করলে 404 আসে, কিন্তু পুরোনো version থেকে যায়</div><div>ওই version আর ফিরে পাওয়া যায় না</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Object ফিরিয়ে আনতে marker-টি মুছে দিন</div><div>অন্য version-গুলোর কিছু হয় না</div></div></div>
+<h3>Lifecycle rule</h3>
+<p>Rule দিয়ে object-কে কম খরচের storage-এ <strong>transition</strong> করা যায়, অথবা <strong>expire</strong> করা যায়।</p>
+<div class="scroll"><table><thead><tr><th>Storage class</th><th>ন্যূনতম storage duration</th><th>Retrieval</th><th>কীসের জন্য</th></tr></thead><tbody><tr><td>Standard</td><td>নেই</td><td>তাৎক্ষণিক</td><td>ঘন ঘন access</td></tr><tr><td>Intelligent-Tiering</td><td>নেই</td><td>Frequent ও infrequent tier-এ তাৎক্ষণিক</td><td>অজানা বা পরিবর্তনশীল pattern</td></tr><tr><td>Standard-IA</td><td>30 দিন</td><td>তাৎক্ষণিক, retrieval fee-সহ</td><td>মাঝে মাঝে access</td></tr><tr><td>One Zone-IA</td><td>30 দিন</td><td>তাৎক্ষণিক, retrieval fee-সহ</td><td>যে data আবার তৈরি করা যায়</td></tr><tr><td>Glacier Instant Retrieval</td><td>90 দিন</td><td>মিলিসেকেন্ডে</td><td>যে archive চাইলেই সঙ্গে সঙ্গে লাগে</td></tr><tr><td>Glacier Flexible Retrieval</td><td>90 দিন</td><td>কয়েক মিনিট থেকে কয়েক ঘণ্টা</td><td>Archive</td></tr><tr><td>Glacier Deep Archive</td><td>180 দিন</td><td>কয়েক ঘণ্টা</td><td>দীর্ঘমেয়াদি compliance</td></tr></tbody></table></div>
+<p>Developer-দের জন্য দরকারি নিয়ম:</p>
+<ul><li><strong>Noncurrent version</strong> expire করুন, নইলে versioned bucket-এর আকার বাড়তেই থাকবে।</li><li>পরিত্যক্ত part সরাতে <code>AbortIncompleteMultipartUpload</code> ব্যবহার করুন। না সরানো পর্যন্ত এগুলোর জন্য খরচ হতে থাকে।</li><li>Default হিসেবে 128 KB-র চেয়ে ছোট object transition হয় না।</li></ul>
+<h3>Event notification</h3>
+<p>Object-এ পরিবর্তন হলে S3 <strong>SNS, SQS, Lambda বা EventBridge</strong>-কে জানাতে পারে।</p>
+<ul><li>Delivery হয় <strong>at least once</strong> (অন্তত একবার), এবং ক্রমের নিশ্চয়তা নেই। তাই consumer-কে idempotent করুন।</li><li>SNS ও SQS destination অবশ্যই <strong>standard</strong> হতে হবে, FIFO নয়। FIFO queue-এ পাঠাতে হলে EventBridge হয়ে যান।</li><li>একাধিক target, আরও উন্নত filtering বা archiving লাগলে EventBridge বেছে নিন।</li></ul>
+<blockquote><strong>Loop এড়িয়ে চলুন।</strong> যে bucket ও prefix function-কে trigger করেছে, function যদি সেখানেই output লেখে, তাহলে সেটি নিজেকেই আবার trigger করবে। আলাদা bucket অথবা prefix filter ব্যবহার করুন।</blockquote>
+<h3>CORS</h3>
+<p>CORS-এর মাধ্যমে এক origin-এর page browser থেকে আপনার bucket call করতে পারে। S3 console JSON গ্রহণ করে:</p>
+<pre><code>[
+  {
+    &quot;AllowedOrigins&quot;: [&quot;https://app.example.com&quot;],
+    &quot;AllowedMethods&quot;: [&quot;GET&quot;, &quot;PUT&quot;],
+    &quot;AllowedHeaders&quot;: [&quot;*&quot;],
+    &quot;ExposeHeaders&quot;: [&quot;ETag&quot;],
+    &quot;MaxAgeSeconds&quot;: 3000
+  }
+]</code></pre>
+<p>CORS নিজে কোনো access দেয় না। Request-এর জন্য permission তখনও লাগে, যেমন presigned URL-এর মাধ্যমে।</p>
+<h3>বড় object upload করা</h3>
+<div class="scroll"><table><thead><tr><th>পদ্ধতি</th><th>Limit বা পরামর্শ</th></tr></thead><tbody><tr><td>Single PUT</td><td>সর্বোচ্চ 5 GB</td></tr><tr><td>Multipart upload</td><td>100 MB থেকে বিবেচনা করুন; 5 GB-র বেশি হলে বাধ্যতামূলক</td></tr><tr><td>Part</td><td>সর্বোচ্চ 10,000টি, প্রতিটি 5 MiB থেকে 5 GiB; শেষেরটি আরও ছোট হতে পারে</td></tr><tr><td>সবচেয়ে বড় object</td><td>প্রায় 50 TB</td></tr></tbody></table></div>
+<p>Multipart upload part-গুলো সমান্তরালে পাঠায় এবং শুধু ব্যর্থ part-গুলো retry করে। <code>aws s3 cp</code>-এর মতো high-level SDK ও CLI command এই কাজ আপনার হয়ে করে দেয়।</p>
+<blockquote><strong>পুরোনো উপকরণে ভিন্ন তথ্য আছে।</strong> অনেক জায়গায় সবচেয়ে বড় object-এর আকার 5 TB বলা হয়। AWS documentation-এ এখন 50 TB বলা আছে।</blockquote>
+<p><strong>Transfer Acceleration</strong> upload-কে edge location-এর মাধ্যমে পাঠায়। Bucket-এর Region থেকে দূরে থাকা client-দের এতে সুবিধা হয়। Bucket-এর নামে period (.) থাকতে পারবে না, এবং বাড়তি খরচ হতে পারে।</p>
+<p><strong>S3 Select</strong> SQL দিয়ে একটি object-এর অংশবিশেষ query করে। এটি <strong>নতুন customer-দের জন্য আর উপলব্ধ নয়</strong>। নামটি চিনে রাখুন, তবে S3 data-র ওপর SQL চালানোর বর্তমান উত্তর হিসেবে Amazon Athena আশা করুন।</p></section><section id="s3" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;New query pattern on an existing table&quot;</td><td>GSI</td></tr><tr><td>&quot;Strongly consistent read on an index&quot;</td><td>LSI, যা table-এর সঙ্গেই তৈরি করতে হয়</td></tr><tr><td>&quot;Throttled, but table capacity is not used up&quot;</td><td>Hot partition, অথবা প্রয়োজনের চেয়ে কম capacity দেওয়া GSI</td></tr><tr><td>&quot;Two users overwrite each other&quot;</td><td>Version number-সহ conditional write</td></tr><tr><td>&quot;Must all succeed or all fail&quot;</td><td><code>TransactWriteItems</code></td></tr><tr><td>&quot;Delete old sessions automatically at no write cost&quot;</td><td>TTL</td></tr><tr><td>&quot;Unreliable network, large file&quot;</td><td>Multipart upload</td></tr><tr><td>&quot;Users around the world upload to one bucket&quot;</td><td>Transfer Acceleration</td></tr><tr><td>&quot;Accidental deletion&quot;</td><td>Versioning</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: filter expression capacity বাঁচায়, এমন ভাবা।</strong> বাঁচায় না। Key condition বদলান অথবা একটি index যোগ করুন।</li><li><strong>ফাঁদ: একেবারে নির্দিষ্ট সময়ে item সরাতে হলে TTL ব্যবহার করা।</strong> মুছতে কয়েক দিন লাগতে পারে।</li><li><strong>ফাঁদ: পরে LSI যোগ করা।</strong> এর জন্য আপনাকে নতুন table তৈরি করতে হবে।</li><li><strong>ফাঁদ: প্রতি মিনিটের হার দিয়ে হিসাব করা।</strong> আগে প্রতি সেকেন্ডের হারে রূপান্তর করুন।</li></ul></section><section id="s4" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>On-demand capacity ও ছোট file ব্যবহার করুন, তাহলে খরচ খুবই কম হবে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Create an on-demand table with pk and sk. Add 20 orders for three customers."><span><code>pk</code> ও <code>sk</code> দিয়ে একটি on-demand table তৈরি করুন। তিনজন customer-এর জন্য 20টি order যোগ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Query one customer&#x27;s orders in descending order. Repeat it with --return-consumed-capacity TOTAL."><span>একজন customer-এর order descending order-এ query করুন। <code>--return-consumed-capacity TOTAL</code> দিয়ে আবার করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Scan with a filter for the same orders. Compare the consumed capacity with the query."><span>একই order-গুলোর জন্য filter-সহ scan করুন। খরচ হওয়া capacity query-র সঙ্গে তুলনা করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a GSI on order status and query it."><span>Order status-এর ওপর একটি GSI যোগ করে সেটি query করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Run a conditional put twice and handle the second failure in code."><span>একটি conditional put দুবার চালান এবং দ্বিতীয়বারের ব্যর্থতা code-এ সামলান।</span></label></li><li class="task"><label><input type="checkbox" data-key="Update an item using a version number. Repeat with the old version and confirm that it is rejected."><span>Version number ব্যবহার করে একটি item update করুন। পুরোনো version দিয়ে আবার চেষ্টা করুন এবং নিশ্চিত হোন যে সেটি বাতিল হয়েছে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a bucket with versioning. Upload, delete and restore an object by removing its delete marker."><span>Versioning-সহ একটি bucket তৈরি করুন। একটি object upload করুন, delete করুন, তারপর তার delete marker সরিয়ে object-টি ফিরিয়ে আনুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add lifecycle rules that expire noncurrent versions after 30 days and abort incomplete uploads after 7 days."><span>এমন lifecycle rule যোগ করুন, যা noncurrent version 30 দিন পর expire করে এবং অসম্পূর্ণ upload 7 দিন পর abort করে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Send object-created events to an SQS queue, using a prefix filter, and read the message."><span>Prefix filter ব্যবহার করে object-created event একটি SQS queue-এ পাঠান এবং message-টি পড়ুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete every object version and delete marker, then the bucket, queue and table."><span>পরিষ্কার করুন: প্রতিটি object version ও delete marker মুছুন, তারপর bucket, queue ও table মুছুন।</span></label></li></ul></section><section id="s5" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Read কোন আকারে ওপরের দিকে round হয়, আর write?</span><span class="back">Read 4 KB-তে, write 1 KB-তে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">9 KB item-এর জন্য প্রতি সেকেন্ডে একটি strongly consistent read-এ কত RCU লাগে?</span><span class="back">3। 9-কে 4 দিয়ে ভাগ করে ওপরের দিকে round করুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন index-এ strongly consistent read করা যায়?</span><span class="back">LSI।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">বিদ্যমান table-এ কোন index যোগ করা যায়?</span><span class="back">GSI।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Filter expression কি খরচ হওয়া capacity কমায়?</span><span class="back">না। এটি item পড়ার পরে প্রয়োগ হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>LastEvaluatedKey</code> মানে কী?</span><span class="back">আরও ফলাফল থাকতে পারে। এটি <code>ExclusiveStartKey</code> হিসেবে আবার পাঠান।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>UnprocessedItems</code> পেলে কী করবেন?</span><span class="back">Exponential backoff-সহ retry করুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">TTL-এর জন্য কোন format লাগে?</span><span class="back">একটি Number, যাতে Unix epoch time সেকেন্ডে থাকে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">DynamoDB Streams কতক্ষণ record রাখে?</span><span class="back">24 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Versioned bucket-এ version ID ছাড়া object delete করলে কী হয়?</span><span class="back">S3 একটি delete marker যোগ করে, আর পুরোনো version-গুলো থেকে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3-তে সবচেয়ে বড় single PUT কত?</span><span class="back">5 GB। এর চেয়ে বড় object-এর জন্য multipart upload লাগে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3 event-এর কোন destination FIFO হতে পারে না?</span><span class="back">SNS topic ও SQS queue। FIFO queue-এ পাঠাতে EventBridge ব্যবহার করুন।</span></button></div></section><section id="s6" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি application eventually consistent <code>GetItem</code> call দিয়ে একটি DynamoDB table থেকে প্রতি সেকেন্ডে 200টি item পড়ে। প্রতিটি item 7 KB।</p>
+<p>কত RCU লাগবে?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. 100</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. 175</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. 200</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. 400</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>7 KB item ওপরের দিকে round হয়ে 8 KB হয়, অর্থাৎ 2 unit। একে 200 read দিয়ে এবং eventual consistency-র জন্য 0.5 দিয়ে গুণ করলে 200 হয়। 100 সংখ্যাটিতে item-এর দ্বিতীয় 4 KB বাদ পড়েছে। Round না করলে 175 আসে। 400 হলো strongly consistent read-এর খরচ।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি বিদ্যমান <code>Orders</code> table-এর partition key হলো <code>customerId</code>। একটি নতুন feature-কে কম latency-তে <code>productId</code> দিয়ে order খুঁজতে হবে। Eventual consistency গ্রহণযোগ্য।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>productId</code>-কে partition key করে একটি global secondary index যোগ করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. <code>productId</code>-কে sort key করে একটি local secondary index যোগ করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>productId</code>-র ওপর filter expression দিয়ে table-টি scan করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. <code>productId</code>-র ওপর filter expression দিয়ে table-টি query করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>বিদ্যমান table-এ GSI যোগ করা যায়, এবং এর partition key আলাদা হতে পারে। LSI পরে যোগ করা যায় না, আর তাতেও প্রতিটি query-তে customer ID লাগত। Scan পুরো table পড়ে, তাই table যত বড় হয়, এটি তত ধীর হয় ও খরচ বাড়ে। Query-র জন্য একটি partition key value লাগে, যা এই feature-এর কাছে নেই।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>প্রতি রাতের একটি job <code>BatchWriteItem</code> দিয়ে record load করে। Call-গুলো HTTP 200 ফেরত দেয়, কিন্তু পরে table-এ কিছু record পাওয়া যায় না।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Batch-এর প্রতিটি item-এ একটি condition expression যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Read-গুলো বদলে strong consistency ব্যবহার করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Batch-এর আকার বাড়িয়ে প্রতি call-এ 100টি item করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. ফেরত আসা <code>UnprocessedItems</code> backoff-সহ retry করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Batch write আংশিকভাবে সফল হতে পারে, এবং যেসব item লেখা হয়নি, response-এ তার তালিকা থাকে। Code-কে সেগুলো retry করতে হবে। <code>BatchWriteItem</code>-এ condition ব্যবহার করা যায় না। Read consistency ঠিক করে একটি write কত তাড়াতাড়ি দেখা যাবে, write-টি আদৌ হয়েছে কি না তা নয়। একটি batch-এ সর্বোচ্চ 25টি item থাকতে পারে, তাই 100টি দিলে তা প্রত্যাখ্যাত হবে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি bucket-এ ছবি upload হলে একটি Lambda function trigger হয়। এটি ছবিটির একটি ছোট copy একই bucket-এ লেখে। Release-এর কিছুক্ষণ পরই function-টি অবিরাম চলতে থাকে এবং খরচ দ্রুত বেড়ে যায়।</p>
+<p>কোন পরিবর্তনটি মূল কারণ দূর করে?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Function-এর memory বাড়ানো, যাতে এটি আরও তাড়াতাড়ি শেষ হয়</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Output অন্য একটি bucket-এ লেখা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Source bucket-এ versioning চালু করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Bucket-এ Transfer Acceleration চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>প্রতিটি output file function-কে আবার trigger করে, ফলে একটি loop তৈরি হয়। অন্য bucket-এ লিখলে loop ভেঙে যায়। Memory বাড়ালে শুধু loop চলার গতি বদলায়। Versioning পুরোনো copy রাখে, কিন্তু event তখনও তৈরি হয়। Transfer Acceleration দূরের client থেকে upload-এর গতিতে প্রভাব ফেলে।</p></div></section><section class="question" data-answer="A,E"><h3>প্রশ্ন 5</h3><p>একটি mobile application অনির্ভরযোগ্য connection দিয়ে 2 GB video upload করে। Upload ব্যর্থ হলে আবার একেবারে শুরু থেকে শুরু হয়। পরিত্যক্ত upload-এর কারণে storage-এর খরচ বাড়া চলবে না।</p>
+<p>Developer-এর কোন পদক্ষেপগুলো নেওয়া উচিত? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Multipart upload ব্যবহার করে শুধু ব্যর্থ part-গুলো retry করা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. আরও লম্বা client timeout-সহ একটি single PUT request ব্যবহার করা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Upload-এর সময়ই video-গুলো S3 Glacier Deep Archive-এ রাখা</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. আংশিক upload যাতে আবার চালু করা যায়, সেজন্য versioning enable করা</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. অসম্পূর্ণ multipart upload abort করে এমন একটি lifecycle rule যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Multipart upload-এ client শুধু ব্যর্থ part-গুলো আবার পাঠাতে পারে। আর lifecycle rule পরিত্যক্ত upload-এর ফেলে যাওয়া part সরিয়ে দেয়, যেগুলোর জন্য নইলে খরচ হতো। Single PUT ব্যর্থ হলে আবার শুরু থেকে করতে হয়। কম খরচের cold storage class upload-কে বেশি নির্ভরযোগ্য করে না। Versioning সম্পূর্ণ হওয়া object version রাখে, কিন্তু upload আবার চালু করতে পারে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s7" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html">DynamoDB read and write operations</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html">DynamoDB constraints</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SecondaryIndexes.html">Secondary indexes</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html">Capacity modes</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html">Query pagination</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html">Time to Live</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html">DynamoDB Streams</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/upload-objects.html">S3 upload limits</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html">Multipart upload limits</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html">S3 delete markers</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">S3 storage classes</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html">S3 event notifications</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html">S3 CORS</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/transfer-acceleration.html">S3 Transfer Acceleration</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/selecting-content-from-objects.html">S3 Select</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>7 KB item ওপরের দিকে round হয়ে 8 KB হয়, অর্থাৎ 2 unit। একে 200 read দিয়ে এবং eventual consistency-র জন্য 0.5 দিয়ে গুণ করলে 200 হয়। 100 সংখ্যাটিতে item-এর দ্বিতীয় 4 KB বাদ পড়েছে। Round না করলে 175 আসে। 400 হলো strongly consistent read-এর খরচ।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>বিদ্যমান table-এ GSI যোগ করা যায়, এবং এর partition key আলাদা হতে পারে। LSI পরে যোগ করা যায় না, আর তাতেও প্রতিটি query-তে customer ID লাগত। Scan পুরো table পড়ে, তাই table যত বড় হয়, এটি তত ধীর হয় ও খরচ বাড়ে। Query-র জন্য একটি partition key value লাগে, যা এই feature-এর কাছে নেই।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Batch write আংশিকভাবে সফল হতে পারে, এবং যেসব item লেখা হয়নি, response-এ তার তালিকা থাকে। Code-কে সেগুলো retry করতে হবে। <code>BatchWriteItem</code>-এ condition ব্যবহার করা যায় না। Read consistency ঠিক করে একটি write কত তাড়াতাড়ি দেখা যাবে, write-টি আদৌ হয়েছে কি না তা নয়। একটি batch-এ সর্বোচ্চ 25টি item থাকতে পারে, তাই 100টি দিলে তা প্রত্যাখ্যাত হবে।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>প্রতিটি output file function-কে আবার trigger করে, ফলে একটি loop তৈরি হয়। অন্য bucket-এ লিখলে loop ভেঙে যায়। Memory বাড়ালে শুধু loop চলার গতি বদলায়। Versioning পুরোনো copy রাখে, কিন্তু event তখনও তৈরি হয়। Transfer Acceleration দূরের client থেকে upload-এর গতিতে প্রভাব ফেলে।</p></div><div class="key"><h3>প্রশ্ন 5: A, E</h3><p>Multipart upload-এ client শুধু ব্যর্থ part-গুলো আবার পাঠাতে পারে। আর lifecycle rule পরিত্যক্ত upload-এর ফেলে যাওয়া part সরিয়ে দেয়, যেগুলোর জন্য নইলে খরচ হতো। Single PUT ব্যর্থ হলে আবার শুরু থেকে করতে হয়। কম খরচের cold storage class upload-কে বেশি নির্ভরযোগ্য করে না। Versioning সম্পূর্ণ হওয়া object version রাখে, কিন্তু upload আবার চালু করতে পারে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

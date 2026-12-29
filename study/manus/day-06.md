@@ -107,7 +107,7 @@ They work well together. **SNS to several SQS queues** is the classic fan-out: e
 A consumer receives a message, and the **visibility timeout** starts
 The consumer processes the message
 Finished in time: the consumer **deletes** the message | Failed or too slow: the message becomes visible again
-Done | After `maxReceiveCount` receives, it moves to the **dead-letter queue**
+Done | Received more than `maxReceiveCount` times: it moves to the **dead-letter queue**
 ```
 
 SQS doesn't delete a message just because it was received. The consumer must delete it. With a Lambda event source mapping, Lambda does this for you after a successful run.
@@ -182,7 +182,7 @@ Upload a file to `incoming/` in S3
 S3 invokes `dva-file-events`
 The function sends a message to the `dva-files` queue
 You receive the message with the CLI
-Received 3 times without being deleted: it moves to `dva-files-dlq`
+Received 3 times without being deleted: on the next attempt, it moves to `dva-files-dlq`
 ```
 
 ```python

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 3: AWS Lambda-র মূল বিষয়</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="manus/day-03">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-03.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-03.html" lang="en" data-lang="en">English</a><a href="day-03.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 3: AWS Lambda-র মূল বিষয়</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>আজ আপনি একটি function লিখবেন, সেটিকে অন্য service-এর সঙ্গে যুক্ত করবেন এবং ব্যর্থ হলে কী ঘটে তা শিখবেন। দিন শেষে যেকোনো trigger দেখে আপনি বলতে পারবেন, function-টি কে invoke করে, কে অপেক্ষা করে আর কে retry করে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain the handler, runtime, layers, versions and aliases"><span>handler, runtime, layer, version ও alias ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Classify a trigger as synchronous, asynchronous or event source mapping"><span>কোনো trigger synchronous, asynchronous, নাকি event source mapping, তা চিহ্নিত করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Set a sensible timeout, memory size and execution role"><span>যুক্তিসঙ্গত timeout, memory size ও execution role ঠিক করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Describe how S3, API Gateway, SQS, SNS and EventBridge invoke Lambda"><span>S3, API Gateway, SQS, SNS ও EventBridge কীভাবে Lambda invoke করে, তা বর্ণনা করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>একটি function-এর গঠন</h3>
+<pre><code>import json
+import logging
+import os
+
+logger = logging.getLogger()
+logger.setLevel(os.environ.get(&quot;LOG_LEVEL&quot;, &quot;INFO&quot;))   # runs once per environment
+
+def handler(event, context):                           # runs for every invocation
+    logger.info(json.dumps({&quot;requestId&quot;: context.aws_request_id}))
+    return {&quot;ok&quot;: True}</code></pre>
+<div class="scroll"><table><thead><tr><th>অংশ</th><th>অর্থ</th></tr></thead><tbody><tr><td>Handler</td><td>যে method Lambda call করে। লেখা হয় <code>file.function</code> আকারে, যেমন <code>app.handler</code></td></tr><tr><td><code>event</code></td><td>Input। কোন service পাঠিয়েছে, তার ওপর এর গঠন নির্ভর করে।</td></tr><tr><td><code>context</code></td><td>এই invocation-এর তথ্য, যেমন request ID ও বাকি সময়</td></tr><tr><td>Runtime</td><td>ভাষার environment, যেমন Python বা Node.js</td></tr><tr><td>Layer</td><td>Shared library বা ফাইল, প্রতি function-এ সর্বোচ্চ 5টি</td></tr><tr><td>Environment variables</td><td>Configuration, সব মিলিয়ে সর্বোচ্চ 4 KB</td></tr></tbody></table></div>
+<p>Handler-এর বাইরের কোড চলে শুধু নতুন execution environment চালু হওয়ার সময়। এটিই <strong>cold start</strong>। পরের request-গুলো একই environment আবার ব্যবহার করতে পারে, যাকে বলে <strong>warm start</strong>। তাই SDK client handler-এর বাইরে তৈরি করুন।</p>
+<h3>সেটিং</h3>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>Default বা সীমা</th><th>পরামর্শ</th></tr></thead><tbody><tr><td>Timeout</td><td>Default 3 সেকেন্ড, সর্বোচ্চ 30 মিনিট</td><td>স্বাভাবিক অবস্থায় সবচেয়ে বেশি যত সময় লাগে, তার একটু ওপরে রাখুন</td></tr><tr><td>Memory</td><td>128 MB থেকে 10,240 MB</td><td>Memory বাড়ালে CPU-ও বাড়ে</td></tr><tr><td>Ephemeral storage (<code>/tmp</code>)</td><td>512 MB থেকে 10,240 MB</td><td>শুধু অস্থায়ী ফাইলের জন্য</td></tr></tbody></table></div>
+<blockquote>পুরোনো কোর্সে সর্বোচ্চ timeout 15 মিনিট শেখানো হয়। AWS documentation-এ এখন 1,800 সেকেন্ড, অর্থাৎ 30 মিনিট দেওয়া আছে।</blockquote>
+<h3>দুই ধরনের permission</h3>
+<p>এ দুটি গুলিয়ে ফেলা খুব সাধারণ একটি ভুল:</p>
+<div class="scroll"><table><thead><tr><th>প্রশ্ন</th><th>কী দিয়ে নিয়ন্ত্রিত হয়</th></tr></thead><tbody><tr><td><strong>Function কী করতে</strong> পারে?</td><td>Execution role (identity-based policy)</td></tr><tr><td><strong>Function-টি কে invoke করতে</strong> পারে?</td><td>Function-এর resource-based policy, অথবা caller-এর IAM permission</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div>S3 function-টি invoke করতে চায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function-এর <strong>resource-based policy</strong>-তে S3-এর অনুমতি থাকতে হবে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function চলে এবং DynamoDB-তে লিখতে চায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function-এর <strong>execution role</strong>-এ <code>dynamodb:PutItem</code>-এর অনুমতি থাকতে হবে</div></div></div>
+<p>SQS আলাদা। এখানে Lambda নিজেই queue <strong>poll</strong> করে। তাই message পড়ার permission execution role-এ দিতে হয়, resource-based policy-তে নয়।</p>
+<h3>Invocation-এর ধরন</h3>
+<div class="scroll"><table><thead><tr><th>Service</th><th>Invocation-এর ধরন</th><th>Error হলে কে retry করে</th></tr></thead><tbody><tr><td>API Gateway</td><td>Synchronous</td><td>Client</td></tr><tr><td>S3</td><td>Asynchronous</td><td>Lambda, আরও 2 বার</td></tr><tr><td>SNS</td><td>Asynchronous</td><td>Lambda, আরও 2 বার</td></tr><tr><td>EventBridge</td><td>Asynchronous</td><td>Lambda, আরও 2 বার</td></tr><tr><td>SQS</td><td>Event source mapping</td><td>Visibility timeout শেষে message queue-এ ফিরে আসে</td></tr></tbody></table></div>
+<p><strong>কোনটি হবে?</strong> এই প্রশ্নগুলো ক্রমানুসারে করুন:</p>
+<div class="flow"><div class="flow-row"><div>Caller-এর কি ফলাফল এখনই দরকার?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>synchronous</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Lambda কি কোনো queue বা stream থেকে পড়ে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>event source mapping</strong></div><div>না: <strong>asynchronous</strong></div></div></div>
+<h3>Dead-letter সামলানো</h3>
+<div class="scroll"><table><thead><tr><th>Trigger</th><th>ব্যর্থ event কোথায় যায়</th></tr></thead><tbody><tr><td>Asynchronous</td><td><strong>Function</strong>-এ configure করা destination বা DLQ-তে</td></tr><tr><td>SQS</td><td><strong>Source queue</strong>-তে configure করা DLQ-তে</td></tr><tr><td>Synchronous</td><td>কোথাও না। Caller error পায় এবং তাকেই তা সামলাতে হয়।</td></tr></tbody></table></div>
+<p>প্রথম দুটির কোনোটি না থাকলে, শেষ চেষ্টার পর asynchronous event ফেলে দেওয়া হয়।</p>
+<h3>প্রতিটি service থেকে আসা event</h3>
+<p>Source অনুযায়ী function-কে আলাদা আলাদা গঠন থেকে ডেটা বের করতে হয়:</p>
+<div class="scroll"><table><thead><tr><th>Source</th><th>ডেটা কোথায় থাকে</th></tr></thead><tbody><tr><td>S3</td><td><code>event[&quot;Records&quot;][0][&quot;s3&quot;][&quot;object&quot;][&quot;key&quot;]</code>, URL-encoded</td></tr><tr><td>SQS</td><td><code>event[&quot;Records&quot;][i][&quot;body&quot;]</code>, একটি string</td></tr><tr><td>SNS</td><td><code>event[&quot;Records&quot;][0][&quot;Sns&quot;][&quot;Message&quot;]</code>, একটি string</td></tr><tr><td>EventBridge</td><td><code>event[&quot;detail&quot;]</code>, আগে থেকেই object</td></tr><tr><td>API Gateway proxy</td><td><code>event[&quot;body&quot;]</code>, একটি string, যা null হতে পারে</td></tr></tbody></table></div>
+<p>S3 object key URL-encoded হয়ে আসে। তাই <code>my photo.jpg</code> নামের ফাইল আসে <code>my+photo.jpg</code> হিসেবে। <code>urllib.parse.unquote_plus</code> দিয়ে decode করুন, নইলে <code>GetObject</code> ব্যর্থ হবে।</p>
+<h3>Version, alias ও concurrency</h3>
+<ul><li><code>$LATEST</code> হলো সম্পাদনাযোগ্য কপি। <strong>Version</strong> হলো অপরিবর্তনীয় একটি snapshot।</li><li><strong>Alias</strong>, যেমন <code>prod</code>, একটি version-কে নির্দেশ করে। Caller-কে alias ব্যবহার করতে দিন, আর release-এর সময় alias-টি নতুন version-এ সরিয়ে নিন।</li><li><strong>Concurrency</strong> হলো একই সময়ে যতগুলো request সামলানো হচ্ছে তার সংখ্যা। Account-এর default সীমা প্রতি Region-এ 1,000, তবে নতুন account-এ শুরুতে কম হতে পারে। সীমার বেশি request এলে 429 error দিয়ে throttle করা হয়।</li><li><strong>Reserved concurrency</strong> একটি function-এর ভাগ নিশ্চিত করে, আবার তার সর্বোচ্চ সীমাও বেঁধে দেয়। <strong>Provisioned concurrency</strong> cold start এড়াতে environment প্রস্তুত রাখে, তবে বাড়তি খরচ হয়। দিন 23-এ দুটিই বিস্তারিত আছে।</li></ul></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Function times out after 3 seconds&quot;</td><td>Default timeout কখনো বদলানো হয়নি</td></tr><tr><td>&quot;<code>AccessDenied</code> when the function writes to a table&quot;</td><td>Execution role</td></tr><tr><td>&quot;S3 can&#x27;t invoke the function&quot;</td><td>Function-এর resource-based policy</td></tr><tr><td>&quot;Share a library between functions&quot;</td><td>Layer</td></tr><tr><td>&quot;Callers shouldn&#x27;t change when we deploy&quot;</td><td>Alias</td></tr><tr><td>&quot;Large package with custom system libraries&quot;</td><td>Container image</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: global variable-এ state রাখা।</strong> অন্য environment-এ তা থাকবে না, আর এই environment-ও হারিয়ে যেতে পারে।</li><li><strong>ফাঁদ: সাধারণ environment variable হিসেবে secret রাখা।</strong> Secrets Manager বা Parameter Store ব্যবহার করুন।</li><li><strong>ফাঁদ: প্রতিটি event একবারই আসবে ধরে নেওয়া।</strong> Asynchronous ও SQS delivery-তে একই event আবার আসতে পারে, তাই function-টি idempotent করুন।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>এমন একটি function তৈরি করুন, যা input যাচাই করে, request ID log করে এবং একটি structured response ফেরত দেয়। এতে খরচ সামান্য হবে, বা একেবারেই হবে না।</p>
+<p>এটি <code>app.py</code> নামে সেভ করুন:</p>
+<pre><code>import json
+import logging
+
+logger = logging.getLogger()
+logger.setLevel(&quot;INFO&quot;)
+
+def respond(status, payload):
+    return {
+        &quot;statusCode&quot;: status,
+        &quot;headers&quot;: {&quot;Content-Type&quot;: &quot;application/json&quot;},
+        &quot;body&quot;: json.dumps(payload),
+    }
+
+def handler(event, context):
+    request_id = context.aws_request_id
+    title = event.get(&quot;title&quot;)
+    if not isinstance(title, str) or not title.strip():
+        logger.warning(json.dumps({&quot;requestId&quot;: request_id, &quot;error&quot;: &quot;invalid title&quot;}))
+        return respond(400, {&quot;error&quot;: &quot;title is required&quot;, &quot;requestId&quot;: request_id})
+    logger.info(json.dumps({&quot;requestId&quot;: request_id, &quot;message&quot;: &quot;note accepted&quot;}))
+    return respond(200, {&quot;title&quot;: title.strip(), &quot;requestId&quot;: request_id})</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create an execution role that Lambda can assume. Attach only AWSLambdaBasicExecutionRole."><span>এমন একটি execution role তৈরি করুন, যা Lambda assume করতে পারে। শুধু <code>AWSLambdaBasicExecutionRole</code> attach করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Package the function with zip function.zip app.py."><span><code>zip function.zip app.py</code> দিয়ে function-টি package করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create it with the command below, using your own account ID."><span>নিচের command দিয়ে, নিজের account ID বসিয়ে function-টি তৈরি করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Invoke it with a valid title, then with an empty one. Compare the results."><span>প্রথমে একটি সঠিক title দিয়ে, তারপর খালি title দিয়ে invoke করুন। ফলাফল দুটি মিলিয়ে দেখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Invoke it with --invocation-type Event. Note that you get a 202 status and no result."><span><code>--invocation-type Event</code> দিয়ে invoke করুন। লক্ষ করুন, 202 status পাবেন কিন্তু কোনো ফলাফল পাবেন না।</span></label></li><li class="task"><label><input type="checkbox" data-key="Find your request ID with aws logs tail /aws/lambda/dva-notes --since 10m."><span><code>aws logs tail /aws/lambda/dva-notes --since 10m</code> দিয়ে আপনার request ID খুঁজে বের করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a five-second sleep and invoke it. Observe the timeout, then set the timeout to 10 seconds."><span>পাঁচ সেকেন্ডের একটি sleep যোগ করে invoke করুন। Timeout হওয়া দেখুন, তারপর timeout 10 সেকেন্ড করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a call to list_buckets without changing the role. Read the AccessDenied message and identify which policy would fix it."><span>Role না বদলে <code>list_buckets</code>-এর একটি call যোগ করুন। <code>AccessDenied</code> message-টি পড়ুন এবং কোন policy বদলালে এটি ঠিক হবে, তা চিহ্নিত করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Publish a version and create a prod alias that points to it."><span>একটি version publish করুন এবং সেটিকে নির্দেশ করে এমন একটি <code>prod</code> alias তৈরি করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Keep this function if you plan to do Day 4. Otherwise delete the function, its role and its log group."><span>দিন 4 করার পরিকল্পনা থাকলে function-টি রেখে দিন। নইলে function, এর role ও log group মুছে ফেলুন।</span></label></li></ul>
+<pre><code>aws lambda create-function --function-name dva-notes \
+  --runtime python3.13 --handler app.handler \
+  --zip-file fileb://function.zip \
+  --role arn:aws:iam::ACCOUNT_ID:role/dva-notes-role
+
+aws lambda invoke --function-name dva-notes \
+  --cli-binary-format raw-in-base64-out \
+  --payload &#x27;{&quot;title&quot;: &quot;Study Lambda&quot;}&#x27; response.json</code></pre></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda-র default timeout কত?</span><span class="back">3 সেকেন্ড।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি function কী কী access করতে পারবে, তা কী নিয়ন্ত্রণ করে?</span><span class="back">এর execution role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3-কে function invoke করার অনুমতি দেয় কোনটি?</span><span class="back">Function-এর একটি resource-based policy।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3 কীভাবে Lambda invoke করে?</span><span class="back">Asynchronously।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">API Gateway কীভাবে proxy function invoke করে?</span><span class="back">Synchronously।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda কীভাবে SQS message পায়?</span><span class="back">Event source mapping-এর মাধ্যমে queue poll করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda consumer-এর জন্য SQS permission কোথায় দিতে হয়?</span><span class="back">Function-এর execution role-এ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Handler-এর বাইরের কোড কী করে?</span><span class="back">প্রতিটি নতুন environment-এ একবার চলে, তাই warm invocation-গুলো এর ফলাফল আবার ব্যবহার করতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Alias কেন ব্যবহার করা হয়?</span><span class="back">এটি একটি স্থির নাম, যা কোনো version-কে নির্দেশ করে। তাই deploy করলে caller-কে কিছু বদলাতে হয় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Event থেকে পাওয়া S3 key decode করতে হয় কেন?</span><span class="back">Key URL-encoded হয়ে আসে, তাই decode না করলে space ও বিশেষ চিহ্ন মেলে না।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি Lambda function event source mapping-এর মাধ্যমে SQS queue থেকে message পড়ে। প্রয়োজনীয় permission না থাকায় mapping-টি তৈরি করা যাচ্ছে না।</p>
+<p>Developer-এর SQS permission কোথায় যোগ করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Function-এর resource-based policy-তে</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Function-এর execution role-এ</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Queue-টির নাম উল্লেখ করা একটি bucket policy-তে</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Function-এর environment variables-এ</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Lambda function-এর execution role ব্যবহার করে queue poll করে, তাই message receive ও delete করার permission ওই role-এই থাকতে হবে। Resource-based policy সেসব service-এর জন্য, যারা function-এ event push করে। Bucket policy S3-এর জন্য প্রযোজ্য। Environment variables-এ configuration থাকে, এগুলো কোনো permission দেয় না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>S3 দিয়ে trigger হওয়া একটি function <code>report.csv</code>-এর জন্য কাজ করে, কিন্তু <code>sales report.csv</code>-এর জন্য &quot;key does not exist&quot; error দিয়ে ব্যর্থ হয়। Object-টি bucket-এ আছে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>GetObject</code> call করার আগে object key URL-decode করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. বড় ফাইলের জন্য সময় দিতে function-এর timeout বাড়ানো</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Object-টি যাতে খুঁজে পাওয়া যায়, সেজন্য versioning চালু করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Function-এর role-কে সব bucket list করার permission দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>S3 event notification-এ key URL-encoded থাকে, তাই আসল key-র সঙ্গে মেলাতে space-টি decode করতে হবে। Timeout হলে অন্য error আসে। Versioning পুরোনো কপি রেখে দেয়, key-র নাম বদলায় না। যে object-এর key জানা, তা পড়তে bucket list করার দরকার নেই।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি application AWS SDK দিয়ে Lambda function call করে। ফলাফলের জন্য অপেক্ষা না করে application-টিকে সঙ্গে সঙ্গে এগিয়ে যেতে হবে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Function-এর timeout এক সেকেন্ড করা</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. <code>RequestResponse</code> invocation type ব্যবহার করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Function-এর reserved concurrency এক করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. <code>Event</code> invocation type ব্যবহার করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>Event</code> type function-কে asynchronously invoke করে, আর event-টি queue-তে জমা হলেই Lambda response দেয়। <code>RequestResponse</code> ফলাফলের জন্য অপেক্ষা করে। Timeout কম হলে function কাজ শেষ করার আগেই থেমে যাবে। Reserved concurrency একসঙ্গে কতগুলো execution চলবে তা সীমিত করে; caller অপেক্ষা করবে কি না, তা বদলায় না।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একটি function প্রতিটি request-এ handler-এর ভেতরে নতুন database connection তৈরি করে, যাতে প্রতিবার 200 ms বাড়তি লাগে।</p>
+<p>কোন পরিবর্তনে সবচেয়ে কম (LEAST) পরিশ্রমে performance ভালো হবে?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. খোলা connection-টি <code>/tmp</code>-এ একটি ফাইলে সেভ করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Connection-এর কোড একটি Lambda layer-এ সরিয়ে নেওয়া</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Handler-এর বাইরে connection তৈরি করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Client থেকে function-টি asynchronously invoke করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Handler-এর বাইরের কোড প্রতি environment-এ একবার চলে, তাই warm invocation-গুলো একই connection আবার ব্যবহার করে। খোলা connection ফাইলে সেভ করা যায় না। Layer কোড share করে, কিন্তু সেই কোড যেখানে call করা হয়, connection সেখানেই তৈরি হবে। Asynchronous invocation caller-এর কাছ থেকে দেরিটা আড়াল করে, দূর করে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 5</h3><p>একটি SNS topic একটি Lambda function invoke করে। Function-টি বারবার ব্যর্থ হলে event-গুলো হারিয়ে যায়। Team তদন্তের জন্য এগুলো রেখে দিতে চায়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Function-এ একটি on-failure destination configure করা</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Function-এর জন্য বরাদ্দ memory বাড়ানো</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. SNS topic-এ আরও দীর্ঘ retention period দেওয়া</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Function-এর জন্য provisioned concurrency চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SNS function-কে asynchronously invoke করে, তাই সব retry শেষ হলে on-failure destination event-টি পায়। Memory ও provisioned concurrency performance-এ প্রভাব ফেলে, ব্যর্থ event জমা রাখে না। Standard SNS topic message পৌঁছে দেয়; পরে দেখার জন্য message রেখে দেওয়ার মতো কোনো retention setting এতে নেই।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Configuring the timeout</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html">Execution environment</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html">Asynchronous error handling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html">Using Lambda with SQS</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html">Lambda concurrency</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>Lambda function-এর execution role ব্যবহার করে queue poll করে, তাই message receive ও delete করার permission ওই role-এই থাকতে হবে। Resource-based policy সেসব service-এর জন্য, যারা function-এ event push করে। Bucket policy S3-এর জন্য প্রযোজ্য। Environment variables-এ configuration থাকে, এগুলো কোনো permission দেয় না।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>S3 event notification-এ key URL-encoded থাকে, তাই আসল key-র সঙ্গে মেলাতে space-টি decode করতে হবে। Timeout হলে অন্য error আসে। Versioning পুরোনো কপি রেখে দেয়, key-র নাম বদলায় না। যে object-এর key জানা, তা পড়তে bucket list করার দরকার নেই।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p><code>Event</code> type function-কে asynchronously invoke করে, আর event-টি queue-তে জমা হলেই Lambda response দেয়। <code>RequestResponse</code> ফলাফলের জন্য অপেক্ষা করে। Timeout কম হলে function কাজ শেষ করার আগেই থেমে যাবে। Reserved concurrency একসঙ্গে কতগুলো execution চলবে তা সীমিত করে; caller অপেক্ষা করবে কি না, তা বদলায় না।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>Handler-এর বাইরের কোড প্রতি environment-এ একবার চলে, তাই warm invocation-গুলো একই connection আবার ব্যবহার করে। খোলা connection ফাইলে সেভ করা যায় না। Layer কোড share করে, কিন্তু সেই কোড যেখানে call করা হয়, connection সেখানেই তৈরি হবে। Asynchronous invocation caller-এর কাছ থেকে দেরিটা আড়াল করে, দূর করে না।</p></div><div class="key"><h3>প্রশ্ন 5: A</h3><p>SNS function-কে asynchronously invoke করে, তাই সব retry শেষ হলে on-failure destination event-টি পায়। Memory ও provisioned concurrency performance-এ প্রভাব ফেলে, ব্যর্থ event জমা রাখে না। Standard SNS topic message পৌঁছে দেয়; পরে দেখার জন্য message রেখে দেওয়ার মতো কোনো retention setting এতে নেই।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

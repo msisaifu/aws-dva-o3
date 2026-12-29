@@ -86,6 +86,25 @@ def parse_set(path):
     }, errors
 
 
+def add_bangla(path, exam):
+    """Add the Bangla explanations from <set>.bn.md, if that file exists."""
+    if not path.exists():
+        print(f"note: {exam['id']} has no Bangla explanations yet ({path.name})")
+        return []
+    parts = re.split(r"^## Question (\d+)[ \t]*$", path.read_text(encoding="utf-8"), flags=re.M)
+    texts = {int(n): text.strip() for n, text in zip(parts[1::2], parts[2::2])}
+    code = lambda text: set(re.findall(r"`([^`]+)`", text))
+    errors = []
+    for q in exam["questions"]:
+        text = texts.pop(q["number"], "")
+        if not re.search(r"[\u0980-\u09FF]", text):
+            errors.append(f"{path.name} question {q['number']}: missing Bangla explanation")
+        elif code(text) != code(q["explanation"]):
+            errors.append(f"{path.name} question {q['number']}: code terms differ: {code(text) ^ code(q['explanation'])}")
+        q["explanation_bn"] = text
+    return errors + [f"{path.name} question {n}: no such question" for n in texts]
+
+
 def longest_answer_warning(exam):
     singles = [q for q in exam["questions"] if len(q["answer"]) == 1 and q["options"]]
     longest = sum(
@@ -104,8 +123,9 @@ def main():
     args = parser.parse_args()
 
     exams, errors = [], []
-    for path in sorted((ROOT / "questions").glob("*.md")):
+    for path in sorted(p for p in (ROOT / "questions").glob("*.md") if not p.name.endswith(".bn.md")):
         exam, problems = parse_set(path)
+        problems += add_bangla(path.with_suffix(".bn.md"), exam)
         exams.append(exam)
         errors += problems
     if not exams:

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 5: DynamoDB</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="manus/day-05">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-05.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-05.html" lang="en" data-lang="en">English</a><a href="day-05.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 5: DynamoDB</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>DynamoDB-তে আগে থেকে পরিকল্পনা করলে সুফল মেলে: প্রথমে ঠিক করুন ডেটা কীভাবে পড়বেন, তারপর key ডিজাইন করুন। আজ আপনি Day 4-এর notes API-তে একটি index, নিরাপদ update আর pagination যোগ করবেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Design partition and sort keys from a list of access patterns"><span>access pattern-এর তালিকা থেকে partition key ও sort key ডিজাইন করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain why a Query is usually better than a Scan"><span>Query কেন সাধারণত Scan-এর চেয়ে ভালো, তা ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between a GSI and an LSI"><span>GSI ও LSI-এর মধ্যে সঠিকটি বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Write a conditional update and handle its failure"><span>conditional update লেখা এবং সেটি ব্যর্থ হলে সামলানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Page through results correctly"><span>সঠিকভাবে page ধরে ধরে সব ফলাফল পড়া</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>access pattern থেকে key ডিজাইন করুন</h3>
+<p>আপনার অ্যাপ্লিকেশন ডেটার কাছে কী কী জানতে চায়, সেখান থেকে শুরু করুন। notes অ্যাপ্লিকেশনের জন্য:</p>
+<div class="scroll"><table><thead><tr><th>Access pattern</th><th>যে key ডিজাইন এর উত্তর দেয়</th></tr></thead><tbody><tr><td>ID দিয়ে একটি note আনা</td><td>table-এ partition key <code>id</code></td></tr><tr><td>একজন user-এর সব note দেখানো, নতুনটি আগে</td><td>GSI, যার partition key <code>userId</code> এবং sort key <code>createdAt</code></td></tr></tbody></table></div>
+<ul><li>একটি item কোথায় সংরক্ষিত হবে, তা ঠিক করে <strong>partition key</strong>। এমন key বেছে নিন যার অনেক ভিন্ন ভিন্ন value আছে এবং traffic সমানভাবে ছড়ানো থাকে।</li><li>একই partition key-র item-গুলোকে ক্রমানুসারে সাজায় <strong>sort key</strong>। এটি দিয়ে range query-ও করা যায়।</li><li>একটি item সর্বোচ্চ <strong>400 KB</strong> হতে পারে। বড় ফাইল S3-তে রাখুন, আর item-এ শুধু object key সংরক্ষণ করুন।</li></ul>
+<p>sort key-তে hierarchy রাখা যায়। <code>2026-12-29#note-17</code>-এর মতো value থাকলে <code>begins_with</code> দিয়ে পুরো একটি দিন বা মাসের item খুঁজে পাওয়া যায়।</p>
+<h3>Query বনাম Scan</h3>
+<div class="flow"><div class="flow-row"><div>আপনি কি সম্পূর্ণ primary key জানেন?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>GetItem</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>table বা কোনো index-এর partition key-র value কি জানেন?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>Query</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>এই access pattern কি ঘন ঘন ব্যবহৃত হয়?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: একটি <strong>GSI</strong> যোগ করুন, তারপর Query</div><div>না: <strong>Scan</strong> গ্রহণযোগ্য হতে পারে</div></div></div>
+<p>Scan প্রতিটি item পড়ে এবং সবগুলোর জন্যই খরচ ধরে, এমনকি filter বেশিরভাগ ফলাফল বাদ দিলেও। table যত বড় হয়, Scan-এর খরচ ও সময় তত বাড়ে। Query শুধু সেই item-গুলোই পড়ে, যেগুলো key condition-এর সঙ্গে মেলে।</p>
+<p>ছোট table, একবারের export, অথবা যে কাজে সত্যিই প্রতিটি item দরকার, সেখানে Scan ব্যবহার করা যুক্তিসঙ্গত।</p>
+<h3>Key condition ও filter</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Key condition expression</th><th>Filter expression</th></tr></thead><tbody><tr><td>কখন চলে</td><td>পড়ার আগে</td><td>পড়ার পরে</td></tr><tr><td>capacity-র ব্যবহার কমায়</td><td>হ্যাঁ</td><td><strong>না</strong></td></tr><tr><td>কী ব্যবহার করা যায়</td><td>partition key-তে <code>=</code>, sort key-তে <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code> বা <code>begins_with</code></td><td>Query-তে non-key attribute</td></tr></tbody></table></div>
+<pre><code>from boto3.dynamodb.conditions import Attr, Key
+
+response = table.query(
+    IndexName=&quot;userId-createdAt-index&quot;,
+    KeyConditionExpression=Key(&quot;userId&quot;).eq(&quot;u-42&quot;) &amp; Key(&quot;createdAt&quot;).begins_with(&quot;2026-12&quot;),
+    FilterExpression=Attr(&quot;archived&quot;).eq(False),
+    ScanIndexForward=False,      # newest first
+    Limit=20,
+)</code></pre>
+<p><code>Limit</code> প্রয়োগ হয় filter-এর <strong>আগে</strong>। তাই মেলে এমন আরও item থাকলেও এই query 20টির কম item ফেরত দিতে পারে।</p>
+<h3>GSI নাকি LSI?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>GSI</th><th>LSI</th></tr></thead><tbody><tr><td>Partition key</td><td>উপযুক্ত যেকোনো attribute</td><td>table-এর partition key-ই</td></tr><tr><td>কখন তৈরি করা যায়</td><td>যেকোনো সময়</td><td>শুধু table তৈরির সময়</td></tr><tr><td>Strongly consistent read</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>Capacity</td><td>নিজস্ব</td><td>table-এর সঙ্গে ভাগাভাগি করে</td></tr></tbody></table></div>
+<p>GSI বেছে নিন। ব্যতিক্রম শুধু তখন, যখন আপনার strongly consistent read দরকার এবং partition key table-এর মতোই।</p>
+<p>কোন কোন attribute index-এ কপি হবে, তা নিয়ন্ত্রণ করে <strong>projection</strong>: <code>KEYS_ONLY</code>, <code>INCLUDE</code> বা <code>ALL</code>। বেশি কপি করলে storage ও write capacity-র খরচ বাড়ে। কম কপি করলে table থেকে বাড়তি একবার পড়তে হতে পারে।</p>
+<h3>Consistency</h3>
+<ul><li><strong>Eventually consistent</strong> read হলো default, আর এর খরচ অর্ধেক। একেবারে সাম্প্রতিক কোনো write এতে বাদ পড়তে পারে।</li><li><strong>Strongly consistent</strong> read আগের সব সফল write দেখায়। এর জন্য <code>ConsistentRead=True</code> দিন। GSI-তে এটি পাওয়া যায় না।</li></ul>
+<p>&quot;আমি একটি item লিখলাম, তারপর GSI-তে query করলাম, কিন্তু সেটি পেলাম না&quot;: এটি স্বাভাবিক আচরণ, কারণ GSI asynchronously আপডেট হয়।</p>
+<h3>নিরাপদ write</h3>
+<p><code>PutItem</code> কোনো সতর্কতা ছাড়াই পুরো item প্রতিস্থাপন করে। <code>UpdateItem</code> শুধু আপনার উল্লেখ করা attribute-গুলো বদলায়, আর item না থাকলে তৈরি করে। condition দিলে দুটোই আরও নিরাপদ হয়।</p>
+<div class="scroll"><table><thead><tr><th>লক্ষ্য</th><th>Condition</th></tr></thead><tbody><tr><td>শুধু তৈরি করা, কখনো overwrite না করা</td><td><code>attribute_not_exists(id)</code></td></tr><tr><td>শুধু থাকলে তবেই update করা</td><td><code>attribute_exists(id)</code></td></tr><tr><td>lost update ঠেকানো (<strong>optimistic locking</strong>)</td><td><code>version = :expected</code></td></tr><tr><td>stock ঋণাত্মক হতে না দেওয়া</td><td><code>stock &gt;= :quantity</code></td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div>দুজন user একটি note পড়লেন, তখন version 3</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>User A <code>version = 3</code> condition দিয়ে save করলেন: সফল হলো, version এখন 4</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>User B <code>version = 3</code> condition দিয়ে save করলেন: <strong>ConditionalCheckFailedException</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>অ্যাপ্লিকেশন user B-কে জানায় যে note-টি বদলে গেছে, এবং সেটি আবার লোড করে</div></div></div>
+<p>সাধারণ গণনার জন্য <code>ADD views :one</code>-এর মতো update atomic, এতে version লাগে না। তবে এটি idempotent নয়, তাই retry করলে দুবার গণনা হতে পারে।</p>
+<h3>Transaction</h3>
+<p><code>TransactWriteItems</code> সর্বোচ্চ 100টি action-কে একটি all-or-nothing পরিবর্তনে একত্র করে, একই account ও Region-এর একাধিক table জুড়েও। এতে standard write-এর দ্বিগুণ write capacity খরচ হয়। যেসব পরিবর্তন একসঙ্গে সফল হতেই হবে, যেমন order তৈরি করা ও stock কমানো, সেখানে এটি ব্যবহার করুন।</p>
+<h3>Pagination, TTL ও stream</h3>
+<div class="scroll"><table><thead><tr><th>Feature</th><th>মূল তথ্য</th></tr></thead><tbody><tr><td>Pagination</td><td>প্রতিটি Query বা Scan call সর্বোচ্চ 1 MB পড়ে। <code>LastEvaluatedKey</code> ফেরত এলে সেটি <code>ExclusiveStartKey</code> হিসেবে পাঠান।</td></tr><tr><td>TTL</td><td>একটি Number attribute, যাতে সেকেন্ডে Unix time থাকে। item পরে মুছে যায়, সাধারণত কয়েক দিনের মধ্যে, কোনো write খরচ ছাড়াই।</td></tr><tr><td>Streams</td><td>item-এর পরিবর্তনের রেকর্ড, 24 ঘণ্টা রাখা হয়। প্রায়ই Lambda trigger করতে ব্যবহৃত হয়।</td></tr></tbody></table></div>
+<h3>Capacity</h3>
+<div class="scroll"><table><thead><tr><th>Mode</th><th>কখন বেছে নেবেন</th></tr></thead><tbody><tr><td>On-demand</td><td>traffic নতুন, অনিশ্চিত বা হঠাৎ বেড়ে যায়। এটিই AWS-এর default সুপারিশ।</td></tr><tr><td>Provisioned, সঙ্গে auto scaling</td><td>traffic স্থির ও অনুমানযোগ্য, এবং খরচ গুরুত্বপূর্ণ</td></tr></tbody></table></div>
+<p><strong>দ্রুত হিসাব:</strong> এক RCU মানে প্রতি সেকেন্ডে সর্বোচ্চ 4 KB-র একটি strongly consistent read, অথবা দুটি eventually consistent read। এক WCU মানে প্রতি সেকেন্ডে সর্বোচ্চ 1 KB-র একটি write। আগে item-এর আকার উপরের দিকে round করুন।</p>
+<pre><code>Items of 5 KB, 30 strongly consistent reads per second
+5 / 4 rounds up to 2;   2 x 30 = 60 RCU
+Eventually consistent:  60 / 2 = 30 RCU
+
+Items of 2.5 KB, 10 writes per second
+2.5 / 1 rounds up to 3;   3 x 10 = 30 WCU</code></pre></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Find items by a different attribute&quot;</td><td>GSI</td></tr><tr><td>&quot;Prevent overwriting another user&#x27;s change&quot;</td><td>version-সহ conditional write</td></tr><tr><td>&quot;<code>ProvisionedThroughputExceededException</code>&quot;</td><td>Backoff, তারপর hot key ও capacity যাচাই করুন</td></tr><tr><td>&quot;Read immediately after write must be current&quot;</td><td>table-এ strongly consistent read</td></tr><tr><td>&quot;React to changes in a table&quot;</td><td>Lambda-সহ DynamoDB Streams</td></tr><tr><td>&quot;Expire sessions automatically&quot;</td><td>TTL</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: খালি page মানে আর ফলাফল নেই।</strong> শুধু <code>LastEvaluatedKey</code> না থাকলেই তা বোঝায়।</li><li><strong>ফাঁদ: ব্যর্থ condition আবার retry করা।</strong> ডেটা বদলে গেছে, তাই আগে item-টি আবার পড়ুন।</li><li><strong>ফাঁদ: GSI-তে strongly consistent read।</strong> এটি সমর্থিত নয়।</li><li><strong>ফাঁদ: partition key হিসেবে Boolean বা তারিখ।</strong> value খুব কম হলে, কিংবা সব traffic একটি value-তে গেলে hot partition তৈরি হয়।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>Day 4-এর notes table ও API-কে আরও এগিয়ে নিন। সেগুলো মুছে ফেলে থাকলে <code>notes</code> নামে একটি on-demand table তৈরি করুন, যার partition key <code>id</code>।</p>
+<p><strong>অংশ 1: একটি index যোগ করুন</strong></p>
+<ul><li class="task"><label><input type="checkbox" data-key="Add a GSI called userId-createdAt-index, with userId as the partition key and createdAt as the sort key. Wait for it to become active."><span><code>userId-createdAt-index</code> নামে একটি GSI যোগ করুন, যার partition key <code>userId</code> এবং sort key <code>createdAt</code>। এটি active হওয়া পর্যন্ত অপেক্ষা করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add 30 notes for two users, with createdAt in ISO 8601 format and version set to 1."><span>দুজন user-এর জন্য 30টি note যোগ করুন। <code>createdAt</code> হবে ISO 8601 ফরম্যাটে, আর <code>version</code> হবে 1।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add GET /users/{userId}/notes to the API, using a Query on the GSI. Allow dynamodb:Query on the index ARN, which ends in /index/userId-createdAt-index."><span>API-তে <code>GET /users/{userId}/notes</code> যোগ করুন, যা GSI-তে Query চালাবে। <strong>index ARN</strong>-এর ওপর <code>dynamodb:Query</code> allow করুন। এই ARN-এর শেষে <code>/index/userId-createdAt-index</code> থাকে।</span></label></li></ul>
+<p><strong>অংশ 2: conditional update</strong></p>
+<ul><li class="task"><label><input type="checkbox" data-key="Use this function for PUT /notes/{id}, and return 409 Conflict when it returns false."><span><code>PUT /notes/{id}</code>-এর জন্য এই function ব্যবহার করুন, এবং এটি false ফেরত দিলে 409 Conflict পাঠান।</span></label></li><li class="task"><label><input type="checkbox" data-key="Update a note with the right version, then repeat the same request. Confirm that the second one gets 409."><span>সঠিক version দিয়ে একটি note update করুন, তারপর একই request আবার পাঠান। নিশ্চিত হোন যে দ্বিতীয়টি 409 পায়।</span></label></li></ul>
+<pre><code>from botocore.exceptions import ClientError
+
+def update_title(table, note_id, title, expected_version):
+    try:
+        table.update_item(
+            Key={&quot;id&quot;: note_id},
+            UpdateExpression=&quot;SET title = :t, version = :next&quot;,
+            ConditionExpression=&quot;version = :expected&quot;,
+            ExpressionAttributeValues={
+                &quot;:t&quot;: title, &quot;:next&quot;: expected_version + 1, &quot;:expected&quot;: expected_version,
+            },
+        )
+        return True
+    except ClientError as err:
+        if err.response[&quot;Error&quot;][&quot;Code&quot;] == &quot;ConditionalCheckFailedException&quot;:
+            return False
+        raise</code></pre>
+<p><strong>অংশ 3: pagination ও Scan</strong></p>
+<ul><li class="task"><label><input type="checkbox" data-key="Query with Limit=5 and loop until there is no LastEvaluatedKey. Count the pages."><span><code>Limit=5</code> দিয়ে Query করুন এবং <code>LastEvaluatedKey</code> আসা বন্ধ না হওয়া পর্যন্ত loop চালান। কয়টি page হলো গুনুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Run a Query and a filtered Scan for the same user, both with ReturnConsumedCapacity=&quot;TOTAL&quot;. Write one sentence that explains the difference."><span>একই user-এর জন্য একটি Query ও একটি filter-সহ Scan চালান, দুটোতেই <code>ReturnConsumedCapacity=&quot;TOTAL&quot;</code> দিন। পার্থক্যটি ব্যাখ্যা করে একটি বাক্য লিখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Keep the table for the Day 7 project, or delete it."><span>Day 7-এর project-এর জন্য table-টি রেখে দিন, অথবা মুছে ফেলুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি item সর্বোচ্চ কত বড় হতে পারে?</span><span class="back">400 KB, attribute-এর নামসহ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Query-তে সব সময় কী থাকতে হবে?</span><span class="back">partition key-র ওপর একটি equality condition।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">filter expression কখন প্রয়োগ হয়?</span><span class="back">item পড়ার পরে, তাই এতে capacity বাঁচে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">আগে থেকে থাকা table-এ কি LSI যোগ করা যায়?</span><span class="back">না। এটি table-এর সঙ্গেই তৈরি করতে হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Query-র ফলাফল কীভাবে descending order-এ সাজাবেন?</span><span class="back"><code>ScanIndexForward</code> false করে দিন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন condition <code>PutItem</code>-কে item overwrite করা থেকে আটকায়?</span><span class="back">key-র ওপর <code>attribute_not_exists</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>ConditionalCheckFailedException</code> পেলে কী করা উচিত?</span><span class="back">item-টি আবার পড়ে সিদ্ধান্ত নিন। সরাসরি retry করবেন না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Query শেষ হয়েছে কীভাবে বুঝবেন?</span><span class="back">response-এ <code>LastEvaluatedKey</code> থাকে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">transactional write-এর খরচ কত?</span><span class="back">standard write-এর দ্বিগুণ capacity।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">GSI query-তে নতুন item কেন না-ও আসতে পারে?</span><span class="back">GSI asynchronously আপডেট হয় এবং eventually consistent।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি dashboard একজন customer-এর 15টি order দেখাতে 20 GB-র একটি table-এ filter expression-সহ Scan চালায়। page-টি ধীর এবং প্রচুর read capacity খরচ করে। table-এর partition key <code>orderId</code>।</p>
+<p>সবচেয়ে ভালো (BEST) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. filter expression-এ আরও condition যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. strongly consistent read দিয়ে Scan চালানো</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>customerId</code>-র ওপর একটি GSI যোগ করে Query ব্যবহার করা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. আরও বেশি segment দিয়ে Scan-টি parallel-এ চালানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>customer ID-র ওপর GSI থাকলে Query শুধু ওই customer-এর order-গুলোই পড়তে পারে। filter চলে পড়ার পরে, তাই বাড়তি condition খরচ কমায় না। strong consistency read-এর খরচ দ্বিগুণ করে। parallel scan হয়তো আগে শেষ হবে, কিন্তু তবুও পুরো table পড়বে এবং আরও দ্রুত capacity খরচ করবে।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি registration function <code>PutItem</code> ব্যবহার করে, যেখানে partition key হলো <code>username</code>। আগেই নেওয়া হয়েছে এমন username দিয়ে কেউ register করলে বিদ্যমান account-টি overwrite হয়ে যায়।</p>
+<p>developer-এর কী পরিবর্তন করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>attribute_not_exists(username)</code> condition যোগ করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. <code>BatchWriteItem</code> দিয়ে একবারে একটি করে item লেখা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. আগে eventually consistent read দিয়ে item-টি পড়া</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. <code>username</code> attribute-এর জন্য TTL চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>condition-টি write-এরই অংশ হিসেবে যাচাই হয়, তাই বিদ্যমান item প্রতিস্থাপিত হতে পারে না। <code>BatchWriteItem</code> condition সমর্থন করে না এবং এটিও overwrite করে। আগে পড়ে নিলে মাঝখানে একটি ফাঁক থাকে, যে সময়ে অন্য কেউ নামটি register করে ফেলতে পারে। TTL নির্ধারিত সময়ের পরে item মুছে দেয়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি function একবার Query চালিয়ে তার ফলাফল ফেরত দেয়। দীর্ঘ history আছে এমন একজন customer তাঁর ডেটার শুধু একটি অংশ দেখতে পান, আর কোনো error log হয় না।</p>
+<p>developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. function-এর memory বরাদ্দ বাড়ানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. query-তে একটি sort key condition যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Query-র বদলে <code>GetItem</code> call ব্যবহার করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. যতক্ষণ <code>LastEvaluatedKey</code> ফেরত আসে, ততক্ষণ query চালিয়ে যাওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>একটি Query call সর্বোচ্চ 1 MB পড়ে, আর <code>LastEvaluatedKey</code> জানায় যে আরও ডেটা থাকতে পারে। কোডকে এটি পরের call-এ পাঠাতে হবে। memory page-এর আকারে প্রভাব ফেলে না। sort key condition ফলাফল আরও কমিয়ে দেবে। <code>GetItem</code> মাত্র একটি item ফেরত দেয়।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি order দেওয়া হলে অ্যাপ্লিকেশনকে order item তৈরি করতে হবে এবং আরেকটি table-এ stock-এর সংখ্যা কমাতে হবে। একটি পরিবর্তন ছাড়া অন্যটি ঘটতে পারবে না।</p>
+<p>developer-এর কোন operation ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. একটি request-এ দুটি পরিবর্তনসহ <code>BatchWriteItem</code></span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. একটি request-এ দুটি পরিবর্তনসহ <code>TransactWriteItems</code></span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. exponential backoff-সহ দুটি <code>UpdateItem</code> call</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. <code>PutItem</code>, তারপর একটি stream যা stock আপডেট করে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>TransactWriteItems</code> তার সব action প্রয়োগ করে, নয়তো একটিও করে না, এবং একাধিক table জুড়ে কাজ করে। <code>BatchWriteItem</code> আংশিক সফল হতে পারে এবং কোনো সংখ্যা update করতে পারে না। আলাদা দুটি call-এ একটি পরিবর্তন হয়ে অন্যটি বাকি থেকে যেতে পারে। stream stock আপডেট করে পরে, তাই stock না কমেই order থেকে যেতে পারে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 5</h3><p>provisioned mode-এর একটি table প্রতি সেকেন্ডে 25টি write পায়। প্রতিটি item 3.2 KB, আর write-গুলো standard, transactional নয়।</p>
+<p>কত WCU দরকার?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. 25</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. 80</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. 100</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. 200</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>write-এর আকার উপরের দিকে পরের পূর্ণ 1 KB-তে round হয়, তাই 3.2 KB হয় 4 unit, আর 4 x 25 = 100। 25 আসে write-এর ক্ষেত্রে 4 KB-র read unit প্রয়োগ করলে। 80 আসে round না করলে। 200 হলো transactional write-এর খরচ।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html">DynamoDB read and write operations</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html">DynamoDB constraints</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html">Partition key design</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html">Global secondary indexes</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html">Query filter expressions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html">Query pagination</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html">Read consistency</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactWriteItems.html">TransactWriteItems</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html">Time to Live</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>customer ID-র ওপর GSI থাকলে Query শুধু ওই customer-এর order-গুলোই পড়তে পারে। filter চলে পড়ার পরে, তাই বাড়তি condition খরচ কমায় না। strong consistency read-এর খরচ দ্বিগুণ করে। parallel scan হয়তো আগে শেষ হবে, কিন্তু তবুও পুরো table পড়বে এবং আরও দ্রুত capacity খরচ করবে।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>condition-টি write-এরই অংশ হিসেবে যাচাই হয়, তাই বিদ্যমান item প্রতিস্থাপিত হতে পারে না। <code>BatchWriteItem</code> condition সমর্থন করে না এবং এটিও overwrite করে। আগে পড়ে নিলে মাঝখানে একটি ফাঁক থাকে, যে সময়ে অন্য কেউ নামটি register করে ফেলতে পারে। TTL নির্ধারিত সময়ের পরে item মুছে দেয়।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>একটি Query call সর্বোচ্চ 1 MB পড়ে, আর <code>LastEvaluatedKey</code> জানায় যে আরও ডেটা থাকতে পারে। কোডকে এটি পরের call-এ পাঠাতে হবে। memory page-এর আকারে প্রভাব ফেলে না। sort key condition ফলাফল আরও কমিয়ে দেবে। <code>GetItem</code> মাত্র একটি item ফেরত দেয়।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p><code>TransactWriteItems</code> তার সব action প্রয়োগ করে, নয়তো একটিও করে না, এবং একাধিক table জুড়ে কাজ করে। <code>BatchWriteItem</code> আংশিক সফল হতে পারে এবং কোনো সংখ্যা update করতে পারে না। আলাদা দুটি call-এ একটি পরিবর্তন হয়ে অন্যটি বাকি থেকে যেতে পারে। stream stock আপডেট করে পরে, তাই stock না কমেই order থেকে যেতে পারে।</p></div><div class="key"><h3>প্রশ্ন 5: C</h3><p>write-এর আকার উপরের দিকে পরের পূর্ণ 1 KB-তে round হয়, তাই 3.2 KB হয় 4 unit, আর 4 x 25 = 100। 25 আসে write-এর ক্ষেত্রে 4 KB-র read unit প্রয়োগ করলে। 80 আসে round না করলে। 200 হলো transactional write-এর খরচ।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

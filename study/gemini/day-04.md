@@ -258,7 +258,7 @@ Which solution has the LEAST custom code?
 
 **Answer:** B
 
-**Explanation:** Usage plans provide quotas and per-client throttling through API keys, and only REST APIs support them. Counting requests in an authoriser means building and storing the counts yourself. A WebSocket connection doesn't provide quotas. A JWT authoriser checks identity but doesn't limit usage.
+**Explanation:** Usage plans provide quotas and per-client throttling through API keys, and HTTP APIs don't support them. Counting requests in an authoriser means building and storing the counts yourself. A WebSocket API is for two-way, real-time messages, which this scenario doesn't need. A JWT authoriser checks identity but doesn't limit usage.
 
 </details>
 

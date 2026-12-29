@@ -1,4 +1,15 @@
 (() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
   const KEY = "dva-study/" + document.body.dataset.lesson;
   // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
   let done = {};
@@ -7,10 +18,10 @@
   const tasks = [...document.querySelectorAll(".task input")];
   const progress = document.getElementById("progress");
   const showProgress = () => {
-    if (tasks.length) progress.textContent = `${tasks.filter((t) => t.checked).length} of ${tasks.length} tasks done`;
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
   };
   for (const task of tasks) {
-    const label = task.nextElementSibling.textContent;
+    const label = task.dataset.key || task.nextElementSibling.textContent;
     task.checked = Boolean(done[label]);
     task.addEventListener("change", () => {
       if (task.checked) done[label] = true;
@@ -50,13 +61,12 @@
       }
       const verdict = question.querySelector(".verdict");
       question.querySelector(".explanation").hidden = false;
-      verdict.textContent = correct ? "Correct" : `Incorrect. The answer is ${answer.join(" and ")}.`;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
       verdict.classList.add(correct ? "good" : "bad");
       check.hidden = true;
       answered++;
       if (correct) right++;
-      document.getElementById("quiz-score").textContent =
-        `${right} of ${answered} correct` + (answered < questions.length ? `, ${questions.length - answered} to go.` : ".");
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
     });
   }
 })();

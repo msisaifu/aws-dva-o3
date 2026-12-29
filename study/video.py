@@ -342,7 +342,7 @@ def write_page(name, video, cues, transcript, chapters, checkpoints):
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><style>{read("lesson.css")}{read("player.css")}</style></head>
 <body data-lesson="video/{name}">
-<header><a href="../index.html">All lessons</a><span id="progress"></span></header>
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
 <main class="watch"><h1>{title}</h1>
 <div class="stage"><div>
 <video id="video" src="{name}.mp4" controls playsinline preload="metadata"></video>
@@ -352,7 +352,7 @@ def write_page(name, video, cues, transcript, chapters, checkpoints):
 <p class="muted">Read more: {sources}</p>
 <details><summary>Transcript (select a line to jump to it)</summary><div class="transcript">{words}</div></details>
 </main>
-<script>window.LESSON = {data};</script><script>{read("lesson.js")}</script><script>{read("player.js")}</script>
+<script>window.LESSON = {data};</script><script>{read("lang.js")}</script><script>{read("lesson.js")}</script><script>{read("player.js")}</script>
 </body></html>
 """, encoding="utf-8")
 

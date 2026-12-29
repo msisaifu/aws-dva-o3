@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 3: AWS Lambda-র গভীরে</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="gemini/day-03">
+<header><a href="../index.html#gemini">সব পাঠ</a><a href="day-03.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-03.html" lang="en" data-lang="en">English</a><a href="day-03.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini ট্র্যাক</p><h1>দিন 3: AWS Lambda-র গভীরে</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>পরীক্ষার প্রতিটি domain-এই Lambda আসে। বেশির ভাগ প্রশ্ন তিনটি বিষয়ে এসে দাঁড়ায়: function কীভাবে invoke হলো, ব্যর্থ হলে কী হয়, এবং এটি কীভাবে scale করে। এগুলো ঠিকমতো বুঝলে বাকিটা খুঁটিনাটি।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Describe what happens in the Init, Invoke and Shutdown phases"><span>Init, Invoke ও Shutdown phase-এ কী ঘটে তা বর্ণনা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose memory, timeout and storage settings for a workload"><span>Workload অনুযায়ী memory, timeout ও storage setting বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Say who retries a failure for each invocation type"><span>প্রতিটি invocation type-এ ব্যর্থ হলে কে retry করে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between a dead-letter queue, a destination and partial batch responses"><span>Dead-letter queue, destination ও partial batch response-এর মধ্যে সঠিকটি বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Separate reserved from provisioned concurrency, and know when SnapStart fits"><span>Reserved ও provisioned concurrency আলাদা করা, এবং SnapStart কখন মানানসই তা জানা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>Execution environment-এর lifecycle</h3>
+<div class="flow"><div class="flow-row"><div><strong>Init:</strong> extension ও runtime চালু হয়, তারপর handler-এর বাইরের code চলে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Invoke:</strong> প্রতিটি request-এর জন্য একবার handler চলে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আরেকটি request আসে: environment <strong>আবার ব্যবহার</strong> হয় (warm start)</div><div>কিছুক্ষণ কোনো request নেই: <strong>Shutdown</strong></div></div></div>
+<div class="scroll"><table><thead><tr><th>Phase</th><th>যা জানা দরকার</th></tr></thead><tbody><tr><td>Init</td><td>সাধারণ on-demand function-এ সর্বোচ্চ 10 সেকেন্ড। Cold start-এর মধ্যে এই phase থাকে, এবং এই সময়ের জন্য আপনাকে চার্জ দিতে হয়।</td></tr><tr><td>Invoke</td><td>Function timeout দিয়ে সীমিত। একটি environment একবারে একটি request সামলায়।</td></tr><tr><td>Shutdown</td><td>External extension register করা থাকলে সর্বোচ্চ 2 সেকেন্ড, আর কোনো extension না থাকলে কোনো সময় বরাদ্দ থাকে না</td></tr></tbody></table></div>
+<p>SDK client ও database connection <strong>handler-এর বাইরে</strong> রাখুন, যাতে warm invocation-গুলো সেগুলো আবার ব্যবহার করতে পারে:</p>
+<pre><code>import os
+import boto3
+
+table = boto3.client(&quot;dynamodb&quot;)          # Init: runs once per environment
+TABLE_NAME = os.environ[&quot;TABLE_NAME&quot;]
+
+def handler(event, context):              # Invoke: runs for every request
+    return table.get_item(TableName=TABLE_NAME, Key={&quot;pk&quot;: {&quot;S&quot;: event[&quot;id&quot;]}})</code></pre>
+<blockquote>Environment আবার ব্যবহার হওয়ার সম্ভাবনা বেশি, কিন্তু এর কোনো নিশ্চয়তা নেই। Global variable ও <code>/tmp</code>-কে cache হিসেবে ধরুন, storage হিসেবে নয়। একজন user-এর data কখনো এমন জায়গায় রাখবেন না, যেখান থেকে পরের request তা পড়তে পারে।</blockquote>
+<h3>Memory, CPU, timeout ও storage</h3>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>মান</th></tr></thead><tbody><tr><td>Memory</td><td>128 MB থেকে 10,240 MB</td></tr><tr><td>CPU</td><td>Memory-র সঙ্গে বাড়ে; 1,769 MB-তে একটি vCPU-র সমান ক্ষমতা পাওয়া যায়</td></tr><tr><td>Timeout</td><td>Default 3 সেকেন্ড, সর্বোচ্চ 1,800 সেকেন্ড (30 মিনিট)</td></tr><tr><td><code>/tmp</code> storage</td><td>512 MB থেকে 10,240 MB</td></tr><tr><td>Environment variable</td><td>মোট 4 KB</td></tr><tr><td>Layer</td><td>প্রতি function-এ 5টি</td></tr><tr><td>Zip package</td><td>সরাসরি upload-এ zipped অবস্থায় 50 MB; layer-সহ unzipped অবস্থায় 250 MB</td></tr><tr><td>Container image</td><td>10 GB</td></tr><tr><td>Synchronous payload</td><td>Request ও response প্রতিটির জন্য 6 MB</td></tr><tr><td>Asynchronous payload</td><td>1 MB</td></tr></tbody></table></div>
+<blockquote><strong>পুরোনো উপকরণে ভিন্ন তথ্য আছে।</strong> DVA-C02-এর অনেক উপকরণে 15-minute timeout ও 256 KB asynchronous payload লেখা আছে। এই টেবিলে December 2026-এর AWS documentation অনুযায়ী মান দেওয়া হয়েছে। পরীক্ষার কোনো প্রশ্ন পুরোনো মানের ওপর নির্ভর করছে মনে হলে, scenario-র বাকি অংশের সঙ্গে যে option সবচেয়ে ভালো মেলে সেটি বেছে নিন।</blockquote>
+<p>CPU-র জন্য আলাদা কোনো setting নেই। Function যদি <strong>CPU-bound</strong> হওয়ার কারণে ধীর হয়, memory বাড়ান। এতে খরচ কমতেও পারে, কারণ function আগে শেষ হয়।</p>
+<h3>Environment variable, layer ও extension</h3>
+<ul><li><strong>Environment variable</strong>-এ এমন configuration থাকে, যা environment ভেদে বদলায়। এগুলো encrypted at rest থাকে, তবে secret-এর জন্য Secrets Manager বা Parameter Store ব্যবহার করুন।</li><li><strong>Layer</strong> দিয়ে একাধিক function-এর মধ্যে library ভাগ করা যায়। এগুলো 250 MB unzipped সীমার মধ্যেই গণনা হয়, তাই package বেশি বড় হলে layer কাজে আসে না। সে ক্ষেত্রে container image ব্যবহার করুন।</li><li><strong>Extension</strong> monitoring, security বা configuration tool-এর জন্য function-এর পাশাপাশি চলে। External extension আলাদা process হিসেবে চলে।</li></ul>
+<h3>Invocation model</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Synchronous</th><th>Asynchronous</th><th>Event source mapping</th></tr></thead><tbody><tr><td>কীভাবে কাজ করে</td><td>Caller ফলাফলের জন্য অপেক্ষা করে</td><td>Lambda event-টি queue-এ রাখে এবং HTTP 202 ফেরত দেয়</td><td>Lambda source-কে poll করে এবং একটি batch দিয়ে invoke করে</td></tr><tr><td>সাধারণ source</td><td>API Gateway, Application Load Balancer, SDK <code>RequestResponse</code></td><td>S3, SNS, EventBridge, SDK <code>Event</code></td><td>SQS, Kinesis, DynamoDB Streams</td></tr><tr><td>কে retry করে</td><td>Caller</td><td>Lambda: default হিসেবে আরও 2টি attempt</td><td>Source-এর ওপর নির্ভর করে</td></tr><tr><td>ব্যর্থ event কোথায় যায়</td><td>Caller-এর কাছে, error হিসেবে</td><td>Destination বা dead-letter queue</td><td>SQS queue-র নিজের DLQ, অথবা stream-এর ক্ষেত্রে on-failure destination</td></tr></tbody></table></div>
+<h3>Asynchronous error handling</h3>
+<div class="flow"><div class="flow-row"><div>Event আসে এবং Lambda সেটি queue-এ রাখে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function চলে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>সফল: সেট করা থাকলে <strong>on-success destination</strong>-এ পাঠায়</div><div>Function error: 1 মিনিট অপেক্ষা করে retry করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>দ্বিতীয়বার ব্যর্থ: 2 মিনিট অপেক্ষা করে আরও একবার retry করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>তৃতীয়বার ব্যর্থ: <strong>on-failure destination</strong> বা <strong>DLQ</strong>-তে পাঠায়, কোনোটিই সেট না থাকলে event-টি বাদ দেয়</div></div></div>
+<p>Throttling (429) ও system error (5xx)-এর পথ আলাদা। Lambda event-টি তার internal queue-এ ফিরিয়ে দেয় এবং default হিসেবে 6 ঘণ্টা পর্যন্ত চেষ্টা চালিয়ে যায়।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Destination</th><th>Dead-letter queue</th></tr></thead><tbody><tr><td>কখন কাজ করে</td><td>সফল বা ব্যর্থ হলে</td><td>শুধু ব্যর্থ হলে</td></tr><tr><td>Target</td><td>SQS, SNS, Lambda, EventBridge, এবং ব্যর্থতার ক্ষেত্রে S3</td><td>SQS বা SNS</td></tr><tr><td>Record-এ যা থাকে</td><td>Request ও response-এর বিস্তারিত</td><td>মূল event, সঙ্গে error attribute</td></tr><tr><td>কোথায় সেট করা হয়</td><td>Function, version বা alias</td><td>Function configuration</td></tr></tbody></table></div>
+<p>দুটির জন্যই <strong>standard</strong> queue ও topic লাগে, FIFO নয়। নতুন কাজে destination ব্যবহার করাই ভালো, কারণ এতে বেশি তথ্য থাকে।</p>
+<h3>Event source mapping-এর error handling</h3>
+<div class="flow"><div class="flow-row"><div>Lambda source থেকে একটি batch poll করে এবং function-টি invoke করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function ব্যর্থ হয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SQS:</strong> visibility timeout শেষে message আবার দেখা যায়</div><div><strong>Streams:</strong> batch-টি retry হয় এবং shard আটকে থাকে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SQS:</strong> <code>maxReceiveCount</code>-এর পর message queue-র DLQ-তে যায়</div><div><strong>Streams:</strong> batch ভাগ করুন, retry বা age সীমিত করুন, তারপর on-failure destination ব্যবহার করুন</div></div></div>
+<div class="scroll"><table><thead><tr><th>সমস্যা</th><th>সমাধান</th></tr></thead><tbody><tr><td>একটি খারাপ SQS message-এর জন্য পুরো batch retry হয়</td><td><code>ReportBatchItemFailures</code></td></tr><tr><td>SQS message-এর কাজ চলার মধ্যেই সেটি আবার process হয়</td><td>Queue-র visibility timeout function timeout-এর অন্তত 6 গুণ রাখুন</td></tr><tr><td>একটি খারাপ stream record একটি shard আটকে দেয়</td><td><code>BisectBatchOnFunctionError</code>, সঙ্গে retry বা record age-এর সীমা</td></tr></tbody></table></div>
+<p>SQS-এর ক্ষেত্রে DLQ থাকবে <strong>queue</strong>-এ, function-এ নয়। Function-এর DLQ শুধু asynchronous invocation সামলায়।</p>
+<h3>Version, alias ও traffic shifting</h3>
+<ul><li><strong>Version</strong> হলো code ও configuration-এর একটি immutable snapshot। শুধু <code>$LATEST</code>-ই বদলানো যায়।</li><li><strong>Alias</strong> হলো কোনো version-এর দিকে নির্দেশ করা একটি নাম, যেমন <code>prod</code>। Caller alias ARN ব্যবহার করে, তাই নতুন release দিলেও caller-কে কিছু বদলাতে হয় না।</li><li>একটি alias weight অনুযায়ী <strong>দুটি published version</strong>-এর মধ্যে traffic ভাগ করতে পারে। এতে <code>$LATEST</code> রাখা যায় না, এবং দুটি version-এরই execution role ও DLQ setting একই হতে হবে।</li></ul>
+<pre><code>aws lambda publish-version --function-name orders
+aws lambda update-alias --function-name orders --name prod \
+  --function-version 7 --routing-config &#x27;AdditionalVersionWeights={&quot;8&quot;=0.1}&#x27;</code></pre>
+<p>এতে 90% request version 7-এ থাকে এবং 10% version 8-এ যায়। CodeDeploy একই পদ্ধতি automate করে।</p>
+<h3>Concurrency</h3>
+<p>একই সময়ে যতগুলো request-এর কাজ চলছে, সেই সংখ্যাই concurrency:</p>
+<pre><code>concurrency = requests per second x average duration in seconds
+100 requests per second x 0.5 seconds = 50</code></pre>
+<div class="scroll"><table><thead><tr><th></th><th>Reserved concurrency</th><th>Provisioned concurrency</th></tr></thead><tbody><tr><td>উদ্দেশ্য</td><td>Capacity নিশ্চিত করে, আবার তার সর্বোচ্চ সীমাও বেঁধে দেয়</td><td>Environment-গুলো initialised অবস্থায় রাখে</td></tr><tr><td>Cold start কমায়</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>বাড়তি চার্জ</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>কোথায় প্রযোজ্য</td><td>পুরো function</td><td>একটি version বা alias, <code>$LATEST</code> নয়</td></tr><tr><td>সাধারণ ব্যবহার</td><td>Database বা অন্য function-গুলোকে সুরক্ষিত রাখা</td><td>অনুমানযোগ্য load-এর latency-sensitive API</td></tr></tbody></table></div>
+<p>Default account limit প্রতি Region-এ 1,000 concurrent execution, তবে নতুন account-এ শুরুতে কম হতে পারে। Lambda অন্তত 100 unreserved রেখে দেয়। Reserved concurrency 0 করলে function আর চলে না, তাই জরুরি অবস্থায় এটি দ্রুত থামানোর উপায়।</p>
+<h3>Cold start কমানো</h3>
+<div class="scroll"><table><thead><tr><th>উপায়</th><th>কীভাবে সাহায্য করে</th><th>সীমাবদ্ধতা</th></tr></thead><tbody><tr><td>Provisioned concurrency</td><td>Request আসার আগেই environment তৈরি থাকে</td><td>Configure করা থাকা পর্যন্ত খরচ হয়</td></tr><tr><td>SnapStart</td><td>Init-এর পর নেওয়া snapshot থেকে restore করে</td><td>Java 11+, Python 3.12+ ও .NET 8+; শুধু published version</td></tr><tr><td>ছোট package, Init-এ কম কাজ</td><td>Init phase ছোট হয়</td><td>Code বদলাতে হয়</td></tr><tr><td>বেশি memory</td><td>Init-এর সময় বেশি CPU</td><td>প্রতি millisecond-এর দাম বাড়ে</td></tr></tbody></table></div>
+<p>SnapStart-এর সঙ্গে provisioned concurrency, Amazon EFS বা 512 MB-র বেশি <code>/tmp</code> <strong>ব্যবহার করা যায় না</strong>। একটি snapshot থেকে অনেক environment চালু হয়, তাই unique value তৈরি করা ও connection খোলার কাজ Init-এর সময় নয়, restore-এর পরে করুন।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Double-digit millisecond latency&quot; সঙ্গে &quot;predictable traffic&quot;</td><td>Provisioned concurrency</td></tr><tr><td>&quot;Java function, slow start, no extra cost&quot;</td><td>SnapStart</td></tr><tr><td>&quot;Too many database connections&quot;</td><td>Reserved concurrency বা RDS Proxy</td></tr><tr><td>&quot;Route results to another service without code&quot;</td><td>Destinations</td></tr><tr><td>&quot;Only the failed messages&quot;</td><td><code>ReportBatchItemFailures</code></td></tr><tr><td>&quot;Function is CPU-bound&quot;</td><td>Memory বাড়ানো</td></tr><tr><td>&quot;Send 10% of traffic to the new version&quot;</td><td>Weighted alias</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: reserved concurrency cold start-এর সমাধান করে।</strong> এটি শুধু capacity আলাদা করে রাখে এবং সীমিত করে।</li><li><strong>ফাঁদ: SQS যে function invoke করে, তাতে DLQ বসানো।</strong> DLQ বসান source queue-এ।</li><li><strong>ফাঁদ: S3 event-এর জন্য retry code যোগ করা।</strong> S3 asynchronous ভাবে invoke করে, তাই Lambda আগে থেকেই দুবার retry করে।</li><li><strong>ফাঁদ: package বেশি বড় হলে আরও layer যোগ করা।</strong> Layer-ও একই 250 MB সীমার মধ্যে পড়ে।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>এই lab স্বাভাবিক কম খরচের ব্যবহারের মধ্যেই থাকে। তবে <strong>provisioned concurrency configure করা থাকা পর্যন্ত চার্জ হয়</strong>, তাই test শেষ হওয়ামাত্র সেটি সরিয়ে ফেলুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a function that logs a message outside the handler and another inside it. Invoke it several times and find which message appears only once."><span>এমন একটি function তৈরি করুন, যা handler-এর বাইরে একটি এবং ভেতরে আরেকটি message log করে। কয়েকবার invoke করে দেখুন কোন message মাত্র একবার আসে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Compare the Init Duration value in the REPORT log line for the first and second invocations."><span>প্রথম ও দ্বিতীয় invocation-এর <code>REPORT</code> log line-এ <code>Init Duration</code>-এর মান তুলনা করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Invoke it synchronously, then with --invocation-type Event. Note the different status codes."><span>Function-টি synchronous ভাবে invoke করুন, তারপর <code>--invocation-type Event</code> দিয়ে করুন। Status code-এর পার্থক্য লক্ষ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add an SQS on-failure destination, make the function raise an error, and invoke it asynchronously. Watch both retries, then read the record in the queue."><span>একটি SQS on-failure destination যোগ করুন, function থেকে একটি error raise করান এবং asynchronous ভাবে invoke করুন। দুটি retry-ই দেখুন, তারপর queue-এ আসা record পড়ুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Publish two versions, create a prod alias, and split traffic 90/10. Invoke the alias 30 times and count the versions."><span>দুটি version publish করুন, একটি <code>prod</code> alias তৈরি করুন এবং traffic 90/10 অনুপাতে ভাগ করুন। Alias-টি 30 বার invoke করে কোন version কতবার চলল গুনুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Set reserved concurrency to 0, invoke the function and note the throttling error. Then remove the setting."><span>Reserved concurrency 0 করুন, function-টি invoke করুন এবং throttling error লক্ষ করুন। তারপর setting-টি সরিয়ে দিন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Set provisioned concurrency to 1 on the alias, compare the first response time, then remove it immediately."><span>Alias-এ provisioned concurrency 1 সেট করুন, প্রথম response-এর সময় তুলনা করুন, তারপর সঙ্গে সঙ্গে সরিয়ে ফেলুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the function, its queue, its role and its log group."><span>পরিষ্কার করুন: function, তার queue, role ও log group মুছে ফেলুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Init phase-এ কী কী চলে?</span><span class="back">Extension, runtime এবং handler-এর বাইরের code।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Function-কে বেশি CPU দেবেন কীভাবে?</span><span class="back">এর memory বাড়িয়ে। 1,769 MB-তে একটি vCPU পাওয়া যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">যে asynchronous event বারবার function error ঘটায়, Lambda সেটি মোট কতবার চেষ্টা করে?</span><span class="back">তিনবার: প্রথম attempt ও 2টি retry।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Synchronous invocation কে retry করে?</span><span class="back">Caller।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Destination না DLQ: কোনটি সফল ফলাফলও সামলাতে পারে?</span><span class="back">Destination।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SQS কোনো function trigger করলে DLQ কোথায় থাকে?</span><span class="back">Source queue-এ, তার redrive policy-র মাধ্যমে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Reserved concurrency কী করে?</span><span class="back">এটি function-এর concurrency নিশ্চিত করে এবং তার সর্বোচ্চ সীমা বেঁধে দেয়। Cold start কমায় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>$LATEST</code>-এ কি provisioned concurrency সেট করা যায়?</span><span class="back">না। Published version বা alias ব্যবহার করুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি alias কতটি version-এ route করতে পারে?</span><span class="back">দুটি, এবং দুটিই published হতে হবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SnapStart-এর সঙ্গে কী কী ব্যবহার করা যায় না?</span><span class="back">Provisioned concurrency, Amazon EFS, বা 512 MB-র বেশি <code>/tmp</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Concurrency কীভাবে হিসাব করবেন?</span><span class="back">প্রতি সেকেন্ডের request সংখ্যাকে সেকেন্ডে গড় duration দিয়ে গুণ করে।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি S3 event notification thumbnail তৈরির জন্য একটি Lambda function invoke করে। কিছু image corrupt, সেগুলোতে সব সময় error হয়। Team চায়, function-এর code না বদলে প্রতিটি ব্যর্থ event-এর বিস্তারিত, error response-সহ, একটি SQS queue-এ পাঠানো হোক।</p>
+<p>Developer-এর কী configure করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. S3 bucket-এ একটি redrive policy, যা queue-টিকে নির্দেশ করে</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Reserved concurrency, যাতে ব্যর্থ event-গুলো queue-এ অপেক্ষা করে</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Function-এ একটি on-failure destination, যার target ওই queue</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Queue ও function-এর মধ্যে একটি event source mapping</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>S3 function-টিকে asynchronous ভাবে invoke করে। Retry-গুলো শেষ হলে on-failure destination request ও response-এর বিস্তারিতসহ একটি record পাঠায়, এর জন্য কোনো code লাগে না। S3 bucket-এ redrive policy বলে কিছু নেই। Reserved concurrency scaling নিয়ন্ত্রণ করে, ব্যর্থ event নয়। Event source mapping দিলে function উল্টো queue থেকে পড়ত, অর্থাৎ দিকটাই বিপরীত হতো।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি Lambda function এমন একটি relational database-এ লেখে, যা সীমিত সংখ্যক connection সমর্থন করে। Traffic সবচেয়ে বেশি থাকার সময় database connection ফিরিয়ে দেয়। বাড়তি চার্জ ছাড়াই team-কে একসঙ্গে চলা function instance-এর সর্বোচ্চ সংখ্যা বেঁধে দিতে হবে।</p>
+<p>Developer-এর কোন setting ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Reserved concurrency</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Provisioned concurrency</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. আরও দীর্ঘ function timeout</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. আরও বড় <code>/tmp</code> বরাদ্দ</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Reserved concurrency function-এর একটি সর্বোচ্চ সীমা ঠিক করে এবং এর জন্য কোনো চার্জ নেই। Provisioned concurrency আগে থেকে environment তৈরি রাখে এবং এর চার্জ আছে, তবে এর উদ্দেশ্য latency কমানো। Timeout বাড়ালে connection আরও বেশি সময় খোলা থাকতে পারে। Temporary storage-এর সঙ্গে connection-এর কোনো সম্পর্ক নেই।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>Image compress করার একটি function 512 MB memory-তে 40 seconds সময় নেয়। Log-এ দেখা যায়, এটি মাত্র 180 MB ব্যবহার করে এবং compress করার সময় কোনো network call করে না।</p>
+<p>কোন পরিবর্তনে run time কমার সম্ভাবনা সবচেয়ে বেশি (MOST likely)?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. প্রকৃত ব্যবহারের সঙ্গে মেলাতে memory কমিয়ে 256 MB করা</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Compression library-টি package থেকে একটি layer-এ সরানো</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Function-এর timeout বাড়িয়ে দুই মিনিট করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Memory বাড়িয়ে প্রায় 1,769 MB করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Compression হলো CPU-bound কাজ, আর CPU বরাদ্দ হয় memory-র অনুপাতে। তাই বাড়তি memory-র প্রয়োজন না থাকলেও memory বাড়ালে বেশি CPU পাওয়া যায়। Memory কমালে function আরও ধীর হতো। Layer বদলায় library কীভাবে package হয়, কত দ্রুত চলে তা নয়। Timeout বাড়ালে ধীর run শেষ হওয়ার সুযোগ পায়, কিন্তু তার গতি বাড়ে না।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একজন developer production traffic-এর 5% নতুন function code-এ পাঠাতে চান এবং error বাড়লে দ্রুত roll back করতে চান। Client-রা <code>prod</code> alias-এর মাধ্যমে function-টি call করে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. <code>$LATEST</code> update করে 5% weight দিয়ে alias-এ যোগ করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. নতুন একটি version publish করে alias-এ তাকে 5% weight দেওয়া</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. দ্বিতীয় একটি alias তৈরি করে 5% client-কে সেটি ব্যবহার করতে বলা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. নতুন একটি version publish করে তার reserved concurrency 5% সেট করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Weighted alias দুটি published version-এর মধ্যে traffic ভাগ করে, আর weight সরিয়ে দিলেই সঙ্গে সঙ্গে roll back হয়। Weighted routing-এ <code>$LATEST</code> ব্যবহার করা যায় না। দ্বিতীয় alias দিলে client-দের নিজেদের পরিবর্তন করতে হয়। Reserved concurrency পুরো function-এ প্রযোজ্য, আর এটি execution-এর সংখ্যা, traffic-এর অংশ নয়।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 5</h3><p>একটি Java 21 function-এ framework initialisation-এর কারণে cold start দীর্ঘ হয়। Traffic অনিয়মিত, এবং team অব্যবহৃত capacity-র জন্য টাকা দিতে চায় না।</p>
+<p>কোন সমাধানটি সবচেয়ে উপযুক্ত (BEST)?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. বেশি ও নির্দিষ্ট মানের provisioned concurrency</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. প্রতি ঘণ্টায় function-টি invoke করে এমন একটি scheduled rule</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Function-এর published version-এ SnapStart</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. প্রত্যাশিত সর্বোচ্চ load-এর সমান reserved concurrency</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SnapStart initialisation-এর পর নেওয়া snapshot থেকে environment restore করে, Java সমর্থন করে, এবং environment চালু না রেখেই অনিয়মিত traffic-এ ভালো মানায়। Provisioned concurrency-ও কাজ করত, কিন্তু অব্যবহৃত থাকলেও এর চার্জ হয়। ঘণ্টায় একবার call করলে বড়জোর অল্প কয়েকটি environment warm থাকে। Reserved concurrency আগে থেকে কিছুই initialise করে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html">Lambda execution environment</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html">Asynchronous error handling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html">Destinations and dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">SQS error handling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html">Lambda concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html">Provisioned concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html">SnapStart</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html">Alias routing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>S3 function-টিকে asynchronous ভাবে invoke করে। Retry-গুলো শেষ হলে on-failure destination request ও response-এর বিস্তারিতসহ একটি record পাঠায়, এর জন্য কোনো code লাগে না। S3 bucket-এ redrive policy বলে কিছু নেই। Reserved concurrency scaling নিয়ন্ত্রণ করে, ব্যর্থ event নয়। Event source mapping দিলে function উল্টো queue থেকে পড়ত, অর্থাৎ দিকটাই বিপরীত হতো।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Reserved concurrency function-এর একটি সর্বোচ্চ সীমা ঠিক করে এবং এর জন্য কোনো চার্জ নেই। Provisioned concurrency আগে থেকে environment তৈরি রাখে এবং এর চার্জ আছে, তবে এর উদ্দেশ্য latency কমানো। Timeout বাড়ালে connection আরও বেশি সময় খোলা থাকতে পারে। Temporary storage-এর সঙ্গে connection-এর কোনো সম্পর্ক নেই।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Compression হলো CPU-bound কাজ, আর CPU বরাদ্দ হয় memory-র অনুপাতে। তাই বাড়তি memory-র প্রয়োজন না থাকলেও memory বাড়ালে বেশি CPU পাওয়া যায়। Memory কমালে function আরও ধীর হতো। Layer বদলায় library কীভাবে package হয়, কত দ্রুত চলে তা নয়। Timeout বাড়ালে ধীর run শেষ হওয়ার সুযোগ পায়, কিন্তু তার গতি বাড়ে না।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>Weighted alias দুটি published version-এর মধ্যে traffic ভাগ করে, আর weight সরিয়ে দিলেই সঙ্গে সঙ্গে roll back হয়। Weighted routing-এ <code>$LATEST</code> ব্যবহার করা যায় না। দ্বিতীয় alias দিলে client-দের নিজেদের পরিবর্তন করতে হয়। Reserved concurrency পুরো function-এ প্রযোজ্য, আর এটি execution-এর সংখ্যা, traffic-এর অংশ নয়।</p></div><div class="key"><h3>প্রশ্ন 5: C</h3><p>SnapStart initialisation-এর পর নেওয়া snapshot থেকে environment restore করে, Java সমর্থন করে, এবং environment চালু না রেখেই অনিয়মিত traffic-এ ভালো মানায়। Provisioned concurrency-ও কাজ করত, কিন্তু অব্যবহৃত থাকলেও এর চার্জ হয়। ঘণ্টায় একবার call করলে বড়জোর অল্প কয়েকটি environment warm থাকে। Reserved concurrency আগে থেকে কিছুই initialise করে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

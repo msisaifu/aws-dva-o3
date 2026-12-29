@@ -32,7 +32,8 @@ window.EXAM_DATA = {
      "answer": [
       "B"
      ],
-     "explanation": "With `ReportBatchItemFailures` on the event source mapping, the function returns `batchItemFailures`, and only those messages become visible again. Reserved concurrency limits parallel executions but doesn't change how a batch fails. Asynchronous destinations don't apply, because the event source mapping invokes the function synchronously. A longer visibility timeout helps prevent early redelivery, but the whole batch still fails together."
+     "explanation": "With `ReportBatchItemFailures` on the event source mapping, the function returns `batchItemFailures`, and only those messages become visible again. Reserved concurrency limits parallel executions but doesn't change how a batch fails. Asynchronous destinations don't apply, because the event source mapping invokes the function synchronously. A longer visibility timeout helps prevent early redelivery, but the whole batch still fails together.",
+     "explanation_bn": "Event source mapping-\u098f `ReportBatchItemFailures` \u099a\u09be\u09b2\u09c1 \u09a5\u09be\u0995\u09b2\u09c7 function `batchItemFailures` \u09ab\u09c7\u09b0\u09a4 \u09a6\u09c7\u09af\u09bc, \u0986\u09b0 \u09b6\u09c1\u09a7\u09c1 \u09b8\u09c7\u0987 message-\u0997\u09c1\u09b2\u09cb\u0987 \u0986\u09ac\u09be\u09b0 queue-\u098f \u09a6\u09c3\u09b6\u09cd\u09af\u09ae\u09be\u09a8 \u09b9\u09af\u09bc\u0964 Reserved concurrency \u098f\u0995\u09b8\u0999\u09cd\u0997\u09c7 \u0995\u09a4\u0997\u09c1\u09b2\u09cb execution \u099a\u09b2\u09ac\u09c7 \u09a4\u09be \u09b8\u09c0\u09ae\u09bf\u09a4 \u0995\u09b0\u09c7, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 batch \u09ac\u09cd\u09af\u09b0\u09cd\u09a5 \u09b9\u0993\u09af\u09bc\u09be\u09b0 \u09a7\u09b0\u09a8 \u09ac\u09a6\u09b2\u09be\u09af\u09bc \u09a8\u09be\u0964 Asynchronous destination \u098f\u0996\u09be\u09a8\u09c7 \u09aa\u09cd\u09b0\u09af\u09cb\u099c\u09cd\u09af \u09a8\u09af\u09bc, \u0995\u09be\u09b0\u09a3 event source mapping function-\u099f\u09bf\u0995\u09c7 synchronous-\u09ad\u09be\u09ac\u09c7 invoke \u0995\u09b0\u09c7\u0964 Visibility timeout \u09ac\u09be\u09a1\u09bc\u09be\u09b2\u09c7 \u09b8\u09ae\u09af\u09bc\u09c7\u09b0 \u0986\u0997\u09c7 \u0986\u09ac\u09be\u09b0 delivery \u09b9\u0993\u09af\u09bc\u09be \u09a0\u09c7\u0995\u09be\u09a8\u09cb \u09af\u09be\u09af\u09bc, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 \u09aa\u09c1\u09b0\u09cb batch \u09a4\u0996\u09a8\u0993 \u098f\u0995\u09b8\u0999\u09cd\u0997\u09c7\u0987 \u09ac\u09cd\u09af\u09b0\u09cd\u09a5 \u09b9\u09af\u09bc\u0964"
     },
     {
      "number": 2,
@@ -60,7 +61,8 @@ window.EXAM_DATA = {
      "answer": [
       "C"
      ],
-     "explanation": "This is optimistic locking: the update succeeds only if the stored version matches the version that was read, otherwise DynamoDB returns `ConditionalCheckFailedException`. A strongly consistent read still leaves a gap between the read and the write. Reversing changes through a stream happens after the overwrite has been accepted. `BatchWriteItem` doesn't support condition expressions."
+     "explanation": "This is optimistic locking: the update succeeds only if the stored version matches the version that was read, otherwise DynamoDB returns `ConditionalCheckFailedException`. A strongly consistent read still leaves a gap between the read and the write. Reversing changes through a stream happens after the overwrite has been accepted. `BatchWriteItem` doesn't support condition expressions.",
+     "explanation_bn": "\u098f\u099f\u09bf optimistic locking: \u09aa\u09a1\u09bc\u09be\u09b0 \u09b8\u09ae\u09af\u09bc \u09af\u09c7 version \u099b\u09bf\u09b2, \u09b8\u0982\u09b0\u0995\u09cd\u09b7\u09bf\u09a4 version \u09a4\u09be\u09b0 \u09b8\u0999\u09cd\u0997\u09c7 \u09ae\u09bf\u09b2\u09b2\u09c7\u0987 \u0995\u09c7\u09ac\u09b2 update \u09b8\u09ab\u09b2 \u09b9\u09af\u09bc; \u09a8\u09be \u09ae\u09bf\u09b2\u09b2\u09c7 DynamoDB `ConditionalCheckFailedException` \u09ab\u09c7\u09b0\u09a4 \u09a6\u09c7\u09af\u09bc\u0964 Strongly consistent read \u0995\u09b0\u09b2\u09c7\u0993 read \u0986\u09b0 write-\u098f\u09b0 \u09ae\u09be\u099d\u09c7 \u098f\u0995\u099f\u09be \u09ab\u09be\u0981\u0995 \u09a5\u09c7\u0995\u09c7 \u09af\u09be\u09af\u09bc\u0964 Stream \u09a6\u09bf\u09af\u09bc\u09c7 \u09aa\u09b0\u09bf\u09ac\u09b0\u09cd\u09a4\u09a8 \u09ab\u09bf\u09b0\u09bf\u09af\u09bc\u09c7 \u09a8\u09c7\u0993\u09af\u09bc\u09be\u09b0 \u0995\u09be\u099c\u099f\u09be \u09b9\u09af\u09bc overwrite \u0997\u09c3\u09b9\u09c0\u09a4 \u09b9\u09af\u09bc\u09c7 \u09af\u09be\u0993\u09af\u09bc\u09be\u09b0 \u09aa\u09b0\u09c7\u0964 `BatchWriteItem` condition expression \u09b8\u09ae\u09b0\u09cd\u09a5\u09a8 \u0995\u09b0\u09c7 \u09a8\u09be\u0964"
     },
     {
      "number": 3,
@@ -88,7 +90,8 @@ window.EXAM_DATA = {
      "answer": [
       "C"
      ],
-     "explanation": "One RCU supports one strongly consistent read per second for an item up to 4 KB. A 6 KB item rounds up to 8 KB, which is 2 RCUs, so 80 x 2 = 160. The figure of 80 would apply to eventually consistent reads of the same items. The figure of 120 comes from dividing 6 by 4 without rounding up. The figure of 320 matches transactional reads."
+     "explanation": "One RCU supports one strongly consistent read per second for an item up to 4 KB. A 6 KB item rounds up to 8 KB, which is 2 RCUs, so 80 x 2 = 160. The figure of 80 would apply to eventually consistent reads of the same items. The figure of 120 comes from dividing 6 by 4 without rounding up. The figure of 320 matches transactional reads.",
+     "explanation_bn": "\u098f\u0995 RCU \u09a6\u09bf\u09af\u09bc\u09c7 \u09b8\u09b0\u09cd\u09ac\u09cb\u099a\u09cd\u099a 4 KB \u0986\u0995\u09be\u09b0\u09c7\u09b0 \u098f\u0995\u099f\u09bf item \u09aa\u09cd\u09b0\u09a4\u09bf \u09b8\u09c7\u0995\u09c7\u09a8\u09cd\u09a1\u09c7 \u098f\u0995\u09ac\u09be\u09b0 strongly consistent read \u0995\u09b0\u09be \u09af\u09be\u09af\u09bc\u0964 6 KB-\u09b0 item-\u0995\u09c7 8 KB \u09a7\u09b0\u09be \u09b9\u09af\u09bc, \u0985\u09b0\u09cd\u09a5\u09be\u09ce 2 RCU; \u09a4\u09be\u0987 80 x 2 = 160\u0964 \u098f\u0995\u0987 item eventually consistent read \u0995\u09b0\u09b2\u09c7 \u09b2\u09be\u0997\u09a4 80\u0964 6-\u0995\u09c7 4 \u09a6\u09bf\u09af\u09bc\u09c7 \u09ad\u09be\u0997 \u0995\u09b0\u09c7 \u0989\u09aa\u09b0\u09c7\u09b0 \u09a6\u09bf\u0995\u09c7 round \u09a8\u09be \u0995\u09b0\u09b2\u09c7 120 \u0986\u09b8\u09c7\u0964 320 \u09b9\u09b2\u09cb transactional read-\u098f\u09b0 \u09b9\u09bf\u09b8\u09be\u09ac\u0964"
     },
     {
      "number": 4,
@@ -116,7 +119,8 @@ window.EXAM_DATA = {
      "answer": [
       "A"
      ],
-     "explanation": "EventBridge event patterns support numeric matching on event content, so the rule does the filtering without custom code. The queue and Lambda approaches both work but add code and process events that aren't needed. Publishing to a new SNS topic requires a change to the order service."
+     "explanation": "EventBridge event patterns support numeric matching on event content, so the rule does the filtering without custom code. The queue and Lambda approaches both work but add code and process events that aren't needed. Publishing to a new SNS topic requires a change to the order service.",
+     "explanation_bn": "EventBridge-\u098f\u09b0 event pattern event-\u098f\u09b0 \u09ad\u09c7\u09a4\u09b0\u09c7\u09b0 \u09b8\u0982\u0996\u09cd\u09af\u09be\u0993 \u09ae\u09c7\u09b2\u09be\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7, \u09a4\u09be\u0987 \u0986\u09b2\u09be\u09a6\u09be code \u099b\u09be\u09a1\u09bc\u09be\u0987 rule \u09a8\u09bf\u099c\u09c7 filter \u0995\u09b0\u09c7\u0964 Queue \u0986\u09b0 Lambda-\u09b0 \u09aa\u09a6\u09cd\u09a7\u09a4\u09bf \u09a6\u09c1\u099f\u09bf\u0993 \u0995\u09be\u099c \u0995\u09b0\u09c7, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 \u09a4\u09be\u09a4\u09c7 \u09ac\u09be\u09a1\u09bc\u09a4\u09bf code \u09b2\u09be\u0997\u09c7 \u098f\u09ac\u0982 \u0985\u09aa\u09cd\u09b0\u09af\u09bc\u09cb\u099c\u09a8\u09c0\u09af\u09bc event-\u0993 process \u0995\u09b0\u09a4\u09c7 \u09b9\u09af\u09bc\u0964 \u09a8\u09a4\u09c1\u09a8 SNS topic-\u098f publish \u0995\u09b0\u09a4\u09c7 \u09b9\u09b2\u09c7 order service \u09ac\u09a6\u09b2\u09be\u09a4\u09c7 \u09b9\u09ac\u09c7\u0964"
     },
     {
      "number": 5,
@@ -144,7 +148,8 @@ window.EXAM_DATA = {
      "answer": [
       "B"
      ],
-     "explanation": "A Lambda proxy integration must return the expected structure, including `statusCode` and a string `body`. A malformed response produces a 502 even if the function finishes without an error. Exceeding a quota or a throttling limit returns 429, and a resource policy denial returns 403."
+     "explanation": "A Lambda proxy integration must return the expected structure, including `statusCode` and a string `body`. A malformed response produces a 502 even if the function finishes without an error. Exceeding a quota or a throttling limit returns 429, and a resource policy denial returns 403.",
+     "explanation_bn": "Lambda proxy integration-\u0995\u09c7 \u09a8\u09bf\u09b0\u09cd\u09a6\u09bf\u09b7\u09cd\u099f \u0995\u09be\u09a0\u09be\u09ae\u09cb\u09af\u09bc response \u09ab\u09c7\u09b0\u09a4 \u09a6\u09bf\u09a4\u09c7 \u09b9\u09af\u09bc, \u09af\u09be\u09b0 \u09ae\u09a7\u09cd\u09af\u09c7 `statusCode` \u098f\u09ac\u0982 string \u0986\u0995\u09be\u09b0\u09c7\u09b0 `body` \u09a5\u09be\u0995\u09c7\u0964 Function \u0995\u09cb\u09a8\u09cb error \u099b\u09be\u09a1\u09bc\u09be\u0987 \u09b6\u09c7\u09b7 \u09b9\u09b2\u09c7\u0993 response-\u098f\u09b0 format \u09ad\u09c1\u09b2 \u09b9\u09b2\u09c7 502 \u0986\u09b8\u09c7\u0964 Quota \u09ac\u09be throttling limit \u09aa\u09c7\u09b0\u09cb\u09b2\u09c7 429 \u0986\u09b8\u09c7, \u0986\u09b0 resource policy \u09ac\u09be\u09a7\u09be \u09a6\u09bf\u09b2\u09c7 403 \u0986\u09b8\u09c7\u0964"
     },
     {
      "number": 6,
@@ -172,7 +177,8 @@ window.EXAM_DATA = {
      "answer": [
       "C"
      ],
-     "explanation": "The `Converse` API gives a consistent request and response format across the Bedrock models that support it, so switching is mostly a change of model ID. Packaging a model in a layer or hosting it on EC2 isn't a managed model, and both add operational work. `ListFoundationModels` returns information about models and doesn't run inference."
+     "explanation": "The `Converse` API gives a consistent request and response format across the Bedrock models that support it, so switching is mostly a change of model ID. Packaging a model in a layer or hosting it on EC2 isn't a managed model, and both add operational work. `ListFoundationModels` returns information about models and doesn't run inference.",
+     "explanation_bn": "`Converse` API \u09b8\u09ae\u09b0\u09cd\u09a5\u09a8 \u0995\u09b0\u09c7 \u098f\u09ae\u09a8 \u09b8\u09ac Bedrock model-\u098f\u09b0 \u099c\u09a8\u09cd\u09af request \u0993 response-\u098f\u09b0 format \u098f\u0995\u0987 \u09a5\u09be\u0995\u09c7, \u09a4\u09be\u0987 model \u09ac\u09a6\u09b2\u09be\u09a4\u09c7 \u09ae\u09c2\u09b2\u09a4 model ID \u09ac\u09a6\u09b2\u09be\u09b2\u09c7\u0987 \u099a\u09b2\u09c7\u0964 Layer-\u098f model \u09ad\u09b0\u09be \u09ac\u09be EC2-\u09a4\u09c7 host \u0995\u09b0\u09be managed model \u09a8\u09af\u09bc, \u0986\u09b0 \u09a6\u09c1\u099f\u09bf\u09a4\u09c7\u0987 \u09aa\u09b0\u09bf\u099a\u09be\u09b2\u09a8\u09be\u09b0 \u0995\u09be\u099c \u09ac\u09be\u09a1\u09bc\u09c7\u0964 `ListFoundationModels` \u09b6\u09c1\u09a7\u09c1 model-\u0997\u09c1\u09b2\u09cb\u09b0 \u09a4\u09a5\u09cd\u09af \u09a6\u09c7\u09af\u09bc, inference \u099a\u09be\u09b2\u09be\u09af\u09bc \u09a8\u09be\u0964"
     },
     {
      "number": 7,
@@ -200,7 +206,8 @@ window.EXAM_DATA = {
      "answer": [
       "D"
      ],
-     "explanation": "An explicit deny in any applicable policy always wins. The order of evaluation doesn't let an identity-based allow override it. Being in the same account means that an allow in either policy can be enough, but only when nothing denies the request. S3 evaluates identity-based and bucket policies together, so it doesn't ignore either one."
+     "explanation": "An explicit deny in any applicable policy always wins. The order of evaluation doesn't let an identity-based allow override it. Being in the same account means that an allow in either policy can be enough, but only when nothing denies the request. S3 evaluates identity-based and bucket policies together, so it doesn't ignore either one.",
+     "explanation_bn": "\u09aa\u09cd\u09b0\u09af\u09cb\u099c\u09cd\u09af \u09af\u09c7\u0995\u09cb\u09a8\u09cb policy-\u09a4\u09c7 explicit deny \u09a5\u09be\u0995\u09b2\u09c7 \u09b8\u09c7\u099f\u09bf\u0987 \u09b8\u09ac \u09b8\u09ae\u09af\u09bc \u099c\u09c7\u09a4\u09c7\u0964 Policy \u09ae\u09c2\u09b2\u09cd\u09af\u09be\u09af\u09bc\u09a8\u09c7\u09b0 \u0995\u09cd\u09b0\u09ae\u09c7\u09b0 \u0995\u09be\u09b0\u09a3\u09c7 identity-based allow \u09b8\u09c7\u099f\u09bf\u0995\u09c7 \u09ac\u09be\u09a4\u09bf\u09b2 \u0995\u09b0\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7 \u09a8\u09be\u0964 \u098f\u0995\u0987 account-\u098f \u09a5\u09be\u0995\u09b2\u09c7 \u09af\u09c7\u0995\u09cb\u09a8\u09cb \u098f\u0995\u099f\u09bf policy-\u09b0 allow \u09af\u09a5\u09c7\u09b7\u09cd\u099f \u09b9\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7, \u09a4\u09ac\u09c7 \u09b6\u09c1\u09a7\u09c1 \u09a4\u0996\u09a8\u0987, \u09af\u0996\u09a8 \u0995\u09cb\u09a8\u09cb \u0995\u09bf\u099b\u09c1 request-\u099f\u09bf\u0995\u09c7 deny \u0995\u09b0\u099b\u09c7 \u09a8\u09be\u0964 S3 identity-based policy \u0986\u09b0 bucket policy \u098f\u0995\u09b8\u0999\u09cd\u0997\u09c7 \u09ae\u09c2\u09b2\u09cd\u09af\u09be\u09af\u09bc\u09a8 \u0995\u09b0\u09c7, \u0995\u09cb\u09a8\u09cb\u099f\u09bf\u0987 \u0989\u09aa\u09c7\u0995\u09cd\u09b7\u09be \u0995\u09b0\u09c7 \u09a8\u09be\u0964"
     },
     {
      "number": 8,
@@ -228,7 +235,8 @@ window.EXAM_DATA = {
      "answer": [
       "A"
      ],
-     "explanation": "User pools authenticate users and issue JWTs. Identity pools exchange those tokens for temporary AWS credentials. Reversing the two gives each the other's job. Returning IAM user keys exposes long-term credentials. S3 requests must be signed with AWS credentials, so S3 doesn't accept an ID token directly."
+     "explanation": "User pools authenticate users and issue JWTs. Identity pools exchange those tokens for temporary AWS credentials. Reversing the two gives each the other's job. Returning IAM user keys exposes long-term credentials. S3 requests must be signed with AWS credentials, so S3 doesn't accept an ID token directly.",
+     "explanation_bn": "User pool \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0\u0995\u09be\u09b0\u09c0\u09b0 \u09aa\u09b0\u09bf\u099a\u09af\u09bc \u09af\u09be\u099a\u09be\u0987 \u0995\u09b0\u09c7 JWT \u09a6\u09c7\u09af\u09bc\u0964 Identity pool \u09b8\u09c7\u0987 token-\u098f\u09b0 \u09ac\u09a6\u09b2\u09c7 \u09b8\u09be\u09ae\u09af\u09bc\u09bf\u0995 AWS credentials \u09a6\u09c7\u09af\u09bc\u0964 \u09a6\u09c1\u099f\u09bf\u0995\u09c7 \u0989\u09b2\u09cd\u099f\u09c7 \u09a6\u09bf\u09b2\u09c7 \u098f\u0995\u099f\u09bf\u09b0 \u0995\u09be\u099c \u0985\u09a8\u09cd\u09af\u099f\u09bf\u09b0 \u0998\u09be\u09a1\u09bc\u09c7 \u09aa\u09a1\u09bc\u09c7\u0964 IAM user-\u098f\u09b0 key \u09ab\u09c7\u09b0\u09a4 \u09a6\u09bf\u09b2\u09c7 \u09a6\u09c0\u09b0\u09cd\u0998\u09ae\u09c7\u09af\u09bc\u09be\u09a6\u09bf credentials \u09ab\u09be\u0981\u09b8 \u09b9\u09af\u09bc\u0964 S3-\u09b0 request AWS credentials \u09a6\u09bf\u09af\u09bc\u09c7 sign \u0995\u09b0\u09a4\u09c7 \u09b9\u09af\u09bc, \u09a4\u09be\u0987 S3 \u09b8\u09b0\u09be\u09b8\u09b0\u09bf ID token \u0997\u09cd\u09b0\u09b9\u09a3 \u0995\u09b0\u09c7 \u09a8\u09be\u0964"
     },
     {
      "number": 9,
@@ -256,7 +264,8 @@ window.EXAM_DATA = {
      "answer": [
       "B"
      ],
-     "explanation": "This is envelope encryption: use the plaintext data key locally, discard it, and keep only the encrypted copy with the file. The `Encrypt` API accepts at most 4,096 bytes for a symmetric key. Storing the plaintext data key beside the file defeats the encryption. Key material for a symmetric KMS key can't be exported from KMS."
+     "explanation": "This is envelope encryption: use the plaintext data key locally, discard it, and keep only the encrypted copy with the file. The `Encrypt` API accepts at most 4,096 bytes for a symmetric key. Storing the plaintext data key beside the file defeats the encryption. Key material for a symmetric KMS key can't be exported from KMS.",
+     "explanation_bn": "\u098f\u099f\u09bf envelope encryption: plaintext data key \u09a6\u09bf\u09af\u09bc\u09c7 local-\u09ad\u09be\u09ac\u09c7 encrypt \u0995\u09b0\u09c1\u09a8, \u09a4\u09be\u09b0\u09aa\u09b0 \u09b8\u09c7\u099f\u09bf \u09ae\u09c1\u099b\u09c7 \u09ab\u09c7\u09b2\u09c1\u09a8, \u0986\u09b0 file-\u098f\u09b0 \u09b8\u0999\u09cd\u0997\u09c7 \u09b6\u09c1\u09a7\u09c1 encrypted copy \u09b0\u09be\u0996\u09c1\u09a8\u0964 Symmetric key-\u09b0 \u0995\u09cd\u09b7\u09c7\u09a4\u09cd\u09b0\u09c7 `Encrypt` API \u09b8\u09b0\u09cd\u09ac\u09cb\u099a\u09cd\u099a 4,096 byte \u09a8\u09c7\u09af\u09bc\u0964 File-\u098f\u09b0 \u09aa\u09be\u09b6\u09c7 plaintext data key \u09b0\u09be\u0996\u09b2\u09c7 encryption-\u098f\u09b0 \u0995\u09cb\u09a8\u09cb \u09ae\u09be\u09a8\u09c7 \u09a5\u09be\u0995\u09c7 \u09a8\u09be\u0964 Symmetric KMS key-\u09b0 key material KMS \u09a5\u09c7\u0995\u09c7 export \u0995\u09b0\u09be \u09af\u09be\u09af\u09bc \u09a8\u09be\u0964"
     },
     {
      "number": 10,
@@ -284,7 +293,8 @@ window.EXAM_DATA = {
      "answer": [
       "C"
      ],
-     "explanation": "Secrets Manager has built-in rotation support for Amazon RDS credentials. Parameter Store encrypts `SecureString` values but has no native rotation. AppConfig is designed for deploying application configuration and feature flags. Encrypted environment variables would need a custom process to rotate the value and update the function."
+     "explanation": "Secrets Manager has built-in rotation support for Amazon RDS credentials. Parameter Store encrypts `SecureString` values but has no native rotation. AppConfig is designed for deploying application configuration and feature flags. Encrypted environment variables would need a custom process to rotate the value and update the function.",
+     "explanation_bn": "Amazon RDS-\u098f\u09b0 credentials rotate \u0995\u09b0\u09be\u09b0 \u09b8\u09c1\u09ac\u09bf\u09a7\u09be Secrets Manager-\u098f \u09a4\u09c8\u09b0\u09bf\u0987 \u09a5\u09be\u0995\u09c7\u0964 Parameter Store `SecureString`-\u098f\u09b0 \u09ae\u09be\u09a8 encrypt \u0995\u09b0\u09c7, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 \u09a8\u09bf\u099c\u09c7 \u09a5\u09c7\u0995\u09c7 rotate \u0995\u09b0\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7 \u09a8\u09be\u0964 AppConfig \u09a4\u09c8\u09b0\u09bf \u09b9\u09af\u09bc\u09c7\u099b\u09c7 application configuration \u0986\u09b0 feature flag deploy \u0995\u09b0\u09be\u09b0 \u099c\u09a8\u09cd\u09af\u0964 Encrypted environment variable \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0 \u0995\u09b0\u09b2\u09c7 \u09ae\u09be\u09a8 rotate \u0995\u09b0\u09be \u0993 function update \u0995\u09b0\u09be\u09b0 \u099c\u09a8\u09cd\u09af \u0986\u09b2\u09be\u09a6\u09be \u09ac\u09cd\u09af\u09ac\u09b8\u09cd\u09a5\u09be \u09ac\u09be\u09a8\u09be\u09a4\u09c7 \u09b9\u09ac\u09c7\u0964"
     },
     {
      "number": 11,
@@ -317,7 +327,8 @@ window.EXAM_DATA = {
       "A",
       "D"
      ],
-     "explanation": "Least-privilege tool access limits what a manipulated agent can reach, and human approval stops a sensitive action from completing automatically. Temperature affects how varied the output is and isn't a security control. Logging full prompts to a shared location creates a new data exposure. A system prompt instruction can itself be bypassed by injection, so it can't be relied on to enforce a limit."
+     "explanation": "Least-privilege tool access limits what a manipulated agent can reach, and human approval stops a sensitive action from completing automatically. Temperature affects how varied the output is and isn't a security control. Logging full prompts to a shared location creates a new data exposure. A system prompt instruction can itself be bypassed by injection, so it can't be relied on to enforce a limit.",
+     "explanation_bn": "Tool \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0\u09c7 least privilege \u09ae\u09be\u09a8\u09b2\u09c7 \u0995\u09c7\u0989 agent-\u0995\u09c7 \u09ac\u09bf\u09ad\u09cd\u09b0\u09be\u09a8\u09cd\u09a4 \u0995\u09b0\u09b2\u09c7\u0993 \u09b8\u09c7\u099f\u09bf \u09ac\u09c7\u09b6\u09bf \u09a6\u09c2\u09b0 \u09aa\u09cc\u0981\u099b\u09be\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7 \u09a8\u09be, \u0986\u09b0 \u09ae\u09be\u09a8\u09c1\u09b7\u09c7\u09b0 \u0985\u09a8\u09c1\u09ae\u09cb\u09a6\u09a8 \u09b2\u09be\u0997\u09b2\u09c7 \u09b8\u0982\u09ac\u09c7\u09a6\u09a8\u09b6\u09c0\u09b2 \u0995\u09be\u099c \u09a8\u09bf\u099c\u09c7 \u09a5\u09c7\u0995\u09c7 \u09b8\u09ae\u09cd\u09aa\u09a8\u09cd\u09a8 \u09b9\u09af\u09bc \u09a8\u09be\u0964 Temperature \u09b6\u09c1\u09a7\u09c1 output \u0995\u09a4\u099f\u09be \u09ac\u09c8\u099a\u09bf\u09a4\u09cd\u09b0\u09cd\u09af\u09ae\u09af\u09bc \u09b9\u09ac\u09c7 \u09a4\u09be \u09a0\u09bf\u0995 \u0995\u09b0\u09c7; \u098f\u099f\u09bf \u09a8\u09bf\u09b0\u09be\u09aa\u09a4\u09cd\u09a4\u09be\u09b0 \u09ac\u09cd\u09af\u09ac\u09b8\u09cd\u09a5\u09be \u09a8\u09af\u09bc\u0964 \u09b8\u09ac\u09be\u09b0 \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0\u09c7\u09b0 \u099c\u09be\u09af\u09bc\u0997\u09be\u09af\u09bc \u09aa\u09c1\u09b0\u09cb prompt log \u0995\u09b0\u09b2\u09c7 \u09a8\u09a4\u09c1\u09a8 \u0995\u09b0\u09c7 data \u09ab\u09be\u0981\u09b8\u09c7\u09b0 \u099d\u09c1\u0981\u0995\u09bf \u09a4\u09c8\u09b0\u09bf \u09b9\u09af\u09bc\u0964 Injection \u09a6\u09bf\u09af\u09bc\u09c7 system prompt-\u098f\u09b0 \u09a8\u09bf\u09b0\u09cd\u09a6\u09c7\u09b6\u0993 \u098f\u09a1\u09bc\u09be\u09a8\u09cb \u09af\u09be\u09af\u09bc, \u09a4\u09be\u0987 \u09b8\u09c0\u09ae\u09be \u0986\u09b0\u09cb\u09aa\u09c7\u09b0 \u099c\u09a8\u09cd\u09af \u098f\u09b0 \u0993\u09aa\u09b0 \u09ad\u09b0\u09b8\u09be \u0995\u09b0\u09be \u09af\u09be\u09af\u09bc \u09a8\u09be\u0964"
     },
     {
      "number": 12,
@@ -345,7 +356,8 @@ window.EXAM_DATA = {
      "answer": [
       "D"
      ],
-     "explanation": "A canary deployment shifts traffic in two steps: here, 10% first and the other 90% five minutes later. The linear configurations keep adding 10% at each interval. All-at-once moves all the traffic immediately."
+     "explanation": "A canary deployment shifts traffic in two steps: here, 10% first and the other 90% five minutes later. The linear configurations keep adding 10% at each interval. All-at-once moves all the traffic immediately.",
+     "explanation_bn": "Canary deployment \u09a6\u09c1\u0987 \u09a7\u09be\u09aa\u09c7 traffic \u09b8\u09b0\u09be\u09af\u09bc: \u098f\u0996\u09be\u09a8\u09c7 \u09aa\u09cd\u09b0\u09a5\u09ae\u09c7 10%, \u0986\u09b0 \u09aa\u09be\u0981\u099a \u09ae\u09bf\u09a8\u09bf\u099f \u09aa\u09b0\u09c7 \u09ac\u09be\u0995\u09bf 90%\u0964 Linear configuration \u09aa\u09cd\u09b0\u09a4\u09bf\u099f\u09bf \u09ac\u09bf\u09b0\u09a4\u09bf\u09a4\u09c7 10% \u0995\u09b0\u09c7 \u09ac\u09be\u09a1\u09bc\u09be\u09a4\u09c7 \u09a5\u09be\u0995\u09c7\u0964 All-at-once \u09b8\u09ac traffic \u09b8\u0999\u09cd\u0997\u09c7 \u09b8\u0999\u09cd\u0997\u09c7 \u09b8\u09b0\u09bf\u09af\u09bc\u09c7 \u09a6\u09c7\u09af\u09bc\u0964"
     },
     {
      "number": 13,
@@ -373,7 +385,8 @@ window.EXAM_DATA = {
      "answer": [
       "B"
      ],
-     "explanation": "If a command in `pre_build` fails, CodeBuild doesn't run the `build` phase. The `post_build` phase comes after `build`, so packaging would already have been attempted. The `artifacts` and `cache` sections describe files to upload or reuse and don't run test commands."
+     "explanation": "If a command in `pre_build` fails, CodeBuild doesn't run the `build` phase. The `post_build` phase comes after `build`, so packaging would already have been attempted. The `artifacts` and `cache` sections describe files to upload or reuse and don't run test commands.",
+     "explanation_bn": "`pre_build`-\u098f\u09b0 \u0995\u09cb\u09a8\u09cb command \u09ac\u09cd\u09af\u09b0\u09cd\u09a5 \u09b9\u09b2\u09c7 CodeBuild `build` phase \u099a\u09be\u09b2\u09be\u09af\u09bc \u09a8\u09be\u0964 `post_build` \u0986\u09b8\u09c7 `build`-\u098f\u09b0 \u09aa\u09b0\u09c7, \u09a4\u09be\u0987 \u09a4\u09a4\u0995\u09cd\u09b7\u09a3\u09c7 packaging-\u098f\u09b0 \u099a\u09c7\u09b7\u09cd\u099f\u09be \u09b9\u09af\u09bc\u09c7 \u0997\u09c7\u099b\u09c7\u0964 `artifacts` \u0993 `cache` section-\u098f \u0995\u09cb\u09a8 file upload \u09ac\u09be \u09aa\u09c1\u09a8\u09b0\u09cd\u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0 \u09b9\u09ac\u09c7 \u09a4\u09be \u09b2\u09c7\u0996\u09be \u09a5\u09be\u0995\u09c7; \u098f\u0997\u09c1\u09b2\u09cb test command \u099a\u09be\u09b2\u09be\u09af\u09bc \u09a8\u09be\u0964"
     },
     {
      "number": 14,
@@ -401,7 +414,8 @@ window.EXAM_DATA = {
      "answer": [
       "A"
      ],
-     "explanation": "Application code in the container uses the task role. The task execution role is used by the ECS agent for work such as pulling images and sending logs, which is already succeeding. The service-linked role lets ECS manage resources on your behalf. A security group problem would normally cause a timeout and not an `AccessDenied` response."
+     "explanation": "Application code in the container uses the task role. The task execution role is used by the ECS agent for work such as pulling images and sending logs, which is already succeeding. The service-linked role lets ECS manage resources on your behalf. A security group problem would normally cause a timeout and not an `AccessDenied` response.",
+     "explanation_bn": "Container-\u098f\u09b0 \u09ad\u09c7\u09a4\u09b0\u09c7\u09b0 application code task role \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0 \u0995\u09b0\u09c7\u0964 Task execution role \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0 \u0995\u09b0\u09c7 ECS agent, image pull \u0995\u09b0\u09be \u0993 log \u09aa\u09be\u09a0\u09be\u09a8\u09cb\u09b0 \u09ae\u09a4\u09cb \u0995\u09be\u099c\u09c7, \u0986\u09b0 \u09b8\u09c7\u0997\u09c1\u09b2\u09cb \u098f\u0996\u09be\u09a8\u09c7 \u09a0\u09bf\u0995\u09ae\u09a4\u09cb\u0987 \u099a\u09b2\u099b\u09c7\u0964 Service-linked role \u09a6\u09bf\u09af\u09bc\u09c7 ECS \u0986\u09aa\u09a8\u09be\u09b0 \u09b9\u09af\u09bc\u09c7 resource \u09aa\u09b0\u09bf\u099a\u09be\u09b2\u09a8\u09be \u0995\u09b0\u09c7\u0964 Security group-\u098f\u09b0 \u09b8\u09ae\u09b8\u09cd\u09af\u09be \u09b9\u09b2\u09c7 \u09b8\u09be\u09a7\u09be\u09b0\u09a3\u09a4 timeout \u09b9\u09a4\u09cb, `AccessDenied` \u09a8\u09af\u09bc\u0964"
     },
     {
      "number": 15,
@@ -429,7 +443,8 @@ window.EXAM_DATA = {
      "answer": [
       "C"
      ],
-     "explanation": "A change set lists the proposed changes and shows whether each resource would be replaced, before anything is applied. Drift detection compares the deployed resources with the current template. `validate-template` checks only the template's syntax. Termination protection stops the stack from being deleted and says nothing about an update."
+     "explanation": "A change set lists the proposed changes and shows whether each resource would be replaced, before anything is applied. Drift detection compares the deployed resources with the current template. `validate-template` checks only the template's syntax. Termination protection stops the stack from being deleted and says nothing about an update.",
+     "explanation_bn": "Change set \u09aa\u09cd\u09b0\u09b8\u09cd\u09a4\u09be\u09ac\u09bf\u09a4 \u09aa\u09b0\u09bf\u09ac\u09b0\u09cd\u09a4\u09a8\u0997\u09c1\u09b2\u09cb\u09b0 \u09a4\u09be\u09b2\u09bf\u0995\u09be \u09a6\u09c7\u09af\u09bc \u098f\u09ac\u0982 \u0995\u09bf\u099b\u09c1 \u09aa\u09cd\u09b0\u09af\u09bc\u09cb\u0997 \u0995\u09b0\u09be\u09b0 \u0986\u0997\u09c7\u0987 \u09a6\u09c7\u0996\u09be\u09af\u09bc \u09aa\u09cd\u09b0\u09a4\u09bf\u099f\u09bf resource replace \u09b9\u09ac\u09c7 \u0995\u09bf \u09a8\u09be\u0964 Drift detection \u099a\u09be\u09b2\u09c1 resource-\u0997\u09c1\u09b2\u09cb\u0995\u09c7 \u09ac\u09b0\u09cd\u09a4\u09ae\u09be\u09a8 template-\u098f\u09b0 \u09b8\u0999\u09cd\u0997\u09c7 \u09a4\u09c1\u09b2\u09a8\u09be \u0995\u09b0\u09c7\u0964 `validate-template` \u09b6\u09c1\u09a7\u09c1 template-\u098f\u09b0 syntax \u09aa\u09b0\u09c0\u0995\u09cd\u09b7\u09be \u0995\u09b0\u09c7\u0964 Termination protection stack \u09ae\u09c1\u099b\u09c7 \u09ab\u09c7\u09b2\u09be \u09a0\u09c7\u0995\u09be\u09af\u09bc, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 update \u09b8\u09ae\u09cd\u09aa\u09b0\u09cd\u0995\u09c7 \u0995\u09bf\u099b\u09c1 \u099c\u09be\u09a8\u09be\u09af\u09bc \u09a8\u09be\u0964"
     },
     {
      "number": 16,
@@ -457,7 +472,8 @@ window.EXAM_DATA = {
      "answer": [
       "B"
      ],
-     "explanation": "`sam local start-api` runs a local HTTP server that maps the API routes to the functions. `sam local invoke` runs a function once with an event and provides no HTTP endpoint. `sam validate` checks the template. `sam deploy --guided` deploys the application to AWS."
+     "explanation": "`sam local start-api` runs a local HTTP server that maps the API routes to the functions. `sam local invoke` runs a function once with an event and provides no HTTP endpoint. `sam validate` checks the template. `sam deploy --guided` deploys the application to AWS.",
+     "explanation_bn": "`sam local start-api` \u098f\u0995\u099f\u09bf local HTTP server \u099a\u09be\u09b2\u09be\u09af\u09bc, \u09af\u09be API-\u09b0 route-\u0997\u09c1\u09b2\u09cb\u0995\u09c7 function-\u098f\u09b0 \u09b8\u0999\u09cd\u0997\u09c7 \u09af\u09c1\u0995\u09cd\u09a4 \u0995\u09b0\u09c7\u0964 `sam local invoke` \u098f\u0995\u099f\u09bf event \u09a6\u09bf\u09af\u09bc\u09c7 function \u098f\u0995\u09ac\u09be\u09b0 \u099a\u09be\u09b2\u09be\u09af\u09bc, \u0995\u09cb\u09a8\u09cb HTTP endpoint \u09a6\u09c7\u09af\u09bc \u09a8\u09be\u0964 `sam validate` template \u09aa\u09b0\u09c0\u0995\u09cd\u09b7\u09be \u0995\u09b0\u09c7\u0964 `sam deploy --guided` application-\u099f\u09bf AWS-\u098f deploy \u0995\u09b0\u09c7\u0964"
     },
     {
      "number": 17,
@@ -485,7 +501,8 @@ window.EXAM_DATA = {
      "answer": [
       "D"
      ],
-     "explanation": "Annotations are key-value pairs that X-Ray indexes for use with filter expressions. Metadata is stored with the trace but isn't indexed. Sampling rules decide which requests are recorded. A segment name identifies the service, so using it for customer tiers would distort the service map."
+     "explanation": "Annotations are key-value pairs that X-Ray indexes for use with filter expressions. Metadata is stored with the trace but isn't indexed. Sampling rules decide which requests are recorded. A segment name identifies the service, so using it for customer tiers would distort the service map.",
+     "explanation_bn": "Annotation \u09b9\u09b2\u09cb key-value pair, \u09af\u09be X-Ray index \u0995\u09b0\u09c7 \u09b0\u09be\u0996\u09c7, \u09a4\u09be\u0987 filter expression \u09a6\u09bf\u09af\u09bc\u09c7 \u0996\u09cb\u0981\u099c\u09be \u09af\u09be\u09af\u09bc\u0964 Metadata trace-\u098f\u09b0 \u09b8\u0999\u09cd\u0997\u09c7 \u09b8\u0982\u09b0\u0995\u09cd\u09b7\u09bf\u09a4 \u09a5\u09be\u0995\u09c7, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 index \u09b9\u09af\u09bc \u09a8\u09be\u0964 Sampling rule \u09a0\u09bf\u0995 \u0995\u09b0\u09c7 \u0995\u09cb\u09a8 request record \u09b9\u09ac\u09c7\u0964 Segment-\u098f\u09b0 \u09a8\u09be\u09ae service-\u0995\u09c7 \u099a\u09bf\u09b9\u09cd\u09a8\u09bf\u09a4 \u0995\u09b0\u09c7, \u09a4\u09be\u0987 \u09b8\u09c7\u0996\u09be\u09a8\u09c7 customer tier \u09ac\u09b8\u09be\u09b2\u09c7 service map \u09ac\u09bf\u0995\u09c3\u09a4 \u09b9\u09ac\u09c7\u0964"
     },
     {
      "number": 18,
@@ -513,7 +530,8 @@ window.EXAM_DATA = {
      "answer": [
       "A"
      ],
-     "explanation": "Provisioned concurrency keeps execution environments initialised, and Application Auto Scaling can schedule it for a known peak. Reserved concurrency sets aside and caps capacity but doesn't initialise anything in advance. A longer timeout doesn't affect startup time. Asynchronous invocation hides the delay by no longer returning the function's result to the user."
+     "explanation": "Provisioned concurrency keeps execution environments initialised, and Application Auto Scaling can schedule it for a known peak. Reserved concurrency sets aside and caps capacity but doesn't initialise anything in advance. A longer timeout doesn't affect startup time. Asynchronous invocation hides the delay by no longer returning the function's result to the user.",
+     "explanation_bn": "Provisioned concurrency execution environment \u0986\u0997\u09c7 \u09a5\u09c7\u0995\u09c7\u0987 \u09aa\u09cd\u09b0\u09b8\u09cd\u09a4\u09c1\u09a4 \u09b0\u09be\u0996\u09c7, \u0986\u09b0 \u099c\u09be\u09a8\u09be \u09ac\u09cd\u09af\u09b8\u09cd\u09a4 \u09b8\u09ae\u09af\u09bc\u09c7\u09b0 \u099c\u09a8\u09cd\u09af Application Auto Scaling \u09a6\u09bf\u09af\u09bc\u09c7 \u09b8\u09c7\u099f\u09bf\u09b0 \u09b8\u09ae\u09af\u09bc\u09b8\u09c2\u099a\u09bf \u09a0\u09bf\u0995 \u0995\u09b0\u09be \u09af\u09be\u09af\u09bc\u0964 Reserved concurrency \u0995\u09bf\u099b\u09c1 capacity \u0986\u09b2\u09be\u09a6\u09be \u09b0\u09be\u0996\u09c7 \u098f\u09ac\u0982 \u09a4\u09be\u09b0 \u09b8\u09b0\u09cd\u09ac\u09cb\u099a\u09cd\u099a \u09b8\u09c0\u09ae\u09be \u09ac\u09c7\u0981\u09a7\u09c7 \u09a6\u09c7\u09af\u09bc, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 \u0986\u0997\u09c7 \u09a5\u09c7\u0995\u09c7 \u0995\u09bf\u099b\u09c1 \u099a\u09be\u09b2\u09c1 \u09b0\u09be\u0996\u09c7 \u09a8\u09be\u0964 Timeout \u09ac\u09be\u09a1\u09bc\u09be\u09b2\u09c7 \u099a\u09be\u09b2\u09c1 \u09b9\u0993\u09af\u09bc\u09be\u09b0 \u09b8\u09ae\u09af\u09bc \u0995\u09ae\u09c7 \u09a8\u09be\u0964 Asynchronous invocation \u09a6\u09c7\u09b0\u09bf\u099f\u09be \u09b6\u09c1\u09a7\u09c1 \u0986\u09a1\u09bc\u09be\u09b2 \u0995\u09b0\u09c7, \u0995\u09be\u09b0\u09a3 \u09a4\u0996\u09a8 function-\u098f\u09b0 \u09ab\u09b2 \u0986\u09b0 \u09ac\u09cd\u09af\u09ac\u09b9\u09be\u09b0\u0995\u09be\u09b0\u09c0\u09b0 \u0995\u09be\u099b\u09c7 \u09ab\u09c7\u09b0\u09a4 \u09af\u09be\u09af\u09bc \u09a8\u09be\u0964"
     },
     {
      "number": 19,
@@ -541,7 +559,8 @@ window.EXAM_DATA = {
      "answer": [
       "C"
      ],
-     "explanation": "All of a day's writes go to the same partition key value, which creates a hot partition. A high-cardinality key spreads the load. Consistent reads affect reads and not writes. DAX speeds up reads, but writes still go through to the same partition. Scans would consume more read capacity and leave the write pattern unchanged."
+     "explanation": "All of a day's writes go to the same partition key value, which creates a hot partition. A high-cardinality key spreads the load. Consistent reads affect reads and not writes. DAX speeds up reads, but writes still go through to the same partition. Scans would consume more read capacity and leave the write pattern unchanged.",
+     "explanation_bn": "\u098f\u0995 \u09a6\u09bf\u09a8\u09c7\u09b0 \u09b8\u09ac write \u098f\u0995\u0987 partition key value-\u09a4\u09c7 \u09af\u09be\u09af\u09bc, \u09ab\u09b2\u09c7 hot partition \u09a4\u09c8\u09b0\u09bf \u09b9\u09af\u09bc\u0964 \u0985\u09a8\u09c7\u0995 \u09ad\u09bf\u09a8\u09cd\u09a8 \u09ae\u09be\u09a8\u09c7\u09b0 (high-cardinality) key \u099a\u09be\u09aa\u099f\u09be \u099b\u09a1\u09bc\u09bf\u09af\u09bc\u09c7 \u09a6\u09c7\u09af\u09bc\u0964 Consistent read \u09b6\u09c1\u09a7\u09c1 read-\u098f \u09aa\u09cd\u09b0\u09ad\u09be\u09ac \u09ab\u09c7\u09b2\u09c7, write-\u098f \u09a8\u09af\u09bc\u0964 DAX read \u09a6\u09cd\u09b0\u09c1\u09a4 \u0995\u09b0\u09c7, \u0995\u09bf\u09a8\u09cd\u09a4\u09c1 write \u09a4\u0996\u09a8\u0993 \u098f\u0995\u0987 partition-\u098f \u09af\u09be\u09af\u09bc\u0964 Scan \u0995\u09b0\u09b2\u09c7 \u0986\u09b0\u0993 \u09ac\u09c7\u09b6\u09bf read capacity \u0996\u09b0\u099a \u09b9\u09ac\u09c7, \u0986\u09b0 write-\u098f\u09b0 \u09a7\u09b0\u09a8 \u098f\u0995\u0987 \u09a5\u09be\u0995\u09ac\u09c7\u0964"
     },
     {
      "number": 20,
@@ -574,7 +593,8 @@ window.EXAM_DATA = {
       "B",
       "E"
      ],
-     "explanation": "Standard queues deliver at least once, so the consumer must be idempotent, and a conditional write lets it detect an order it has already handled. A visibility timeout that outlasts processing prevents a message from reappearing while it is still being worked on. Long polling reduces empty responses. A shorter retention period risks losing orders. A higher receive count allows more retries, not fewer."
+     "explanation": "Standard queues deliver at least once, so the consumer must be idempotent, and a conditional write lets it detect an order it has already handled. A visibility timeout that outlasts processing prevents a message from reappearing while it is still being worked on. Long polling reduces empty responses. A shorter retention period risks losing orders. A higher receive count allows more retries, not fewer.",
+     "explanation_bn": "Standard queue \u09aa\u09cd\u09b0\u09a4\u09bf\u099f\u09bf message \u0985\u09a8\u09cd\u09a4\u09a4 \u098f\u0995\u09ac\u09be\u09b0 deliver \u0995\u09b0\u09c7, \u09a4\u09be\u0987 consumer-\u0995\u09c7 idempotent \u09b9\u09a4\u09c7 \u09b9\u09ac\u09c7; conditional write \u09a6\u09bf\u09af\u09bc\u09c7 \u09ac\u09cb\u099d\u09be \u09af\u09be\u09af\u09bc \u0995\u09cb\u09a8\u09cb order \u0986\u0997\u09c7\u0987 process \u09b9\u09af\u09bc\u09c7\u099b\u09c7 \u0995\u09bf \u09a8\u09be\u0964 Process \u0995\u09b0\u09a4\u09c7 \u09af\u09a4 \u09b8\u09ae\u09af\u09bc \u09b2\u09be\u0997\u09c7, visibility timeout \u09a4\u09be\u09b0 \u099a\u09c7\u09af\u09bc\u09c7 \u09ac\u09c7\u09b6\u09bf \u09b9\u09b2\u09c7 \u0995\u09be\u099c \u099a\u09b2\u09be\u09b0 \u09ae\u09be\u099d\u09c7 message \u0986\u09ac\u09be\u09b0 \u09a6\u09c3\u09b6\u09cd\u09af\u09ae\u09be\u09a8 \u09b9\u09af\u09bc \u09a8\u09be\u0964 Long polling \u0996\u09be\u09b2\u09bf response \u0995\u09ae\u09be\u09af\u09bc\u0964 Retention period \u0995\u09ae\u09be\u09b2\u09c7 order \u09b9\u09be\u09b0\u09be\u09a8\u09cb\u09b0 \u099d\u09c1\u0981\u0995\u09bf \u09a5\u09be\u0995\u09c7\u0964 Maximum receive count \u09ac\u09be\u09a1\u09bc\u09be\u09b2\u09c7 retry \u0995\u09ae\u09c7 \u09a8\u09be, \u09ac\u09b0\u0982 \u09ac\u09be\u09a1\u09bc\u09c7\u0964"
     }
    ]
   }
