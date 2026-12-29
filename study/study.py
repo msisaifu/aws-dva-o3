@@ -29,8 +29,9 @@ LABS = {
     "gemini/day-03": ["lambda"], "manus/day-03": ["lambda"],
     "gemini/day-04": ["api-gateway", "cognito"], "manus/day-04": ["api-gateway"],
     "gemini/day-05-06": ["dynamodb", "s3"], "manus/day-05": ["dynamodb"], "manus/day-06": ["s3", "messaging"], "gemini/day-08-09": ["messaging"], "gemini/day-10-11": ["containers"],
+    "manus/day-11": ["encryption"], "manus/day-19": ["containers"], "gemini/day-15-16": ["cognito", "encryption"],
 }
-LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging"}   # shown when a lesson has more than one lab
+LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption"}   # shown when a lesson has more than one lab
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {

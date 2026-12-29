@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 20: Amazon EKS-এর ধারণা ও deployment-এর সমস্যা খোঁজা</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-20">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-20.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-20.html" lang="en" data-lang="en">English</a><a href="day-20.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 20: Amazon EKS-এর ধারণা ও deployment-এর সমস্যা খোঁজা</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>Exam আশা করে না যে আপনি একটি Kubernetes cluster চালাবেন। আশা করে আপনি সেটি চিনবেন: একটি manifest পড়বেন, তার শব্দগুলো চেনা ECS-এর শব্দের সঙ্গে মেলাবেন, আর rollout কেন আটকে আছে তা দেখবেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Translate between Kubernetes and Amazon ECS words"><span>Kubernetes ও Amazon ECS-এর শব্দ একটি থেকে অন্যটিতে বদলানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Read a Deployment and a Service manifest"><span>একটি Deployment ও একটি Service manifest পড়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between Amazon ECS and Amazon EKS"><span>Amazon ECS ও Amazon EKS-এর মধ্যে বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain how pods pull from ECR and get IAM permissions"><span>Pod কীভাবে ECR থেকে pull করে ও IAM permission পায়, ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Tell readiness, liveness and startup probes apart"><span>Readiness, liveness ও startup probe আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find a broken image tag, port or health check"><span>ভুল image tag, port বা health check খুঁজে বের করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>পাঁচটি শব্দে Kubernetes</h3>
+<p><strong>Kubernetes</strong> হলো container চালানোর একটি উন্মুক্ত system। <strong>Amazon EKS</strong> আপনার হয়ে তার control plane চালায়।</p>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th></tr></thead><tbody><tr><td><strong>Pod</strong></td><td>সবচেয়ে ছোট unit: একই IP address ভাগ করা এক বা একাধিক container</td></tr><tr><td><strong>Deployment</strong></td><td>নির্দিষ্ট সংখ্যক একই রকম pod চালু রাখে, আর ধাপে ধাপে বদলায়</td></tr><tr><td><strong>Service</strong></td><td>বদলাতে থাকা একদল pod-এর জন্য একটি স্থির নাম ও address</td></tr><tr><td><strong>ConfigMap, Secret</strong></td><td>Pod-এর setting, variable বা ফাইল হিসেবে</td></tr><tr><td><strong>Manifest</strong></td><td>আপনি যে অবস্থা চান, তা বর্ণনা করা একটি YAML ফাইল</td></tr></tbody></table></div>
+<p>আপনি বলেন <strong>কী</strong> চান, আর বাস্তবতা না মেলা পর্যন্ত Kubernetes কাজ করে। চলমান pod নয়, manifest বদলান।</p>
+<h3>ECS থেকে EKS</h3>
+<div class="scroll"><table><thead><tr><th>Amazon ECS</th><th>Amazon EKS-এ Kubernetes</th></tr></thead><tbody><tr><td>Task definition</td><td>Deployment-এর ভেতরের pod template</td></tr><tr><td>Task</td><td>Pod</td></tr><tr><td>Service, desired count</td><td>Deployment, <code>replicas</code></td></tr><tr><td>Service-এর পেছনের target group</td><td>Service, বা load balancer-সহ একটি Ingress</td></tr><tr><td>Task role</td><td><strong>EKS Pod Identity</strong>, বা IRSA</td></tr><tr><td>Execution role image pull করে</td><td><strong>Node-এর</strong> role, বা Fargate-এ pod execution role</td></tr><tr><td>Container health check</td><td>Liveness probe</td></tr><tr><td>Load balancer health check</td><td>Readiness probe (একই রকম ধারণা)</td></tr><tr><td><code>aws ecs update-service</code></td><td><code>kubectl apply</code></td></tr></tbody></table></div>
+<h3>ECS না EKS?</h3>
+<div class="scroll"><table><thead><tr><th>Amazon ECS বেছে নিন</th><th>Amazon EKS বেছে নিন</th></tr></thead><tbody><tr><td>AWS-এ container চালানোর সবচেয়ে সহজ উপায় চান</td><td>আগেই Kubernetes ব্যবহার করেন, বা তার tool দরকার</td></tr><tr><td>আপনার team Kubernetes জানে না</td><td>একই manifest অন্য জায়গাতেও চালাতে হবে</td></tr><tr><td>Control plane-এর কোনো খরচ নেই</td><td>Cluster-এর ঘণ্টা হিসেবে খরচ আছে</td></tr></tbody></table></div>
+<p>দুটিই EC2 ও <strong>Fargate</strong>-এ চলে। EKS-এ কোন pod সেখানে যাবে, তা ঠিক করে একটি <strong>Fargate profile</strong>। <strong>EKS Auto Mode</strong> দিয়ে node-ও AWS-কে সামলাতে দেওয়া যায়।</p>
+<h3>Image ও permission</h3>
+<ul><li>ECR-এর image-এর পুরো address লাগে: <code>account.dkr.ecr.region.amazonaws.com/name:tag</code>।</li><li>Pull করতে <strong>node role</strong>-এর permission লাগে। <code>docker login</code> বা জমা রাখা password লাগে না।</li><li>আপনার code-এর call-এর জন্য pod-এর <strong>service account</strong>-এর সঙ্গে একটি IAM role যুক্ত করুন:</li></ul>
+<div class="scroll"><table><thead><tr><th></th><th>EKS Pod Identity</th><th>IRSA (IAM roles for service accounts)</th></tr></thead><tbody><tr><td>যা দিয়ে কাজ করে</td><td>প্রতিটি node-এর একটি agent</td><td>Cluster-এর একটি OIDC provider</td></tr><tr><td>যেভাবে ঠিক করেন</td><td>EKS-এ একটি association</td><td>প্রতিটি cluster-এর জন্য trust policy</td></tr><tr><td>Fargate pod</td><td>না</td><td>হ্যাঁ</td></tr></tbody></table></div>
+<p>দুটির কোনোটি না থাকলে pod node-এর role ব্যবহার করতে পারে। তখন node-এর সব pod একই permission পায়, যা least privilege ভাঙে।</p>
+<h3>তিনটি probe</h3>
+<div class="scroll"><table><thead><tr><th>Probe</th><th>প্রশ্ন</th><th>ব্যর্থ হলে</th></tr></thead><tbody><tr><td><strong>Startup</strong></td><td>Application কি চালু হওয়া শেষ করেছে?</td><td>Container আবার চালু হয়। এটি সফল না হওয়া পর্যন্ত অন্য probe অপেক্ষা করে।</td></tr><tr><td><strong>Readiness</strong></td><td><strong>এখন</strong> কি traffic নিতে পারে?</td><td>Pod <strong>Service থেকে সরানো হয়</strong>। আবার চালু করা হয় না।</td></tr><tr><td><strong>Liveness</strong></td><td>এটি কি আটকে গেছে?</td><td>Container <strong>আবার চালু করা হয়</strong></td></tr></tbody></table></div>
+<p>Liveness probe-এ database যাচাই করবেন না। Database ধীর হলে Kubernetes প্রতিটি সুস্থ pod আবার চালু করে।</p>
+<h3>Rollout কীভাবে চলে</h3>
+<div class="flow"><div class="flow-row"><div>আপনি নতুন image tag-সহ একটি manifest apply করেন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Kubernetes কয়েকটি নতুন pod চালু করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>সেগুলো কি <strong>ready</strong>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: পুরোনো pod থামে, আর পরেরগুলো চালু হয়</div><div>না: rollout <strong>সেখানেই থামে</strong>, আর পুরোনো pod কাজ করতে থাকে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আপনি manifest ঠিক করেন, বা <code>kubectl rollout undo</code> চালান</div></div></div>
+<ul><li><code>maxUnavailable</code> ও <code>maxSurge</code> হলো ECS-এর minimum ও maximum percent-এর মতো।</li><li>আটকে থাকা rollout <code>progressDeadlineSeconds</code> পরে সমস্যা জানায়, default-এ 10 মিনিট, কিন্তু <strong>নিজে থেকে roll back করে না</strong>। ECS-এ circuit breaker পারে।</li><li>যে pod ConfigMap-কে environment variable হিসেবে পড়ে, ConfigMap বদলালে সেটি আবার চালু হয় না। <code>kubectl rollout restart</code> চালান।</li></ul>
+<h3>লক্ষণ ধরে সমস্যা খোঁজা</h3>
+<div class="scroll"><table><thead><tr><th>Status</th><th>সাধারণ কারণ</th><th>কোথায় দেখবেন</th></tr></thead><tbody><tr><td><code>ImagePullBackOff</code></td><td>ভুল নাম বা tag, বা pull করার permission নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CrashLoopBackOff</code></td><td>Application শুরু হয়ে আবার শেষ হয়ে যায়</td><td><code>kubectl logs POD --previous</code></td></tr><tr><td><code>Pending</code></td><td>কোনো node-এ যথেষ্ট CPU বা memory নেই, বা কোনো Fargate profile মেলে না</td><td>Pod-এর event</td></tr><tr><td><code>Running</code>, কিন্তু ready নয়</td><td>Readiness probe: ভুল path বা port</td><td>Pod-এর event</td></tr><tr><td>সব ready, কিন্তু উত্তর নেই</td><td>Service-এর <code>selector</code> বা <code>targetPort</code> ভুল</td><td><code>kubectl get endpointslices</code></td></tr><tr><td><code>OOMKilled</code></td><td>Limit-এর চেয়ে বেশি memory ব্যবহার</td><td>Limit ও memory ব্যবহার</td></tr></tbody></table></div>
+<p>প্রায় সবকিছুর প্রথম command হলো <code>kubectl describe pod</code>। উত্তর বেশির ভাগ সময় শেষের <strong>event</strong>-গুলোতে থাকে।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Existing Kubernetes manifests&quot;</td><td>Amazon EKS</td></tr><tr><td>&quot;Least effort to run containers&quot;</td><td>Fargate-এ Amazon ECS</td></tr><tr><td>&quot;IAM permissions for a single pod&quot;</td><td>EKS Pod Identity বা IRSA</td></tr><tr><td>&quot;Pod runs, but gets no traffic&quot;</td><td>Readiness probe, বা Service-এর selector</td></tr><tr><td>&quot;<code>ImagePullBackOff</code>&quot;</td><td>Image-এর address, tag, বা node role</td></tr><tr><td>&quot;Container restarts again and again&quot;</td><td>Application-এর log, liveness probe</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: readiness probe ব্যর্থ হলে container আবার চালু হয়।</strong> সেটি liveness probe।</li><li><strong>ফাঁদ: Kubernetes Secret-এ access key।</strong> IAM role ব্যবহার করুন। যারা পড়তে পারে, তাদের কাছে Secret শুধু Base64 text।</li><li><strong>ফাঁদ: চলমান pod হাতে বদলানো।</strong> পরের rollout সেই পরিবর্তন মুছে দেয়। Manifest বদলান।</li><li><strong>ফাঁদ: &quot;বেশি আধুনিক&quot; বলে EKS।</strong> Kubernetes-এর দরকার না থাকলে ECS-এ কাজ কম।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>Cluster লাগে না, তাই এই ল্যাবে কোনো খরচ নেই। <code>kubectl</code> ঐচ্ছিক।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Take the task definition from Day 19 and this manifest, which describes the same application. Save it as api.yaml:"><span>দিন 19-র task definition আর এই manifest নিন, যা একই application বর্ণনা করে। এটি <code>api.yaml</code> নামে সেভ করুন:</span></label></li></ul>
+<pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dva-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: dva-api }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: dva-api }
+    spec:
+      serviceAccountName: dva-api
+      containers:
+        - name: api
+          image: 111122223333.dkr.ecr.ap-southeast-2.amazonaws.com/dva-api:1.0.0
+          ports:
+            - containerPort: 8080
+          env:
+            - { name: APP_VERSION, value: &quot;1.0.0&quot; }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dva-api
+spec:
+  selector: { app: dva-api }
+  ports:
+    - port: 80
+      targetPort: 8080</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Find the matching line in the other file for: the image, CPU, memory, the port, the variable, the health check, the number of copies and the IAM role. Which of them aren&#x27;t in the task definition, because the ECS service holds them?"><span>অন্য ফাইলে মিল থাকা লাইন খুঁজুন: image, CPU, memory, port, variable, health check, কপির সংখ্যা ও IAM role। এর মধ্যে কোনগুলো task definition-এ নেই, কারণ সেগুলো থাকে ECS <strong>service</strong>-এ?</span></label></li><li class="task"><label><input type="checkbox" data-key="The application listens on 8080 and answers on /health. The repository contains only the tag 1.0.0. Here are three broken changes. For each one, predict the status of the pods and what users notice:"><span>Application শোনে <strong>8080</strong>-এ, আর উত্তর দেয় <code>/health</code>-এ। Repository-তে আছে শুধু <code>1.0.0</code> tag। নিচে তিনটি ভুল পরিবর্তন। প্রতিটির জন্য অনুমান করুন pod-এর status কী হবে, আর user-রা কী টের পাবে:</span></label></li></ul>
+<pre><code># Change 1
+image: 111122223333.dkr.ecr.ap-southeast-2.amazonaws.com/dva-api:1.0.O
+
+# Change 2, in the Service
+targetPort: 80
+
+# Change 3
+readinessProbe:
+  httpGet: { path: /healthz, port: 8080 }</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Check your answers:"><span>আপনার উত্তর মিলিয়ে নিন:</span></label></li></ul>
+<p>  - <strong>পরিবর্তন 1:</strong> tag শেষ হয়েছে শূন্য নয়, ইংরেজি O অক্ষর দিয়ে। নতুন pod দেখায় <code>ImagePullBackOff</code>। User-রা কিছু টের পায় না, কারণ পুরোনো pod থেকে যায়।   - <strong>পরিবর্তন 2:</strong> সব pod ready, কিন্তু port 80-তে কেউ শোনে না। <strong>প্রতিটি</strong> request ব্যর্থ হয়, আর কোনো rollout আপনাকে বাঁচায় না, কারণ Service সঙ্গে সঙ্গে বদলায়।   - <strong>পরিবর্তন 3:</strong> নতুন pod চলে, কিন্তু কখনো ready হয় না, কারণ application উত্তর দেয় 404। Rollout অপেক্ষা করে, আর user-রা কিছু টের পায় না।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="For each change, name the symptom of the same mistake in Amazon ECS. (For example: a wrong tag gives CannotPullContainerError.)"><span>প্রতিটি পরিবর্তনের জন্য বলুন, Amazon ECS-এ একই ভুলের লক্ষণ কী হতো। (যেমন: ভুল tag দেয় <code>CannotPullContainerError</code>।)</span></label></li><li class="task"><label><input type="checkbox" data-key="Optional, with a local cluster such as kind or Docker Desktop: use your own local image, apply the manifest without serviceAccountName, make the changes, and watch with these commands:"><span>ঐচ্ছিক, kind বা Docker Desktop-এর মতো <strong>local</strong> cluster থাকলে: নিজের local image ব্যবহার করুন, <code>serviceAccountName</code> ছাড়া manifest apply করুন, পরিবর্তনগুলো করুন, আর এই command দিয়ে দেখুন:</span></label></li></ul>
+<pre><code>kubectl rollout status deployment/dva-api --timeout=60s
+kubectl get pods
+kubectl describe pod -l app=dva-api
+kubectl rollout undo deployment/dva-api</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Clean up with kubectl delete -f api.yaml."><span><code>kubectl delete -f api.yaml</code> দিয়ে পরিষ্কার করুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Pod কী?</span><span class="back">Kubernetes-এর সবচেয়ে ছোট unit: একই IP address ভাগ করা এক বা একাধিক container।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS task definition-এর সমতুল্য কী?</span><span class="back">Deployment-এর pod template।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Desired count-এর সমতুল্য কী?</span><span class="back"><code>replicas</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Kubernetes Service কী দেয়?</span><span class="back">বদলাতে থাকা একদল pod-এর জন্য একটি স্থির address।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Readiness probe ব্যর্থ হলে কী হয়?</span><span class="back">Pod traffic পায় না, কিন্তু আবার চালু করা হয় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Liveness probe ব্যর্থ হলে কী হয়?</span><span class="back">Container আবার চালু করা হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">EKS-এর EC2 node-এ কোন role ECR image pull করে?</span><span class="back">Node role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Pod নিজের IAM permission পায় কীভাবে?</span><span class="back">EKS Pod Identity বা IRSA দিয়ে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>ImagePullBackOff</code> মানে কী?</span><span class="back">Image pull করা যাচ্ছে না: ভুল address বা tag, বা permission নেই।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Crash করা container কেন শেষ হলো, দেখবেন কীভাবে?</span><span class="back"><code>kubectl logs POD --previous</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">আটকে থাকা rollout কি Kubernetes নিজে roll back করে?</span><span class="back">না। <code>kubectl rollout undo</code> চালান।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS-এর বদলে EKS কখন বেছে নেবেন?</span><span class="back">যখন Kubernetes, তার tool বা আগের manifest দরকার।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি company নিজের data centre-এ Kubernetes manifest দিয়ে application চালায়। তারা যতটা সম্ভব কম বদলে সেগুলো AWS-এ নিতে চায়, আর control plane সামলাতে চায় না।</p>
+<p>Company-র কোন service বেছে নেওয়া উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. AWS Fargate-এ Amazon ECS</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Container image-সহ AWS Lambda</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Amazon EKS</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Amazon EC2 instance-এ install করা Kubernetes</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>EKS সাধারণ Kubernetes চালায়, তাই manifest-গুলো কাজ করে, আর control plane চালায় AWS। ECS-এর নিজস্ব task definition লাগে। Lambda-র programming model আলাদা। EC2-তে company-কে নিজেই control plane চালাতে হতো।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>Amazon EKS-এ একটি deployment-এর পরে নতুন pod দেখায় <code>ImagePullBackOff</code>। পুরোনো pod এখনো কাজ করে, আর সেগুলো একই Amazon ECR repository-র অন্য একটি tag ব্যবহার করে।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST) কারণ কোনটি?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. নতুন image tag repository-তে নেই</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Node role-এর ECR থেকে pull করার permission নেই</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Liveness probe ভুল port ব্যবহার করে</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Service-এর selector ভুল</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>পুরোনো pod একই repository থেকে pull করতে পেরেছে, তাই access ঠিক আছে, আর আলাদা শুধু tag। Permission না থাকলে পুরোনো image-ও আসত না। Probe চলে container শুরু হওয়ার পরে। Selector traffic-এ প্রভাব ফেলে, pull-এ নয়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একই EKS node-এ দুটি application চলে। তার মধ্যে শুধু একটি একটি DynamoDB table পড়তে পারবে।</p>
+<p>সবচেয়ে নিরাপদ (MOST) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Node role-এ DynamoDB permission যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. প্রথম application-এর জন্য একটি ConfigMap-এ access key রাখা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. দুটি application-কে একই service account দেওয়া</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. EKS Pod Identity দিয়ে প্রথম application-এর service account-এর সঙ্গে একটি IAM role যুক্ত করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Role-টি শুধু ওই service account-এর pod-এ প্রযোজ্য, আর credentials অস্থায়ী। Node role-এ দিলে দুটি application-ই table পড়তে পারত। ConfigMap secret-এর জন্য তৈরি নয়, আর key-র মেয়াদ শেষ হয় না। একই service account দুটিকেই একই permission দেয়।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি pod-এর database দুই মিনিট পাওয়া যায় না। Kubernetes বারবার সব pod আবার চালু করে, আর স্বাভাবিক হতে database-এর সমস্যার চেয়ে অনেক বেশি সময় লাগে। দুটি probe-ই এমন একটি path call করে, যা database-ও যাচাই করে।</p>
+<p>Developer-এর কী বদলানো উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Replica-র সংখ্যা বাড়ানো</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Liveness probe-এ শুধু process যাচাই করা, আর database-এর যাচাই readiness probe-এ রাখা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Readiness probe সরিয়ে ফেলা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Pod-গুলোকে বেশি memory দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>আবার চালু করলে database ঠিক হয় না, তাই liveness-এর শুধু আটকে যাওয়া process খোঁজা উচিত। Database না ফেরা পর্যন্ত readiness traffic দূরে রাখে। বেশি replica থাকলে সেগুলোও সব আবার চালু হতো। Readiness probe না থাকলে user-রা এমন pod-এ পৌঁছাত, যা উত্তর দিতে পারে না। কারণ memory নয়।</p></div></section><section class="question" data-answer="A,D"><h3>প্রশ্ন 5</h3><p>একটি container port 8080-এ শোনে। Amazon ECS-এ target group-এর health check ব্যর্থ হয়, আর task-গুলো বারবার বদলে দেওয়া হয়। Container-এর log-এ কোনো error নেই।</p>
+<p>কোন দুটি কারণ সম্ভব? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Task-এর security group load balancer থেকে port 8080-এ ঢুকতে দেয় না</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Task role-এ Amazon S3-র একটি permission নেই</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Repository immutable tag ব্যবহার করে</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Service load balancer-কে container port 80-র সঙ্গে যুক্ত করে</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Task definition-এর revision খুব বেশি</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>দুই ক্ষেত্রেই health check কখনো application-এ পৌঁছায় না, তাই তার log খালি থাকে। S3 permission না থাকলে application-এ error দেখা যেত। Immutable tag ও revision-এর সংখ্যা traffic-এ প্রভাব ফেলে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">What is Amazon EKS?</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/ECR_on_EKS.html">Using ECR images with EKS</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">IAM roles for service accounts</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/fargate.html">AWS Fargate with EKS</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/automode.html">EKS Auto Mode</a></li><li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployments</a></li><li><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Kubernetes probes</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html">ECS stopped task errors</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>EKS সাধারণ Kubernetes চালায়, তাই manifest-গুলো কাজ করে, আর control plane চালায় AWS। ECS-এর নিজস্ব task definition লাগে। Lambda-র programming model আলাদা। EC2-তে company-কে নিজেই control plane চালাতে হতো।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>পুরোনো pod একই repository থেকে pull করতে পেরেছে, তাই access ঠিক আছে, আর আলাদা শুধু tag। Permission না থাকলে পুরোনো image-ও আসত না। Probe চলে container শুরু হওয়ার পরে। Selector traffic-এ প্রভাব ফেলে, pull-এ নয়।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Role-টি শুধু ওই service account-এর pod-এ প্রযোজ্য, আর credentials অস্থায়ী। Node role-এ দিলে দুটি application-ই table পড়তে পারত। ConfigMap secret-এর জন্য তৈরি নয়, আর key-র মেয়াদ শেষ হয় না। একই service account দুটিকেই একই permission দেয়।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>আবার চালু করলে database ঠিক হয় না, তাই liveness-এর শুধু আটকে যাওয়া process খোঁজা উচিত। Database না ফেরা পর্যন্ত readiness traffic দূরে রাখে। বেশি replica থাকলে সেগুলোও সব আবার চালু হতো। Readiness probe না থাকলে user-রা এমন pod-এ পৌঁছাত, যা উত্তর দিতে পারে না। কারণ memory নয়।</p></div><div class="key"><h3>প্রশ্ন 5: A, D</h3><p>দুই ক্ষেত্রেই health check কখনো application-এ পৌঁছায় না, তাই তার log খালি থাকে। S3 permission না থাকলে application-এ error দেখা যেত। Immutable tag ও revision-এর সংখ্যা traffic-এ প্রভাব ফেলে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

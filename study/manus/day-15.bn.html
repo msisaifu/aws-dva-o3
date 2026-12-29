@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 15: AWS application পরীক্ষা করা</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-15">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-15.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-15.html" lang="en" data-lang="en">English</a><a href="day-15.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 15: AWS application পরীক্ষা করা</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>একটি Lambda function চালানো সহজ, কিন্তু ভালোভাবে test করা আশ্চর্যরকম কঠিন, কারণ তার অর্ধেক আচরণ cloud-এ। আসল দক্ষতা হলো কোন test নিজের computer-এ চলবে আর কোনটির আসল service লাগবে, তা জানা।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Choose between unit, integration, contract, end-to-end and load tests"><span>Unit, integration, contract, end-to-end ও load test-এর মধ্যে বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Mock AWS services without testing only your mock"><span>শুধু নিজের mock পরীক্ষা না করে AWS service mock করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Create test events for a function"><span>Function-এর জন্য test event তৈরি করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Run a function and an API locally with AWS SAM"><span>AWS SAM দিয়ে function ও API নিজের computer-এ চালানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Write tests that give the same result each time, and clean up after themselves"><span>এমন test লেখা, যা প্রতিবার একই ফল দেয় এবং নিজে পরিষ্কার করে</span></label></li><li class="task"><label><input type="checkbox" data-key="Measure coverage, and say what it doesn&#x27;t tell you"><span>Coverage মাপা, আর সেটি কী বলে না তা জানা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>পাঁচ ধরনের test</h3>
+<div class="scroll"><table><thead><tr><th>Test</th><th>যা যাচাই করে</th><th>যেখানে চলে</th><th>গতি</th></tr></thead><tbody><tr><td><strong>Unit</strong></td><td>AWS ছাড়া একটি function-এর logic</td><td>আপনার computer-এ ও প্রতিটি build-এ</td><td>Millisecond</td></tr><tr><td><strong>Integration</strong></td><td>আসল service-এর সঙ্গে আপনার code, যেমন DynamoDB</td><td>AWS-এর একটি test environment-এ</td><td>সেকেন্ড</td></tr><tr><td><strong>Contract</strong></td><td>Request বা event-এর format নিয়ে producer ও consumer একমত কি না</td><td>প্রতিটি build-এ</td><td>দ্রুত</td></tr><tr><td><strong>End-to-end</strong></td><td>User-এর পুরো একটি যাত্রা, API থেকে ফলাফল পর্যন্ত</td><td>Deploy করা একটি environment-এ</td><td>ধীর</td></tr><tr><td><strong>Load</strong></td><td>বেশি traffic-এ আচরণ: throttling, latency, concurrency</td><td>Production-এর মতো একটি environment-এ</td><td>কয়েক মিনিট বা বেশি</td></tr></tbody></table></div>
+<p>অনেক unit test, কম integration test, আর মাত্র কয়েকটি end-to-end test লিখুন। Unit test অনুপস্থিত IAM permission, ভুল queue policy বা service limit খুঁজে পায় না। এসবের জন্য <strong>AWS cloud-এ test করতে বলে</strong>, কারণ কোনো emulator হুবহু আসল service-এর মতো আচরণ করে না।</p>
+<h3>যে code সহজে test করা যায়</h3>
+<p>Handler ছোট রাখুন। সেটি event বুঝে নেয়, আর কাজ করে সাধারণ একটি function:</p>
+<div class="flow"><div class="flow-row"><div><strong>Handler:</strong> event পড়া, logic call করা, response বানানো</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Logic:</strong> সাধারণ argument-সহ সাধারণ function, AWS ছাড়াই test করা যায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Storage:</strong> DynamoDB-র সঙ্গে কথা বলে এমন ছোট একটি object, unit test-এ বদলে দেওয়া হয়</div></div></div>
+<h3>AWS mock করা</h3>
+<div class="scroll"><table><thead><tr><th>উপায়</th><th>যার জন্য ভালো</th><th>দুর্বলতা</th></tr></thead><tbody><tr><td>একটি নকল object দেওয়া</td><td>নিজের logic-এর unit test</td><td>নকলটি যতটা সঠিক, ফলও ততটাই</td></tr><tr><td><strong>Botocore Stubber</strong> (Python) বা <code>aws-sdk-client-mock</code> (JavaScript)</td><td>হুবহু request যাচাই, আর throttling-এর মতো error-এর অনুকরণ</td><td>আলাদা আলাদা call-এ বাঁধা</td></tr><tr><td><strong>moto</strong> (Python), এমন library যা memory-তে অনেক service অনুকরণ করে</td><td>লেখে ও আবার পড়ে এমন test</td><td>Default-এ IAM যাচাই করে না</td></tr><tr><td><strong>DynamoDB Local</strong></td><td>Offline-এ আসল query ও expression</td><td>একটিই service। IAM permission ও capacity উপেক্ষা করে।</td></tr><tr><td><strong>API Gateway mock integration</strong></td><td>Backend তৈরির আগেই client developer-দের জন্য নির্দিষ্ট উত্তর</td><td>কোনো logic নেই</td></tr><tr><td>Step Functions-এর <code>TestState</code> API</td><td>Workflow-এর একটি state, mock করা service-ফলাফলসহ</td><td>পুরো workflow নয়</td></tr></tbody></table></div>
+<p>Step Functions Local এখনো আছে, কিন্তু AWS বলে এটি <strong>unsupported</strong>। পুরোনো উপকরণে এটি ব্যবহার করতে বলা হয়।</p>
+<h3>Test event</h3>
+<p>Test event হলো সেই JSON, যা function পায়। এর গঠন নির্ভর করে source-এর ওপর, তাই বানিয়ে লিখবেন না:</p>
+<pre><code>sam local generate-event sqs receive-message
+sam local generate-event apigateway aws-proxy
+sam local generate-event s3 put</code></pre>
+<p>Lambda console-এ test event <strong>private</strong> (শুধু আপনার জন্য) বা <strong>shareable</strong> (account-এ access আছে এমন সবার জন্য) হতে পারে। গুরুত্বপূর্ণ event আপনার test-এর পাশে রাখুন, নষ্টগুলোও।</p>
+<h3>AWS SAM দিয়ে test করা</h3>
+<div class="scroll"><table><thead><tr><th>Command</th><th>যা করে</th><th>Docker</th></tr></thead><tbody><tr><td><code>sam local invoke</code></td><td>একটি event দিয়ে function <strong>একবার</strong> চালায়</td><td>লাগে</td></tr><tr><td><code>sam local start-api</code></td><td><code>http://127.0.0.1:3000</code>-এ আপনার API চালায়</td><td>লাগে</td></tr><tr><td><code>sam local start-lambda</code></td><td>CLI, SDK ও automated test-এর জন্য একটি local Lambda endpoint দেয়</td><td>লাগে</td></tr><tr><td><code>sam remote invoke</code></td><td><strong>AWS-এ</strong> থাকা function invoke করে</td><td>লাগে না</td></tr><tr><td><code>sam sync --watch</code></td><td>প্রতিটি code পরিবর্তন কয়েক সেকেন্ডে development stack-এ পাঠায়</td><td>বেশির ভাগ function-এ লাগে না</td></tr></tbody></table></div>
+<ul><li><code>--env-vars file.json</code> local run-এর environment variable ঠিক করে। <code>--debug-port</code> দিয়ে debugger যুক্ত হতে পারে।</li><li>Local function <strong>আপনার</strong> credentials দিয়ে <strong>আসল</strong> AWS service call করে, যদি না অন্য কোথাও পাঠান। তাই function-এর role-এ permission না থাকলেও তা ধরা পড়ে না।</li></ul>
+<h3>নির্ভরযোগ্য test</h3>
+<ul><li><strong>আলাদা:</strong> প্রতিটি test নিজের ডেটা তৈরি করে। Random ID বা আলাদা stack ব্যবহার করুন, যাতে দুটি build একে অন্যকে বিরক্ত না করে।</li><li><strong>Deterministic:</strong> সময়, random মান ও ID বাইরে থেকে দিন। মাঝে মাঝে ব্যর্থ হয় এমন test মানুষ দ্রুত উপেক্ষা করতে শেখে।</li><li><strong>Asynchronous কাজ:</strong> একটি সময়সীমা রেখে ফলাফলের জন্য poll করুন। নির্দিষ্ট <code>sleep</code> হয় খুব কম, নয় খুব ধীর।</li><li><strong>পরিষ্কার:</strong> test ব্যর্থ হলেও ডেটা মুছুন, যেমন fixture-এর শেষ অংশে। Test item-এ TTL বাকিটা সামলায়।</li><li><strong>পৃথক:</strong> production ডেটার ওপর কখনো test চালাবেন না।</li></ul>
+<p><strong>Coverage</strong> দেখায় কোন লাইন চলেছে, ফলাফল যাচাই হয়েছে কি না তা নয়। কম সংখ্যা একটি সতর্কবার্তা। বেশি সংখ্যা কোনো প্রমাণ নয়।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Test a function locally before deploying&quot;</td><td><code>sam local invoke</code></td></tr><tr><td>&quot;Test an API on the developer&#x27;s computer&quot;</td><td><code>sam local start-api</code></td></tr><tr><td>&quot;Create a sample S3 event&quot;</td><td><code>sam local generate-event</code></td></tr><tr><td>&quot;Frontend team needs responses before the backend is ready&quot;</td><td>API Gateway mock integration</td></tr><tr><td>&quot;Works locally, <code>AccessDenied</code> in AWS&quot;</td><td>Local run আপনার credentials ব্যবহার করে, function-এর role নয়</td></tr><tr><td>&quot;Find concurrency and throttling problems&quot;</td><td>Load test</td></tr><tr><td>&quot;Share test events with the team&quot;</td><td>Shareable test event</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: unit test অনুপস্থিত permission খুঁজে পায়।</strong> শুধু deploy করা role দিয়ে চালানো test পারে।</li><li><strong>ফাঁদ: integration test-এ সবকিছু mock করা।</strong> তাহলে সেটি unit test।</li><li><strong>ফাঁদ: production table দিয়ে test করা।</strong> আলাদা environment ব্যবহার করুন।</li><li><strong>ফাঁদ: 100% coverage মানে কোনো bug নেই।</strong> এর মানে প্রতিটি লাইন একবার চলেছে।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>সবকিছু আপনার computer-এ চলে, AWS account লাগে না।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a folder, then install the tools in a virtual environment:"><span>একটি folder তৈরি করুন, তারপর virtual environment-এ tool-গুলো install করুন:</span></label></li></ul>
+<pre><code>python3 -m venv .venv
+source .venv/bin/activate
+pip install boto3 &quot;moto[dynamodb]&quot; pytest pytest-cov</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as app.py:"><span>এটি <code>app.py</code> নামে সেভ করুন:</span></label></li></ul>
+<pre><code>import json
+import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+
+def new_note(user_id, text):
+    text = (text or &quot;&quot;).strip()
+    if not 1 &lt;= len(text) &lt;= 200:
+        raise ValueError(&quot;text must have 1 to 200 characters&quot;)
+    return {&quot;userId&quot;: user_id, &quot;text&quot;: text}
+
+
+def save(note, note_id):
+    table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE_NAME&quot;])
+    table.put_item(Item={**note, &quot;noteId&quot;: note_id}, ConditionExpression=&quot;attribute_not_exists(noteId)&quot;)
+
+
+def reply(status, body):
+    return {&quot;statusCode&quot;: status, &quot;body&quot;: json.dumps(body)}
+
+
+def handler(event, context):
+    try:
+        note = new_note(&quot;user-1&quot;, json.loads(event[&quot;body&quot;]).get(&quot;text&quot;))
+        save(note, context.aws_request_id)
+    except ValueError as error:
+        return reply(400, {&quot;problem&quot;: str(error)})
+    except ClientError as error:
+        print(json.dumps({&quot;requestId&quot;: context.aws_request_id, &quot;error&quot;: error.response[&quot;Error&quot;][&quot;Code&quot;]}))
+        return reply(500, {&quot;problem&quot;: &quot;try again later&quot;})
+    return reply(201, {&quot;noteId&quot;: context.aws_request_id})</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as test_app.py. The first two tests are unit tests. The others use an imitation of DynamoDB:"><span>এটি <code>test_app.py</code> নামে সেভ করুন। প্রথম দুটি test হলো unit test। অন্যগুলো DynamoDB-র একটি অনুকরণ ব্যবহার করে:</span></label></li></ul>
+<pre><code>import json
+from types import SimpleNamespace
+
+import boto3
+import pytest
+from moto import mock_aws
+
+import app
+
+CONTEXT = SimpleNamespace(aws_request_id=&quot;note-1&quot;)
+
+
+def test_trims_text():
+    assert app.new_note(&quot;user-1&quot;, &quot;  revise SAM &quot;)[&quot;text&quot;] == &quot;revise SAM&quot;
+
+
+@pytest.mark.parametrize(&quot;text&quot;, [&quot;&quot;, &quot;   &quot;, None, &quot;x&quot; * 201])
+def test_refuses_bad_text(text):
+    with pytest.raises(ValueError):
+        app.new_note(&quot;user-1&quot;, text)
+
+
+@pytest.fixture
+def table(monkeypatch):
+    monkeypatch.setenv(&quot;TABLE_NAME&quot;, &quot;notes&quot;)
+    monkeypatch.setenv(&quot;AWS_DEFAULT_REGION&quot;, &quot;ap-southeast-2&quot;)
+    with mock_aws():
+        yield boto3.resource(&quot;dynamodb&quot;).create_table(
+            TableName=&quot;notes&quot;,
+            KeySchema=[{&quot;AttributeName&quot;: &quot;userId&quot;, &quot;KeyType&quot;: &quot;HASH&quot;}, {&quot;AttributeName&quot;: &quot;noteId&quot;, &quot;KeyType&quot;: &quot;RANGE&quot;}],
+            AttributeDefinitions=[
+                {&quot;AttributeName&quot;: &quot;userId&quot;, &quot;AttributeType&quot;: &quot;S&quot;},
+                {&quot;AttributeName&quot;: &quot;noteId&quot;, &quot;AttributeType&quot;: &quot;S&quot;},
+            ],
+            BillingMode=&quot;PAY_PER_REQUEST&quot;,
+        )
+
+
+def test_saves_note(table):
+    answer = app.handler({&quot;body&quot;: json.dumps({&quot;text&quot;: &quot;revise SAM&quot;})}, CONTEXT)
+    assert answer[&quot;statusCode&quot;] == 201
+    assert table.get_item(Key={&quot;userId&quot;: &quot;user-1&quot;, &quot;noteId&quot;: &quot;note-1&quot;})[&quot;Item&quot;][&quot;text&quot;] == &quot;revise SAM&quot;
+
+
+def test_never_overwrites(table):
+    event = {&quot;body&quot;: json.dumps({&quot;text&quot;: &quot;first&quot;})}
+    app.handler(event, CONTEXT)
+    assert app.handler(event, CONTEXT)[&quot;statusCode&quot;] == 500</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Run the tests, and record the coverage:"><span>Test চালান, আর coverage লিখে রাখুন:</span></label></li></ul>
+<pre><code>pytest --cov=app --cov-report=term-missing</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Change  to  in app.py. One test must fail. If no test fails after a change like this, your tests check too little. Undo the change."><span><code>app.py</code>-তে <code>&lt;= 200</code> বদলে <code>&lt;= 300</code> করুন। একটি test ব্যর্থ হওয়ার কথা। এমন পরিবর্তনের পরে কোনো test ব্যর্থ না হলে আপনার test খুব কম যাচাই করে। পরিবর্তনটি ফিরিয়ে নিন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Optional, with Docker and the SAM CLI: run the function of an earlier lab with sam local invoke and a generated event."><span>ঐচ্ছিক, Docker ও SAM CLI থাকলে: আগের কোনো ল্যাবের function <code>sam local invoke</code> ও তৈরি করা একটি event দিয়ে চালান।</span></label></li><li class="task"><label><input type="checkbox" data-key="Write down two mistakes that these tests can&#x27;t find. (For example: a missing permission, and a wrong table name in the template.)"><span>এমন দুটি ভুল লিখুন যা এই test-গুলো খুঁজে পাবে না। (যেমন: অনুপস্থিত permission, আর template-এ ভুল table-এর নাম।)</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন test অনুপস্থিত IAM permission খুঁজে পায়?</span><span class="back">Deploy করা role দিয়ে AWS-এ চালানো integration test।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Contract test কী যাচাই করে?</span><span class="back">Producer ও consumer একটি format নিয়ে একমত কি না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন command আপনার computer-এ function একবার চালায়?</span><span class="back"><code>sam local invoke</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন command নিজের computer-এ API চালায়?</span><span class="back"><code>sam local start-api</code>, port 3000-এ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন command নমুনা event তৈরি করে?</span><span class="back"><code>sam local generate-event</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SAM দিয়ে deploy করা function invoke করে কোন command?</span><span class="back"><code>sam remote invoke</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Local function কার credentials ব্যবহার করে?</span><span class="back">আপনার, function-এর role নয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">API Gateway mock integration কী দেয়?</span><span class="back">Backend ছাড়াই একটি নির্দিষ্ট response।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন test throttling-এর সমস্যা খুঁজে পায়?</span><span class="back">Load test।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি test কীসে deterministic হয়?</span><span class="back">সময়, random মান ও ID নিয়ন্ত্রণ করলে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Coverage কী মাপে?</span><span class="back">কোন লাইন চলেছে, ফলাফল ঠিক কি না তা নয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Step Functions-এর <code>TestState</code> API কী করতে পারে?</span><span class="back">একটি state test করতে, mock করা service-ফলাফল দিয়েও।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="D"><h3>প্রশ্ন 1</h3><p>একটি Lambda function সব unit test পাস করে এবং <code>sam local invoke</code> দিয়ে ঠিকমতো চলে। Deploy করার পরে এটি Amazon DynamoDB থেকে <code>AccessDeniedException</code> পায়।</p>
+<p>Test-গুলো কেন সমস্যাটি খুঁজে পায়নি?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. <code>sam local invoke</code> DynamoDB call করতে পারে না</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Unit test Lambda console-এ চালাতে হয়</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. AWS-এ function-এর timeout কম</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Local run function-এর role-এর বদলে developer-এর credentials ব্যবহার করেছে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Local function computer-এর credentials দিয়ে AWS call করে, তাই execution role কখনো পরীক্ষা হয় না। AWS-এ একটি integration test সমস্যাটি দেখাত। Local function DynamoDB call করতে পারে। Unit test-এর জন্য console লাগে না। কম timeout হলে timeout error আসে, request ফিরিয়ে দেওয়া নয়।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি mobile team-কে আজই নতুন একটি REST API call করতে হবে। এর পেছনের Lambda function তৈরি হবে দুই সপ্তাহ পরে, তবে response-এর format ঠিক হয়ে গেছে।</p>
+<p>Mobile team-কে সাহায্য করার সবচেয়ে দ্রুত (FASTEST) উপায় কী?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. API Gateway-তে mock integration তৈরি করা, যা নমুনা response ফেরত দেয়</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Mobile team-কে production API-তে access দেওয়া</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Provisioned concurrency-সহ খালি Lambda function deploy করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Stage-এ API caching চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Mock integration কোনো backend ছাড়াই ঠিক করা response ফেরত দেয়। Production API-তে নতুন method নেই, আর test-এর জন্য তা ব্যবহার করাও উচিত নয়। খালি function মানে code লেখা, deploy করা ও খরচ। Cache-এর জন্য আগে backend-এর response লাগে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 3</h3><p>Queue তৈরির আগেই একজন developer-এর নিজের computer-এ একটি function test করতে বাস্তবসম্মত একটি Amazon SQS event দরকার।</p>
+<p>Developer-এর কোন command ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. <code>sam deploy --guided</code></span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. <code>aws sqs receive-message</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. <code>sam local generate-event sqs receive-message</code></span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. <code>sam remote invoke</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Service যে format-এ পাঠায়, SAM CLI সেই format-এ নমুনা event তৈরি করে। Deploy করলে event তৈরি হয় না। Message receive করতে আগে থেকে queue লাগে, আর তা Lambda-র নয়, SQS API-র format ফেরত দেয়। Remote invocation-এর জন্য deploy করা function লাগে।</p></div></section><section class="question" data-answer="B,E"><h3>প্রশ্ন 4</h3><p>একটি integration test queue-এ message পাঠায়, 5 সেকেন্ড অপেক্ষা করে, আর একটি DynamoDB table দেখে। Application ঠিক থাকলেও দশটি build-এর মধ্যে প্রায় একবার এটি ব্যর্থ হয়। মাঝে মাঝে দুটি build একসঙ্গে চলে এবং একই item ID ব্যবহার করে।</p>
+<p>কোন দুটি পরিবর্তন test-টিকে নির্ভরযোগ্য করে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. Pipeline থেকে test-টি সরানো</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. প্রতিটি test run-এ আলাদা item ID ব্যবহার করা</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. Production table-এর ওপর test চালানো</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Function-এর memory বাড়ানো</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. Item না আসা বা সময়সীমা শেষ না হওয়া পর্যন্ত poll করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>আলাদা ডেটা সমান্তরাল build-গুলোকে আলাদা রাখে, আর polling asynchronous কাজের সময়ের সঙ্গে মানিয়ে নেয়। Test না থাকলে আসল ভুল চোখে পড়ে না। Production ডেটা test-এ ব্যবহার করা যাবে না। বেশি memory function দ্রুত করতে পারে, কিন্তু দুটি কারণের কোনোটিই দূর হয় না।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 5</h3><p>একটি team একটি sale-এর সময় স্বাভাবিকের দশ গুণ traffic আশা করছে। সব unit ও integration test পাস করে। Team জানতে চায় function-গুলো throttled হবে কি না।</p>
+<p>Team-এর কোন test চালানো উচিত?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. API-র জন্য একটি contract test</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Production-এর মতো configure করা environment-এ একটি load test</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. বেশি coverage-এর লক্ষ্যে আরও unit test</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. কয়েকটি browser window দিয়ে <code>sam local start-api</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Throttling নির্ভর করে concurrency ও quota-র ওপর, যা শুধু AWS-এ বাস্তবসম্মত traffic-এ দেখা যায়। Contract test format যাচাই করে। Unit test কখনো AWS-এ পৌঁছায় না। Local API-তে service-এর কোনো limit নেই।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-guide.html">Testing serverless functions</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-functions.html">Test events in the Lambda console</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local-invoke.html">sam local invoke</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local-start-api.html">sam local start-api</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-remote-invoke.html">sam remote invoke</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html">DynamoDB Local</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-mock-integration.html">API Gateway mock integrations</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/test-state-isolation.html">Step Functions TestState</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/sfn-local.html">Step Functions Local</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: D</h3><p>Local function computer-এর credentials দিয়ে AWS call করে, তাই execution role কখনো পরীক্ষা হয় না। AWS-এ একটি integration test সমস্যাটি দেখাত। Local function DynamoDB call করতে পারে। Unit test-এর জন্য console লাগে না। কম timeout হলে timeout error আসে, request ফিরিয়ে দেওয়া নয়।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Mock integration কোনো backend ছাড়াই ঠিক করা response ফেরত দেয়। Production API-তে নতুন method নেই, আর test-এর জন্য তা ব্যবহার করাও উচিত নয়। খালি function মানে code লেখা, deploy করা ও খরচ। Cache-এর জন্য আগে backend-এর response লাগে।</p></div><div class="key"><h3>প্রশ্ন 3: C</h3><p>Service যে format-এ পাঠায়, SAM CLI সেই format-এ নমুনা event তৈরি করে। Deploy করলে event তৈরি হয় না। Message receive করতে আগে থেকে queue লাগে, আর তা Lambda-র নয়, SQS API-র format ফেরত দেয়। Remote invocation-এর জন্য deploy করা function লাগে।</p></div><div class="key"><h3>প্রশ্ন 4: B, E</h3><p>আলাদা ডেটা সমান্তরাল build-গুলোকে আলাদা রাখে, আর polling asynchronous কাজের সময়ের সঙ্গে মানিয়ে নেয়। Test না থাকলে আসল ভুল চোখে পড়ে না। Production ডেটা test-এ ব্যবহার করা যাবে না। বেশি memory function দ্রুত করতে পারে, কিন্তু দুটি কারণের কোনোটিই দূর হয় না।</p></div><div class="key"><h3>প্রশ্ন 5: B</h3><p>Throttling নির্ভর করে concurrency ও quota-র ওপর, যা শুধু AWS-এ বাস্তবসম্মত traffic-এ দেখা যায়। Contract test format যাচাই করে। Unit test কখনো AWS-এ পৌঁছায় না। Local API-তে service-এর কোনো limit নেই।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

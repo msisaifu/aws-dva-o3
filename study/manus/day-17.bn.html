@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 17: CodeCommit-এর বিকল্প, CodeBuild ও artifact ব্যবস্থাপনা</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-17">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-17.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-17.html" lang="en" data-lang="en">English</a><a href="day-17.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 17: CodeCommit-এর বিকল্প, CodeBuild ও artifact ব্যবস্থাপনা</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>গতকাল নিজের computer থেকে deploy করেছেন। আজ কাজটি করে একটি পরিষ্কার machine: সে code আনে, dependency install করে, test চালায়, আর এমন একটি package রেখে যায় যার ওপর সবাই ভরসা করতে পারে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Name the stages from a commit to a deployment"><span>Commit থেকে deployment পর্যন্ত ধাপগুলোর নাম বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose where to keep source code, and connect it to AWS"><span>Source code কোথায় রাখবেন তা বেছে নেওয়া, আর AWS-এর সঙ্গে যুক্ত করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Write a buildspec.yml with tests, a report, a cache and an artifact"><span>Test, report, cache ও artifact-সহ একটি <code>buildspec.yml</code> লেখা</span></label></li><li class="task"><label><input type="checkbox" data-key="Give a build its secrets without writing them down"><span>লিখে না রেখে build-কে তার secret দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain what AWS CodeArtifact is for"><span>AWS CodeArtifact কীসের জন্য, ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find out why a build failed"><span>একটি build কেন ব্যর্থ হলো, খুঁজে বের করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>Commit থেকে deployment</h3>
+<div class="flow"><div class="flow-row"><div><strong>Source:</strong> GitHub, GitLab, Bitbucket বা CodeCommit-এ একটি commit pipeline শুরু করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Build:</strong> CodeBuild install, test ও package করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Artifact:</strong> package যায় S3-তে, বা image যায় ECR-এ</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Deploy:</strong> CodeDeploy, CloudFormation বা Amazon ECS সেই একই package ছাড়ে</div></div></div>
+<p><strong>একবার build করুন, অনেকবার deploy করুন।</strong> Test ও production একই artifact পায়। শুধু configuration আলাদা, আর তা আসে Parameter Store, AWS AppConfig বা stack parameter থেকে।</p>
+<h3>Source কোথায় থাকে</h3>
+<div class="scroll"><table><thead><tr><th></th><th>যেভাবে যুক্ত হয়</th></tr></thead><tbody><tr><td>GitHub, GitLab, Bitbucket</td><td>একটি <strong>AWS CodeConnections</strong> connection। Console-এ একবার অনুমোদন করেন, আর pipeline-এ কোনো token জমা থাকে না।</td></tr><tr><td>AWS CodeCommit</td><td>IAM। বাইরের কোনো account লাগে না।</td></tr><tr><td>Amazon S3</td><td><strong>Versioning</strong> চালু আছে এমন bucket</td></tr></tbody></table></div>
+<p><strong>CodeCommit সম্পর্কে:</strong> 2024 সালের জুলাইয়ে AWS নতুন গ্রাহকদের জন্য এটি বন্ধ করে। <strong>2025 সালের নভেম্বরে আবার চালু হয়েছে</strong>, পূর্ণ support-সহ। অনেক course এখনো বলে এটি আর নেই। এটি DVA-C03-র service-এর তালিকায় নেই, কিন্তু repository, branch ও tag আছে।</p>
+<h3>AWS CodeBuild</h3>
+<p><strong>CodeBuild</strong> প্রতিটি build-এর জন্য নতুন একটি container চালু করে, আর যতক্ষণ চলে তার খরচ নেয়। দেখাশোনার মতো কোনো server নেই। Source-এর root-এ থাকা <strong><code>buildspec.yml</code></strong> ফাইল বলে দেয় কী করতে হবে:</p>
+<div class="scroll"><table><thead><tr><th>অংশ</th><th>যা থাকে</th></tr></thead><tbody><tr><td><code>env</code></td><td><code>variables</code>, <code>parameter-store</code>, <code>secrets-manager</code>, <code>exported-variables</code></td></tr><tr><td><code>phases</code></td><td><code>install</code>, <code>pre_build</code>, <code>build</code>, <code>post_build</code></td></tr><tr><td><code>reports</code></td><td>Console-এ দেখানোর জন্য test-এর ফলাফল ও coverage</td></tr><tr><td><code>artifacts</code></td><td>Build-এর পরে যে ফাইল রাখতে হবে</td></tr><tr><td><code>cache</code></td><td>পরের বার আবার ব্যবহারের folder</td></tr></tbody></table></div>
+<ul><li>কোনো command error ফেরত দিলে তার phase থেমে যায়।</li><li><strong><code>build</code></strong> ব্যর্থ হলেও <strong><code>post_build</code> চলে</strong>। তাই কিছু publish করার আগে <code>post_build</code>-এ <code>CODEBUILD_BUILD_SUCCEEDING</code> দেখতে হবে। <code>install</code> বা <code>pre_build</code> ব্যর্থ হলে build শেষ হয়ে যায়।</li><li><code>build</code> ব্যর্থ হওয়ার পরেও CodeBuild <strong>artifact upload করার চেষ্টা করে</strong>। তাই test-এর পরেই package বানান, যাতে upload করার মতো কিছু না থাকে।</li><li><code>finally</code>-র command phase-এর শেষে চলে, phase সফল হোক বা না হোক।</li><li>CodeBuild কাজের কিছু variable দেয়, যেমন <code>CODEBUILD_RESOLVED_SOURCE_VERSION</code> (commit ID) ও <code>CODEBUILD_BUILD_NUMBER</code>।</li></ul>
+<h3>Variable ও secret</h3>
+<div class="scroll"><table><thead><tr><th>ধরন</th><th>কোথায়</th><th>কে দেখতে পায়</th></tr></thead><tbody><tr><td>সাধারণ setting</td><td><code>env: variables</code></td><td>Source বা project পড়তে পারে এমন সবাই</td></tr><tr><td>Setting ও সাধারণ secret</td><td><code>env: parameter-store</code></td><td>Build-এর শুরুতে আনা হয়</td></tr><tr><td>Password ও key</td><td><code>env: secrets-manager</code></td><td>Build-এর শুরুতে আনা হয়</td></tr></tbody></table></div>
+<ul><li>এগুলো পড়তে <strong>CodeBuild service role</strong>-এর permission লাগে। CloudWatch Logs, artifact bucket ও build যা যা ব্যবহার করে, সেগুলোরও লাগে।</li><li>CodeBuild log-এ এই মানগুলো <code>***</code> দিয়ে লুকায়। তবু কোনো script অন্য রূপে ছাপিয়ে ফেলতে পারে, তাই কখনো echo করবেন না।</li><li>যে মানুষ বা pull request buildspec বদলাতে পারে, সে role-টিও ব্যবহার করতে পারে। অবিশ্বস্ত code-এর build-কে প্রায় কোনো permission নেই এমন role দিন।</li></ul>
+<h3>Cache ও report</h3>
+<ul><li><strong>S3 cache:</strong> সব build machine-এর মধ্যে ভাগ করা। যে dependency folder ধীরে download হয়, তার জন্য ভালো।</li><li><strong>Local cache:</strong> build machine-এই থাকে। দ্রুততর, কিন্তু পরের বার খালি থাকতে পারে। এর mode হলো source, custom ও <strong>Docker layer</strong> cache।</li><li><strong>Test report</strong> JUnit XML ও Cucumber JSON-এর মতো format নেয়, আর প্রবণতা দেখায়। <strong>30 দিন</strong> পরে মেয়াদ শেষ হয়। রাখতে চাইলে S3-তে export করুন।</li></ul>
+<p>CodeBuild-এর ভেতরে container image বানাতে project-এ <strong>privileged mode</strong> লাগে।</p>
+<h3>AWS CodeArtifact</h3>
+<p><strong>CodeArtifact</strong> হলো package-এর private ভাণ্ডার: npm, PyPI, Maven, NuGet ও আরও কিছু।</p>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th></tr></thead><tbody><tr><td>Domain</td><td>প্রতিষ্ঠানের ভাগ করা storage ও encryption key</td></tr><tr><td>Repository</td><td>নিজস্ব address-সহ package-এর একটি সংগ্রহ</td></tr><tr><td><strong>Upstream</strong></td><td>এরপর খোঁজা হয় এমন আরেকটি repository</td></tr><tr><td>External connection</td><td>npmjs বা PyPI-র মতো public registry-র সঙ্গে যোগ</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div><code>npm install</code> আপনার <strong>repository</strong>-তে খোঁজে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Package কি সেখানে আছে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: ফেরত দেয়</div><div>না: <strong>upstream</strong> repository-তে খোঁজে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Upstream সেটি <strong>npmjs</strong> থেকে আনে, আর একটি কপি রাখে</div></div></div>
+<ul><li><code>aws codeartifact login --tool npm</code> package manager ঠিক করে দেয়। Token default-এ <strong>12 ঘণ্টা</strong> থাকে।</li><li>সুবিধা: private package, public package উধাও হলেও থেকে যাওয়া কপি, আর team কী ব্যবহার করতে পারবে তার নিয়ন্ত্রণ।</li></ul>
+<div class="scroll"><table><thead><tr><th>ভাণ্ডার</th><th>যার জন্য</th></tr></thead><tbody><tr><td><strong>CodeArtifact</strong></td><td>অন্য code যে package-এর ওপর নির্ভর করে</td></tr><tr><td><strong>Amazon ECR</strong></td><td>Container image</td></tr><tr><td><strong>Amazon S3</strong></td><td>Build-এর ফলাফল, যেমন একটি .zip ফাইল</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Run tests and package on each commit&quot;</td><td>CodeBuild</td></tr><tr><td>&quot;File that defines build commands&quot;</td><td><code>buildspec.yml</code></td></tr><tr><td>&quot;Speed up builds that download many packages&quot;</td><td>Cache</td></tr><tr><td>&quot;Password needed during the build&quot;</td><td>Buildspec-এ <code>secrets-manager</code></td></tr><tr><td>&quot;Share private npm packages between teams&quot;</td><td>CodeArtifact</td></tr><tr><td>&quot;Docker command fails in CodeBuild&quot;</td><td>Privileged mode</td></tr><tr><td>&quot;<code>AccessDenied</code> during a build&quot;</td><td>CodeBuild service role</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: <code>post_build</code> শুধু সফল build-এর পরে চলে।</strong> <code>build</code> ব্যর্থ হলেও চলে।</li><li><strong>ফাঁদ: production-এর জন্য আবার build করা।</strong> যে artifact test করেছেন, সেটিই এগিয়ে দিন।</li><li><strong>ফাঁদ: image-এর জন্য CodeArtifact।</strong> সেটি ECR।</li><li><strong>ফাঁদ: CodeBuild-এ <code>appspec.yml</code>।</strong> ওই ফাইলটি CodeDeploy-এর।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>ছোট machine-এ কয়েকটি ছোট build-এর খরচ বড়জোর কয়েক US cent, আর তার কিছুটা free tier-এ পড়তে পারে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Take the project from Days 15 and 16: template.yaml, src/app.py and test_app.py. Add an empty src/requirements.txt."><span>দিন 15 ও 16-র project নিন: <code>template.yaml</code>, <code>src/app.py</code> ও <code>test_app.py</code>। একটি খালি <code>src/requirements.txt</code> যোগ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Save this as buildspec.yml:"><span>এটি <code>buildspec.yml</code> নামে সেভ করুন:</span></label></li></ul>
+<pre><code>version: 0.2
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: ap-southeast-2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - pip install aws-sam-cli boto3 &quot;moto[dynamodb]&quot; pytest pytest-cov
+  pre_build:
+    commands:
+      - sam validate --lint
+  build:
+    commands:
+      - PYTHONPATH=src pytest --junitxml=reports/tests.xml --cov=app
+      - sam build
+      - sam package --resolve-s3 --output-template-file packaged.yaml
+  post_build:
+    commands:
+      - &#x27;[ &quot;$CODEBUILD_BUILD_SUCCEEDING&quot; = &quot;1&quot; ] || exit 1&#x27;
+      - echo &quot;Packaged commit $CODEBUILD_RESOLVED_SOURCE_VERSION&quot;
+
+reports:
+  tests:
+    files: [tests.xml]
+    base-directory: reports
+    file-format: JUNITXML
+
+artifacts:
+  files: [packaged.yaml]
+
+cache:
+  paths:
+    - /root/.cache/pip/**/*</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Run the same commands on your computer first. A build that fails locally will fail in CodeBuild too, only slower."><span>আগে নিজের computer-এ একই command চালান। যে build এখানে ব্যর্থ, তা CodeBuild-এও ব্যর্থ হবে, শুধু আরও ধীরে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a bucket for the source, turn on versioning, and upload the project as source.zip. Create a second bucket for the artifact."><span>Source-এর জন্য একটি bucket তৈরি করুন, versioning চালু করুন, আর project-টি <code>source.zip</code> হিসেবে upload করুন। Artifact-এর জন্য দ্বিতীয় একটি bucket তৈরি করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a CodeBuild project in the console with the S3 source, a current Amazon Linux image, the artifact bucket and an S3 cache. Let it create a service role."><span>Console-এ S3 source, এখনকার একটি Amazon Linux image, artifact bucket ও S3 cache দিয়ে একটি CodeBuild project তৈরি করুন। Service role তাকেই তৈরি করতে দিন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Start a build. If it stops with AccessDenied, read which action is missing, and add only that to the role. sam package needs access to the SAM bucket."><span>একটি build শুরু করুন। <code>AccessDenied</code> দিয়ে থামলে দেখুন কোন action নেই, আর role-এ <strong>শুধু সেটিই</strong> যোগ করুন। <code>sam package</code>-এর SAM bucket-এ access লাগে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Find the test report, the artifact and the duration of each phase."><span>Test report, artifact ও প্রতিটি phase-এর সময় খুঁজে বের করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Break a test on purpose, upload the source again, and start a build. Check that no artifact was published."><span>ইচ্ছে করে একটি test নষ্ট করুন, source আবার upload করুন, আর build শুরু করুন। দেখুন কোনো artifact publish হয়নি।</span></label></li><li class="task"><label><input type="checkbox" data-key="Start a good build twice, and compare the duration of install with and without the cache."><span>একটি ভালো build দুবার চালান, আর cache-সহ ও cache ছাড়া <code>install</code>-এর সময় তুলনা করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the project, its reports, role and log group, and both buckets. Keep the source for Day 18."><span>পরিষ্কার করুন: project, তার report, role ও log group এবং দুটি bucket-ই মুছুন। দিন 18-র জন্য source রেখে দিন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন ফাইল CodeBuild-কে বলে কী করতে হবে?</span><span class="back"><code>buildspec.yml</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Buildspec-এর চারটি phase কী?</span><span class="back"><code>install</code>, <code>pre_build</code>, <code>build</code> ও <code>post_build</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>build</code> ব্যর্থ হলে কি <code>post_build</code> চলে?</span><span class="back">হ্যাঁ। আগে <code>CODEBUILD_BUILD_SUCCEEDING</code> দেখুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন role একটি build-কে AWS permission দেয়?</span><span class="back">CodeBuild service role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Build নিরাপদে password পায় কীভাবে?</span><span class="back">Secrets Manager থেকে, <code>env: secrets-manager</code> দিয়ে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Container image বানাতে CodeBuild-এর কী লাগে?</span><span class="back">Privileged mode।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CodeBuild test report কত দিন থাকে?</span><span class="back">30 দিন, যদি না S3-তে export করেন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CodeArtifact কী রাখে?</span><span class="back">Software package, যেমন npm ও PyPI package।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Upstream repository কী?</span><span class="back">প্রথমটিতে package না থাকলে CodeArtifact যে repository-তে খোঁজে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CodeArtifact token default-এ কতক্ষণ থাকে?</span><span class="back">12 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CodeCommit কি নতুন গ্রাহকদের জন্য খোলা?</span><span class="back">হ্যাঁ, 2025 সালের নভেম্বর থেকে আবার।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একবার build করে অনেকবার deploy কেন?</span><span class="back">যাতে production ঠিক সেই package-ই পায় যা test করা হয়েছে।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি build তার test চালায় <code>build</code> phase-এ, আর <code>post_build</code>-এ Amazon S3-তে package upload করে। একটি test ব্যর্থ হওয়ার পরেও bucket-এ নতুন package দেখা যায়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Test-গুলো <code>artifacts</code> section-এ সরানো</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Local cache চালু করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>post_build</code>-এ upload-এর আগে build সফল হচ্ছে কি না দেখা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. ফাইলটির নাম বদলে <code>appspec.yml</code> করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Build phase ব্যর্থ হলেও শেষ phase চলে, তাই CodeBuild যে variable দেয় সেটি দেখতে হবে। Artifacts section ফাইলের তালিকা দেয়, কিছু চালায় না। Cache শুধু গতিতে প্রভাব ফেলে। অন্য ফাইলের নামটি CodeDeploy-এর।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি build-এর একটি private service-এর token লাগে। Token-টি এখন project-এ সাধারণ environment variable হিসেবে আছে, আর একজন reviewer console-এ তা দেখে ফেলেছেন।</p>
+<p>সবচেয়ে নিরাপদ (MOST) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Token AWS Secrets Manager-এ রাখা, buildspec-এ তার উল্লেখ করা, আর service role-কে পড়তে দেওয়া</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Token-টি Base64 দিয়ে encode করে buildspec-এ রাখা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Token একটি private branch-এ commit করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. প্রতিবার build শুরুর সময় token-টি parameter হিসেবে দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Buildspec-এ থাকে শুধু secret-এর নাম, আর access নিয়ন্ত্রিত ও রেকর্ড করা হয়। পুরোনো token-ও বদলানো উচিত। Base64 এমন encoding যা যে কেউ উল্টাতে পারে। Private branch token-কে history-তে রেখে দেয়। শুরুতে দেওয়া parameter build-এর বিবরণে দেখা যায়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>পাঁচটি team নিজেদের Python package ভাগাভাগি করে। PyPI থেকে কোনো public package সরে গেলেও তারা চায় build চলতে থাকুক।</p>
+<p>কোন সমাধানে সবচেয়ে কম (LEAST) operational effort লাগে?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. একটি Amazon EC2 instance-এ PyPI server</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. প্রতিটি Git repository-তে সব package-এর কপি</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. প্রতিটি package-এর জন্য একটি Amazon ECR repository</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. একটি CodeArtifact repository, যার upstream PyPI-র সঙ্গে যুক্ত</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CodeArtifact private package রাখে, আর ব্যবহার করা public package-এর কপিও রাখে। নিজের server update ও backup করতে হয়। প্রতিটি repository-তে কপি রাখলে সেগুলো পুরোনো ও বড় হয়ে যায়। ECR container image রাখে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>প্রতিটি build একই 400 MB dependency download করে, তাতে চার মিনিট লাগে। Build চলে আলাদা আলাদা build machine-এ, কয়েক ঘণ্টা পর পর।</p>
+<p>কোন পরিবর্তন সবচেয়ে নির্ভরযোগ্যভাবে (MOST) build-এর সময় কমায়?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Build-এর timeout বাড়ানো</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Dependency folder-এর জন্য একটি Amazon S3 cache</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. একটি local source cache</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. দ্বিতীয় একটি <code>install</code> phase</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>S3-র cache প্রতিটি build machine পায়, কয়েক ঘণ্টা পরেও। Timeout বাড়ালে গতি বদলায় না। Local cache একটি machine-এ থাকে এবং কয়েক ঘণ্টা পরে প্রায়ই আর থাকে না, আর source mode শুধু Git-এর ডেটা রাখে। Buildspec-এ install phase একটিই।</p></div></section><section class="question" data-answer="A,D"><h3>প্রশ্ন 5</h3><p>একটি CodeBuild project-কে একটি container image বানিয়ে Amazon ECR-এ push করতে হবে। Build ব্যর্থ হয় &quot;Cannot connect to the Docker daemon&quot; দিয়ে। সেটি ঠিক করার পরে push ফিরিয়ে দেওয়া হয়।</p>
+<p>কোন দুটি পরিবর্তন দরকার? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Project-এ privileged mode চালু করা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Image-টি CodeArtifact package হিসেবে রাখা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Test report চালু করা</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Service role-কে ECR repository-তে push করার permission দেওয়া</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. একটি <code>appspec.yml</code> ফাইল যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Docker daemon শুধু privileged mode-এ চলে, আর push ব্যবহার করে service role-এর permission। CodeArtifact package রাখে, image নয়। Report test-এর ফলাফল দেখায়। শেষ ফাইলটি একটি CodeDeploy deployment বর্ণনা করে।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html">Buildspec reference</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html">Build phase transitions</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html">Environment variables in builds</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html">Build caching</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/test-reporting.html">Test reports</a></li><li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/codeartifact-concepts.html">CodeArtifact concepts</a></li><li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html">CodeArtifact tokens</a></li><li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/repos-upstream.html">Upstream repositories</a></li><li><a href="https://aws.amazon.com/blogs/devops/aws-codecommit-returns-to-general-availability/">CodeCommit returns to general availability</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/connections.html">Connections in CodePipeline</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>Build phase ব্যর্থ হলেও শেষ phase চলে, তাই CodeBuild যে variable দেয় সেটি দেখতে হবে। Artifacts section ফাইলের তালিকা দেয়, কিছু চালায় না। Cache শুধু গতিতে প্রভাব ফেলে। অন্য ফাইলের নামটি CodeDeploy-এর।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Buildspec-এ থাকে শুধু secret-এর নাম, আর access নিয়ন্ত্রিত ও রেকর্ড করা হয়। পুরোনো token-ও বদলানো উচিত। Base64 এমন encoding যা যে কেউ উল্টাতে পারে। Private branch token-কে history-তে রেখে দেয়। শুরুতে দেওয়া parameter build-এর বিবরণে দেখা যায়।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>CodeArtifact private package রাখে, আর ব্যবহার করা public package-এর কপিও রাখে। নিজের server update ও backup করতে হয়। প্রতিটি repository-তে কপি রাখলে সেগুলো পুরোনো ও বড় হয়ে যায়। ECR container image রাখে।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>S3-র cache প্রতিটি build machine পায়, কয়েক ঘণ্টা পরেও। Timeout বাড়ালে গতি বদলায় না। Local cache একটি machine-এ থাকে এবং কয়েক ঘণ্টা পরে প্রায়ই আর থাকে না, আর source mode শুধু Git-এর ডেটা রাখে। Buildspec-এ install phase একটিই।</p></div><div class="key"><h3>প্রশ্ন 5: A, D</h3><p>Docker daemon শুধু privileged mode-এ চলে, আর push ব্যবহার করে service role-এর permission। CodeArtifact package রাখে, image নয়। Report test-এর ফলাফল দেখায়। শেষ ফাইলটি একটি CodeDeploy deployment বর্ণনা করে।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

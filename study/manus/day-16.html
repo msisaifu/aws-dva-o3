@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 16: AWS SAM, CloudFormation and CDK</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-16">
+<header><a href="../index.html#manus">All lessons</a><a href="day-16.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-16.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-16.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 16: AWS SAM, CloudFormation and CDK</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>Infrastructure as code turns &quot;I clicked it together last month&quot; into a file that you can review, repeat and undo. AWS gives you three ways to write that file, and all three end up as a CloudFormation stack.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Read a CloudFormation template and name its sections</span></label></li><li class="task"><label><input type="checkbox"><span>Use parameters, mappings, conditions, outputs and intrinsic functions</span></label></li><li class="task"><label><input type="checkbox"><span>Preview a change with a change set or <code>cdk diff</code></span></label></li><li class="task"><label><input type="checkbox"><span>Say what happens in a rollback, and how to handle drift</span></label></li><li class="task"><label><input type="checkbox"><span>Deploy a serverless application with AWS SAM</span></label></li><li class="task"><label><input type="checkbox"><span>Explain CDK constructs, synthesis and bootstrapping</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Three tools, one engine</h3>
+<div class="scroll"><table><thead><tr><th></th><th>CloudFormation</th><th>AWS SAM</th><th>AWS CDK</th></tr></thead><tbody><tr><td>You write</td><td>YAML or JSON</td><td>Shorter YAML for serverless</td><td>Python, TypeScript, Java, C# or Go</td></tr><tr><td>Becomes</td><td>A stack</td><td>A CloudFormation template, through a <strong>transform</strong></td><td>A CloudFormation template, through <strong>synthesis</strong></td></tr><tr><td>Strong at</td><td>Full control, every resource</td><td>Functions, APIs, local testing</td><td>Loops, reuse and tests in a real language</td></tr><tr><td>Deploy with</td><td><code>aws cloudformation deploy</code></td><td><code>sam deploy</code></td><td><code>cdk deploy</code></td></tr></tbody></table></div>
+<h3>Parts of a template</h3>
+<div class="scroll"><table><thead><tr><th>Section</th><th>Purpose</th><th>Example</th></tr></thead><tbody><tr><td><code>Parameters</code></td><td>Values given at deployment</td><td>The stage name</td></tr><tr><td><code>Mappings</code></td><td>A fixed table for looking up values</td><td>Memory size for each stage</td></tr><tr><td><code>Conditions</code></td><td>Create something only when true</td><td>An alarm only in production</td></tr><tr><td><code>Transform</code></td><td>Macros, such as SAM</td><td><code>AWS::Serverless-2016-10-31</code></td></tr><tr><td><code>Resources</code></td><td>What to create. <strong>The only required section.</strong></td><td>A table</td></tr><tr><td><code>Outputs</code></td><td>Values to show or share</td><td>The API&#x27;s address</td></tr></tbody></table></div>
+<p>The functions that you meet most often:</p>
+<div class="scroll"><table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>!Ref</code></td><td>A parameter&#x27;s value, or a resource&#x27;s main identifier</td></tr><tr><td><code>!GetAtt Table.Arn</code></td><td>An attribute of a resource</td></tr><tr><td><code>!Sub &quot;${Stage}-orders&quot;</code></td><td>Text with values filled in</td></tr><tr><td><code>!FindInMap [Sizes, !Ref Stage, Memory]</code></td><td>A value from a mapping</td></tr><tr><td><code>!If [IsProd, 10, 1]</code></td><td>One of two values</td></tr><tr><td><code>!ImportValue</code></td><td>An output that another stack <strong>exports</strong>, in the same account and Region</td></tr></tbody></table></div>
+<p>CloudFormation finds the order of creation from <code>!Ref</code> and <code>!GetAtt</code>. Use <strong><code>DependsOn</code></strong> only when there is a dependency that it can&#x27;t see. While another stack imports an output, you can&#x27;t delete or change that output.</p>
+<h3>Safe changes</h3>
+<p>A <strong>change set</strong> is a preview. It lists what would be added, changed, removed or <strong>replaced</strong>, and changes nothing until you execute it.</p>
+<div class="scroll"><table><thead><tr><th>Update</th><th>What happens</th></tr></thead><tbody><tr><td>No interruption</td><td>The resource changes while it works</td></tr><tr><td>Some interruption</td><td>It may be unavailable for a short time</td></tr><tr><td><strong>Replacement</strong></td><td>CloudFormation creates a new resource with a new ID, then deletes the old one. <strong>Data in the old one is lost</strong>, unless you protect it.</td></tr></tbody></table></div>
+<p>Changing a DynamoDB table&#x27;s name or key schema means replacement. These settings protect you:</p>
+<ul><li><strong><code>DeletionPolicy: Retain</code></strong> keeps the resource when the stack is deleted, or when you remove the resource from the template. <code>Snapshot</code> works for resources that support snapshots, such as RDS.</li><li><strong><code>UpdateReplacePolicy: Retain</code></strong> does the same when a resource is replaced.</li><li>A <strong>stack policy</strong> blocks updates to chosen resources.</li><li><strong>Termination protection</strong> prevents deleting the whole stack.</li></ul>
+<h3>Rollback and drift</h3>
+<div class="flow"><div class="flow-row"><div>An update starts</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does a resource fail?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: <code>UPDATE_COMPLETE</code></div><div>Yes: CloudFormation <strong>rolls back</strong> to the last working state</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does the rollback work?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <code>UPDATE_ROLLBACK_COMPLETE</code></div><div>No: <code>UPDATE_ROLLBACK_FAILED</code>. Correct the cause, then run <strong>continue update rollback</strong>.</div></div></div>
+<ul><li>A stack whose <strong>first</strong> creation failed ends as <code>ROLLBACK_COMPLETE</code>. You can only delete it, and create it again.</li><li><strong>Drift</strong> means that somebody changed a resource outside CloudFormation. <strong>Drift detection</strong> shows the differences. It doesn&#x27;t correct them.</li><li>To correct drift, change the resource back, or put the change in the template.</li></ul>
+<h3>AWS SAM</h3>
+<p>SAM adds short resource types, such as <code>AWS::Serverless::Function</code>, <code>AWS::Serverless::Api</code> and <code>AWS::Serverless::SimpleTable</code>. One function with an event becomes a function, a role, a permission and an API.</p>
+<div class="scroll"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>sam init</code></td><td>Creates a project from an example</td></tr><tr><td><code>sam validate --lint</code></td><td>Checks the template</td></tr><tr><td><code>sam build</code></td><td>Installs dependencies and prepares packages</td></tr><tr><td><code>sam deploy --guided</code></td><td>Asks questions, uploads to S3, and deploys through a change set</td></tr><tr><td><code>sam sync --watch</code></td><td>Updates a <strong>development</strong> stack quickly</td></tr><tr><td><code>sam logs --tail</code></td><td>Follows a function&#x27;s log</td></tr></tbody></table></div>
+<ul><li><strong><code>Globals</code></strong> holds settings that all functions share, such as runtime and timeout.</li><li><strong>Policy templates</strong>, such as <code>DynamoDBReadPolicy</code>, give narrow permissions in one line.</li><li><code>sam deploy</code> needs <strong><code>CAPABILITY_IAM</code></strong>, because the stack creates roles. It means: &quot;I know that this template changes permissions.&quot;</li></ul>
+<h3>AWS CDK</h3>
+<div class="scroll"><table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td>App, stack</td><td>Your program, and a unit that is deployed together</td></tr><tr><td><strong>Construct</strong></td><td>A building block</td></tr><tr><td><strong>L1</strong> (<code>CfnBucket</code>)</td><td>Exactly one CloudFormation resource, every detail by hand</td></tr><tr><td><strong>L2</strong> (<code>Bucket</code>)</td><td>One resource with sensible defaults and helpers, such as <code>table.grant_read_data(function)</code></td></tr><tr><td><strong>L3</strong> (pattern)</td><td>Several resources for one purpose, such as a Fargate service with a load balancer</td></tr><tr><td><code>cdk synth</code></td><td>Writes the CloudFormation template</td></tr><tr><td><code>cdk diff</code></td><td>Compares your code with the deployed stack</td></tr><tr><td><code>cdk bootstrap</code></td><td>Prepares an account and Region <strong>once</strong>: a bucket for files, an ECR repository and roles</td></tr></tbody></table></div>
+<p><code>cdk deploy</code> fails with a message about bootstrapping when an account or Region is new.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Preview changes before applying them&quot;</td><td>Change set, or <code>cdk diff</code></td></tr><tr><td>&quot;Someone changed it in the console&quot;</td><td>Drift detection</td></tr><tr><td>&quot;Keep the database when the stack is deleted&quot;</td><td><code>DeletionPolicy: Retain</code></td></tr><tr><td>&quot;Different values for each environment&quot;</td><td>Parameters and mappings</td></tr><tr><td>&quot;Share a VPC ID with other stacks&quot;</td><td><code>Export</code> and <code>!ImportValue</code></td></tr><tr><td>&quot;<code>UPDATE_ROLLBACK_FAILED</code>&quot;</td><td>Correct the cause, continue the rollback</td></tr><tr><td>&quot;Infrastructure in a programming language&quot;</td><td>CDK</td></tr><tr><td>&quot;Simplest template for functions and an API&quot;</td><td>SAM</td></tr></tbody></table></div>
+<ul><li><strong>Trap: drift detection repairs resources.</strong> It only reports.</li><li><strong>Trap: <code>sam sync</code> for production.</strong> It skips the change set for code changes. Use a pipeline with <code>sam deploy</code>.</li><li><strong>Trap: a password in a parameter with <code>NoEcho</code>.</strong> It is hidden in the console, but a dynamic reference to Secrets Manager is better.</li><li><strong>Trap: <code>cdk deploy</code> bypasses CloudFormation.</strong> It creates a stack like any other.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You will turn the notes API from Week 1 into a template. At this scale it costs close to nothing.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>template.yaml</code>:</span></label></li></ul>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+
+Mappings:
+  Sizes:
+    dev: { Memory: 128 }
+    prod: { Memory: 256 }
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+
+Resources:
+  Notes:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: noteId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+        - { AttributeName: noteId, KeyType: RANGE }
+
+  CreateNote:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.13
+      MemorySize: !FindInMap [Sizes, !Ref Stage, Memory]
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Notes
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref Notes
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            Path: /notes
+            Method: post
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IsProd
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref CreateNote }
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  Url:
+    Value: !Sub &quot;https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/notes&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Put <code>app.py</code> from Day 15 in the folder <code>src</code>. Anyone with the address can call this API, so keep it private and delete it after the lab.</span></label></li><li class="task"><label><input type="checkbox"><span>Deploy it to development, and look at the change set before you confirm. <code>sam build</code> needs the same Python version as the template. If you have another one, add <code>--use-container</code>, which needs Docker.</span></label></li></ul>
+<pre><code>sam validate --lint
+sam build
+sam deploy --stack-name dva-notes-dev --resolve-s3 \
+  --capabilities CAPABILITY_IAM --confirm-changeset</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Send a note to the address in <code>Outputs</code>:</span></label></li></ul>
+<pre><code>curl -s -X POST &quot;YOUR_URL&quot; -d &#x27;{&quot;text&quot;: &quot;revise SAM&quot;}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Make a safe change: set the memory for <code>dev</code> to 256. Build, deploy, and read the change set. The function shows <code>Modify</code> with replacement <code>False</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Now plan a dangerous change: rename the key <code>noteId</code> in the table. Deploy, read <code>Replacement: True</code>, and <strong>answer no</strong>.</span></label></li><li class="task"><label><input type="checkbox"><span>Change the function&#x27;s timeout in the console. Then detect the drift:</span></label></li></ul>
+<pre><code>aws cloudformation detect-stack-drift --stack-name dva-notes-dev
+aws cloudformation describe-stack-resource-drifts --stack-name dva-notes-dev \
+  --stack-resource-drift-status-filters MODIFIED \
+  --query &quot;StackResourceDrifts[].[LogicalResourceId, PropertyDifferences]&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Clean up with <code>sam delete --stack-name dva-notes-dev</code>.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which section of a template is required?</span><span class="back"><code>Resources</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a change set do?</span><span class="back">It previews a stack update, and changes nothing until you execute it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does replacement mean?</span><span class="back">A new resource with a new ID is created, and the old one is deleted.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which attribute keeps a resource when its stack is deleted?</span><span class="back"><code>DeletionPolicy: Retain</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does drift detection find?</span><span class="back">Changes made outside CloudFormation. It doesn&#x27;t correct them.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What do you do with a stack in <code>ROLLBACK_COMPLETE</code> after a failed creation?</span><span class="back">Delete it, then create it again.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do stacks share values?</span><span class="back">One exports an output, and the other uses <code>Fn::ImportValue</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What turns a SAM template into CloudFormation?</span><span class="back">The transform <code>AWS::Serverless-2016-10-31</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>cdk synth</code> do?</span><span class="back">It writes the CloudFormation template.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>cdk bootstrap</code> create?</span><span class="back">A bucket, an ECR repository and roles that the CDK needs.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is an L2 construct?</span><span class="back">One resource with sensible defaults and helper methods.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why does a deployment need <code>CAPABILITY_IAM</code>?</span><span class="back">To confirm that the template may create IAM resources.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A developer wants to change a DynamoDB table in a production CloudFormation stack. They must know beforehand whether the table would be replaced.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Run drift detection on the stack</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Create a change set and review the replacement column</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Deploy the change, and roll back if data is missing</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Add an output with the table&#x27;s name</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A change set shows each action, including replacement, before anything changes. Drift detection compares the current resources with the current template, and knows nothing about the planned change. After a replacement, a rollback doesn&#x27;t bring lost data back. An output only displays a value.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>A company deletes test stacks often. One stack was deleted by mistake together with its DynamoDB table. This table must survive in future, even when its stack is deleted.</p>
+<p>What should the developer add to the table&#x27;s definition?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>DependsOn</code></span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A condition that is true only in production</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>UpdateReplacePolicy: Delete</code></span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. <code>DeletionPolicy: Retain</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With this policy, CloudFormation leaves the table in the account when the stack is deleted. A dependency only affects the order. A condition decides whether a resource is created. The third option is about replacement during an update, and wouldn&#x27;t keep the data.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A stack update fails because a security group has rules that the template doesn&#x27;t contain. The team suspects a manual change.</p>
+<p>What is the BEST way to find all such differences in the stack?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Run drift detection</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Delete the stack and create it again</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Turn on termination protection</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Compare two change sets</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Drift detection compares the real resources with the template and lists the differences. Deleting the stack causes an outage and loses the evidence. Termination protection prevents deletion only. Change sets compare templates and parameters, not manual changes.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A developer runs <code>cdk deploy</code> in an AWS Region for the first time. It fails with a message that the environment needs preparation. The same application deploys without problems in another Region.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Run <code>cdk synth</code> with a different output folder</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Replace all L2 constructs with L1 constructs</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Run <code>cdk bootstrap</code> for the account and the new Region</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Create the stack in the CloudFormation console</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Bootstrapping creates the bucket, repository and roles that the CDK needs, once for each account and Region. Synthesis only writes the template. The level of the constructs makes no difference. Creating the stack in the console wouldn&#x27;t provide the missing resources.</p></div></section><section class="question" data-answer="B,E"><h3>Question 5</h3><p>A developer must describe three Lambda functions, an HTTP API and a DynamoDB table in as few lines as possible. All functions use the same runtime and timeout, and each may only read the table.</p>
+<p>Which TWO features of AWS SAM help? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. A stack policy</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. The <code>Globals</code> section</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. <code>sam sync</code></span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Nested stacks</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Policy templates, such as <code>DynamoDBReadPolicy</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Shared settings go in one place, and a policy template gives narrow permissions in one line. A stack policy protects resources during updates. The sync command speeds up development and doesn&#x27;t shorten the template. Nested stacks split a large template and add files.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change sets</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-update-behaviors.html">Update behaviours</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html">DeletionPolicy</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift detection</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html">Continue rolling back an update</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-exports.html">Stack exports</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-policy-templates.html">SAM policy templates</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-sync.html">sam sync</a></li><li><a href="https://docs.aws.amazon.com/cdk/v2/guide/constructs.html">CDK constructs</a></li><li><a href="https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping.html">CDK bootstrapping</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>A change set shows each action, including replacement, before anything changes. Drift detection compares the current resources with the current template, and knows nothing about the planned change. After a replacement, a rollback doesn&#x27;t bring lost data back. An output only displays a value.</p></div><div class="key"><h3>Question 2: D</h3><p>With this policy, CloudFormation leaves the table in the account when the stack is deleted. A dependency only affects the order. A condition decides whether a resource is created. The third option is about replacement during an update, and wouldn&#x27;t keep the data.</p></div><div class="key"><h3>Question 3: A</h3><p>Drift detection compares the real resources with the template and lists the differences. Deleting the stack causes an outage and loses the evidence. Termination protection prevents deletion only. Change sets compare templates and parameters, not manual changes.</p></div><div class="key"><h3>Question 4: C</h3><p>Bootstrapping creates the bucket, repository and roles that the CDK needs, once for each account and Region. Synthesis only writes the template. The level of the constructs makes no difference. Creating the stack in the console wouldn&#x27;t provide the missing resources.</p></div><div class="key"><h3>Question 5: B, E</h3><p>Shared settings go in one place, and a policy template gives narrow permissions in one line. A stack policy protects resources during updates. The sync command speeds up development and doesn&#x27;t shorten the template. Nested stacks split a large template and add files.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

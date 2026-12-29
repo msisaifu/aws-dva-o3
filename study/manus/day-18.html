@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 18: CodePipeline and CodeDeploy</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-18">
+<header><a href="../index.html#manus">All lessons</a><a href="day-18.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-18.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-18.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 18: CodePipeline and CodeDeploy</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>A build gives you a package. Now it has to reach users without anyone noticing, and to disappear just as quietly if it is bad. CodePipeline decides <strong>when</strong> each step happens, and CodeDeploy decides <strong>how</strong> the traffic moves.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Describe stages, actions, artifacts and transitions in a pipeline</span></label></li><li class="task"><label><input type="checkbox"><span>Add a manual approval, and say what happens if nobody answers</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between all-at-once, rolling, blue/green, canary and linear</span></label></li><li class="task"><label><input type="checkbox"><span>Read an AppSpec file for EC2, Lambda and Amazon ECS</span></label></li><li class="task"><label><input type="checkbox"><span>Roll back automatically with an alarm</span></label></li><li class="task"><label><input type="checkbox"><span>Release a Lambda function gradually with AWS SAM</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>AWS CodePipeline</h3>
+<div class="scroll"><table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Stage</strong></td><td>A step such as Source, Build, Test or Production. It works on one execution at a time.</td></tr><tr><td><strong>Action</strong></td><td>A task in a stage: run CodeBuild, deploy a stack, wait for approval. Actions can run in order or in parallel.</td></tr><tr><td><strong>Artifact</strong></td><td>Files that go from one action to the next, stored in an <strong>S3 bucket</strong> and encrypted</td></tr><tr><td><strong>Transition</strong></td><td>The link between two stages. Disable it to hold releases back.</td></tr><tr><td><strong>Execution</strong></td><td>One run, for one change</td></tr></tbody></table></div>
+<ul><li>In the default mode, <strong>superseded</strong>, a newer execution may overtake one that is waiting. <strong>Queued</strong> and <strong>parallel</strong> need a V2 pipeline.</li><li><strong>V2</strong> pipelines also have triggers for Git tags, branches and pull requests, and pipeline variables.</li><li>If an action fails, the stage fails and the execution stops. You can <strong>retry</strong> the stage, or <strong>roll it back</strong> to the last successful execution. You can also set the stage to roll back by itself.</li><li>The history shows each execution, its commit and its result.</li></ul>
+<h3>Manual approval</h3>
+<div class="flow"><div class="flow-row"><div>The pipeline reaches the approval action and <strong>waits</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Amazon SNS can tell the reviewers</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Approved: the next action starts</div><div>Rejected, or <strong>no answer within 7 days</strong>: the action <strong>fails</strong></div></div></div>
+<p>A reviewer needs the permission <code>codepipeline:PutApprovalResult</code>. Limit it to the approval action&#x27;s ARN.</p>
+<h3>Deployment strategies</h3>
+<div class="scroll"><table><thead><tr><th>Strategy</th><th>How it works</th><th>Extra capacity</th><th>Way back</th></tr></thead><tbody><tr><td><strong>All at once</strong></td><td>Everything changes together</td><td>None</td><td>Deploy the old version again</td></tr><tr><td><strong>Rolling</strong></td><td>A few servers or tasks at a time</td><td>Little or none</td><td>Slow: roll through again</td></tr><tr><td><strong>Blue/green</strong></td><td>The new version starts beside the old one, then traffic switches</td><td>Double, for a while</td><td><strong>Fast</strong>: switch back</td></tr><tr><td><strong>Canary</strong></td><td>A small share first, such as 10%, then all the rest</td><td>Depends on the platform</td><td>Fast</td></tr><tr><td><strong>Linear</strong></td><td>Equal steps, such as 10% each minute</td><td>Depends on the platform</td><td>Fast</td></tr></tbody></table></div>
+<p><strong>Canary has two steps, linear has many equal ones.</strong> That is the whole difference.</p>
+<h3>AWS CodeDeploy</h3>
+<div class="scroll"><table><thead><tr><th></th><th>EC2 or on-premises</th><th>AWS Lambda</th><th>Amazon ECS</th></tr></thead><tbody><tr><td>Needs</td><td>The <strong>CodeDeploy agent</strong> on each server</td><td>A function <strong>alias</strong></td><td>A load balancer with two target groups</td></tr><tr><td>Strategies</td><td>In place or blue/green</td><td>Blue/green, by moving the alias&#x27;s traffic</td><td>Blue/green</td></tr><tr><td>Configurations</td><td><code>AllAtOnce</code>, <code>HalfAtATime</code>, <code>OneAtATime</code></td><td>Canary, linear, all at once</td><td>Canary, linear, all at once</td></tr><tr><td>AppSpec names</td><td>Files to copy, and scripts</td><td>Function, alias, versions</td><td>Task definition, container, port</td></tr></tbody></table></div>
+<p>A name such as <code>CodeDeployDefault.LambdaCanary10Percent5Minutes</code> explains itself: 10% now, and the rest after 5 minutes. The default for EC2 is <code>OneAtATime</code>.</p>
+<p>Amazon ECS can now do blue/green, canary and linear deployments <strong>by itself</strong>, without CodeDeploy. For the exam, know both.</p>
+<h3>The AppSpec file and its hooks</h3>
+<p>The AppSpec file must be called <strong><code>appspec.yml</code></strong> for EC2, and be in the root of the bundle. Hooks run your checks at fixed moments:</p>
+<div class="scroll"><table><thead><tr><th>Platform</th><th>Hooks in order</th></tr></thead><tbody><tr><td>EC2, in place</td><td><code>ApplicationStop</code>, <code>BeforeInstall</code>, <code>AfterInstall</code>, <code>ApplicationStart</code>, <code>ValidateService</code></td></tr><tr><td>Lambda</td><td><code>BeforeAllowTraffic</code>, <code>AfterAllowTraffic</code></td></tr><tr><td>ECS</td><td><code>BeforeInstall</code>, <code>AfterInstall</code>, <code>AfterAllowTestTraffic</code>, <code>BeforeAllowTraffic</code>, <code>AfterAllowTraffic</code></td></tr></tbody></table></div>
+<ul><li>On EC2, a hook is a <strong>script</strong> on the server. On Lambda and ECS, it is a <strong>Lambda function</strong>.</li><li>A hook function must report back with <code>PutLifecycleEventHookExecutionStatus</code>. Without an answer within one hour, the deployment fails.</li><li>The first <code>ApplicationStop</code> on a server doesn&#x27;t run, because it comes from the <strong>previous</strong> version&#x27;s bundle.</li></ul>
+<pre><code>version: 0.0
+os: linux
+files:
+  - source: /app
+    destination: /opt/orders
+hooks:
+  ApplicationStop:
+    - location: scripts/stop.sh
+      timeout: 30
+  ApplicationStart:
+    - location: scripts/start.sh
+      timeout: 60
+  ValidateService:
+    - location: scripts/check_health.sh
+      timeout: 60</code></pre>
+<h3>Alarms and rollback</h3>
+<p>CodeDeploy can roll back when a deployment <strong>fails</strong> or when a <strong>CloudWatch alarm</strong> goes off.</p>
+<ul><li>A rollback is a <strong>new deployment</strong> of the last good version, with its own ID.</li><li>Choose alarms that users would feel: errors, latency, failed orders. An alarm that is always on blocks every release.</li><li>A rollback restores code, <strong>not data</strong>. Change the database in steps that both versions understand.</li></ul>
+<p>In a CloudFormation stack, <strong>rollback triggers</strong> do the same: if an alarm goes off during the update, the stack goes back.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;10% of traffic, then the rest&quot;</td><td>Canary</td></tr><tr><td>&quot;10% more every 3 minutes&quot;</td><td>Linear</td></tr><tr><td>&quot;Fastest rollback, extra cost is fine&quot;</td><td>Blue/green</td></tr><tr><td>&quot;No additional servers&quot;</td><td>In place or rolling</td></tr><tr><td>&quot;A person must agree before production&quot;</td><td>Manual approval action</td></tr><tr><td>&quot;Return automatically when errors rise&quot;</td><td>CloudWatch alarm in the deployment group</td></tr><tr><td>&quot;Run a check before users get the new function&quot;</td><td><code>BeforeAllowTraffic</code> hook</td></tr><tr><td>&quot;CodeDeploy can&#x27;t reach the EC2 instance&quot;</td><td>The agent, or the instance profile</td></tr></tbody></table></div>
+<ul><li><strong>Trap: <code>buildspec.yml</code> for deployment steps.</strong> CodeBuild uses the buildspec, and CodeDeploy uses the AppSpec.</li><li><strong>Trap: canary on <code>$LATEST</code>.</strong> Traffic shifting needs an alias and published versions.</li><li><strong>Trap: an unanswered approval waits forever.</strong> It fails after 7 days.</li><li><strong>Trap: a rollback also undoes database changes.</strong> It doesn&#x27;t.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>The deployments cost close to nothing. A pipeline has a small monthly or per-minute charge, so delete it afterwards.</p>
+<h3>Part 1: a gradual release</h3>
+<ul><li class="task"><label><input type="checkbox"><span>In the template from Day 16, add this to the properties of <code>CreateNote</code>:</span></label></li></ul>
+<pre><code>      AutoPublishAlias: live
+      DeploymentPreference:
+        Type: Canary10Percent5Minutes
+        Alarms:
+          - !Ref ReleaseAlarm</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Add an alarm for the alias <code>live</code> to <code>Resources</code>:</span></label></li></ul>
+<pre><code>  ReleaseAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref CreateNote }
+        - { Name: Resource, Value: !Sub &quot;${CreateNote}:live&quot; }
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Deploy twice: once to create the alias, then again with a harmless change in <code>app.py</code>. During the second deployment, open CodeDeploy and watch 10% become 100% after 5 minutes.</span></label></li><li class="task"><label><input type="checkbox"><span>Now release a mistake: add <code>raise RuntimeError(&quot;bad release&quot;)</code> as the first line of the handler. During the deployment, send a request every second:</span></label></li></ul>
+<pre><code>for i in $(seq 1 240); do
+  curl -s -o /dev/null -w &#x27;%{http_code}\n&#x27; -X POST &quot;YOUR_URL&quot; -d &#x27;{&quot;text&quot;: &quot;test&quot;}&#x27;
+  sleep 1
+done</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>About one request in ten fails. Then the alarm goes off, CodeDeploy moves all traffic back, and the stack reports <code>UPDATE_ROLLBACK_COMPLETE</code>.</span></label></li></ul>
+<h3>Part 2: a pipeline</h3>
+<ul><li class="task"><label><input type="checkbox"><span>Create a pipeline in the console: the <strong>source</strong> is the versioned bucket from Day 17 or a Git repository, and the <strong>build</strong> is your CodeBuild project.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a <strong>deploy</strong> action with CloudFormation. It creates or replaces a change set from <code>packaged.yaml</code>, with <code>CAPABILITY_IAM</code> and <code>CAPABILITY_AUTO_EXPAND</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a <strong>manual approval</strong>, then an action that executes the change set. The reviewer can now read the change before it happens.</span></label></li><li class="task"><label><input type="checkbox"><span>Push a change. Reject it once, approve it once, and compare both executions in the history.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the pipeline, build project, stack, roles, log groups, and the buckets for source and artifacts.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does CodePipeline store artifacts in?</span><span class="back">An S3 bucket.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What happens to a manual approval without an answer?</span><span class="back">It fails after 7 days.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the difference between canary and linear?</span><span class="back">Canary has two steps. Linear has many equal steps.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which strategy has the fastest way back?</span><span class="back">Blue/green, because the old version is still running.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does CodeDeploy need on an EC2 instance?</span><span class="back">The CodeDeploy agent.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does CodeDeploy shift for a Lambda function?</span><span class="back">The traffic of an alias, between two versions.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which hooks exist for Lambda deployments?</span><span class="back"><code>BeforeAllowTraffic</code> and <code>AfterAllowTraffic</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which hook runs last on EC2?</span><span class="back"><code>ValidateService</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can start an automatic rollback in CodeDeploy?</span><span class="back">A failed deployment or a CloudWatch alarm.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a rollback in CodeDeploy, technically?</span><span class="back">A new deployment of the last good version.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which SAM properties give gradual releases?</span><span class="back"><code>AutoPublishAlias</code> and <code>DeploymentPreference</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you hold back releases to production for a day?</span><span class="back">Disable the transition into that stage.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="A"><h3>Question 1</h3><p>A new version of a Lambda function should receive 10% of the traffic for 10 minutes. If no alarm goes off, it should then receive all traffic.</p>
+<p>Which deployment configuration should the developer choose?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. <code>CodeDeployDefault.LambdaCanary10Percent10Minutes</code></span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. <code>CodeDeployDefault.LambdaLinear10PercentEvery10Minutes</code></span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>CodeDeployDefault.LambdaAllAtOnce</code></span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. <code>CodeDeployDefault.OneAtATime</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Canary moves a small share first, and then everything after the waiting time. The linear configuration adds 10% every 10 minutes, so it takes far longer. All at once has no trial period. The last configuration is for EC2 instances.</p></div></section><section class="question" data-answer="C"><h3>Question 2</h3><p>After a release, a function&#x27;s error rate rises. The team notices it 40 minutes later. It uses AWS SAM and wants releases to go back without a person.</p>
+<p>What should the developer add?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. A larger memory size for the function</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A manual approval before the deployment</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A gradual <code>DeploymentPreference</code> with a CloudWatch alarm on errors</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. A dead-letter queue for the function</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CodeDeploy watches the alarm while it shifts traffic, and moves everything back when the alarm goes off. More memory doesn&#x27;t correct faulty code. An approval happens before the release and can&#x27;t see its errors. A dead-letter queue keeps failed asynchronous events.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>Before users reach a new version of a Lambda function, a script must call the version and check its answer. If the check fails, the release must stop.</p>
+<p>Where does this check belong?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. In the <code>post_build</code> phase of the buildspec</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. In the <code>ApplicationStart</code> hook</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. In the <code>AfterAllowTraffic</code> hook</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. In the <code>BeforeAllowTraffic</code> hook</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>This hook runs after the version is published and before it gets traffic, and a failure stops the deployment. In the build phase, the version isn&#x27;t deployed yet. The second option exists for EC2 deployments only. The third runs when users already have the new version.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>A pipeline deploys to a test environment and then to production. A manager must agree to each production release after looking at the test environment.</p>
+<p>What is the SIMPLEST solution?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Two pipelines, where the manager starts the second one with an access key</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. A manual approval action between the two deployments, with an Amazon SNS notification</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. A Lambda function that sends an email and waits for 15 minutes</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. A disabled transition that a developer enables after a phone call</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The approval action pauses the pipeline, tells the manager, and records who decided. Access keys for a manager are a risk, and two pipelines are harder to follow. A function can&#x27;t wait longer than its timeout. A transition works, but it doesn&#x27;t record the manager&#x27;s decision.</p></div></section><section class="question" data-answer="A,C"><h3>Question 5</h3><p>CodeDeploy deploys an application in place to four EC2 instances. The deployment waits, then fails on a new instance before any hook has run. The other instances work.</p>
+<p>Which TWO causes are likely? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. The CodeDeploy agent isn&#x27;t installed or running on the instance</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. The function alias is missing</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. The instance profile doesn&#x27;t allow the instance to read the bundle from S3</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. The buildspec has no <code>post_build</code> phase</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. The task definition has the wrong port</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The agent runs the deployment on the server, and it downloads the bundle with the instance&#x27;s role. Without either, no hook can start. An alias belongs to Lambda deployments and a task definition to Amazon ECS. The buildspec was used earlier, in the build.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts.html">CodePipeline concepts</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals.html">Manual approvals</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works.html">Execution modes</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-rollback.html">Stage rollback</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html">Deployment configurations</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html">AppSpec hooks</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html">CodeDeploy rollbacks</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html">Gradual deployments with AWS SAM</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-blue-green.html">Blue/green deployments in Amazon ECS</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: A</h3><p>Canary moves a small share first, and then everything after the waiting time. The linear configuration adds 10% every 10 minutes, so it takes far longer. All at once has no trial period. The last configuration is for EC2 instances.</p></div><div class="key"><h3>Question 2: C</h3><p>CodeDeploy watches the alarm while it shifts traffic, and moves everything back when the alarm goes off. More memory doesn&#x27;t correct faulty code. An approval happens before the release and can&#x27;t see its errors. A dead-letter queue keeps failed asynchronous events.</p></div><div class="key"><h3>Question 3: D</h3><p>This hook runs after the version is published and before it gets traffic, and a failure stops the deployment. In the build phase, the version isn&#x27;t deployed yet. The second option exists for EC2 deployments only. The third runs when users already have the new version.</p></div><div class="key"><h3>Question 4: B</h3><p>The approval action pauses the pipeline, tells the manager, and records who decided. Access keys for a manager are a risk, and two pipelines are harder to follow. A function can&#x27;t wait longer than its timeout. A transition works, but it doesn&#x27;t record the manager&#x27;s decision.</p></div><div class="key"><h3>Question 5: A, C</h3><p>The agent runs the deployment on the server, and it downloads the bundle with the instance&#x27;s role. Without either, no hook can start. An alias belongs to Lambda deployments and a task definition to Amazon ECS. The buildspec was used earlier, in the build.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

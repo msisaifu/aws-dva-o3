@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 15: Testing AWS applications</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-15">
+<header><a href="../index.html#manus">All lessons</a><a href="day-15.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-15.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-15.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 15: Testing AWS applications</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>A Lambda function is easy to run and surprisingly hard to test well, because half of the behaviour is in the cloud. The skill is knowing which test belongs on your computer, and which one needs real services.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between unit, integration, contract, end-to-end and load tests</span></label></li><li class="task"><label><input type="checkbox"><span>Mock AWS services without testing only your mock</span></label></li><li class="task"><label><input type="checkbox"><span>Create test events for a function</span></label></li><li class="task"><label><input type="checkbox"><span>Run a function and an API locally with AWS SAM</span></label></li><li class="task"><label><input type="checkbox"><span>Write tests that give the same result each time, and clean up after themselves</span></label></li><li class="task"><label><input type="checkbox"><span>Measure coverage, and say what it doesn&#x27;t tell you</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Five kinds of test</h3>
+<div class="scroll"><table><thead><tr><th>Test</th><th>Checks</th><th>Runs</th><th>Speed</th></tr></thead><tbody><tr><td><strong>Unit</strong></td><td>One function&#x27;s logic, without AWS</td><td>On your computer and in every build</td><td>Milliseconds</td></tr><tr><td><strong>Integration</strong></td><td>Your code together with real services, such as DynamoDB</td><td>In a test environment in AWS</td><td>Seconds</td></tr><tr><td><strong>Contract</strong></td><td>That producer and consumer agree on the format of a request or event</td><td>In every build</td><td>Fast</td></tr><tr><td><strong>End-to-end</strong></td><td>A whole user journey, from the API to the result</td><td>In a deployed environment</td><td>Slow</td></tr><tr><td><strong>Load</strong></td><td>Behaviour under heavy traffic: throttling, latency, concurrency</td><td>In an environment like production</td><td>Minutes or more</td></tr></tbody></table></div>
+<p>Write many unit tests, fewer integration tests, and only a few end-to-end tests. A unit test can&#x27;t find a missing IAM permission, a wrong queue policy or a service limit. <strong>AWS recommends testing in the cloud</strong> for those, because no emulator behaves exactly like the real service.</p>
+<h3>Code that is easy to test</h3>
+<p>Keep the handler thin. It translates the event, and a normal function does the work:</p>
+<div class="flow"><div class="flow-row"><div><strong>Handler:</strong> read the event, call the logic, build the response</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Logic:</strong> plain functions with normal arguments, tested without AWS</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Storage:</strong> one small object that talks to DynamoDB, replaced in unit tests</div></div></div>
+<h3>Mocking AWS</h3>
+<div class="scroll"><table><thead><tr><th>Way</th><th>Good for</th><th>Weakness</th></tr></thead><tbody><tr><td>Pass in a fake object</td><td>Unit tests of your logic</td><td>Only as true as your fake</td></tr><tr><td><strong>Botocore Stubber</strong> (Python) or <code>aws-sdk-client-mock</code> (JavaScript)</td><td>Checking the exact request, and simulating errors such as throttling</td><td>Tied to single calls</td></tr><tr><td><strong>moto</strong> (Python), a library that imitates many services in memory</td><td>Tests that write and read again</td><td>It doesn&#x27;t check IAM by default</td></tr><tr><td><strong>DynamoDB Local</strong></td><td>Real queries and expressions, offline</td><td>One service. It ignores IAM permissions and capacity.</td></tr><tr><td><strong>API Gateway mock integration</strong></td><td>A fixed answer for client developers, before the backend exists</td><td>No logic</td></tr><tr><td><code>TestState</code> API of Step Functions</td><td>One state of a workflow, with mocked service results</td><td>Not the whole workflow</td></tr></tbody></table></div>
+<p>Step Functions Local still exists, but AWS says that it&#x27;s <strong>unsupported</strong>. Older material recommends it.</p>
+<h3>Test events</h3>
+<p>A test event is the JSON that the function receives. Its shape depends on the source, so don&#x27;t invent it:</p>
+<pre><code>sam local generate-event sqs receive-message
+sam local generate-event apigateway aws-proxy
+sam local generate-event s3 put</code></pre>
+<p>In the Lambda console, a test event can be <strong>private</strong> (only for you) or <strong>shareable</strong> (for everybody in the account with access). Save important events beside your tests, including broken ones.</p>
+<h3>Testing with AWS SAM</h3>
+<div class="scroll"><table><thead><tr><th>Command</th><th>What it does</th><th>Docker</th></tr></thead><tbody><tr><td><code>sam local invoke</code></td><td>Runs a function <strong>once</strong> with an event</td><td>Needed</td></tr><tr><td><code>sam local start-api</code></td><td>Serves your API at <code>http://127.0.0.1:3000</code></td><td>Needed</td></tr><tr><td><code>sam local start-lambda</code></td><td>Offers a local Lambda endpoint, for the CLI, SDKs and automated tests</td><td>Needed</td></tr><tr><td><code>sam remote invoke</code></td><td>Invokes the function <strong>in AWS</strong></td><td>Not needed</td></tr><tr><td><code>sam sync --watch</code></td><td>Sends each code change to a development stack within seconds</td><td>Not needed for most functions</td></tr></tbody></table></div>
+<ul><li><code>--env-vars file.json</code> sets environment variables for a local run. <code>--debug-port</code> lets a debugger connect.</li><li>A local function calls <strong>real</strong> AWS services with <strong>your</strong> credentials, unless you point it elsewhere. So a missing permission in the function&#x27;s role doesn&#x27;t show up.</li></ul>
+<h3>Reliable tests</h3>
+<ul><li><strong>Isolated:</strong> each test creates its own data. Use a random ID or a separate stack, so that two builds don&#x27;t disturb each other.</li><li><strong>Deterministic:</strong> pass in the time, random values and IDs. A test that sometimes fails is soon ignored.</li><li><strong>Asynchronous work:</strong> poll for the result with a time limit. A fixed <code>sleep</code> is either too short or too slow.</li><li><strong>Clean:</strong> delete the data even if the test fails, for example in a fixture&#x27;s last part. A TTL on test items catches the rest.</li><li><strong>Separate:</strong> never run tests against production data.</li></ul>
+<p><strong>Coverage</strong> shows which lines ran, not whether the results were checked. A low number is a warning. A high one is no proof.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Test a function locally before deploying&quot;</td><td><code>sam local invoke</code></td></tr><tr><td>&quot;Test an API on the developer&#x27;s computer&quot;</td><td><code>sam local start-api</code></td></tr><tr><td>&quot;Create a sample S3 event&quot;</td><td><code>sam local generate-event</code></td></tr><tr><td>&quot;Frontend team needs responses before the backend is ready&quot;</td><td>API Gateway mock integration</td></tr><tr><td>&quot;Works locally, <code>AccessDenied</code> in AWS&quot;</td><td>Local runs use your credentials, not the function&#x27;s role</td></tr><tr><td>&quot;Find concurrency and throttling problems&quot;</td><td>Load test</td></tr><tr><td>&quot;Share test events with the team&quot;</td><td>Shareable test events</td></tr></tbody></table></div>
+<ul><li><strong>Trap: unit tests find missing permissions.</strong> Only a test with the deployed role does.</li><li><strong>Trap: mock everything in an integration test.</strong> Then it&#x27;s a unit test.</li><li><strong>Trap: testing with production tables.</strong> Use a separate environment.</li><li><strong>Trap: 100% coverage means no bugs.</strong> It means that every line ran once.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Everything runs on your computer, without an AWS account.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Create a folder, then install the tools in a virtual environment:</span></label></li></ul>
+<pre><code>python3 -m venv .venv
+source .venv/bin/activate
+pip install boto3 &quot;moto[dynamodb]&quot; pytest pytest-cov</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>app.py</code>:</span></label></li></ul>
+<pre><code>import json
+import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+
+def new_note(user_id, text):
+    text = (text or &quot;&quot;).strip()
+    if not 1 &lt;= len(text) &lt;= 200:
+        raise ValueError(&quot;text must have 1 to 200 characters&quot;)
+    return {&quot;userId&quot;: user_id, &quot;text&quot;: text}
+
+
+def save(note, note_id):
+    table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE_NAME&quot;])
+    table.put_item(Item={**note, &quot;noteId&quot;: note_id}, ConditionExpression=&quot;attribute_not_exists(noteId)&quot;)
+
+
+def reply(status, body):
+    return {&quot;statusCode&quot;: status, &quot;body&quot;: json.dumps(body)}
+
+
+def handler(event, context):
+    try:
+        note = new_note(&quot;user-1&quot;, json.loads(event[&quot;body&quot;]).get(&quot;text&quot;))
+        save(note, context.aws_request_id)
+    except ValueError as error:
+        return reply(400, {&quot;problem&quot;: str(error)})
+    except ClientError as error:
+        print(json.dumps({&quot;requestId&quot;: context.aws_request_id, &quot;error&quot;: error.response[&quot;Error&quot;][&quot;Code&quot;]}))
+        return reply(500, {&quot;problem&quot;: &quot;try again later&quot;})
+    return reply(201, {&quot;noteId&quot;: context.aws_request_id})</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>test_app.py</code>. The first two tests are unit tests. The others use an imitation of DynamoDB:</span></label></li></ul>
+<pre><code>import json
+from types import SimpleNamespace
+
+import boto3
+import pytest
+from moto import mock_aws
+
+import app
+
+CONTEXT = SimpleNamespace(aws_request_id=&quot;note-1&quot;)
+
+
+def test_trims_text():
+    assert app.new_note(&quot;user-1&quot;, &quot;  revise SAM &quot;)[&quot;text&quot;] == &quot;revise SAM&quot;
+
+
+@pytest.mark.parametrize(&quot;text&quot;, [&quot;&quot;, &quot;   &quot;, None, &quot;x&quot; * 201])
+def test_refuses_bad_text(text):
+    with pytest.raises(ValueError):
+        app.new_note(&quot;user-1&quot;, text)
+
+
+@pytest.fixture
+def table(monkeypatch):
+    monkeypatch.setenv(&quot;TABLE_NAME&quot;, &quot;notes&quot;)
+    monkeypatch.setenv(&quot;AWS_DEFAULT_REGION&quot;, &quot;ap-southeast-2&quot;)
+    with mock_aws():
+        yield boto3.resource(&quot;dynamodb&quot;).create_table(
+            TableName=&quot;notes&quot;,
+            KeySchema=[{&quot;AttributeName&quot;: &quot;userId&quot;, &quot;KeyType&quot;: &quot;HASH&quot;}, {&quot;AttributeName&quot;: &quot;noteId&quot;, &quot;KeyType&quot;: &quot;RANGE&quot;}],
+            AttributeDefinitions=[
+                {&quot;AttributeName&quot;: &quot;userId&quot;, &quot;AttributeType&quot;: &quot;S&quot;},
+                {&quot;AttributeName&quot;: &quot;noteId&quot;, &quot;AttributeType&quot;: &quot;S&quot;},
+            ],
+            BillingMode=&quot;PAY_PER_REQUEST&quot;,
+        )
+
+
+def test_saves_note(table):
+    answer = app.handler({&quot;body&quot;: json.dumps({&quot;text&quot;: &quot;revise SAM&quot;})}, CONTEXT)
+    assert answer[&quot;statusCode&quot;] == 201
+    assert table.get_item(Key={&quot;userId&quot;: &quot;user-1&quot;, &quot;noteId&quot;: &quot;note-1&quot;})[&quot;Item&quot;][&quot;text&quot;] == &quot;revise SAM&quot;
+
+
+def test_never_overwrites(table):
+    event = {&quot;body&quot;: json.dumps({&quot;text&quot;: &quot;first&quot;})}
+    app.handler(event, CONTEXT)
+    assert app.handler(event, CONTEXT)[&quot;statusCode&quot;] == 500</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Run the tests, and record the coverage:</span></label></li></ul>
+<pre><code>pytest --cov=app --cov-report=term-missing</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Change <code>&lt;= 200</code> to <code>&lt;= 300</code> in <code>app.py</code>. One test must fail. If no test fails after a change like this, your tests check too little. Undo the change.</span></label></li><li class="task"><label><input type="checkbox"><span>Optional, with Docker and the SAM CLI: run the function of an earlier lab with <code>sam local invoke</code> and a generated event.</span></label></li><li class="task"><label><input type="checkbox"><span>Write down two mistakes that these tests can&#x27;t find. (For example: a missing permission, and a wrong table name in the template.)</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which test finds a missing IAM permission?</span><span class="back">An integration test in AWS with the deployed role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a contract test check?</span><span class="back">That producer and consumer agree on a format.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which command runs a function once on your computer?</span><span class="back"><code>sam local invoke</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which command serves an API locally?</span><span class="back"><code>sam local start-api</code>, on port 3000.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which command creates a sample event?</span><span class="back"><code>sam local generate-event</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which command invokes a deployed function with SAM?</span><span class="back"><code>sam remote invoke</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Whose credentials does a local function use?</span><span class="back">Yours, not the function&#x27;s role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an API Gateway mock integration give?</span><span class="back">A fixed response without a backend.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which tests find throttling problems?</span><span class="back">Load tests.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What makes a test deterministic?</span><span class="back">It controls time, random values and IDs.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does coverage measure?</span><span class="back">Which lines ran, not whether the results are right.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can Step Functions&#x27; <code>TestState</code> API do?</span><span class="back">Test one state, also with mocked service results.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A Lambda function passes all unit tests and runs correctly with <code>sam local invoke</code>. After deployment, it gets <code>AccessDeniedException</code> from Amazon DynamoDB.</p>
+<p>Why did the tests not find the problem?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. <code>sam local invoke</code> can&#x27;t call DynamoDB</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Unit tests must run in the Lambda console</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. The function&#x27;s timeout is shorter in AWS</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. The local run used the developer&#x27;s credentials instead of the function&#x27;s role</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A local function calls AWS with the credentials on the computer, so the execution role is never tested. An integration test in AWS would show the problem. Local functions can call DynamoDB. The console isn&#x27;t needed for unit tests. A short timeout gives a timeout error, not a refused request.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A mobile team needs to call a new REST API today. The Lambda functions behind it will be ready in two weeks, but the response format is agreed.</p>
+<p>What is the FASTEST way to help the mobile team?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Create mock integrations in API Gateway that return sample responses</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Give the mobile team access to the production API</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Deploy empty Lambda functions with provisioned concurrency</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Turn on API caching for the stage</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A mock integration returns the agreed response without any backend. The production API doesn&#x27;t have the new methods, and shouldn&#x27;t be used for tests. Empty functions are code to write, deploy and pay for. A cache needs a backend&#x27;s response first.</p></div></section><section class="question" data-answer="C"><h3>Question 3</h3><p>A developer needs a realistic Amazon SQS event to test a function on their own computer before the queue exists.</p>
+<p>Which command should the developer use?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. <code>sam deploy --guided</code></span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. <code>aws sqs receive-message</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. <code>sam local generate-event sqs receive-message</code></span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. <code>sam remote invoke</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The SAM CLI generates sample events in the format that the service sends. Deploying doesn&#x27;t create an event. Receiving a message needs an existing queue, and returns the SQS API&#x27;s format rather than Lambda&#x27;s. Remote invocation needs a deployed function.</p></div></section><section class="question" data-answer="B,E"><h3>Question 4</h3><p>An integration test sends a message to a queue, waits 5 seconds, and checks a DynamoDB table. It fails about once in ten builds, although the application works. Two builds sometimes run at the same time and use the same item ID.</p>
+<p>Which TWO changes make the test reliable? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. Remove the test from the pipeline</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. Use a unique item ID for each test run</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. Run the test against the production table</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Increase the function&#x27;s memory</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. Poll for the item until it appears or a time limit passes</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Unique data keeps parallel builds apart, and polling adapts to the time that asynchronous work takes. Without the test, real mistakes go unnoticed. Production data must not be used for tests. More memory might make the function faster, but neither cause goes away.</p></div></section><section class="question" data-answer="B"><h3>Question 5</h3><p>A team expects ten times the normal traffic during a sale. All unit and integration tests pass. The team wants to know whether the functions will be throttled.</p>
+<p>Which test should the team run?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. A contract test for the API</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. A load test in an environment that is configured like production</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. More unit tests with a higher coverage target</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. <code>sam local start-api</code> with several browser windows</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Throttling depends on concurrency and quotas, which only show under realistic traffic in AWS. A contract test checks formats. Unit tests never reach AWS. A local API has none of the service&#x27;s limits.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-guide.html">Testing serverless functions</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-functions.html">Test events in the Lambda console</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local-invoke.html">sam local invoke</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local-start-api.html">sam local start-api</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-remote-invoke.html">sam remote invoke</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html">DynamoDB Local</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-mock-integration.html">API Gateway mock integrations</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/test-state-isolation.html">Step Functions TestState</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/sfn-local.html">Step Functions Local</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>A local function calls AWS with the credentials on the computer, so the execution role is never tested. An integration test in AWS would show the problem. Local functions can call DynamoDB. The console isn&#x27;t needed for unit tests. A short timeout gives a timeout error, not a refused request.</p></div><div class="key"><h3>Question 2: A</h3><p>A mock integration returns the agreed response without any backend. The production API doesn&#x27;t have the new methods, and shouldn&#x27;t be used for tests. Empty functions are code to write, deploy and pay for. A cache needs a backend&#x27;s response first.</p></div><div class="key"><h3>Question 3: C</h3><p>The SAM CLI generates sample events in the format that the service sends. Deploying doesn&#x27;t create an event. Receiving a message needs an existing queue, and returns the SQS API&#x27;s format rather than Lambda&#x27;s. Remote invocation needs a deployed function.</p></div><div class="key"><h3>Question 4: B, E</h3><p>Unique data keeps parallel builds apart, and polling adapts to the time that asynchronous work takes. Without the test, real mistakes go unnoticed. Production data must not be used for tests. More memory might make the function faster, but neither cause goes away.</p></div><div class="key"><h3>Question 5: B</h3><p>Throttling depends on concurrency and quotas, which only show under realistic traffic in AWS. A contract test checks formats. Unit tests never reach AWS. A local API has none of the service&#x27;s limits.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

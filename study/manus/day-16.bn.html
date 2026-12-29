@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 16: AWS SAM, CloudFormation ও CDK</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-16">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-16.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-16.html" lang="en" data-lang="en">English</a><a href="day-16.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 16: AWS SAM, CloudFormation ও CDK</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>Infrastructure as code &quot;গত মাসে click করে বানিয়েছিলাম&quot;-কে এমন একটি ফাইলে বদলে দেয়, যা পর্যালোচনা করা, আবার চালানো ও ফিরিয়ে নেওয়া যায়। AWS এই ফাইল লেখার তিনটি উপায় দেয়, আর তিনটিই শেষে একটি CloudFormation stack হয়।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Read a CloudFormation template and name its sections"><span>একটি CloudFormation template পড়া ও তার section-গুলোর নাম বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Use parameters, mappings, conditions, outputs and intrinsic functions"><span>Parameter, mapping, condition, output ও intrinsic function ব্যবহার করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Preview a change with a change set or cdk diff"><span>Change set বা <code>cdk diff</code> দিয়ে পরিবর্তন আগে দেখে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Say what happens in a rollback, and how to handle drift"><span>Rollback-এ কী হয় ও drift কীভাবে সামলাবেন, বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Deploy a serverless application with AWS SAM"><span>AWS SAM দিয়ে একটি serverless application deploy করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain CDK constructs, synthesis and bootstrapping"><span>CDK construct, synthesis ও bootstrapping ব্যাখ্যা করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>তিনটি tool, একটি engine</h3>
+<div class="scroll"><table><thead><tr><th></th><th>CloudFormation</th><th>AWS SAM</th><th>AWS CDK</th></tr></thead><tbody><tr><td>যা লেখেন</td><td>YAML বা JSON</td><td>Serverless-এর জন্য ছোট YAML</td><td>Python, TypeScript, Java, C# বা Go</td></tr><tr><td>যা হয়</td><td>একটি stack</td><td>একটি <strong>transform</strong>-এর মাধ্যমে CloudFormation template</td><td><strong>Synthesis</strong>-এর মাধ্যমে CloudFormation template</td></tr><tr><td>যেখানে শক্তিশালী</td><td>পুরো নিয়ন্ত্রণ, প্রতিটি resource</td><td>Function, API, local testing</td><td>আসল ভাষায় loop, পুনর্ব্যবহার ও test</td></tr><tr><td>যা দিয়ে deploy করেন</td><td><code>aws cloudformation deploy</code></td><td><code>sam deploy</code></td><td><code>cdk deploy</code></td></tr></tbody></table></div>
+<h3>Template-এর অংশ</h3>
+<div class="scroll"><table><thead><tr><th>Section</th><th>উদ্দেশ্য</th><th>উদাহরণ</th></tr></thead><tbody><tr><td><code>Parameters</code></td><td>Deploy করার সময় দেওয়া মান</td><td>Stage-এর নাম</td></tr><tr><td><code>Mappings</code></td><td>মান খোঁজার একটি নির্দিষ্ট table</td><td>প্রতিটি stage-এর memory size</td></tr><tr><td><code>Conditions</code></td><td>শুধু সত্যি হলে কিছু তৈরি করা</td><td>শুধু production-এ একটি alarm</td></tr><tr><td><code>Transform</code></td><td>Macro, যেমন SAM</td><td><code>AWS::Serverless-2016-10-31</code></td></tr><tr><td><code>Resources</code></td><td>কী তৈরি হবে। <strong>একমাত্র বাধ্যতামূলক section।</strong></td><td>একটি table</td></tr><tr><td><code>Outputs</code></td><td>দেখানোর বা share করার মান</td><td>API-র address</td></tr></tbody></table></div>
+<p>যে function-গুলো সবচেয়ে বেশি দেখবেন:</p>
+<div class="scroll"><table><thead><tr><th>Function</th><th>যা ফেরত দেয়</th></tr></thead><tbody><tr><td><code>!Ref</code></td><td>একটি parameter-এর মান, বা resource-এর মূল identifier</td></tr><tr><td><code>!GetAtt Table.Arn</code></td><td>একটি resource-এর attribute</td></tr><tr><td><code>!Sub &quot;${Stage}-orders&quot;</code></td><td>মান বসানো text</td></tr><tr><td><code>!FindInMap [Sizes, !Ref Stage, Memory]</code></td><td>একটি mapping থেকে মান</td></tr><tr><td><code>!If [IsProd, 10, 1]</code></td><td>দুটি মানের একটি</td></tr><tr><td><code>!ImportValue</code></td><td>এমন output, যা অন্য একটি stack <strong>export</strong> করে, একই account ও Region-এ</td></tr></tbody></table></div>
+<p><code>!Ref</code> ও <code>!GetAtt</code> থেকে CloudFormation তৈরির ক্রম বুঝে নেয়। <strong><code>DependsOn</code></strong> ব্যবহার করুন শুধু যখন এমন নির্ভরতা আছে যা সে দেখতে পায় না। অন্য stack কোনো output import করলে, সেই output মোছা বা বদলানো যায় না।</p>
+<h3>নিরাপদ পরিবর্তন</h3>
+<p><strong>Change set</strong> হলো আগাম দৃশ্য। কী যোগ হবে, বদলাবে, সরবে বা <strong>replace হবে</strong>, তা দেখায়, আর execute না করা পর্যন্ত কিছুই বদলায় না।</p>
+<div class="scroll"><table><thead><tr><th>Update</th><th>যা ঘটে</th></tr></thead><tbody><tr><td>No interruption</td><td>কাজ চলতে চলতেই resource বদলায়</td></tr><tr><td>Some interruption</td><td>অল্প সময় ব্যবহার করা না-ও যেতে পারে</td></tr><tr><td><strong>Replacement</strong></td><td>CloudFormation নতুন ID-সহ নতুন resource তৈরি করে, তারপর পুরোনোটি মোছে। সুরক্ষিত না রাখলে <strong>পুরোনোটির ডেটা হারিয়ে যায়</strong>।</td></tr></tbody></table></div>
+<p>DynamoDB table-এর নাম বা key schema বদলানো মানে replacement। এই setting-গুলো রক্ষা করে:</p>
+<ul><li>Stack মুছলে বা template থেকে resource সরালে <strong><code>DeletionPolicy: Retain</code></strong> resource-টি রেখে দেয়। RDS-এর মতো snapshot সমর্থন করে এমন resource-এ <code>Snapshot</code> চলে।</li><li>Resource replace হলে <strong><code>UpdateReplacePolicy: Retain</code></strong> একই কাজ করে।</li><li><strong>Stack policy</strong> বেছে নেওয়া resource-এ update আটকায়।</li><li><strong>Termination protection</strong> পুরো stack মোছা ঠেকায়।</li></ul>
+<h3>Rollback ও drift</h3>
+<div class="flow"><div class="flow-row"><div>একটি update শুরু হয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>কোনো resource কি ব্যর্থ হয়?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>না: <code>UPDATE_COMPLETE</code></div><div>হ্যাঁ: CloudFormation শেষ কার্যকর অবস্থায় <strong>rollback</strong> করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Rollback কি কাজ করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <code>UPDATE_ROLLBACK_COMPLETE</code></div><div>না: <code>UPDATE_ROLLBACK_FAILED</code>। কারণ ঠিক করুন, তারপর <strong>continue update rollback</strong> চালান।</div></div></div>
+<ul><li>যে stack <strong>প্রথমবার</strong> তৈরিতেই ব্যর্থ, তার শেষ অবস্থা <code>ROLLBACK_COMPLETE</code>। সেটি শুধু মোছা যায়, তারপর আবার তৈরি করতে হয়।</li><li><strong>Drift</strong> মানে কেউ CloudFormation-এর বাইরে একটি resource বদলেছে। <strong>Drift detection</strong> পার্থক্য দেখায়। ঠিক করে না।</li><li>Drift ঠিক করতে resource আগের অবস্থায় নিন, বা পরিবর্তনটি template-এ লিখুন।</li></ul>
+<h3>AWS SAM</h3>
+<p>SAM ছোট resource type যোগ করে, যেমন <code>AWS::Serverless::Function</code>, <code>AWS::Serverless::Api</code> ও <code>AWS::Serverless::SimpleTable</code>। Event-সহ একটি function থেকে তৈরি হয় একটি function, একটি role, একটি permission ও একটি API।</p>
+<div class="scroll"><table><thead><tr><th>Command</th><th>যা করে</th></tr></thead><tbody><tr><td><code>sam init</code></td><td>একটি উদাহরণ থেকে project তৈরি করে</td></tr><tr><td><code>sam validate --lint</code></td><td>Template যাচাই করে</td></tr><tr><td><code>sam build</code></td><td>Dependency install করে ও package তৈরি করে</td></tr><tr><td><code>sam deploy --guided</code></td><td>প্রশ্ন করে, S3-তে upload করে, আর change set দিয়ে deploy করে</td></tr><tr><td><code>sam sync --watch</code></td><td><strong>Development</strong> stack দ্রুত update করে</td></tr><tr><td><code>sam logs --tail</code></td><td>Function-এর log অনুসরণ করে</td></tr></tbody></table></div>
+<ul><li><strong><code>Globals</code></strong>-এ থাকে সব function-এর সাধারণ setting, যেমন runtime ও timeout।</li><li><code>DynamoDBReadPolicy</code>-র মতো <strong>policy template</strong> এক লাইনে সীমিত permission দেয়।</li><li><code>sam deploy</code>-এর <strong><code>CAPABILITY_IAM</code></strong> লাগে, কারণ stack role তৈরি করে। এর মানে: &quot;আমি জানি এই template permission বদলায়।&quot;</li></ul>
+<h3>AWS CDK</h3>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th></tr></thead><tbody><tr><td>App, stack</td><td>আপনার program, আর একসঙ্গে deploy হয় এমন একটি unit</td></tr><tr><td><strong>Construct</strong></td><td>একটি building block</td></tr><tr><td><strong>L1</strong> (<code>CfnBucket</code>)</td><td>হুবহু একটি CloudFormation resource, প্রতিটি খুঁটিনাটি হাতে লেখা</td></tr><tr><td><strong>L2</strong> (<code>Bucket</code>)</td><td>যুক্তিসঙ্গত default ও helper-সহ একটি resource, যেমন <code>table.grant_read_data(function)</code></td></tr><tr><td><strong>L3</strong> (pattern)</td><td>এক উদ্দেশ্যে কয়েকটি resource, যেমন load balancer-সহ একটি Fargate service</td></tr><tr><td><code>cdk synth</code></td><td>CloudFormation template লেখে</td></tr><tr><td><code>cdk diff</code></td><td>আপনার code-কে deploy করা stack-এর সঙ্গে তুলনা করে</td></tr><tr><td><code>cdk bootstrap</code></td><td>একটি account ও Region <strong>একবার</strong> প্রস্তুত করে: ফাইলের জন্য bucket, একটি ECR repository ও কিছু role</td></tr></tbody></table></div>
+<p>Account বা Region নতুন হলে <code>cdk deploy</code> bootstrapping নিয়ে একটি message দিয়ে ব্যর্থ হয়।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Preview changes before applying them&quot;</td><td>Change set, বা <code>cdk diff</code></td></tr><tr><td>&quot;Someone changed it in the console&quot;</td><td>Drift detection</td></tr><tr><td>&quot;Keep the database when the stack is deleted&quot;</td><td><code>DeletionPolicy: Retain</code></td></tr><tr><td>&quot;Different values for each environment&quot;</td><td>Parameter ও mapping</td></tr><tr><td>&quot;Share a VPC ID with other stacks&quot;</td><td><code>Export</code> ও <code>!ImportValue</code></td></tr><tr><td>&quot;<code>UPDATE_ROLLBACK_FAILED</code>&quot;</td><td>কারণ ঠিক করুন, rollback চালিয়ে যান</td></tr><tr><td>&quot;Infrastructure in a programming language&quot;</td><td>CDK</td></tr><tr><td>&quot;Simplest template for functions and an API&quot;</td><td>SAM</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: drift detection resource ঠিক করে দেয়।</strong> এটি শুধু জানায়।</li><li><strong>ফাঁদ: production-এর জন্য <code>sam sync</code>।</strong> Code পরিবর্তনে এটি change set বাদ দেয়। <code>sam deploy</code>-সহ একটি pipeline ব্যবহার করুন।</li><li><strong>ফাঁদ: <code>NoEcho</code>-সহ parameter-এ password।</strong> Console-এ লুকানো থাকে, কিন্তু Secrets Manager-এর dynamic reference বেশি ভালো।</li><li><strong>ফাঁদ: <code>cdk deploy</code> CloudFormation এড়িয়ে যায়।</strong> এটি অন্য সবার মতোই একটি stack তৈরি করে।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>প্রথম সপ্তাহের notes API-কে একটি template-এ বদলাবেন। এই মাত্রায় খরচ প্রায় শূন্য।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as template.yaml:"><span>এটি <code>template.yaml</code> নামে সেভ করুন:</span></label></li></ul>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+
+Mappings:
+  Sizes:
+    dev: { Memory: 128 }
+    prod: { Memory: 256 }
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+
+Resources:
+  Notes:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: noteId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+        - { AttributeName: noteId, KeyType: RANGE }
+
+  CreateNote:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.13
+      MemorySize: !FindInMap [Sizes, !Ref Stage, Memory]
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Notes
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref Notes
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            Path: /notes
+            Method: post
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IsProd
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref CreateNote }
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  Url:
+    Value: !Sub &quot;https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/notes&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Put app.py from Day 15 in the folder src. Anyone with the address can call this API, so keep it private and delete it after the lab."><span>দিন 15-এর <code>app.py</code> রাখুন <code>src</code> folder-এ। Address জানে এমন যে কেউ এই API call করতে পারে, তাই গোপন রাখুন এবং ল্যাবের পরে মুছুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Deploy it to development, and look at the change set before you confirm. sam build needs the same Python version as the template. If you have another one, add --use-container, which needs Docker."><span>Development-এ deploy করুন, আর নিশ্চিত করার আগে change set দেখুন। <code>sam build</code>-এর জন্য template-এর একই Python version লাগে। অন্য version থাকলে <code>--use-container</code> যোগ করুন, যার জন্য Docker লাগে।</span></label></li></ul>
+<pre><code>sam validate --lint
+sam build
+sam deploy --stack-name dva-notes-dev --resolve-s3 \
+  --capabilities CAPABILITY_IAM --confirm-changeset</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Send a note to the address in Outputs:"><span><code>Outputs</code>-এর address-এ একটি note পাঠান:</span></label></li></ul>
+<pre><code>curl -s -X POST &quot;YOUR_URL&quot; -d &#x27;{&quot;text&quot;: &quot;revise SAM&quot;}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Make a safe change: set the memory for dev to 256. Build, deploy, and read the change set. The function shows Modify with replacement False."><span>একটি নিরাপদ পরিবর্তন করুন: <code>dev</code>-এর memory 256 করুন। Build ও deploy করে change set পড়ুন। Function-এ দেখা যাবে <code>Modify</code>, replacement <code>False</code>।</span></label></li><li class="task"><label><input type="checkbox" data-key="Now plan a dangerous change: rename the key noteId in the table. Deploy, read Replacement: True, and answer no."><span>এবার একটি বিপজ্জনক পরিবর্তন ভাবুন: table-এর <code>noteId</code> key-র নাম বদলান। Deploy করুন, <code>Replacement: True</code> পড়ুন, আর <strong>উত্তর দিন no</strong>।</span></label></li><li class="task"><label><input type="checkbox" data-key="Change the function&#x27;s timeout in the console. Then detect the drift:"><span>Console-এ function-এর timeout বদলান। তারপর drift খুঁজুন:</span></label></li></ul>
+<pre><code>aws cloudformation detect-stack-drift --stack-name dva-notes-dev
+aws cloudformation describe-stack-resource-drifts --stack-name dva-notes-dev \
+  --stack-resource-drift-status-filters MODIFIED \
+  --query &quot;StackResourceDrifts[].[LogicalResourceId, PropertyDifferences]&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Clean up with sam delete --stack-name dva-notes-dev."><span><code>sam delete --stack-name dva-notes-dev</code> দিয়ে পরিষ্কার করুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Template-এর কোন section বাধ্যতামূলক?</span><span class="back"><code>Resources</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Change set কী করে?</span><span class="back">Stack update আগাম দেখায়, আর execute না করা পর্যন্ত কিছু বদলায় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Replacement মানে কী?</span><span class="back">নতুন ID-সহ নতুন resource তৈরি হয়, আর পুরোনোটি মোছা হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Stack মুছলেও কোন attribute resource রেখে দেয়?</span><span class="back"><code>DeletionPolicy: Retain</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Drift detection কী খুঁজে পায়?</span><span class="back">CloudFormation-এর বাইরে করা পরিবর্তন। ঠিক করে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">তৈরিতে ব্যর্থ হয়ে <code>ROLLBACK_COMPLETE</code>-এ থাকা stack নিয়ে কী করবেন?</span><span class="back">মুছবেন, তারপর আবার তৈরি করবেন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Stack-গুলো কীভাবে মান share করে?</span><span class="back">একটি output export করে, অন্যটি <code>Fn::ImportValue</code> ব্যবহার করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কী SAM template-কে CloudFormation-এ বদলায়?</span><span class="back"><code>AWS::Serverless-2016-10-31</code> transform।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>cdk synth</code> কী করে?</span><span class="back">CloudFormation template লেখে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>cdk bootstrap</code> কী তৈরি করে?</span><span class="back">একটি bucket, একটি ECR repository ও CDK-র দরকারি role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">L2 construct কী?</span><span class="back">যুক্তিসঙ্গত default ও helper method-সহ একটি resource।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Deployment-এ <code>CAPABILITY_IAM</code> কেন লাগে?</span><span class="back">Template IAM resource তৈরি করতে পারে, তা নিশ্চিত করতে।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একজন developer একটি production CloudFormation stack-এর DynamoDB table বদলাতে চান। Table-টি replace হবে কি না, তা আগে থেকেই জানতে হবে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Stack-এ drift detection চালানো</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. একটি change set তৈরি করে replacement কলাম দেখা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. পরিবর্তনটি deploy করা, আর ডেটা না থাকলে rollback করা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Table-এর নামসহ একটি output যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>কিছু বদলানোর আগেই change set প্রতিটি কাজ দেখায়, replacement-সহ। Drift detection এখনকার resource-কে এখনকার template-এর সঙ্গে তুলনা করে, পরিকল্পিত পরিবর্তনের কথা কিছুই জানে না। Replacement-এর পরে rollback হারানো ডেটা ফেরায় না। Output শুধু একটি মান দেখায়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 2</h3><p>একটি company প্রায়ই test stack মোছে। একটি stack ভুল করে তার DynamoDB table-সহ মোছা হয়েছে। ভবিষ্যতে stack মুছলেও এই table-টি টিকে থাকতে হবে।</p>
+<p>Table-এর সংজ্ঞায় developer-এর কী যোগ করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>DependsOn</code></span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. এমন একটি condition, যা শুধু production-এ সত্যি</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>UpdateReplacePolicy: Delete</code></span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. <code>DeletionPolicy: Retain</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>এই policy থাকলে stack মুছলেও CloudFormation table-টি account-এ রেখে দেয়। Dependency শুধু ক্রমে প্রভাব ফেলে। Condition ঠিক করে একটি resource তৈরি হবে কি না। তৃতীয় option-টি update-এর সময় replacement নিয়ে, আর তা ডেটা রাখত না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 3</h3><p>একটি stack update ব্যর্থ হয়, কারণ একটি security group-এ এমন rule আছে যা template-এ নেই। Team সন্দেহ করছে, কেউ হাতে বদলেছে।</p>
+<p>Stack-এর এমন সব পার্থক্য খুঁজে পাওয়ার সবচেয়ে ভালো (BEST) উপায় কী?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Drift detection চালানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Stack মুছে আবার তৈরি করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Termination protection চালু করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. দুটি change set তুলনা করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Drift detection আসল resource-গুলোকে template-এর সঙ্গে তুলনা করে পার্থক্যের তালিকা দেয়। Stack মুছলে service বন্ধ হয় ও প্রমাণ হারিয়ে যায়। Termination protection শুধু মোছা ঠেকায়। Change set template ও parameter তুলনা করে, হাতে করা পরিবর্তন নয়।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একজন developer একটি AWS Region-এ প্রথমবার <code>cdk deploy</code> চালান। এটি ব্যর্থ হয় ও জানায় যে environment প্রস্তুত করতে হবে। একই application অন্য Region-এ সমস্যা ছাড়াই deploy হয়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. অন্য output folder দিয়ে <code>cdk synth</code> চালানো</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. সব L2 construct-এর বদলে L1 construct বসানো</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Account ও নতুন Region-এর জন্য <code>cdk bootstrap</code> চালানো</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. CloudFormation console-এ stack-টি তৈরি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Bootstrapping প্রতিটি account ও Region-এ একবার করে CDK-র দরকারি bucket, repository ও role তৈরি করে। Synthesis শুধু template লেখে। Construct-এর level-এ কিছু যায় আসে না। Console-এ stack তৈরি করলে অনুপস্থিত resource-গুলো আসত না।</p></div></section><section class="question" data-answer="B,E"><h3>প্রশ্ন 5</h3><p>একজন developer-কে যতটা সম্ভব কম লাইনে তিনটি Lambda function, একটি HTTP API ও একটি DynamoDB table বর্ণনা করতে হবে। সব function একই runtime ও timeout ব্যবহার করে, আর প্রতিটি শুধু table পড়তে পারবে।</p>
+<p>AWS SAM-এর কোন দুটি feature সাহায্য করে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. একটি stack policy</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. <code>Globals</code> section</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. <code>sam sync</code></span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Nested stack</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Policy template, যেমন <code>DynamoDBReadPolicy</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>সাধারণ setting এক জায়গায় থাকে, আর policy template এক লাইনে সীমিত permission দেয়। Stack policy update-এর সময় resource রক্ষা করে। Sync command development দ্রুত করে, template ছোট করে না। Nested stack বড় template ভাগ করে ও ফাইল বাড়ায়।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change sets</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-update-behaviors.html">Update behaviours</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html">DeletionPolicy</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift detection</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html">Continue rolling back an update</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-exports.html">Stack exports</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-policy-templates.html">SAM policy templates</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-sync.html">sam sync</a></li><li><a href="https://docs.aws.amazon.com/cdk/v2/guide/constructs.html">CDK constructs</a></li><li><a href="https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping.html">CDK bootstrapping</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>কিছু বদলানোর আগেই change set প্রতিটি কাজ দেখায়, replacement-সহ। Drift detection এখনকার resource-কে এখনকার template-এর সঙ্গে তুলনা করে, পরিকল্পিত পরিবর্তনের কথা কিছুই জানে না। Replacement-এর পরে rollback হারানো ডেটা ফেরায় না। Output শুধু একটি মান দেখায়।</p></div><div class="key"><h3>প্রশ্ন 2: D</h3><p>এই policy থাকলে stack মুছলেও CloudFormation table-টি account-এ রেখে দেয়। Dependency শুধু ক্রমে প্রভাব ফেলে। Condition ঠিক করে একটি resource তৈরি হবে কি না। তৃতীয় option-টি update-এর সময় replacement নিয়ে, আর তা ডেটা রাখত না।</p></div><div class="key"><h3>প্রশ্ন 3: A</h3><p>Drift detection আসল resource-গুলোকে template-এর সঙ্গে তুলনা করে পার্থক্যের তালিকা দেয়। Stack মুছলে service বন্ধ হয় ও প্রমাণ হারিয়ে যায়। Termination protection শুধু মোছা ঠেকায়। Change set template ও parameter তুলনা করে, হাতে করা পরিবর্তন নয়।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>Bootstrapping প্রতিটি account ও Region-এ একবার করে CDK-র দরকারি bucket, repository ও role তৈরি করে। Synthesis শুধু template লেখে। Construct-এর level-এ কিছু যায় আসে না। Console-এ stack তৈরি করলে অনুপস্থিত resource-গুলো আসত না।</p></div><div class="key"><h3>প্রশ্ন 5: B, E</h3><p>সাধারণ setting এক জায়গায় থাকে, আর policy template এক লাইনে সীমিত permission দেয়। Stack policy update-এর সময় resource রক্ষা করে। Sync command development দ্রুত করে, template ছোট করে না। Nested stack বড় template ভাগ করে ও ফাইল বাড়ায়।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

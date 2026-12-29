@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 20: Testing strategies and AI-generated tests</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="gemini/day-20">
+<header><a href="../index.html#gemini">All lessons</a><a href="day-20.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-20.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-20.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini track</p><h1>Day 20: Testing strategies and AI-generated tests</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>An AI tool can write fifty tests in a minute. All fifty may pass, and still check nothing that matters. This day is about knowing what a good test is, so that you can let a tool write it and still trust it.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Draw the testing pyramid for a serverless application</span></label></li><li class="task"><label><input type="checkbox"><span>Decide what to mock, and what to test in AWS</span></label></li><li class="task"><label><input type="checkbox"><span>Create a mock integration in API Gateway</span></label></li><li class="task"><label><input type="checkbox"><span>Use the SAM CLI for local and remote tests</span></label></li><li class="task"><label><input type="checkbox"><span>Let an AI tool write tests, and check their quality</span></label></li><li class="task"><label><input type="checkbox"><span>Automate regression tests in a pipeline</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>The pyramid for serverless applications</h3>
+<div class="scroll"><table><thead><tr><th>Level</th><th>Number</th><th>Checks</th><th>Where</th></tr></thead><tbody><tr><td><strong>End-to-end</strong> (top)</td><td>Few</td><td>The path of a user through the whole system</td><td>Deployed test stack</td></tr><tr><td><strong>Integration</strong> (middle)</td><td>More than usual</td><td>Permissions, events, queries, configuration</td><td><strong>Real AWS services</strong> in a test stack</td></tr><tr><td><strong>Contract</strong> (beside it)</td><td>One for each interface</td><td>The format of requests and events</td><td>In the build</td></tr><tr><td><strong>Unit</strong> (base)</td><td>Many</td><td>Your own logic</td><td>On your computer</td></tr></tbody></table></div>
+<p>In a serverless application, much of the logic is <strong>configuration</strong>: who may call whom, which event starts what. That&#x27;s why the middle is wider than in a classic application. AWS recommends testing against real services in the cloud whenever that is practical.</p>
+<h3>What do I mock?</h3>
+<div class="flow"><div class="flow-row"><div>What do you want to check?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>My logic:</strong> mock AWS, run on the computer</div><div><strong>The connection between services:</strong> don&#x27;t mock, use a test stack</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Is the other side <strong>not ready</strong>, or does it cost money for each call?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: use a mock, and add a contract test</div><div>No: use the real one</div></div></div>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>Replaces</th></tr></thead><tbody><tr><td>Stubber, moto, <code>aws-sdk-client-mock</code></td><td>The AWS SDK in unit tests</td></tr><tr><td>DynamoDB Local</td><td>DynamoDB, for queries</td></tr><tr><td><strong>API Gateway mock integration</strong></td><td>A backend that isn&#x27;t ready</td></tr><tr><td><code>sam local</code></td><td>The Lambda runtime, inside Docker</td></tr><tr><td>Step Functions <code>TestState</code></td><td>A whole workflow, when you want to check one state</td></tr></tbody></table></div>
+<h3>API Gateway mock integrations</h3>
+<p>A <strong>REST API</strong> can answer without any backend. This is useful for client developers, for CORS preflight requests, and for a maintenance message.</p>
+<pre><code>/orders/{id}:
+  get:
+    responses:
+      &quot;200&quot;:
+        description: A sample order
+        content: {}
+    x-amazon-apigateway-integration:
+      type: mock
+      requestTemplates:
+        application/json: &#x27;{&quot;statusCode&quot;: 200}&#x27;
+      responses:
+        default:
+          statusCode: &quot;200&quot;
+          responseTemplates:
+            application/json: &#x27;{&quot;id&quot;: &quot;$input.params(&#x27;&#x27;id&#x27;&#x27;)&quot;, &quot;status&quot;: &quot;SENT&quot;}&#x27;</code></pre>
+<ul><li>The <strong>request template</strong> must return a <code>statusCode</code>. It chooses which response is sent.</li><li>The <strong>response template</strong> holds the sample answer.</li><li>HTTP APIs don&#x27;t have mock integrations.</li></ul>
+<h3>Contract tests</h3>
+<p>The producer and the consumer share a description of the format, such as an OpenAPI file or a JSON Schema. Each side tests against it in its own build. So a renamed field fails in a build, not at a customer&#x27;s.</p>
+<p>For events, the <strong>EventBridge schema registry</strong> can store the schemas. Adding an optional field is safe. Removing or renaming a field needs a new version.</p>
+<h3>Tests from an AI tool</h3>
+<div class="scroll"><table><thead><tr><th>Task</th><th>How AI helps</th><th>Your check</th></tr></thead><tbody><tr><td>Unit tests</td><td>Writes cases, also for limits and errors</td><td>Does the test <strong>fail</strong> when the code is wrong?</td></tr><tr><td>Integration tests</td><td>Writes set-up, test and clean-up</td><td>Does it use a test stack, never production?</td></tr><tr><td>Coverage</td><td>Finds lines without a test</td><td>Do the new tests check results?</td></tr><tr><td>Failed builds</td><td>Summarises the log and suggests a cause</td><td>Is the cause right, or was only the test changed?</td></tr><tr><td>Regression</td><td>Writes a test for a corrected mistake</td><td>Did it fail <strong>before</strong> the correction?</td></tr></tbody></table></div>
+<p><strong>Kiro</strong> can derive tests from the acceptance criteria in a spec, and a <strong>hook</strong> can start the tests after each saved file. Older material uses <strong>Amazon Q Developer</strong> for the same purpose. AWS ends support for its IDE plugins on 30 April 2027.</p>
+<p>Typical weaknesses of generated tests:</p>
+<ul><li>They describe what the code <strong>does</strong>, including its mistakes, not what it <strong>should do</strong>. So give the tool the requirement, not only the code.</li><li>They mock so much that only the mock is tested.</li><li>They have no assertion that matters, for example only &quot;is not empty&quot;.</li><li>They contain realistic personal data. Use invented data.</li></ul>
+<h3>Regression tests in the pipeline</h3>
+<div class="flow"><div class="flow-row"><div><strong>Every commit:</strong> unit and contract tests in CodeBuild, within minutes</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>After the merge:</strong> deploy a test stack, then run integration tests</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>During the release:</strong> a <code>BeforeAllowTraffic</code> hook checks the new version</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Every night:</strong> end-to-end and load tests</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Something breaks in production? First write a test that <strong>shows the mistake</strong>, then correct it</div></div></div>
+<p>A test that sometimes fails must be repaired or removed. If people get used to red builds, the pipeline protects nobody.</p>
+<h3>CLI cheat sheet</h3>
+<div class="scroll"><table><thead><tr><th>Goal</th><th>Command</th></tr></thead><tbody><tr><td>Create a sample event</td><td><code>sam local generate-event s3 put &gt; event.json</code></td></tr><tr><td>Run a function once</td><td><code>sam local invoke Orders -e event.json</code></td></tr><tr><td>Serve the API</td><td><code>sam local start-api</code></td></tr><tr><td>Endpoint for automated tests</td><td><code>sam local start-lambda</code></td></tr><tr><td>Set variables</td><td><code>sam local invoke Orders --env-vars env.json</code></td></tr><tr><td>Attach a debugger</td><td><code>sam local invoke Orders -d 5858</code></td></tr><tr><td>Invoke in AWS</td><td><code>sam remote invoke Orders --stack-name dev --event-file event.json</code></td></tr><tr><td>Send changes quickly</td><td><code>sam sync --watch --stack-name dev</code></td></tr><tr><td>Follow the log</td><td><code>sam logs --stack-name dev --tail</code></td></tr><tr><td>Check a REST API method without deploying it</td><td><code>aws apigateway test-invoke-method</code></td></tr><tr><td>Test a workflow state</td><td><code>aws stepfunctions test-state</code></td></tr></tbody></table></div></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Clients need the API before the backend exists&quot;</td><td>Mock integration</td></tr><tr><td>&quot;Verify that the function can write to the table&quot;</td><td>Integration test in AWS</td></tr><tr><td>&quot;Consumers broke after a field was renamed&quot;</td><td>Contract test</td></tr><tr><td>&quot;Generate unit tests quickly&quot;</td><td>An AI coding tool, then a review</td></tr><tr><td>&quot;Run tests automatically when a file is saved&quot;</td><td>A Kiro hook</td></tr><tr><td>&quot;Make sure that a mistake never returns&quot;</td><td>Regression test in the pipeline</td></tr></tbody></table></div>
+<ul><li><strong>Trap: <code>sam local</code> checks the function&#x27;s IAM role.</strong> It uses your credentials.</li><li><strong>Trap: a mock integration in an HTTP API.</strong> Only REST APIs have it.</li><li><strong>Trap: AI-generated tests prove that the code is right.</strong> They may repeat its mistakes.</li><li><strong>Trap: test only with <code>sam local</code>, because the cloud costs money.</strong> Permissions and events can&#x27;t be checked that way.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You will find out whether tests are any good, by breaking the code on purpose. This runs on your computer and costs nothing.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>discount.py</code>. The <strong>requirement</strong> is: orders of AUD 100 or more get 10% off, prices never fall below zero, and negative totals are refused.</span></label></li></ul>
+<pre><code>def price(total):
+    if total &lt; 0:
+        raise ValueError(&quot;total must not be negative&quot;)
+    if total &gt; 100:
+        return round(total * 0.9, 2)
+    return total</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>A tool that only saw the code wrote these tests. Save them as <code>test_generated.py</code>, and run them with <code>pytest</code>. They all pass:</span></label></li></ul>
+<pre><code>from discount import price
+
+
+def test_small_order():
+    assert price(50) == 50
+
+
+def test_boundary():
+    assert price(100) == 100
+
+
+def test_large_order():
+    assert price(200) is not None</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Compare them with the requirement. One test <strong>confirms a mistake</strong>, and one checks almost nothing. Which are they?</span></label></li><li class="task"><label><input type="checkbox"><span>Save better tests as <code>test_requirement.py</code>. They come from the requirement:</span></label></li></ul>
+<pre><code>import pytest
+
+from discount import price
+
+
+@pytest.mark.parametrize(&quot;total, expected&quot;, [
+    (0, 0),
+    (99.99, 99.99),
+    (100, 90),
+    (200, 180),
+])
+def test_discount_from_100(total, expected):
+    assert price(total) == expected
+
+
+def test_refuses_negative_total():
+    with pytest.raises(ValueError):
+        price(-1)</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Run them. <code>test_discount_from_100</code> fails for 100. Correct the code with <code>&gt;=</code>, and delete the wrong generated test.</span></label></li><li class="task"><label><input type="checkbox"><span>Save this as <code>mutate.py</code>. It breaks the code in small ways and checks that your tests notice:</span></label></li></ul>
+<pre><code>import pathlib
+import subprocess
+import sys
+
+FILE = pathlib.Path(&quot;discount.py&quot;)
+CHANGES = [(&quot;&gt;= 100&quot;, &quot;&gt; 100&quot;), (&quot;0.9&quot;, &quot;0.8&quot;), (&quot;total &lt; 0&quot;, &quot;total &lt; -5&quot;)]
+original = FILE.read_text()
+
+try:
+    for old, new in CHANGES:
+        assert old in original, f&quot;{old} not found&quot;
+        FILE.write_text(original.replace(old, new))
+        run = subprocess.run([sys.executable, &quot;-B&quot;, &quot;-m&quot;, &quot;pytest&quot;, &quot;-q&quot;, *sys.argv[1:]], capture_output=True)
+        print(f&quot;{old} -&gt; {new}:&quot;, &quot;noticed&quot; if run.returncode == 1 else &quot;NOT NOTICED&quot;)
+finally:
+    FILE.write_text(original)</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Run <code>python mutate.py test_requirement.py</code>. All three changes are noticed. Then write a file with only the test for 200 that says <code>is not None</code>, and compare.</span></label></li><li class="task"><label><input type="checkbox"><span>Optional: ask an AI coding tool for tests of a function of your own. Give it the requirement, and then use the same check.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the folder.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which level of the pyramid has the most tests?</span><span class="back">Unit tests.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why do serverless applications need many integration tests?</span><span class="back">Much of their logic is configuration, such as permissions and events.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which API type supports mock integrations?</span><span class="back">REST APIs.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What must the request template of a mock integration return?</span><span class="back">A <code>statusCode</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a contract test prevent?</span><span class="back">That a changed format breaks a consumer.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>sam local start-lambda</code> give?</span><span class="back">A local Lambda endpoint for automated tests.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>sam remote invoke</code> test?</span><span class="back">The function that is deployed in AWS.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the main risk of tests written from the code alone?</span><span class="back">They confirm the code&#x27;s mistakes.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you check the quality of a test?</span><span class="back">Break the code, and see whether the test fails.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When do you write a regression test?</span><span class="back">Before you correct the mistake, so that you see it fail.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can start tests in Kiro after saving a file?</span><span class="back">A hook.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which hook checks a new Lambda version before users reach it?</span><span class="back"><code>BeforeAllowTraffic</code></span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>After each release, a Lambda function fails because its role lacks a permission or its event source is configured wrongly. All unit tests pass each time.</p>
+<p>What should the team add to the pipeline?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. More unit tests with mocks</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. A higher coverage target</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Integration tests against a deployed test stack</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Tests with <code>sam local invoke</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Permissions and event sources exist only in AWS, so only a test there can check them. Mocks replace exactly the part that fails. Coverage measures executed lines, not configuration. A local run uses the developer&#x27;s or the build&#x27;s credentials, not the function&#x27;s role.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>An AI tool writes tests for an existing function. All pass at once. Later, customers find a wrong calculation that one of the tests describes as correct.</p>
+<p>What would have prevented this MOST effectively?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Tests that are based on the requirements, and a review of the expected values</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A larger number of generated tests</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A faster build machine</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Running the same tests twice</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Tests derived from the code repeat its mistakes. Only the requirement says which result is right. More tests of the same kind repeat the same mistake. The speed and the number of runs don&#x27;t change what a test expects.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>A developer adds a mock integration to a REST API in API Gateway. Each call returns an internal server error, although the response template contains valid JSON.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The Lambda function&#x27;s timeout is too short</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The API needs a usage plan</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The mock integration must be deployed in a VPC</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The request template doesn&#x27;t return a <code>statusCode</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A mock integration uses the status code from the request template to choose the response. Without it, API Gateway can&#x27;t find one. No Lambda function is involved. A usage plan limits clients, and a missing key gives another error. A mock has no connection to a VPC.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>Two teams own an order service and a shipping service. The order team renames a field in its event, and shipping stops. Both teams&#x27; own tests passed.</p>
+<p>Which measure finds this earliest?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. A load test each month</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. A contract test in the order service&#x27;s build against the shared schema</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. An alarm on the shipping queue&#x27;s length</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. A manual check after each release</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The contract test fails in the build, before the change is released. A load test checks traffic, not formats. The alarm goes off only after customers are affected. A manual check comes late, and is easy to forget.</p></div></section><section class="question" data-answer="A,D"><h3>Question 5</h3><p>A team has corrected a serious mistake. It wants to be sure that this mistake never reaches production again, without manual work.</p>
+<p>Which TWO steps are needed? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Write a test that fails with the old code and passes with the new code</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Write the mistake down in the wiki</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Increase the function&#x27;s memory</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Run the test in CodeBuild on each commit, and stop the pipeline if it fails</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Turn off automatic deployments</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The test proves that it recognises the mistake, and the pipeline runs it without anybody remembering. A wiki page depends on people reading it. Memory has nothing to do with a mistake in the logic. Without automatic deployments, there is more manual work, not less.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-guide.html">Testing serverless functions</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-mock-integration.html">Mock integrations</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local-invoke.html">sam local invoke</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-using-automated-tests.html">Automated tests with AWS SAM</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-remote-invoke.html">sam remote invoke</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/test-state-isolation.html">Step Functions TestState</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-schema.html">EventBridge schemas</a></li><li><a href="https://kiro.dev/docs/hooks/">Kiro hooks</a></li><li><a href="https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/what-is.html">Amazon Q Developer</a></li><li><a href="https://docs.aws.amazon.com/aws-certification/latest/developer-associate-03/developer-associate-03-domain3.html">DVA-C03 Domain 3: testing and deployment</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>Permissions and event sources exist only in AWS, so only a test there can check them. Mocks replace exactly the part that fails. Coverage measures executed lines, not configuration. A local run uses the developer&#x27;s or the build&#x27;s credentials, not the function&#x27;s role.</p></div><div class="key"><h3>Question 2: A</h3><p>Tests derived from the code repeat its mistakes. Only the requirement says which result is right. More tests of the same kind repeat the same mistake. The speed and the number of runs don&#x27;t change what a test expects.</p></div><div class="key"><h3>Question 3: D</h3><p>A mock integration uses the status code from the request template to choose the response. Without it, API Gateway can&#x27;t find one. No Lambda function is involved. A usage plan limits clients, and a missing key gives another error. A mock has no connection to a VPC.</p></div><div class="key"><h3>Question 4: B</h3><p>The contract test fails in the build, before the change is released. A load test checks traffic, not formats. The alarm goes off only after customers are affected. A manual check comes late, and is easy to forget.</p></div><div class="key"><h3>Question 5: A, D</h3><p>The test proves that it recognises the mistake, and the pipeline runs it without anybody remembering. A wiki page depends on people reading it. Memory has nothing to do with a mistake in the logic. Without automatic deployments, there is more manual work, not less.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

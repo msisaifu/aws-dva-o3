@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 12: VPC and private connectivity for developers</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-12">
+<header><a href="../index.html#manus">All lessons</a><a href="day-12.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-12.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-12.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 12: VPC and private connectivity for developers</h1>
+<p><strong>Domain:</strong> Security (26%)</p>
+<p>Developers rarely design networks, and the exam doesn&#x27;t ask you to. It asks why a function in a VPC suddenly times out, and how to reach an AWS service without the internet. Both come down to one question: which path does the packet take?</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain what makes a subnet public or private</span></label></li><li class="task"><label><input type="checkbox"><span>Compare security groups with network ACLs</span></label></li><li class="task"><label><input type="checkbox"><span>Say what changes when a Lambda function joins a VPC</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between a gateway endpoint, an interface endpoint and a NAT gateway</span></label></li><li class="task"><label><input type="checkbox"><span>Trace the path from a function to DynamoDB, S3, Secrets Manager and Amazon Bedrock</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Subnets and routes</h3>
+<p>A <strong>VPC</strong> is your private network in one Region. A <strong>subnet</strong> is a part of it in one Availability Zone. A <strong>route table</strong> decides where traffic goes next.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Public subnet</th><th>Private subnet</th></tr></thead><tbody><tr><td>Route to the internet</td><td>To an <strong>internet gateway</strong></td><td>None, or through a <strong>NAT gateway</strong></td></tr><tr><td>Reached from the internet</td><td>Yes, if the resource has a public IP address and its security group allows it</td><td>No</td></tr><tr><td>Typical contents</td><td>Load balancers, NAT gateways</td><td>Functions, containers, databases</td></tr></tbody></table></div>
+<p>The route makes the difference, not the name. A <strong>NAT gateway</strong> sits in a public subnet and lets private resources open connections <strong>out</strong>, never the other way. It costs money for each hour and each gigabyte.</p>
+<h3>Security groups and network ACLs</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Security group</th><th>Network ACL</th></tr></thead><tbody><tr><td>Protects</td><td>A network interface: instance, function, database</td><td>A whole subnet</td></tr><tr><td>State</td><td><strong>Stateful</strong>: the reply is allowed automatically</td><td><strong>Stateless</strong>: allow the reply yourself</td></tr><tr><td>Rules</td><td>Allow only</td><td>Allow and <strong>deny</strong></td></tr><tr><td>Order</td><td>All rules together</td><td>Lowest number first, and the first match wins</td></tr><tr><td>Use it to</td><td>Say who may talk to whom</td><td>Block an address range</td></tr></tbody></table></div>
+<p>A security group can name <strong>another security group</strong> as its source. For a database, allow port 5432 from the function&#x27;s security group. That keeps working when addresses change.</p>
+<h3>Lambda in a VPC</h3>
+<p>By default, a function runs in a network that AWS manages. It can reach the internet and public AWS endpoints, but <strong>not</strong> private resources in your VPC.</p>
+<p>When you attach it to your VPC:</p>
+<ul><li>Lambda creates network interfaces in the subnets that you choose. The role needs <code>ec2:CreateNetworkInterface</code> and related permissions, which <strong><code>AWSLambdaVPCAccessExecutionRole</code></strong> contains.</li><li>The function can now reach private resources, such as an RDS database.</li><li>All its traffic follows <strong>your</strong> routes. It <strong>loses internet access</strong>, unless there is a NAT gateway.</li><li>A <strong>public subnet doesn&#x27;t help</strong>: the function never gets a public IP address.</li></ul>
+<div class="flow"><div class="flow-row"><div>Does the function need a <strong>private resource</strong> in your VPC?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: don&#x27;t attach it</div><div>Yes: attach it to <strong>private subnets</strong> in at least 2 Availability Zones</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does it also call AWS services?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>S3 or DynamoDB: <strong>gateway endpoint</strong></div><div>Others: <strong>interface endpoint</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does it call an API on the internet?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>NAT gateway</strong></div><div>No: you&#x27;re finished</div></div></div>
+<h3>VPC endpoints</h3>
+<p>A VPC endpoint is a private door to an AWS service. No internet gateway, NAT gateway or public address is needed.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Gateway endpoint</th><th>Interface endpoint</th></tr></thead><tbody><tr><td>Services</td><td><strong>S3 and DynamoDB only</strong></td><td>Most services, including S3 and DynamoDB</td></tr><tr><td>How it works</td><td>An entry in the route table</td><td>A network interface with a private IP address, using <strong>AWS PrivateLink</strong></td></tr><tr><td>Security group</td><td>None on the endpoint</td><td>Yes: allow HTTPS (443) from the callers</td></tr><tr><td>Cost</td><td>No additional charge</td><td>For each hour and gigabyte</td></tr><tr><td>From on-premises or a peered VPC</td><td>No</td><td>Yes</td></tr></tbody></table></div>
+<ul><li>With <strong>private DNS</strong>, the normal service name leads to the interface endpoint, so your code doesn&#x27;t change. The VPC needs DNS hostnames and DNS resolution turned on.</li><li>An <strong>endpoint policy</strong> limits what may pass through the endpoint. It adds to IAM and doesn&#x27;t replace it.</li><li>With the condition <code>aws:SourceVpce</code>, a bucket policy accepts requests only through your endpoint.</li></ul>
+<p><strong>PrivateLink</strong> also works for your own services: place a Network Load Balancer in front, and other VPCs connect without peering, even if their addresses overlap.</p>
+<h3>Paths for common services</h3>
+<div class="scroll"><table><thead><tr><th>The function calls</th><th>Best private path</th><th>Remember</th></tr></thead><tbody><tr><td>DynamoDB</td><td>Gateway endpoint</td><td>Add it to the route table of the function&#x27;s subnets</td></tr><tr><td>S3</td><td>Gateway endpoint</td><td>The same Region as the bucket</td></tr><tr><td>Secrets Manager</td><td>Interface endpoint <code>secretsmanager</code></td><td>Its security group must allow 443</td></tr><tr><td>Amazon Bedrock</td><td>Interface endpoint <code>bedrock-runtime</code></td><td><code>bedrock</code> alone is for managing models, not for calling them</td></tr><tr><td>A payment API on the internet</td><td>NAT gateway</td><td>An endpoint can&#x27;t help here</td></tr></tbody></table></div>
+<h3>When is an endpoint better than the public path?</h3>
+<p>Traffic to public AWS endpoints is encrypted with TLS either way. Choose a VPC endpoint when:</p>
+<ul><li>a rule says that traffic must not use the public internet</li><li>resources sit in private subnets, and a NAT gateway would exist only to reach AWS services</li><li>much data goes to S3 or DynamoDB, because a gateway endpoint avoids the NAT gateway&#x27;s charge for each gigabyte</li><li>you want an endpoint policy or <code>aws:SourceVpce</code> as one more control</li></ul>
+<p>If the function isn&#x27;t in a VPC and no rule requires private traffic, IAM and TLS are enough.</p>
+<h3>Finding a timeout</h3>
+<p>A blocked network path shows up as a <strong>timeout</strong>. A missing permission shows up as <strong><code>AccessDenied</code></strong>. That tells you where to look first.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Function lost internet access after joining the VPC&quot;</td><td>NAT gateway</td></tr><tr><td>&quot;Reach S3 privately, at the lowest cost&quot;</td><td>Gateway endpoint</td></tr><tr><td>&quot;Reach Secrets Manager without the internet&quot;</td><td>Interface endpoint (PrivateLink)</td></tr><tr><td>&quot;Block one IP address&quot;</td><td>Network ACL, because security groups can&#x27;t deny</td></tr><tr><td>&quot;Connection times out&quot;</td><td>Route, security group or missing endpoint</td></tr><tr><td>&quot;Bucket accessible only from the VPC&quot;</td><td>Bucket policy with <code>aws:SourceVpce</code></td></tr></tbody></table></div>
+<ul><li><strong>Trap: put the function in a public subnet for internet access.</strong> It gets no public IP address.</li><li><strong>Trap: attach every function to a VPC for security.</strong> Do it only to reach private resources.</li><li><strong>Trap: a gateway endpoint works from on-premises.</strong> It doesn&#x27;t. Use an interface endpoint.</li><li><strong>Trap: an endpoint gives permission.</strong> The role still needs its IAM policy.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p><strong>An interface endpoint costs money for each hour</strong> and Availability Zone. Delete it on the same day. The gateway endpoint has no additional charge.</p>
+<ul><li class="task"><label><input type="checkbox"><span>On paper, draw a function in a private subnet. Add the paths to DynamoDB, S3 and Secrets Manager. Mark each route, endpoint and security group.</span></label></li><li class="task"><label><input type="checkbox"><span>Attach a small test function to two subnets of a VPC that has <strong>no</strong> NAT gateway. The function should list a DynamoDB table and read a secret, with a timeout of 10 seconds. Add <code>AWSLambdaVPCAccessExecutionRole</code> to its role.</span></label></li><li class="task"><label><input type="checkbox"><span>Invoke it. The first call hangs until the function times out.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a gateway endpoint for DynamoDB, using your own IDs:</span></label></li></ul>
+<pre><code>aws ec2 create-vpc-endpoint --vpc-id vpc-EXAMPLE \
+  --vpc-endpoint-type Gateway \
+  --service-name com.amazonaws.ap-southeast-2.dynamodb \
+  --route-table-ids rtb-EXAMPLE</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Invoke it again. DynamoDB answers, and Secrets Manager still times out.</span></label></li><li class="task"><label><input type="checkbox"><span>Add an interface endpoint. The security group must allow port 443 from the function&#x27;s security group:</span></label></li></ul>
+<pre><code>aws ec2 create-vpc-endpoint --vpc-id vpc-EXAMPLE \
+  --vpc-endpoint-type Interface \
+  --service-name com.amazonaws.ap-southeast-2.secretsmanager \
+  --subnet-ids subnet-EXAMPLE --security-group-ids sg-EXAMPLE \
+  --private-dns-enabled</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Invoke it once more. Both calls work, and the code never changed.</span></label></li><li class="task"><label><input type="checkbox"><span>Write three sentences: when would you choose the endpoint, when the NAT gateway, and when no VPC at all?</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete <strong>both endpoints first</strong>, then the function, its role, log group, test table and secret. Lambda removes its network interfaces some minutes later. Then delete the security groups.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What makes a subnet public?</span><span class="back">A route to an internet gateway.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Is a security group stateful or stateless?</span><span class="back">Stateful. Replies are allowed automatically.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can a network ACL do that a security group can&#x27;t?</span><span class="back">Deny traffic.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a function lose when you attach it to a VPC?</span><span class="back">Internet access, unless there is a NAT gateway.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does a public subnet give a function internet access?</span><span class="back">No. The function gets no public IP address.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which services have gateway endpoints?</span><span class="back">Amazon S3 and Amazon DynamoDB.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a gateway endpoint cost?</span><span class="back">There is no additional charge.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which technology is behind interface endpoints?</span><span class="back">AWS PrivateLink.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which port must an interface endpoint&#x27;s security group allow?</span><span class="back">443, from the callers.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which endpoint do you need to call a model in Amazon Bedrock?</span><span class="back"><code>bedrock-runtime</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What usually causes a timeout, rather than <code>AccessDenied</code>?</span><span class="back">A blocked network path.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which condition limits a bucket to one VPC endpoint?</span><span class="back"><code>aws:SourceVpce</code></span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>A developer attaches a Lambda function to a VPC to reach an Amazon RDS database. The database calls work, but calls to a public payment API now time out. The function is in private subnets, whose route table has only the local route.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Move the function to a public subnet</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Add an internet gateway route to the private subnets</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Add a NAT gateway in a public subnet, and route the private subnets to it</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Add an interface VPC endpoint for the payment API</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A NAT gateway gives private resources a way out. A function gets no public IP address, so a public subnet or a direct route to an internet gateway doesn&#x27;t help. Interface endpoints lead to AWS services and to services offered through PrivateLink, not to any API on the internet.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A function in private subnets transfers several terabytes to Amazon S3 each month through a NAT gateway. A new rule says that this traffic must not use the public internet. The bucket is in the same Region.</p>
+<p>Which solution meets the rule at the LOWEST cost?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. A gateway endpoint for S3 in the subnets&#x27; route table</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. An interface endpoint for S3 in each subnet</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A second NAT gateway in another Availability Zone</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. S3 Transfer Acceleration on the bucket</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A gateway endpoint has no additional charge, and it removes the NAT gateway&#x27;s charge for this data. An interface endpoint would also be private, but it costs money for each hour and gigabyte. Another NAT gateway adds cost. Transfer Acceleration uses public edge locations.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>A container in a private subnet must read a secret from AWS Secrets Manager. The developer created an interface endpoint with private DNS. The IAM policy is correct, but each request times out.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The secret uses a customer managed KMS key</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The endpoint has no entry in the subnet&#x27;s route table</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The secret must be copied to another Region</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The endpoint&#x27;s security group doesn&#x27;t allow port 443 from the container</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A timeout points to the network, and the endpoint&#x27;s security group must allow HTTPS from the caller. A missing key permission gives an access error, not a timeout. Interface endpoints use DNS and private addresses, while route table entries belong to gateway endpoints. The secret&#x27;s Region isn&#x27;t the problem.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>An application in a public subnet receives unwanted traffic from one known IP address range. The security group must continue to allow HTTPS from everywhere else.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Add a deny rule to the security group</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Add a deny rule to the subnet&#x27;s network ACL, with a lower number than the allow rule</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Remove the subnet&#x27;s route to the internet gateway</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Add an endpoint policy that denies the range</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Network ACLs support deny rules, and the lowest number is evaluated first. Security groups only allow. Without the route, nobody could reach the application. Endpoint policies apply to traffic through VPC endpoints.</p></div></section><section class="question" data-answer="A,D"><h3>Question 5</h3><p>A function in private subnets, without a NAT gateway, must write to Amazon DynamoDB and call a model with the Amazon Bedrock Converse API. Traffic must stay off the public internet.</p>
+<p>Which TWO endpoints does the function need? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. A gateway endpoint for DynamoDB</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. A gateway endpoint for Amazon Bedrock</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. An interface endpoint for <code>bedrock</code></span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. An interface endpoint for <code>bedrock-runtime</code></span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. An interface endpoint for <code>execute-api</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>DynamoDB has a gateway endpoint, and model calls go to the runtime endpoint. Gateway endpoints exist only for S3 and DynamoDB. The endpoint without &quot;runtime&quot; is for managing models and settings. The last one is for private APIs in API Gateway.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html">Lambda in a VPC</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc-internet.html">Internet access for functions in a VPC</a></li><li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/nacl-basics.html">Network ACL basics</a></li><li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html">Gateway endpoints</a></li><li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-ddb.html">Gateway endpoints for DynamoDB</a></li><li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html">Interface endpoints</a></li><li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html">Endpoint policies</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/vpc-interface-endpoints.html">VPC endpoints for Amazon Bedrock</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>A NAT gateway gives private resources a way out. A function gets no public IP address, so a public subnet or a direct route to an internet gateway doesn&#x27;t help. Interface endpoints lead to AWS services and to services offered through PrivateLink, not to any API on the internet.</p></div><div class="key"><h3>Question 2: A</h3><p>A gateway endpoint has no additional charge, and it removes the NAT gateway&#x27;s charge for this data. An interface endpoint would also be private, but it costs money for each hour and gigabyte. Another NAT gateway adds cost. Transfer Acceleration uses public edge locations.</p></div><div class="key"><h3>Question 3: D</h3><p>A timeout points to the network, and the endpoint&#x27;s security group must allow HTTPS from the caller. A missing key permission gives an access error, not a timeout. Interface endpoints use DNS and private addresses, while route table entries belong to gateway endpoints. The secret&#x27;s Region isn&#x27;t the problem.</p></div><div class="key"><h3>Question 4: B</h3><p>Network ACLs support deny rules, and the lowest number is evaluated first. Security groups only allow. Without the route, nobody could reach the application. Endpoint policies apply to traffic through VPC endpoints.</p></div><div class="key"><h3>Question 5: A, D</h3><p>DynamoDB has a gateway endpoint, and model calls go to the runtime endpoint. Gateway endpoints exist only for S3 and DynamoDB. The endpoint without &quot;runtime&quot; is for managing models and settings. The last one is for private APIs in API Gateway.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

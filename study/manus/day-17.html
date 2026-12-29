@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 17: CodeCommit alternatives, CodeBuild and artifact management</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-17">
+<header><a href="../index.html#manus">All lessons</a><a href="day-17.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-17.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-17.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 17: CodeCommit alternatives, CodeBuild and artifact management</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>Yesterday you deployed from your own computer. Today a clean machine does the work: it fetches the code, installs the dependencies, runs the tests, and leaves a package that everybody can trust.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Name the stages from a commit to a deployment</span></label></li><li class="task"><label><input type="checkbox"><span>Choose where to keep source code, and connect it to AWS</span></label></li><li class="task"><label><input type="checkbox"><span>Write a <code>buildspec.yml</code> with tests, a report, a cache and an artifact</span></label></li><li class="task"><label><input type="checkbox"><span>Give a build its secrets without writing them down</span></label></li><li class="task"><label><input type="checkbox"><span>Explain what AWS CodeArtifact is for</span></label></li><li class="task"><label><input type="checkbox"><span>Find out why a build failed</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>From commit to deployment</h3>
+<div class="flow"><div class="flow-row"><div><strong>Source:</strong> a commit in GitHub, GitLab, Bitbucket or CodeCommit starts the pipeline</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Build:</strong> CodeBuild installs, tests and packages</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Artifact:</strong> the package goes to S3, or an image goes to ECR</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Deploy:</strong> CodeDeploy, CloudFormation or Amazon ECS releases that same package</div></div></div>
+<p><strong>Build once, deploy many times.</strong> Test and production get the same artifact. Only the configuration differs, and it comes from Parameter Store, AWS AppConfig or stack parameters.</p>
+<h3>Where the source lives</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Connect through</th></tr></thead><tbody><tr><td>GitHub, GitLab, Bitbucket</td><td>An <strong>AWS CodeConnections</strong> connection. You approve it once in the console, and no token is stored in your pipeline.</td></tr><tr><td>AWS CodeCommit</td><td>IAM. No external account is needed.</td></tr><tr><td>Amazon S3</td><td>A bucket with <strong>versioning</strong> turned on</td></tr></tbody></table></div>
+<p><strong>About CodeCommit:</strong> in July 2024, AWS closed it to new customers. In <strong>November 2025, it opened again</strong>, with full support. Many courses still say that it&#x27;s gone. It isn&#x27;t on the DVA-C03 list of services, but repositories, branches and tags are.</p>
+<h3>AWS CodeBuild</h3>
+<p><strong>CodeBuild</strong> starts a fresh container for each build and charges for the time that it runs. There is no server to look after. A file called <strong><code>buildspec.yml</code></strong>, in the root of the source, says what to do:</p>
+<div class="scroll"><table><thead><tr><th>Part</th><th>Contains</th></tr></thead><tbody><tr><td><code>env</code></td><td><code>variables</code>, <code>parameter-store</code>, <code>secrets-manager</code>, <code>exported-variables</code></td></tr><tr><td><code>phases</code></td><td><code>install</code>, <code>pre_build</code>, <code>build</code>, <code>post_build</code></td></tr><tr><td><code>reports</code></td><td>Test results and coverage to show in the console</td></tr><tr><td><code>artifacts</code></td><td>Files to keep after the build</td></tr><tr><td><code>cache</code></td><td>Folders to reuse next time</td></tr></tbody></table></div>
+<ul><li>A command that returns an error stops its phase.</li><li>If <strong><code>build</code></strong> fails, <strong><code>post_build</code> still runs</strong>. So <code>post_build</code> must check <code>CODEBUILD_BUILD_SUCCEEDING</code> before it publishes anything. If <code>install</code> or <code>pre_build</code> fails, the build ends.</li><li>CodeBuild also <strong>tries to upload the artifacts</strong> after a failed <code>build</code>. Create the package only after the tests, so that there is nothing to upload.</li><li><code>finally</code> commands run at the end of a phase, whether it worked or not.</li><li>CodeBuild sets useful variables, such as <code>CODEBUILD_RESOLVED_SOURCE_VERSION</code> (the commit ID) and <code>CODEBUILD_BUILD_NUMBER</code>.</li></ul>
+<h3>Variables and secrets</h3>
+<div class="scroll"><table><thead><tr><th>Kind</th><th>Where</th><th>Visible to</th></tr></thead><tbody><tr><td>Plain settings</td><td><code>env: variables</code></td><td>Everybody who can read the source or the project</td></tr><tr><td>Settings and simple secrets</td><td><code>env: parameter-store</code></td><td>Fetched at the start of the build</td></tr><tr><td>Passwords and keys</td><td><code>env: secrets-manager</code></td><td>Fetched at the start of the build</td></tr></tbody></table></div>
+<ul><li>The <strong>CodeBuild service role</strong> needs permission to read them. It also needs CloudWatch Logs, the artifact bucket, and whatever else the build uses.</li><li>CodeBuild hides these values in the log with <code>***</code>. A script can still print them in another form, so never echo them.</li><li>A person or a pull request that can change the buildspec can use the role. Give a build of untrusted code a role with almost no permissions.</li></ul>
+<h3>Cache and reports</h3>
+<ul><li><strong>S3 cache:</strong> shared between all build machines. Good for dependency folders that download slowly.</li><li><strong>Local cache:</strong> on the build machine. It is faster, but may be empty next time. Its modes are source, custom, and <strong>Docker layer</strong> cache.</li><li><strong>Test reports</strong> accept formats such as JUnit XML and Cucumber JSON, and show trends. They expire after <strong>30 days</strong>. Export them to S3 to keep them.</li></ul>
+<p>To build a container image inside CodeBuild, the project needs <strong>privileged mode</strong>.</p>
+<h3>AWS CodeArtifact</h3>
+<p><strong>CodeArtifact</strong> is a private store for packages: npm, PyPI, Maven, NuGet and others.</p>
+<div class="scroll"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Domain</td><td>The organisation&#x27;s shared storage and encryption key</td></tr><tr><td>Repository</td><td>A collection of packages with its own address</td></tr><tr><td><strong>Upstream</strong></td><td>Another repository that is searched next</td></tr><tr><td>External connection</td><td>A link to a public registry, such as npmjs or PyPI</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div><code>npm install</code> asks your <strong>repository</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Is the package there?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: return it</div><div>No: ask the <strong>upstream</strong> repository</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The upstream fetches it from <strong>npmjs</strong>, and keeps a copy</div></div></div>
+<ul><li><code>aws codeartifact login --tool npm</code> configures the package manager. The token lasts <strong>12 hours</strong> by default.</li><li>Benefits: private packages, copies that remain when a public package disappears, and control over what teams may use.</li></ul>
+<div class="scroll"><table><thead><tr><th>Store</th><th>For</th></tr></thead><tbody><tr><td><strong>CodeArtifact</strong></td><td>Packages that other code depends on</td></tr><tr><td><strong>Amazon ECR</strong></td><td>Container images</td></tr><tr><td><strong>Amazon S3</strong></td><td>Build output, such as a .zip file</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Run tests and package on each commit&quot;</td><td>CodeBuild</td></tr><tr><td>&quot;File that defines build commands&quot;</td><td><code>buildspec.yml</code></td></tr><tr><td>&quot;Speed up builds that download many packages&quot;</td><td>Cache</td></tr><tr><td>&quot;Password needed during the build&quot;</td><td><code>secrets-manager</code> in the buildspec</td></tr><tr><td>&quot;Share private npm packages between teams&quot;</td><td>CodeArtifact</td></tr><tr><td>&quot;Docker command fails in CodeBuild&quot;</td><td>Privileged mode</td></tr><tr><td>&quot;<code>AccessDenied</code> during a build&quot;</td><td>The CodeBuild service role</td></tr></tbody></table></div>
+<ul><li><strong>Trap: <code>post_build</code> runs only after a successful build.</strong> It also runs when <code>build</code> failed.</li><li><strong>Trap: build again for production.</strong> Promote the artifact that you tested.</li><li><strong>Trap: CodeArtifact for images.</strong> That is ECR.</li><li><strong>Trap: <code>appspec.yml</code> in CodeBuild.</strong> That file belongs to CodeDeploy.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>A few short builds on a small machine cost a few US cents at most, and part of them may be covered by the free tier.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Take the project from Days 15 and 16: <code>template.yaml</code>, <code>src/app.py</code> and <code>test_app.py</code>. Add an empty <code>src/requirements.txt</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Save this as <code>buildspec.yml</code>:</span></label></li></ul>
+<pre><code>version: 0.2
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: ap-southeast-2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - pip install aws-sam-cli boto3 &quot;moto[dynamodb]&quot; pytest pytest-cov
+  pre_build:
+    commands:
+      - sam validate --lint
+  build:
+    commands:
+      - PYTHONPATH=src pytest --junitxml=reports/tests.xml --cov=app
+      - sam build
+      - sam package --resolve-s3 --output-template-file packaged.yaml
+  post_build:
+    commands:
+      - &#x27;[ &quot;$CODEBUILD_BUILD_SUCCEEDING&quot; = &quot;1&quot; ] || exit 1&#x27;
+      - echo &quot;Packaged commit $CODEBUILD_RESOLVED_SOURCE_VERSION&quot;
+
+reports:
+  tests:
+    files: [tests.xml]
+    base-directory: reports
+    file-format: JUNITXML
+
+artifacts:
+  files: [packaged.yaml]
+
+cache:
+  paths:
+    - /root/.cache/pip/**/*</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Run the same commands on your computer first. A build that fails locally will fail in CodeBuild too, only slower.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a bucket for the source, turn on versioning, and upload the project as <code>source.zip</code>. Create a second bucket for the artifact.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a CodeBuild project in the console with the S3 source, a current Amazon Linux image, the artifact bucket and an S3 cache. Let it create a service role.</span></label></li><li class="task"><label><input type="checkbox"><span>Start a build. If it stops with <code>AccessDenied</code>, read which action is missing, and add <strong>only that</strong> to the role. <code>sam package</code> needs access to the SAM bucket.</span></label></li><li class="task"><label><input type="checkbox"><span>Find the test report, the artifact and the duration of each phase.</span></label></li><li class="task"><label><input type="checkbox"><span>Break a test on purpose, upload the source again, and start a build. Check that no artifact was published.</span></label></li><li class="task"><label><input type="checkbox"><span>Start a good build twice, and compare the duration of <code>install</code> with and without the cache.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the project, its reports, role and log group, and both buckets. Keep the source for Day 18.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which file tells CodeBuild what to do?</span><span class="back"><code>buildspec.yml</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the four phases of a buildspec?</span><span class="back"><code>install</code>, <code>pre_build</code>, <code>build</code> and <code>post_build</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does <code>post_build</code> run after a failed <code>build</code>?</span><span class="back">Yes. Check <code>CODEBUILD_BUILD_SUCCEEDING</code> first.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which role gives a build its AWS permissions?</span><span class="back">The CodeBuild service role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How does a build get a password safely?</span><span class="back">From Secrets Manager, through <code>env: secrets-manager</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does CodeBuild need to build container images?</span><span class="back">Privileged mode.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long do CodeBuild test reports last?</span><span class="back">30 days, unless you export them to S3.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does CodeArtifact store?</span><span class="back">Software packages, such as npm and PyPI packages.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is an upstream repository?</span><span class="back">A repository that CodeArtifact searches when the first one lacks a package.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long does a CodeArtifact token last by default?</span><span class="back">12 hours.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Is CodeCommit open to new customers?</span><span class="back">Yes, again since November 2025.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why build once and deploy many times?</span><span class="back">So that production gets exactly the package that was tested.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>A build runs its tests in the <code>build</code> phase and uploads a package to Amazon S3 in <code>post_build</code>. After a test fails, a new package still appears in the bucket.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Move the tests to the <code>artifacts</code> section</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Turn on the local cache</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. In <code>post_build</code>, check that the build is succeeding before the upload</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Rename the file to <code>appspec.yml</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The last phase runs even when the build phase fails, so it must check the variable that CodeBuild provides. The artifacts section lists files and runs nothing. A cache affects speed only. The other file name belongs to CodeDeploy.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A build needs a token for a private service. The token is now a plain environment variable in the project, and a reviewer has seen it in the console.</p>
+<p>What is the MOST secure solution?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Store the token in AWS Secrets Manager, refer to it in the buildspec, and let the service role read it</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Put the token in the buildspec, encoded with Base64</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Commit the token to a private branch</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Pass the token as a parameter each time that the build starts</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The buildspec contains only the secret&#x27;s name, and access is controlled and recorded. The old token should be replaced too. Base64 is an encoding that anyone can reverse. A private branch keeps the token in the history. Parameters given at the start appear in the build&#x27;s details.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>Five teams share internal Python packages. They also want builds to continue when a public package is removed from PyPI.</p>
+<p>Which solution needs the LEAST operational effort?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A PyPI server on an Amazon EC2 instance</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. All packages copied into each Git repository</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. An Amazon ECR repository for each package</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. A CodeArtifact repository with an upstream that connects to PyPI</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CodeArtifact stores private packages and keeps copies of the public ones that were used. A server of your own must be updated and backed up. Copies in every repository become outdated and large. ECR stores container images.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>Each build downloads 400 MB of the same dependencies, which takes four minutes. Builds run on different build machines, a few hours apart.</p>
+<p>Which change shortens the builds MOST reliably?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. A longer build timeout</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. An Amazon S3 cache for the dependency folder</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. A local source cache</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. A second <code>install</code> phase</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A cache in S3 is available to every build machine, also hours later. A longer timeout changes nothing about the speed. A local cache stays on one machine and is often gone after hours, and the source mode covers only Git data. A buildspec has one install phase.</p></div></section><section class="question" data-answer="A,D"><h3>Question 5</h3><p>A CodeBuild project should build a container image and push it to Amazon ECR. The build fails with &quot;Cannot connect to the Docker daemon&quot;. After that is corrected, the push is refused.</p>
+<p>Which TWO changes are needed? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Turn on privileged mode for the project</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Store the image as a CodeArtifact package</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Turn on test reports</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Give the service role permission to push to the ECR repository</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Add an <code>appspec.yml</code> file</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The Docker daemon runs only in privileged mode, and the push uses the service role&#x27;s permissions. CodeArtifact stores packages, not images. Reports show test results. The last file describes a CodeDeploy deployment.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html">Buildspec reference</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html">Build phase transitions</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html">Environment variables in builds</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html">Build caching</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/test-reporting.html">Test reports</a></li><li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/codeartifact-concepts.html">CodeArtifact concepts</a></li><li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html">CodeArtifact tokens</a></li><li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/repos-upstream.html">Upstream repositories</a></li><li><a href="https://aws.amazon.com/blogs/devops/aws-codecommit-returns-to-general-availability/">CodeCommit returns to general availability</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/connections.html">Connections in CodePipeline</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>The last phase runs even when the build phase fails, so it must check the variable that CodeBuild provides. The artifacts section lists files and runs nothing. A cache affects speed only. The other file name belongs to CodeDeploy.</p></div><div class="key"><h3>Question 2: A</h3><p>The buildspec contains only the secret&#x27;s name, and access is controlled and recorded. The old token should be replaced too. Base64 is an encoding that anyone can reverse. A private branch keeps the token in the history. Parameters given at the start appear in the build&#x27;s details.</p></div><div class="key"><h3>Question 3: D</h3><p>CodeArtifact stores private packages and keeps copies of the public ones that were used. A server of your own must be updated and backed up. Copies in every repository become outdated and large. ECR stores container images.</p></div><div class="key"><h3>Question 4: B</h3><p>A cache in S3 is available to every build machine, also hours later. A longer timeout changes nothing about the speed. A local cache stays on one machine and is often gone after hours, and the source mode covers only Git data. A buildspec has one install phase.</p></div><div class="key"><h3>Question 5: A, D</h3><p>The Docker daemon runs only in privileged mode, and the push uses the service role&#x27;s permissions. CodeArtifact stores packages, not images. Reports show test results. The last file describes a CodeDeploy deployment.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

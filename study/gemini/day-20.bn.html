@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 20: Testing strategy ও AI-র তৈরি test</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="gemini/day-20">
+<header><a href="../index.html#gemini">সব পাঠ</a><a href="day-20.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-20.html" lang="en" data-lang="en">English</a><a href="day-20.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini ট্র্যাক</p><h1>দিন 20: Testing strategy ও AI-র তৈরি test</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>একটি AI tool এক মিনিটে পঞ্চাশটি test লিখতে পারে। পঞ্চাশটিই পাস করতে পারে, তবু গুরুত্বপূর্ণ কিছুই যাচাই না-ও হতে পারে। ভালো test কেমন, আজকের দিন তা নিয়ে, যাতে tool-কে দিয়ে লিখিয়েও ভরসা করতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Draw the testing pyramid for a serverless application"><span>Serverless application-এর testing pyramid আঁকা</span></label></li><li class="task"><label><input type="checkbox" data-key="Decide what to mock, and what to test in AWS"><span>কী mock করবেন আর কী AWS-এ test করবেন, ঠিক করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a mock integration in API Gateway"><span>API Gateway-তে একটি mock integration তৈরি করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Use the SAM CLI for local and remote tests"><span>Local ও remote test-এ SAM CLI ব্যবহার করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Let an AI tool write tests, and check their quality"><span>AI tool-কে দিয়ে test লেখানো, আর তার মান যাচাই করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Automate regression tests in a pipeline"><span>Pipeline-এ regression test স্বয়ংক্রিয় করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>Serverless application-এর pyramid</h3>
+<div class="scroll"><table><thead><tr><th>স্তর</th><th>সংখ্যা</th><th>যা যাচাই করে</th><th>কোথায়</th></tr></thead><tbody><tr><td><strong>End-to-end</strong> (চূড়া)</td><td>অল্প</td><td>পুরো system জুড়ে একজন user-এর পথ</td><td>Deploy করা test stack</td></tr><tr><td><strong>Integration</strong> (মাঝখান)</td><td>স্বাভাবিকের চেয়ে বেশি</td><td>Permission, event, query, configuration</td><td>Test stack-এ <strong>আসল AWS service</strong></td></tr><tr><td><strong>Contract</strong> (পাশে)</td><td>প্রতিটি interface-এর জন্য একটি</td><td>Request ও event-এর format</td><td>Build-এ</td></tr><tr><td><strong>Unit</strong> (ভিত্তি)</td><td>অনেক</td><td>আপনার নিজের logic</td><td>আপনার computer-এ</td></tr></tbody></table></div>
+<p>Serverless application-এ logic-এর অনেকটাই <strong>configuration</strong>: কে কাকে call করতে পারে, কোন event কী শুরু করে। তাই প্রচলিত application-এর চেয়ে মাঝখানটা চওড়া। সম্ভব হলেই AWS cloud-এ আসল service দিয়ে test করতে বলে।</p>
+<h3>কী mock করব?</h3>
+<div class="flow"><div class="flow-row"><div>কী যাচাই করতে চান?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>আমার logic:</strong> AWS mock করুন, নিজের computer-এ চালান</div><div><strong>Service-এর মধ্যের সংযোগ:</strong> mock করবেন না, test stack ব্যবহার করুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>অন্য পক্ষ কি <strong>তৈরি নয়</strong>, বা প্রতিটি call-এ টাকা লাগে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: mock ব্যবহার করুন, আর একটি contract test যোগ করুন</div><div>না: আসলটি ব্যবহার করুন</div></div></div>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>যার জায়গা নেয়</th></tr></thead><tbody><tr><td>Stubber, moto, <code>aws-sdk-client-mock</code></td><td>Unit test-এ AWS SDK</td></tr><tr><td>DynamoDB Local</td><td>Query-র জন্য DynamoDB</td></tr><tr><td><strong>API Gateway mock integration</strong></td><td>তৈরি হয়নি এমন backend</td></tr><tr><td><code>sam local</code></td><td>Docker-এর ভেতরে Lambda runtime</td></tr><tr><td>Step Functions <code>TestState</code></td><td>পুরো workflow, যখন একটি state যাচাই করতে চান</td></tr></tbody></table></div>
+<h3>API Gateway mock integration</h3>
+<p><strong>REST API</strong> কোনো backend ছাড়াই উত্তর দিতে পারে। এটি client developer-দের জন্য, CORS preflight request-এর জন্য, আর maintenance message-এর জন্য কাজে লাগে।</p>
+<pre><code>/orders/{id}:
+  get:
+    responses:
+      &quot;200&quot;:
+        description: A sample order
+        content: {}
+    x-amazon-apigateway-integration:
+      type: mock
+      requestTemplates:
+        application/json: &#x27;{&quot;statusCode&quot;: 200}&#x27;
+      responses:
+        default:
+          statusCode: &quot;200&quot;
+          responseTemplates:
+            application/json: &#x27;{&quot;id&quot;: &quot;$input.params(&#x27;&#x27;id&#x27;&#x27;)&quot;, &quot;status&quot;: &quot;SENT&quot;}&#x27;</code></pre>
+<ul><li><strong>Request template</strong>-কে একটি <code>statusCode</code> ফেরত দিতেই হবে। কোন response যাবে, তা এটি ঠিক করে।</li><li><strong>Response template</strong>-এ থাকে নমুনা উত্তর।</li><li>HTTP API-তে mock integration নেই।</li></ul>
+<h3>Contract test</h3>
+<p>Producer ও consumer format-এর একটি বর্ণনা ভাগ করে, যেমন একটি OpenAPI ফাইল বা JSON Schema। প্রত্যেকে নিজের build-এ সেটির সঙ্গে test করে। তাই field-এর নাম বদলালে ব্যর্থ হয় একটি build, গ্রাহক নয়।</p>
+<p>Event-এর জন্য <strong>EventBridge schema registry</strong> schema রাখতে পারে। ঐচ্ছিক field যোগ করা নিরাপদ। Field সরানো বা নাম বদলানোর জন্য নতুন version লাগে।</p>
+<h3>AI tool-এর লেখা test</h3>
+<div class="scroll"><table><thead><tr><th>কাজ</th><th>AI যেভাবে সাহায্য করে</th><th>আপনি যা যাচাই করবেন</th></tr></thead><tbody><tr><td>Unit test</td><td>Case লেখে, সীমা ও error-এর জন্যও</td><td>Code ভুল হলে test কি <strong>ব্যর্থ</strong> হয়?</td></tr><tr><td>Integration test</td><td>প্রস্তুতি, test ও পরিষ্কার করা লেখে</td><td>Test stack ব্যবহার করে তো, কখনো production নয়?</td></tr><tr><td>Coverage</td><td>Test নেই এমন লাইন খুঁজে বের করে</td><td>নতুন test কি ফলাফল যাচাই করে?</td></tr><tr><td>ব্যর্থ build</td><td>Log-এর সারসংক্ষেপ করে ও কারণ প্রস্তাব করে</td><td>কারণটি কি ঠিক, নাকি শুধু test বদলানো হয়েছে?</td></tr><tr><td>Regression</td><td>ঠিক করা ভুলের জন্য test লেখে</td><td>ঠিক করার <strong>আগে</strong> কি এটি ব্যর্থ হয়েছিল?</td></tr></tbody></table></div>
+<p><strong>Kiro</strong> একটি spec-এর acceptance criteria থেকে test বানাতে পারে, আর একটি <strong>hook</strong> ফাইল সেভ করার পরে test শুরু করতে পারে। পুরোনো উপকরণে একই কাজে <strong>Amazon Q Developer</strong> দেখা যায়। AWS এর IDE plugin-এর support শেষ করছে 30 April 2027-এ।</p>
+<p>তৈরি করা test-এর সাধারণ দুর্বলতা:</p>
+<ul><li>Code <strong>কী করে</strong> তা-ই বর্ণনা করে, ভুলসহ, <strong>কী করা উচিত</strong> তা নয়। তাই tool-কে শুধু code নয়, requirement-ও দিন।</li><li>এত কিছু mock করে যে শুধু mock-ই test হয়।</li><li>গুরুত্বপূর্ণ কোনো assertion থাকে না, যেমন শুধু &quot;খালি নয়&quot;।</li><li>বাস্তবের মতো ব্যক্তিগত ডেটা থাকে। বানানো ডেটা ব্যবহার করুন।</li></ul>
+<h3>Pipeline-এ regression test</h3>
+<div class="flow"><div class="flow-row"><div><strong>প্রতিটি commit:</strong> CodeBuild-এ unit ও contract test, কয়েক মিনিটে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Merge-এর পরে:</strong> একটি test stack deploy, তারপর integration test</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Release-এর সময়:</strong> একটি <code>BeforeAllowTraffic</code> hook নতুন version যাচাই করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>প্রতি রাতে:</strong> end-to-end ও load test</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Production-এ কিছু ভাঙল? আগে এমন test লিখুন যা <strong>ভুলটি দেখায়</strong>, তারপর ঠিক করুন</div></div></div>
+<p>মাঝে মাঝে ব্যর্থ হয় এমন test ঠিক করতে বা সরাতে হবে। মানুষ লাল build-এ অভ্যস্ত হয়ে গেলে pipeline কাউকে রক্ষা করে না।</p>
+<h3>CLI cheat sheet</h3>
+<div class="scroll"><table><thead><tr><th>লক্ষ্য</th><th>Command</th></tr></thead><tbody><tr><td>নমুনা event তৈরি</td><td><code>sam local generate-event s3 put &gt; event.json</code></td></tr><tr><td>Function একবার চালানো</td><td><code>sam local invoke Orders -e event.json</code></td></tr><tr><td>API চালানো</td><td><code>sam local start-api</code></td></tr><tr><td>Automated test-এর endpoint</td><td><code>sam local start-lambda</code></td></tr><tr><td>Variable ঠিক করা</td><td><code>sam local invoke Orders --env-vars env.json</code></td></tr><tr><td>Debugger যুক্ত করা</td><td><code>sam local invoke Orders -d 5858</code></td></tr><tr><td>AWS-এ invoke করা</td><td><code>sam remote invoke Orders --stack-name dev --event-file event.json</code></td></tr><tr><td>দ্রুত পরিবর্তন পাঠানো</td><td><code>sam sync --watch --stack-name dev</code></td></tr><tr><td>Log অনুসরণ করা</td><td><code>sam logs --stack-name dev --tail</code></td></tr><tr><td>Deploy না করেই REST API method যাচাই</td><td><code>aws apigateway test-invoke-method</code></td></tr><tr><td>Workflow-এর একটি state test করা</td><td><code>aws stepfunctions test-state</code></td></tr></tbody></table></div></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Clients need the API before the backend exists&quot;</td><td>Mock integration</td></tr><tr><td>&quot;Verify that the function can write to the table&quot;</td><td>AWS-এ integration test</td></tr><tr><td>&quot;Consumers broke after a field was renamed&quot;</td><td>Contract test</td></tr><tr><td>&quot;Generate unit tests quickly&quot;</td><td>একটি AI coding tool, তারপর review</td></tr><tr><td>&quot;Run tests automatically when a file is saved&quot;</td><td>Kiro hook</td></tr><tr><td>&quot;Make sure that a mistake never returns&quot;</td><td>Pipeline-এ regression test</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: <code>sam local</code> function-এর IAM role যাচাই করে।</strong> এটি আপনার credentials ব্যবহার করে।</li><li><strong>ফাঁদ: HTTP API-তে mock integration।</strong> শুধু REST API-তে আছে।</li><li><strong>ফাঁদ: AI-র তৈরি test প্রমাণ করে code ঠিক।</strong> সেগুলো code-এর ভুলই আবার লিখতে পারে।</li><li><strong>ফাঁদ: cloud-এ টাকা লাগে বলে শুধু <code>sam local</code> দিয়ে test করা।</strong> Permission ও event এভাবে যাচাই করা যায় না।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>ইচ্ছে করে code ভেঙে দেখবেন, test-গুলো আদৌ ভালো কি না। এটি আপনার computer-এ চলে, কোনো খরচ নেই।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as discount.py. The requirement is: orders of AUD 100 or more get 10% off, prices never fall below zero, and negative totals are refused."><span>এটি <code>discount.py</code> নামে সেভ করুন। <strong>Requirement</strong> হলো: AUD 100 বা তার বেশি order-এ 10% ছাড়, দাম কখনো শূন্যের নিচে নামে না, আর ঋণাত্মক total ফিরিয়ে দেওয়া হয়।</span></label></li></ul>
+<pre><code>def price(total):
+    if total &lt; 0:
+        raise ValueError(&quot;total must not be negative&quot;)
+    if total &gt; 100:
+        return round(total * 0.9, 2)
+    return total</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="A tool that only saw the code wrote these tests. Save them as test_generated.py, and run them with pytest. They all pass:"><span>শুধু code দেখেছে এমন একটি tool এই test-গুলো লিখেছে। <code>test_generated.py</code> নামে সেভ করে <code>pytest</code> দিয়ে চালান। সবগুলো পাস করে:</span></label></li></ul>
+<pre><code>from discount import price
+
+
+def test_small_order():
+    assert price(50) == 50
+
+
+def test_boundary():
+    assert price(100) == 100
+
+
+def test_large_order():
+    assert price(200) is not None</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Compare them with the requirement. One test confirms a mistake, and one checks almost nothing. Which are they?"><span>Requirement-এর সঙ্গে মেলান। একটি test <strong>একটি ভুলকে ঠিক বলে ধরে</strong>, আর একটি প্রায় কিছুই যাচাই করে না। কোন দুটি?</span></label></li><li class="task"><label><input type="checkbox" data-key="Save better tests as test_requirement.py. They come from the requirement:"><span>আরও ভালো test <code>test_requirement.py</code> নামে সেভ করুন। এগুলো এসেছে requirement থেকে:</span></label></li></ul>
+<pre><code>import pytest
+
+from discount import price
+
+
+@pytest.mark.parametrize(&quot;total, expected&quot;, [
+    (0, 0),
+    (99.99, 99.99),
+    (100, 90),
+    (200, 180),
+])
+def test_discount_from_100(total, expected):
+    assert price(total) == expected
+
+
+def test_refuses_negative_total():
+    with pytest.raises(ValueError):
+        price(-1)</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Run them. test_discount_from_100 fails for 100. Correct the code with &gt;=, and delete the wrong generated test."><span>চালান। <code>test_discount_from_100</code> 100-এর জন্য ব্যর্থ হয়। <code>&gt;=</code> দিয়ে code ঠিক করুন, আর ভুল তৈরি করা test-টি মুছুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Save this as mutate.py. It breaks the code in small ways and checks that your tests notice:"><span>এটি <code>mutate.py</code> নামে সেভ করুন। এটি code-কে ছোট ছোট উপায়ে ভাঙে, আর দেখে আপনার test তা টের পায় কি না:</span></label></li></ul>
+<pre><code>import pathlib
+import subprocess
+import sys
+
+FILE = pathlib.Path(&quot;discount.py&quot;)
+CHANGES = [(&quot;&gt;= 100&quot;, &quot;&gt; 100&quot;), (&quot;0.9&quot;, &quot;0.8&quot;), (&quot;total &lt; 0&quot;, &quot;total &lt; -5&quot;)]
+original = FILE.read_text()
+
+try:
+    for old, new in CHANGES:
+        assert old in original, f&quot;{old} not found&quot;
+        FILE.write_text(original.replace(old, new))
+        run = subprocess.run([sys.executable, &quot;-B&quot;, &quot;-m&quot;, &quot;pytest&quot;, &quot;-q&quot;, *sys.argv[1:]], capture_output=True)
+        print(f&quot;{old} -&gt; {new}:&quot;, &quot;noticed&quot; if run.returncode == 1 else &quot;NOT NOTICED&quot;)
+finally:
+    FILE.write_text(original)</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Run python mutate.py test_requirement.py. All three changes are noticed. Then write a file with only the test for 200 that says is not None, and compare."><span><code>python mutate.py test_requirement.py</code> চালান। তিনটি পরিবর্তনই ধরা পড়ে। তারপর এমন একটি ফাইল লিখুন যাতে শুধু 200-র test আছে আর তা বলে <code>is not None</code>, এবং তুলনা করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Optional: ask an AI coding tool for tests of a function of your own. Give it the requirement, and then use the same check."><span>ঐচ্ছিক: নিজের একটি function-এর test লিখতে একটি AI coding tool-কে বলুন। তাকে requirement দিন, তারপর একই যাচাই চালান।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the folder."><span>পরিষ্কার করুন: folder-টি মুছুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Pyramid-এর কোন স্তরে সবচেয়ে বেশি test?</span><span class="back">Unit test।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Serverless application-এ অনেক integration test লাগে কেন?</span><span class="back">তার logic-এর অনেকটাই configuration, যেমন permission ও event।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন ধরনের API mock integration সমর্থন করে?</span><span class="back">REST API।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Mock integration-এর request template-কে কী ফেরত দিতে হয়?</span><span class="back">একটি <code>statusCode</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Contract test কী ঠেকায়?</span><span class="back">Format বদলে consumer ভেঙে যাওয়া।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>sam local start-lambda</code> কী দেয়?</span><span class="back">Automated test-এর জন্য একটি local Lambda endpoint।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>sam remote invoke</code> কী test করে?</span><span class="back">AWS-এ deploy করা function।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">শুধু code দেখে লেখা test-এর মূল ঝুঁকি কী?</span><span class="back">সেগুলো code-এর ভুলকেই ঠিক বলে ধরে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Test-এর মান যাচাই করবেন কীভাবে?</span><span class="back">Code ভেঙে দেখুন, test ব্যর্থ হয় কি না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Regression test কখন লিখবেন?</span><span class="back">ভুল ঠিক করার আগে, যাতে তাকে ব্যর্থ হতে দেখেন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ফাইল সেভ করার পরে Kiro-তে কী test শুরু করতে পারে?</span><span class="back">একটি hook।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">User পৌঁছানোর আগে কোন hook নতুন Lambda version যাচাই করে?</span><span class="back"><code>BeforeAllowTraffic</code></span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>প্রতিটি release-এর পরে একটি Lambda function ব্যর্থ হয়, কারণ তার role-এ একটি permission নেই বা event source ভুলভাবে configure করা। প্রতিবারই সব unit test পাস করে।</p>
+<p>Team-এর pipeline-এ কী যোগ করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Mock-সহ আরও unit test</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. বেশি coverage-এর লক্ষ্য</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Deploy করা একটি test stack-এ integration test</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. <code>sam local invoke</code> দিয়ে test</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Permission ও event source শুধু AWS-এ থাকে, তাই সেখানকার test-ই তা যাচাই করতে পারে। যে অংশ ব্যর্থ হয়, mock ঠিক সেটিরই জায়গা নেয়। Coverage মাপে কোন লাইন চলেছে, configuration নয়। Local run function-এর role নয়, developer বা build-এর credentials ব্যবহার করে।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি AI tool আগে থেকে থাকা একটি function-এর test লেখে। সবগুলো সঙ্গে সঙ্গে পাস করে। পরে গ্রাহকরা একটি ভুল হিসাব খুঁজে পান, যেটিকে একটি test ঠিক বলে বর্ণনা করেছে।</p>
+<p>সবচেয়ে কার্যকরভাবে (MOST) এটি কী ঠেকাত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Requirement-এর ভিত্তিতে test, আর প্রত্যাশিত মানগুলোর review</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. আরও বেশি সংখ্যক তৈরি করা test</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. দ্রুততর একটি build machine</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. একই test দুবার চালানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Code থেকে বানানো test তার ভুলই আবার লেখে। কোন ফলাফল ঠিক, তা বলে শুধু requirement। একই ধরনের বেশি test একই ভুল আবার করে। গতি বা কতবার চালানো হলো, তাতে test কী আশা করে তা বদলায় না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একজন developer API Gateway-র একটি REST API-তে একটি mock integration যোগ করেন। Response template-এ সঠিক JSON থাকলেও প্রতিটি call internal server error দেয়।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST) কারণ কোনটি?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Lambda function-এর timeout খুব কম</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. API-র একটি usage plan লাগে</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Mock integration একটি VPC-তে deploy করতে হয়</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Request template কোনো <code>statusCode</code> ফেরত দেয় না</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Mock integration request template-এর status code দেখে response বেছে নেয়। সেটি না থাকলে API Gateway কোনো response খুঁজে পায় না। এখানে কোনো Lambda function নেই। Usage plan client-দের সীমা দেয়, আর key না থাকলে অন্য error আসে। Mock-এর সঙ্গে VPC-র কোনো সম্পর্ক নেই।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>দুটি team-এর একটির order service, অন্যটির shipping service। Order team তাদের event-এ একটি field-এর নাম বদলায়, আর shipping থেমে যায়। দুই team-এর নিজেদের test পাস করেছিল।</p>
+<p>কোন ব্যবস্থা এটি সবচেয়ে আগে ধরে?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. প্রতি মাসে একটি load test</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Order service-এর build-এ ভাগ করা schema-র সঙ্গে একটি contract test</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Shipping queue-র দৈর্ঘ্যের ওপর একটি alarm</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. প্রতিটি release-এর পরে হাতে যাচাই</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Contract test ব্যর্থ হয় build-এই, পরিবর্তন release হওয়ার আগে। Load test দেখে traffic, format নয়। Alarm বাজে গ্রাহক ক্ষতিগ্রস্ত হওয়ার পরে। হাতে যাচাই হয় দেরিতে, আর ভুলে যাওয়া সহজ।</p></div></section><section class="question" data-answer="A,D"><h3>প্রশ্ন 5</h3><p>একটি team একটি গুরুতর ভুল ঠিক করেছে। তারা নিশ্চিত হতে চায়, হাতে কোনো কাজ ছাড়াই এই ভুল আর কখনো production-এ পৌঁছাবে না।</p>
+<p>কোন দুটি ধাপ দরকার? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. এমন একটি test লেখা, যা পুরোনো code-এ ব্যর্থ হয় ও নতুন code-এ পাস করে</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. ভুলটি wiki-তে লিখে রাখা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Function-এর memory বাড়ানো</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. প্রতিটি commit-এ CodeBuild-এ test চালানো, আর ব্যর্থ হলে pipeline থামানো</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. স্বয়ংক্রিয় deployment বন্ধ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Test প্রমাণ করে যে সে ভুলটি চেনে, আর কারও মনে রাখা ছাড়াই pipeline তা চালায়। Wiki-র পাতা কাজ করে শুধু মানুষ পড়লে। Logic-এর ভুলের সঙ্গে memory-র সম্পর্ক নেই। স্বয়ংক্রিয় deployment না থাকলে হাতের কাজ বাড়ে, কমে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-guide.html">Testing serverless functions</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-mock-integration.html">Mock integrations</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local-invoke.html">sam local invoke</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-using-automated-tests.html">Automated tests with AWS SAM</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-remote-invoke.html">sam remote invoke</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/test-state-isolation.html">Step Functions TestState</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-schema.html">EventBridge schemas</a></li><li><a href="https://kiro.dev/docs/hooks/">Kiro hooks</a></li><li><a href="https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/what-is.html">Amazon Q Developer</a></li><li><a href="https://docs.aws.amazon.com/aws-certification/latest/developer-associate-03/developer-associate-03-domain3.html">DVA-C03 Domain 3: testing and deployment</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>Permission ও event source শুধু AWS-এ থাকে, তাই সেখানকার test-ই তা যাচাই করতে পারে। যে অংশ ব্যর্থ হয়, mock ঠিক সেটিরই জায়গা নেয়। Coverage মাপে কোন লাইন চলেছে, configuration নয়। Local run function-এর role নয়, developer বা build-এর credentials ব্যবহার করে।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Code থেকে বানানো test তার ভুলই আবার লেখে। কোন ফলাফল ঠিক, তা বলে শুধু requirement। একই ধরনের বেশি test একই ভুল আবার করে। গতি বা কতবার চালানো হলো, তাতে test কী আশা করে তা বদলায় না।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Mock integration request template-এর status code দেখে response বেছে নেয়। সেটি না থাকলে API Gateway কোনো response খুঁজে পায় না। এখানে কোনো Lambda function নেই। Usage plan client-দের সীমা দেয়, আর key না থাকলে অন্য error আসে। Mock-এর সঙ্গে VPC-র কোনো সম্পর্ক নেই।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>Contract test ব্যর্থ হয় build-এই, পরিবর্তন release হওয়ার আগে। Load test দেখে traffic, format নয়। Alarm বাজে গ্রাহক ক্ষতিগ্রস্ত হওয়ার পরে। হাতে যাচাই হয় দেরিতে, আর ভুলে যাওয়া সহজ।</p></div><div class="key"><h3>প্রশ্ন 5: A, D</h3><p>Test প্রমাণ করে যে সে ভুলটি চেনে, আর কারও মনে রাখা ছাড়াই pipeline তা চালায়। Wiki-র পাতা কাজ করে শুধু মানুষ পড়লে। Logic-এর ভুলের সঙ্গে memory-র সম্পর্ক নেই। স্বয়ংক্রিয় deployment না থাকলে হাতের কাজ বাড়ে, কমে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

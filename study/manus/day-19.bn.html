@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 19: Container, Amazon ECR, Amazon ECS ও AWS Fargate</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-19">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-19.bn.pdf">PDF</a><a href="../labs/containers.bn.html">হাতে-কলমে ল্যাব</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-19.html" lang="en" data-lang="en">English</a><a href="day-19.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 19: Container, Amazon ECR, Amazon ECS ও AWS Fargate</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>&quot;আমার computer-এ তো চলে&quot; আর অজুহাত থাকে না, যখন computer-টিই package-এর অংশ। Container image-এ থাকে code, runtime ও library। ECR সেটি রাখে, ECS ঠিক করে কোথায় চলবে, আর Fargate হলো সেই জায়গা, যেখানে কোনো server-এর দেখাশোনা লাগে না।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Order a Dockerfile so that builds are fast and images are small"><span>Dockerfile এমন ক্রমে সাজানো, যাতে build দ্রুত ও image ছোট হয়</span></label></li><li class="task"><label><input type="checkbox" data-key="Push an image to ECR, with tags that can&#x27;t change"><span>বদলানো যায় না এমন tag দিয়ে ECR-এ image push করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Set up scanning and a lifecycle policy"><span>Scanning ও lifecycle policy ঠিক করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Read a task definition, and tell its two roles apart"><span>Task definition পড়া, আর তার দুটি role আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain how a service keeps tasks running and replaces them"><span>Service কীভাবে task চালু রাখে ও বদলায়, ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find the reason for a stopped task"><span>থেমে যাওয়া task-এর কারণ খুঁজে বের করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>Image ও layer</h3>
+<p>Dockerfile-এর প্রতিটি instruction একটি <strong>layer</strong> যোগ করতে পারে। কোনো layer বা তার আগের কিছু না বদলালে Docker সেটি আবার ব্যবহার করে। তাই যা কম বদলায়, তা আগে রাখুন:</p>
+<pre><code>FROM public.ecr.aws/docker/library/python:3.13-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app.py .
+RUN useradd --uid 1000 web
+USER 1000
+EXPOSE 8080
+CMD [&quot;python&quot;, &quot;app.py&quot;]</code></pre>
+<ul><li><code>app.py</code> বদলালে শুধু শেষের layer আবার তৈরি হয়। ধীর <code>pip install</code> cache-এ থেকে যায়।</li><li><strong>Multi-stage build</strong> এক image-এ compile করে, আর শুধু ফলাফল ছোট একটি image-এ কপি করে।</li><li>Image-এ কখনো secret রাখবেন না। পরের instruction ফাইলটি মুছলেও তা একটি layer-এ থেকে যায়।</li><li>Root হিসেবে চালাবেন না, আর <code>.git</code> ও <code>.env</code> লিখুন <code>.dockerignore</code>-এ।</li></ul>
+<h3>Amazon ECR</h3>
+<div class="scroll"><table><thead><tr><th>Feature</th><th>ব্যবহার</th></tr></thead><tbody><tr><td><strong>Login</strong></td><td><code>aws ecr get-login-password</code> এমন password দেয়, যা <strong>12 ঘণ্টা</strong> চলে</td></tr><tr><td><strong>Immutable tag</strong></td><td><code>1.4.2</code>-এর মতো tag আর বদলে লেখা যায় না</td></tr><tr><td><strong>Digest</strong></td><td><code>sha256:…</code> ঠিক একটি image-কেই বোঝায়, tag-এর যা-ই হোক</td></tr><tr><td><strong>Basic scanning</strong></td><td>Operating system package-এ জানা দুর্বলতা খোঁজে</td></tr><tr><td><strong>Enhanced scanning</strong></td><td>Amazon Inspector language package-ও দেখে, আর নতুন দুর্বলতা প্রকাশ হলে আবার scan করে</td></tr><tr><td><strong>Lifecycle policy</strong></td><td>Storage বাঁচাতে বয়স বা সংখ্যা ধরে পুরোনো image মোছে</td></tr><tr><td><strong>Repository policy</strong></td><td>অন্য account-কে pull করতে দেয়</td></tr></tbody></table></div>
+<p>Production-এ <code>latest</code> এড়িয়ে চলুন। এটি কোন code, কেউ বলতে পারে না, আর আগের অবস্থায় ফেরা হয়ে যায় অনুমানের খেলা।</p>
+<h3>Amazon ECS-এর শব্দ</h3>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th></tr></thead><tbody><tr><td><strong>Cluster</strong></td><td>Task ও service-এর একটি যৌক্তিক group</td></tr><tr><td><strong>Task definition</strong></td><td>রেসিপি: image, CPU, memory, port, variable, role, log। প্রতিটি পরিবর্তন নতুন একটি <strong>revision</strong> তৈরি করে।</td></tr><tr><td><strong>Task</strong></td><td>রেসিপির একটি চলমান কপি</td></tr><tr><td><strong>Service</strong></td><td><strong>Desired count</strong> সংখ্যক task চালু রাখে, আর সেগুলো load balancer-এর সঙ্গে যুক্ত করে</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Capacity</th><th>আপনি যা দেখেন</th><th>যখন বেছে নেবেন</th></tr></thead><tbody><tr><td><strong>AWS Fargate</strong></td><td>শুধু task</td><td>বেশির ভাগ service, আর ওঠানামা করা traffic</td></tr><tr><td><strong>Amazon EC2</strong></td><td>Instance, তার update ও agent</td><td>GPU, বিশেষ instance type, বা স্থির ও ঘন ব্যবহার</td></tr></tbody></table></div>
+<p>Fargate সব সময় <strong><code>awsvpc</code></strong> network mode ব্যবহার করে: প্রতিটি task-এর নিজস্ব network interface ও security group থাকে। তাই load balancer-এর পেছনে target type হতে হবে <strong><code>ip</code></strong>।</p>
+<h3>দুটি role</h3>
+<div class="scroll"><table><thead><tr><th>Role</th><th>কে ব্যবহার করে</th><th>কীসের জন্য</th></tr></thead><tbody><tr><td><strong>Task execution role</strong></td><td>ECS, আপনার code শুরু হওয়ার <strong>আগে</strong></td><td>Image pull করা, log লেখা, task-এর secret আনা</td></tr><tr><td><strong>Task role</strong></td><td><strong>আপনার code</strong></td><td>DynamoDB, S3 ও অন্য service call করা</td></tr></tbody></table></div>
+<p>Task শুরু হতে না পারলে execution role দেখুন। আপনার code <code>AccessDenied</code> পেলে task role দেখুন।</p>
+<h3>Health check</h3>
+<div class="scroll"><table><thead><tr><th>Check</th><th>কে জিজ্ঞেস করে</th><th>ব্যর্থ হলে</th></tr></thead><tbody><tr><td><strong>Container health check</strong></td><td>ECS container-এর <strong>ভেতরে</strong> একটি command চালায়</td><td>Service task-টি বদলে দেয়</td></tr><tr><td><strong>Load balancer health check</strong></td><td>Target group একটি path-এ request পাঠায়</td><td>Target traffic পায় না, আর service task-টি বদলে দেয়</td></tr></tbody></table></div>
+<p>ধীর application-কে সময় দিন: container check-এর জন্য <code>startPeriod</code>, আর load balancer-এর জন্য service-এর <strong>health check grace period</strong>। এগুলো না থাকলে যে task তখনো চালু হচ্ছে, ECS সেটিকেও থামিয়ে দেয়।</p>
+<h3>Rolling update</h3>
+<div class="flow"><div class="flow-row"><div>আপনি <strong>নতুন revision</strong> register করে service update করেন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ECS পুরোনো task-এর পাশে নতুন task চালু করে, <code>maximumPercent</code> পর্যন্ত</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>নতুন task কি সুস্থ?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: পুরোনো task তার connection শেষ করে থামে</div><div>না: <strong>circuit breaker</strong> থাকলে ECS deployment থামায় ও rollback করতে পারে</div></div></div>
+<ul><li><strong><code>minimumHealthyPercent</code></strong> হলো সর্বনিম্ন যতটা চালু থাকতেই হবে। এটি 100 ও সর্বোচ্চ 200 হলে ECS পুরোনো task থামানোর আগে নতুনটি চালু করে।</li><li>Circuit breaker না থাকলে ECS ত্রুটিপূর্ণ version বারবার চালু করার চেষ্টা করতে থাকে।</li><li>ECS task থামাতে <code>SIGTERM</code> পাঠায়, আর default-এ <strong>30 সেকেন্ড</strong> পরে <code>SIGKILL</code>। এই সময়ে চলমান request শেষ করুন।</li></ul>
+<h3>সাধারণ ব্যর্থতা</h3>
+<div class="scroll"><table><thead><tr><th>Message বা লক্ষণ</th><th>সাধারণ কারণ</th></tr></thead><tbody><tr><td><code>CannotPullContainerError</code></td><td>ভুল image-এর নাম বা tag, execution role-এ permission নেই, বা private subnet থেকে ECR-এ যাওয়ার পথ নেই</td></tr><tr><td><code>ResourceInitializationError</code></td><td>একটি secret বা log group-এ পৌঁছানো যায় না: permission বা network</td></tr><tr><td><code>exec format error</code></td><td>Image অন্য processor-এর জন্য বানানো, যেমন x86-এর বদলে ARM</td></tr><tr><td>Exit code 137</td><td>Container জোর করে থামানো হয়েছে, প্রায়ই বেশি memory ব্যবহারের জন্য</td></tr><tr><td><code>Essential container in task exited</code></td><td>Application শেষ হয়ে গেছে। তার log পড়ুন।</td></tr><tr><td>Health check ব্যর্থ, application চলছে</td><td>ভুল port বা path, security group, বা application শুধু <code>127.0.0.1</code>-এ শোনে</td></tr></tbody></table></div>
+<p><strong>Private subnet</strong>-এর task ECR-এ পৌঁছায় NAT gateway দিয়ে, বা VPC endpoint দিয়ে: <code>ecr.api</code>, <code>ecr.dkr</code>, আর <strong>S3-র একটি gateway endpoint</strong>, কারণ layer-গুলো সেখানে থাকে। <code>awslogs</code> driver থাকলে <code>logs</code>-এর জন্যও একটি যোগ করুন।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Containers without managing servers&quot;</td><td>Fargate</td></tr><tr><td>&quot;Image tags must never be overwritten&quot;</td><td>Immutable tag</td></tr><tr><td>&quot;Scan language packages continuously&quot;</td><td>Enhanced scanning</td></tr><tr><td>&quot;Remove old images automatically&quot;</td><td>Lifecycle policy</td></tr><tr><td>&quot;The application can&#x27;t read the S3 bucket&quot;</td><td>Task role</td></tr><tr><td>&quot;The task can&#x27;t fetch its secret at start&quot;</td><td>Execution role</td></tr><tr><td>&quot;Stop a bad deployment automatically&quot;</td><td>Rollback-সহ deployment circuit breaker</td></tr><tr><td>&quot;Tasks are replaced while still starting&quot;</td><td>Grace period</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: environment variable-এ access key।</strong> Task role ব্যবহার করুন।</li><li><strong>ফাঁদ: <code>environment</code>-এ secret।</strong> Task definition পড়তে পারে এমন সবাই তা দেখে। Secret-এর ARN দিয়ে <code>secrets</code> ব্যবহার করুন।</li><li><strong>ফাঁদ: একই tag-এ নতুন image দিলে চলমান task update হয়।</strong> হয় না। নতুন একটি deployment শুরু করুন।</li><li><strong>ফাঁদ: <code>EXPOSE</code> port খুলে দেয়।</strong> এটি শুধু একটি নোট। ঠিক করে port mapping ও security group।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>0.25 vCPU-র একটি Fargate task-এর খরচ ঘণ্টায় কয়েক US cent, আর তার public IP address-এর প্রায় আধা cent। শেষে সব মুছে ফেলুন। Deploy করতে না পারলে push পর্যন্ত ধাপগুলো করুন, তারপর task definition লাইন ধরে ধরে ব্যাখ্যা করুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as app.py. It uses only the standard library, so create an empty requirements.txt:"><span>এটি <code>app.py</code> নামে সেভ করুন। এটি শুধু standard library ব্যবহার করে, তাই একটি খালি <code>requirements.txt</code> তৈরি করুন:</span></label></li></ul>
+<pre><code>import json
+import os
+import signal
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+VERSION = os.environ.get(&quot;APP_VERSION&quot;, &quot;dev&quot;)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        status = {&quot;/health&quot;: 200, &quot;/&quot;: 200}.get(self.path, 404)
+        body = json.dumps({&quot;path&quot;: self.path, &quot;version&quot;: VERSION}).encode()
+        self.send_response(status)
+        self.send_header(&quot;Content-Type&quot;, &quot;application/json&quot;)
+        self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def stop(signum, frame):
+    print(&quot;SIGTERM received, stopping&quot;, flush=True)
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, stop)
+print(f&quot;version {VERSION} listens on 8080&quot;, flush=True)
+ThreadingHTTPServer((&quot;0.0.0.0&quot;, 8080), Handler).serve_forever()</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Save the Dockerfile from above, build the image, and test it:"><span>ওপরের Dockerfile সেভ করুন, image build করুন, আর test করুন:</span></label></li></ul>
+<pre><code>docker build --platform linux/amd64 -t dva-api:1.0.0 .
+docker run --rm -d -p 8080:8080 --name dva-api dva-api:1.0.0
+curl -s http://localhost:8080/health
+docker stop dva-api</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a repository with immutable tags and scanning, then push:"><span>Immutable tag ও scanning-সহ একটি repository তৈরি করুন, তারপর push করুন:</span></label></li></ul>
+<pre><code>export AWS_DEFAULT_REGION=ap-southeast-2
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY=$ACCOUNT.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+aws ecr create-repository --repository-name dva-api \
+  --image-tag-mutability IMMUTABLE \
+  --image-scanning-configuration scanOnPush=true
+aws ecr get-login-password | docker login --username AWS --password-stdin $REGISTRY
+docker tag dva-api:1.0.0 $REGISTRY/dva-api:1.0.0
+docker push $REGISTRY/dva-api:1.0.0</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Change the code, build with the same tag, and push again. ECR refuses it. Use 1.0.1."><span>Code বদলান, একই tag দিয়ে build করুন, আর আবার push করুন। ECR তা ফিরিয়ে দেয়। <code>1.0.1</code> ব্যবহার করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a lifecycle policy that keeps the last five images:"><span>শেষ পাঁচটি image রাখে এমন একটি lifecycle policy যোগ করুন:</span></label></li></ul>
+<pre><code>aws ecr put-lifecycle-policy --repository-name dva-api --lifecycle-policy-text &#x27;{
+  &quot;rules&quot;: [{
+    &quot;rulePriority&quot;: 1,
+    &quot;selection&quot;: {&quot;tagStatus&quot;: &quot;any&quot;, &quot;countType&quot;: &quot;imageCountMoreThan&quot;, &quot;countNumber&quot;: 5},
+    &quot;action&quot;: {&quot;type&quot;: &quot;expire&quot;}
+  }]
+}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Read this task definition. For each line, say who uses it and what breaks without it:"><span>এই task definition পড়ুন। প্রতিটি লাইনের জন্য বলুন, কে এটি ব্যবহার করে আর এটি না থাকলে কী ভাঙে:</span></label></li></ul>
+<pre><code>{
+  &quot;family&quot;: &quot;dva-api&quot;,
+  &quot;requiresCompatibilities&quot;: [&quot;FARGATE&quot;],
+  &quot;networkMode&quot;: &quot;awsvpc&quot;,
+  &quot;cpu&quot;: &quot;256&quot;,
+  &quot;memory&quot;: &quot;512&quot;,
+  &quot;runtimePlatform&quot;: {&quot;cpuArchitecture&quot;: &quot;X86_64&quot;, &quot;operatingSystemFamily&quot;: &quot;LINUX&quot;},
+  &quot;executionRoleArn&quot;: &quot;arn:aws:iam::111122223333:role/dva-api-execution&quot;,
+  &quot;taskRoleArn&quot;: &quot;arn:aws:iam::111122223333:role/dva-api-task&quot;,
+  &quot;containerDefinitions&quot;: [{
+    &quot;name&quot;: &quot;api&quot;,
+    &quot;image&quot;: &quot;111122223333.dkr.ecr.ap-southeast-2.amazonaws.com/dva-api:1.0.0&quot;,
+    &quot;essential&quot;: true,
+    &quot;portMappings&quot;: [{&quot;containerPort&quot;: 8080}],
+    &quot;environment&quot;: [{&quot;name&quot;: &quot;APP_VERSION&quot;, &quot;value&quot;: &quot;1.0.0&quot;}],
+    &quot;healthCheck&quot;: {
+      &quot;command&quot;: [&quot;CMD-SHELL&quot;, &quot;python -c \&quot;import urllib.request as u; u.urlopen(&#x27;http://localhost:8080/health&#x27;)\&quot; || exit 1&quot;],
+      &quot;interval&quot;: 30,
+      &quot;retries&quot;: 3,
+      &quot;startPeriod&quot;: 10
+    },
+    &quot;logConfiguration&quot;: {
+      &quot;logDriver&quot;: &quot;awslogs&quot;,
+      &quot;options&quot;: {
+        &quot;awslogs-group&quot;: &quot;/ecs/dva-api&quot;,
+        &quot;awslogs-region&quot;: &quot;ap-southeast-2&quot;,
+        &quot;awslogs-stream-prefix&quot;: &quot;api&quot;
+      }
+    }
+  }]
+}</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="To deploy it, follow Levels 4 to 9 of the containers lab. They create the roles, network, service and rollback step by step."><span>Deploy করতে container ল্যাবের Level 4 থেকে 9 অনুসরণ করুন। সেখানে role, network, service ও rollback ধাপে ধাপে তৈরি হয়।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the service, cluster, log group and roles, then the repository with aws ecr delete-repository --repository-name dva-api --force."><span>পরিষ্কার করুন: service, cluster, log group ও role মুছুন, তারপর <code>aws ecr delete-repository --repository-name dva-api --force</code> দিয়ে repository মুছুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Code-এর আগে <code>requirements.txt</code> কপি করা কেন?</span><span class="back">শুধু code বদলালে install করা dependency cache-এ থেকে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR login কতক্ষণ চলে?</span><span class="back">12 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Immutable tag কী ঠেকায়?</span><span class="back">আগের একটি tag অন্য image দিয়ে বদলে লেখা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Enhanced scanning কী ব্যবহার করে?</span><span class="back">Amazon Inspector।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR-এর lifecycle policy কী করে?</span><span class="back">বয়স বা সংখ্যা ধরে পুরোনো image মোছে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন role image pull করে?</span><span class="back">Task execution role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">আপনার code কোন role ব্যবহার করে?</span><span class="back">Task role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Service কী করে?</span><span class="back">কাঙ্ক্ষিত সংখ্যক task চালু রাখে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Fargate কোন network mode ব্যবহার করে?</span><span class="back"><code>awsvpc</code>, load balancer-এর পেছনে target type <code>ip</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Deployment circuit breaker কী করে?</span><span class="back">ব্যর্থ হতে থাকা deployment থামায় ও rollback করতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Exit code 137-এর মানে প্রায়ই কী?</span><span class="back">Container জোর করে থামানো হয়েছে, প্রায়ই memory-র অভাবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR-এর জন্য private task-এর কোন endpoint লাগে?</span><span class="back"><code>ecr.api</code>, <code>ecr.dkr</code> ও S3-র একটি gateway endpoint।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>AWS Fargate-এ একটি Amazon ECS task-এর application ঠিকমতো শুরু হয়, আর তার log CloudWatch-এ দেখা যায়। Amazon S3 থেকে একটি object পড়তে গেলে সেটি <code>AccessDenied</code> পায়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Task execution role-এ S3 permission যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Task role-এ S3 permission যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Task definition-এর environment-এ একটি access key রাখা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Task-এর security group-এ ভেতরে আসা traffic-এর জন্য port 443 খোলা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Application-এর নিজের call task role ব্যবহার করে। Execution role দিয়ে ECS task শুরু করে, আর তা আগেই কাজ করছে। Task definition-এর access key পড়া যায় এবং নিজে থেকে বদলায় না। ফিরিয়ে দিয়েছে IAM, অর্থাৎ request আগেই S3-তে পৌঁছেছে।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 2</h3><p>NAT gateway নেই এমন private subnet-এ Fargate task <code>CannotPullContainerError</code> দিয়ে ব্যর্থ হয়। VPC-তে <code>ecr.api</code> ও <code>ecr.dkr</code>-এর interface endpoint আছে, আর execution role ঠিক আছে।</p>
+<p>কী নেই?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Repository-র জন্য একটি public IP address</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. অন্য একটি VPC-তে internet gateway</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Task definition-এ বেশি CPU</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Subnet-এর route table-এ Amazon S3-র একটি gateway endpoint</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>ECR image layer রাখে S3-তে, তাই task-এর সেখানেও যাওয়ার পথ লাগে। Repository-র নিজের এমন কোনো address নেই যা ঠিক করা যায়। অন্য VPC-র internet gateway এই subnet-কে সাহায্য করে না। বেশি CPU network-এর পথে প্রভাব ফেলে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 3</h3><p>একটি ECS service-এর নতুন version শুরুতেই crash করে। একজন মানুষ deployment থামানো পর্যন্ত ECS এক ঘণ্টা ধরে নতুন task চালু করতে থাকে।</p>
+<p>Developer-এর কী চালু করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Rollback-সহ deployment circuit breaker</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Repository-তে একটি lifecycle policy</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. বেশি desired count</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Immutable tag</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Circuit breaker বারবার ব্যর্থতা ধরে ফেলে, deployment থামায় ও শেষ সম্পূর্ণ deployment-এ ফেরে। Lifecycle policy পুরোনো image মোছে। বেশি count আরও বেশি ব্যর্থ task চালু করে। Immutable tag ভালো অভ্যাস, কিন্তু ত্রুটিপূর্ণ version থামায় না।</p></div></section><section class="question" data-answer="B,E"><h3>প্রশ্ন 4</h3><p>একটি team প্রতিটি build <code>latest</code> নামে push করে। একবার scaling-এর পরে কিছু task অন্যগুলোর চেয়ে নতুন code চালায়, যদিও কেউ deploy করেনি।</p>
+<p>কোন দুটি পরিবর্তন এটি ঠেকায়? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. বড় Fargate task size ব্যবহার করা</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. প্রতিটি build আলাদা tag দিয়ে push করা, যেমন commit ID</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. প্রতিটি deployment-এর পরে image মুছে ফেলা</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Container health check চালু করা</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. নতুন task definition revision-এ সেই আলাদা tag ব্যবহার করা, আর tag immutable করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>বদলানো যায় না এমন আলাদা tag থাকলে প্রতিটি revision সব সময় একই code বোঝায়। এখানে task-এর size-এ কিছু যায় আসে না। Image না থাকলে নতুন task শুরুই হতে পারে না। Health check বলে task কাজ করছে কি না, কোন version চলছে তা নয়।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 5</h3><p>একটি Java application চালু হতে 90 সেকেন্ড লাগে। তার ECS service একটি Application Load Balancer-এর পেছনে, আর প্রায় এক মিনিট পরে প্রতিটি task বদলে দেয়। Log-এ কোনো error নেই।</p>
+<p>সবচেয়ে ভালো (BEST) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Load balancer সরিয়ে ফেলা</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Desired count শূন্য করা, তারপর আবার দুই করা</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. চালু হওয়ার সময়ের চেয়ে বেশি health check grace period ঠিক করা</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Deployment বদলে all at once করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Grace period-এ ECS load balancer-এর ব্যর্থ check উপেক্ষা করে, তাই application চালু হওয়া শেষ করতে পারে। Load balancer সরালে user-রা আর service পায় না। আবার চালু করলে একই সমস্যা ফিরে আসে। Deploy করার ধরন health check বদলায় না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html">ECR authentication</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html">Immutable tags</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html">Image scanning</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html">ECR interface endpoints</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html">Task execution role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html">Task role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/healthcheck.html">Container health checks</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html">Rolling updates</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html">Stopped task errors</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>Application-এর নিজের call task role ব্যবহার করে। Execution role দিয়ে ECS task শুরু করে, আর তা আগেই কাজ করছে। Task definition-এর access key পড়া যায় এবং নিজে থেকে বদলায় না। ফিরিয়ে দিয়েছে IAM, অর্থাৎ request আগেই S3-তে পৌঁছেছে।</p></div><div class="key"><h3>প্রশ্ন 2: D</h3><p>ECR image layer রাখে S3-তে, তাই task-এর সেখানেও যাওয়ার পথ লাগে। Repository-র নিজের এমন কোনো address নেই যা ঠিক করা যায়। অন্য VPC-র internet gateway এই subnet-কে সাহায্য করে না। বেশি CPU network-এর পথে প্রভাব ফেলে না।</p></div><div class="key"><h3>প্রশ্ন 3: A</h3><p>Circuit breaker বারবার ব্যর্থতা ধরে ফেলে, deployment থামায় ও শেষ সম্পূর্ণ deployment-এ ফেরে। Lifecycle policy পুরোনো image মোছে। বেশি count আরও বেশি ব্যর্থ task চালু করে। Immutable tag ভালো অভ্যাস, কিন্তু ত্রুটিপূর্ণ version থামায় না।</p></div><div class="key"><h3>প্রশ্ন 4: B, E</h3><p>বদলানো যায় না এমন আলাদা tag থাকলে প্রতিটি revision সব সময় একই code বোঝায়। এখানে task-এর size-এ কিছু যায় আসে না। Image না থাকলে নতুন task শুরুই হতে পারে না। Health check বলে task কাজ করছে কি না, কোন version চলছে তা নয়।</p></div><div class="key"><h3>প্রশ্ন 5: C</h3><p>Grace period-এ ECS load balancer-এর ব্যর্থ check উপেক্ষা করে, তাই application চালু হওয়া শেষ করতে পারে। Load balancer সরালে user-রা আর service পায় না। আবার চালু করলে একই সমস্যা ফিরে আসে। Deploy করার ধরন health check বদলায় না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

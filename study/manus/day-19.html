@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 19: Containers, Amazon ECR, Amazon ECS and AWS Fargate</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="manus/day-19">
+<header><a href="../index.html#manus">All lessons</a><a href="day-19.pdf">PDF</a><a href="../labs/containers.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-19.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-19.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 19: Containers, Amazon ECR, Amazon ECS and AWS Fargate</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>&quot;It works on my computer&quot; stops being an excuse once the computer is part of the package. A container image holds the code, the runtime and the libraries. ECR stores it, ECS decides where it runs, and Fargate is the place where no server needs your attention.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Order a Dockerfile so that builds are fast and images are small</span></label></li><li class="task"><label><input type="checkbox"><span>Push an image to ECR, with tags that can&#x27;t change</span></label></li><li class="task"><label><input type="checkbox"><span>Set up scanning and a lifecycle policy</span></label></li><li class="task"><label><input type="checkbox"><span>Read a task definition, and tell its two roles apart</span></label></li><li class="task"><label><input type="checkbox"><span>Explain how a service keeps tasks running and replaces them</span></label></li><li class="task"><label><input type="checkbox"><span>Find the reason for a stopped task</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Image and layers</h3>
+<p>Each instruction in a Dockerfile can add a <strong>layer</strong>. Docker reuses a layer if nothing in it, or before it, has changed. So put what changes rarely first:</p>
+<pre><code>FROM public.ecr.aws/docker/library/python:3.13-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app.py .
+RUN useradd --uid 1000 web
+USER 1000
+EXPOSE 8080
+CMD [&quot;python&quot;, &quot;app.py&quot;]</code></pre>
+<ul><li>A change in <code>app.py</code> only rebuilds the last layers. The slow <code>pip install</code> stays cached.</li><li>A <strong>multi-stage build</strong> compiles in one image and copies only the result into a small one.</li><li>Never put a secret in an image. It stays in a layer, even if a later instruction deletes the file.</li><li>Don&#x27;t run as root, and list <code>.git</code> and <code>.env</code> in <code>.dockerignore</code>.</li></ul>
+<h3>Amazon ECR</h3>
+<div class="scroll"><table><thead><tr><th>Feature</th><th>Use</th></tr></thead><tbody><tr><td><strong>Login</strong></td><td><code>aws ecr get-login-password</code> gives a password that is valid for <strong>12 hours</strong></td></tr><tr><td><strong>Immutable tags</strong></td><td>A tag such as <code>1.4.2</code> can&#x27;t be overwritten</td></tr><tr><td><strong>Digest</strong></td><td><code>sha256:…</code> names exactly one image, whatever its tags do</td></tr><tr><td><strong>Basic scanning</strong></td><td>Looks for known weaknesses in operating system packages</td></tr><tr><td><strong>Enhanced scanning</strong></td><td>Amazon Inspector also checks language packages, and scans again when new weaknesses are published</td></tr><tr><td><strong>Lifecycle policy</strong></td><td>Deletes old images by age or number, to save storage</td></tr><tr><td><strong>Repository policy</strong></td><td>Lets another account pull</td></tr></tbody></table></div>
+<p>Avoid <code>latest</code> in production. Nobody can say which code it means, and going back is guesswork.</p>
+<h3>Amazon ECS words</h3>
+<div class="scroll"><table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Cluster</strong></td><td>A logical group for tasks and services</td></tr><tr><td><strong>Task definition</strong></td><td>The recipe: images, CPU, memory, ports, variables, roles, logs. Each change creates a new <strong>revision</strong>.</td></tr><tr><td><strong>Task</strong></td><td>One running copy of the recipe</td></tr><tr><td><strong>Service</strong></td><td>Keeps the <strong>desired count</strong> of tasks running, and connects them to a load balancer</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Capacity</th><th>You look after</th><th>Choose it for</th></tr></thead><tbody><tr><td><strong>AWS Fargate</strong></td><td>Only the task</td><td>Most services, and uneven traffic</td></tr><tr><td><strong>Amazon EC2</strong></td><td>The instances, their updates and their agent</td><td>GPUs, special instance types, or steady and dense use</td></tr></tbody></table></div>
+<p>Fargate always uses the network mode <strong><code>awsvpc</code></strong>: each task has its own network interface and security group. Behind a load balancer, the target type must then be <strong><code>ip</code></strong>.</p>
+<h3>Two roles</h3>
+<div class="scroll"><table><thead><tr><th>Role</th><th>Used by</th><th>For</th></tr></thead><tbody><tr><td><strong>Task execution role</strong></td><td>ECS, <strong>before</strong> your code starts</td><td>Pull the image, write logs, fetch secrets for the task</td></tr><tr><td><strong>Task role</strong></td><td><strong>Your code</strong></td><td>Call DynamoDB, S3 and other services</td></tr></tbody></table></div>
+<p>If the task can&#x27;t start, look at the execution role. If your code gets <code>AccessDenied</code>, look at the task role.</p>
+<h3>Health checks</h3>
+<div class="scroll"><table><thead><tr><th>Check</th><th>Who asks</th><th>If it fails</th></tr></thead><tbody><tr><td><strong>Container health check</strong></td><td>ECS runs a command <strong>inside</strong> the container</td><td>The service replaces the task</td></tr><tr><td><strong>Load balancer health check</strong></td><td>The target group sends a request to a path</td><td>The target gets no traffic, and the service replaces the task</td></tr></tbody></table></div>
+<p>Give slow applications time: <code>startPeriod</code> for the container check, and the service&#x27;s <strong>health check grace period</strong> for the load balancer. Without them, ECS stops tasks that were only still starting.</p>
+<h3>Rolling updates</h3>
+<div class="flow"><div class="flow-row"><div>You register a <strong>new revision</strong> and update the service</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ECS starts new tasks beside the old ones, up to <code>maximumPercent</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Are the new tasks healthy?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: old tasks finish their connections and stop</div><div>No: with the <strong>circuit breaker</strong>, ECS stops the deployment and can roll back</div></div></div>
+<ul><li><strong><code>minimumHealthyPercent</code></strong> is the least that must keep running. With 100 and a maximum of 200, ECS starts new tasks before it stops old ones.</li><li>Without the circuit breaker, ECS keeps trying to start a faulty version.</li><li>When ECS stops a task, it sends <code>SIGTERM</code>, and after <strong>30 seconds</strong> by default <code>SIGKILL</code>. Use the time to finish requests.</li></ul>
+<h3>Common failures</h3>
+<div class="scroll"><table><thead><tr><th>Message or symptom</th><th>Usual cause</th></tr></thead><tbody><tr><td><code>CannotPullContainerError</code></td><td>Wrong image name or tag, no permission in the execution role, or no way to ECR from a private subnet</td></tr><tr><td><code>ResourceInitializationError</code></td><td>A secret or log group can&#x27;t be reached: permission or network</td></tr><tr><td><code>exec format error</code></td><td>The image was built for another processor, such as ARM instead of x86</td></tr><tr><td>Exit code 137</td><td>The container was killed, often because it used too much memory</td></tr><tr><td><code>Essential container in task exited</code></td><td>The application ended. Read its log.</td></tr><tr><td>Health checks fail, the application runs</td><td>Wrong port or path, security group, or the application listens only on <code>127.0.0.1</code></td></tr></tbody></table></div>
+<p>A task in a <strong>private subnet</strong> reaches ECR through a NAT gateway or through VPC endpoints: <code>ecr.api</code>, <code>ecr.dkr</code>, and a <strong>gateway endpoint for S3</strong>, because the layers are stored there. With the <code>awslogs</code> driver, add one for <code>logs</code>.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Containers without managing servers&quot;</td><td>Fargate</td></tr><tr><td>&quot;Image tags must never be overwritten&quot;</td><td>Immutable tags</td></tr><tr><td>&quot;Scan language packages continuously&quot;</td><td>Enhanced scanning</td></tr><tr><td>&quot;Remove old images automatically&quot;</td><td>Lifecycle policy</td></tr><tr><td>&quot;The application can&#x27;t read the S3 bucket&quot;</td><td>Task role</td></tr><tr><td>&quot;The task can&#x27;t fetch its secret at start&quot;</td><td>Execution role</td></tr><tr><td>&quot;Stop a bad deployment automatically&quot;</td><td>Deployment circuit breaker with rollback</td></tr><tr><td>&quot;Tasks are replaced while still starting&quot;</td><td>Grace period</td></tr></tbody></table></div>
+<ul><li><strong>Trap: access keys in environment variables.</strong> Use the task role.</li><li><strong>Trap: secrets in <code>environment</code>.</strong> Everybody who can read the task definition sees them. Use <code>secrets</code> with the secret&#x27;s ARN.</li><li><strong>Trap: a new image under the same tag updates running tasks.</strong> It doesn&#x27;t. Start a new deployment.</li><li><strong>Trap: <code>EXPOSE</code> opens a port.</strong> It is only a note. The port mapping and security group decide.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>A Fargate task with 0.25 vCPU costs a few US cents for each hour, and its public IP address about half a cent. Remove everything afterwards. If you can&#x27;t deploy, do the steps up to the push, then explain the task definition line by line.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>app.py</code>. It uses only the standard library, so create an empty <code>requirements.txt</code>:</span></label></li></ul>
+<pre><code>import json
+import os
+import signal
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+VERSION = os.environ.get(&quot;APP_VERSION&quot;, &quot;dev&quot;)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        status = {&quot;/health&quot;: 200, &quot;/&quot;: 200}.get(self.path, 404)
+        body = json.dumps({&quot;path&quot;: self.path, &quot;version&quot;: VERSION}).encode()
+        self.send_response(status)
+        self.send_header(&quot;Content-Type&quot;, &quot;application/json&quot;)
+        self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def stop(signum, frame):
+    print(&quot;SIGTERM received, stopping&quot;, flush=True)
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, stop)
+print(f&quot;version {VERSION} listens on 8080&quot;, flush=True)
+ThreadingHTTPServer((&quot;0.0.0.0&quot;, 8080), Handler).serve_forever()</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save the Dockerfile from above, build the image, and test it:</span></label></li></ul>
+<pre><code>docker build --platform linux/amd64 -t dva-api:1.0.0 .
+docker run --rm -d -p 8080:8080 --name dva-api dva-api:1.0.0
+curl -s http://localhost:8080/health
+docker stop dva-api</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Create a repository with immutable tags and scanning, then push:</span></label></li></ul>
+<pre><code>export AWS_DEFAULT_REGION=ap-southeast-2
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY=$ACCOUNT.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+aws ecr create-repository --repository-name dva-api \
+  --image-tag-mutability IMMUTABLE \
+  --image-scanning-configuration scanOnPush=true
+aws ecr get-login-password | docker login --username AWS --password-stdin $REGISTRY
+docker tag dva-api:1.0.0 $REGISTRY/dva-api:1.0.0
+docker push $REGISTRY/dva-api:1.0.0</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Change the code, build with the same tag, and push again. ECR refuses it. Use <code>1.0.1</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a lifecycle policy that keeps the last five images:</span></label></li></ul>
+<pre><code>aws ecr put-lifecycle-policy --repository-name dva-api --lifecycle-policy-text &#x27;{
+  &quot;rules&quot;: [{
+    &quot;rulePriority&quot;: 1,
+    &quot;selection&quot;: {&quot;tagStatus&quot;: &quot;any&quot;, &quot;countType&quot;: &quot;imageCountMoreThan&quot;, &quot;countNumber&quot;: 5},
+    &quot;action&quot;: {&quot;type&quot;: &quot;expire&quot;}
+  }]
+}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Read this task definition. For each line, say who uses it and what breaks without it:</span></label></li></ul>
+<pre><code>{
+  &quot;family&quot;: &quot;dva-api&quot;,
+  &quot;requiresCompatibilities&quot;: [&quot;FARGATE&quot;],
+  &quot;networkMode&quot;: &quot;awsvpc&quot;,
+  &quot;cpu&quot;: &quot;256&quot;,
+  &quot;memory&quot;: &quot;512&quot;,
+  &quot;runtimePlatform&quot;: {&quot;cpuArchitecture&quot;: &quot;X86_64&quot;, &quot;operatingSystemFamily&quot;: &quot;LINUX&quot;},
+  &quot;executionRoleArn&quot;: &quot;arn:aws:iam::111122223333:role/dva-api-execution&quot;,
+  &quot;taskRoleArn&quot;: &quot;arn:aws:iam::111122223333:role/dva-api-task&quot;,
+  &quot;containerDefinitions&quot;: [{
+    &quot;name&quot;: &quot;api&quot;,
+    &quot;image&quot;: &quot;111122223333.dkr.ecr.ap-southeast-2.amazonaws.com/dva-api:1.0.0&quot;,
+    &quot;essential&quot;: true,
+    &quot;portMappings&quot;: [{&quot;containerPort&quot;: 8080}],
+    &quot;environment&quot;: [{&quot;name&quot;: &quot;APP_VERSION&quot;, &quot;value&quot;: &quot;1.0.0&quot;}],
+    &quot;healthCheck&quot;: {
+      &quot;command&quot;: [&quot;CMD-SHELL&quot;, &quot;python -c \&quot;import urllib.request as u; u.urlopen(&#x27;http://localhost:8080/health&#x27;)\&quot; || exit 1&quot;],
+      &quot;interval&quot;: 30,
+      &quot;retries&quot;: 3,
+      &quot;startPeriod&quot;: 10
+    },
+    &quot;logConfiguration&quot;: {
+      &quot;logDriver&quot;: &quot;awslogs&quot;,
+      &quot;options&quot;: {
+        &quot;awslogs-group&quot;: &quot;/ecs/dva-api&quot;,
+        &quot;awslogs-region&quot;: &quot;ap-southeast-2&quot;,
+        &quot;awslogs-stream-prefix&quot;: &quot;api&quot;
+      }
+    }
+  }]
+}</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>To deploy it, follow Levels 4 to 9 of the containers lab. They create the roles, network, service and rollback step by step.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the service, cluster, log group and roles, then the repository with <code>aws ecr delete-repository --repository-name dva-api --force</code>.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why copy <code>requirements.txt</code> before the code?</span><span class="back">The installed dependencies stay cached when only the code changes.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long is an ECR login valid?</span><span class="back">12 hours.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What do immutable tags prevent?</span><span class="back">Overwriting an existing tag with another image.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does enhanced scanning use?</span><span class="back">Amazon Inspector.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a lifecycle policy in ECR do?</span><span class="back">It deletes old images by age or number.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which role pulls the image?</span><span class="back">The task execution role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which role does your code use?</span><span class="back">The task role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a service do?</span><span class="back">It keeps the desired number of tasks running.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which network mode does Fargate use?</span><span class="back"><code>awsvpc</code>, with target type <code>ip</code> behind a load balancer.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does the deployment circuit breaker do?</span><span class="back">It stops a failing deployment and can roll it back.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does exit code 137 often mean?</span><span class="back">The container was killed, often for lack of memory.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which endpoints does a private task need for ECR?</span><span class="back"><code>ecr.api</code>, <code>ecr.dkr</code> and a gateway endpoint for S3.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>An application in an Amazon ECS task on AWS Fargate starts correctly, and its logs appear in CloudWatch. When it reads an object from Amazon S3, it gets <code>AccessDenied</code>.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Add the S3 permission to the task execution role</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Add the S3 permission to the task role</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Put an access key in the task definition&#x27;s environment</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Open port 443 in the task&#x27;s security group for incoming traffic</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The application&#x27;s own calls use the task role. The execution role is used by ECS to start the task, which already works. Access keys in a task definition are readable and don&#x27;t rotate. The refusal comes from IAM, so the request already reached S3.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>Fargate tasks in a private subnet without a NAT gateway fail with <code>CannotPullContainerError</code>. The VPC has interface endpoints for <code>ecr.api</code> and <code>ecr.dkr</code>, and the execution role is correct.</p>
+<p>What is missing?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. A public IP address for the repository</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. An internet gateway in another VPC</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A larger CPU value in the task definition</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. A gateway endpoint for Amazon S3 in the subnet&#x27;s route table</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>ECR stores the image layers in S3, so the task needs a way there too. A repository has no address of its own to configure. An internet gateway in another VPC doesn&#x27;t help this subnet. More CPU doesn&#x27;t affect the network path.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A new version of an ECS service crashes at the start. ECS keeps starting new tasks for an hour, until a person stops the deployment.</p>
+<p>What should the developer turn on?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The deployment circuit breaker with rollback</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A lifecycle policy on the repository</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. A higher desired count</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Immutable tags</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The circuit breaker notices repeated failures, stops the deployment and returns to the last completed one. A lifecycle policy deletes old images. A higher count starts even more failing tasks. Immutable tags are good practice, but don&#x27;t stop a faulty version.</p></div></section><section class="question" data-answer="B,E"><h3>Question 4</h3><p>A team pushes every build as <code>latest</code>. After a scaling event, some tasks run newer code than others, although nobody has deployed.</p>
+<p>Which TWO changes prevent this? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. Use a larger Fargate task size</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. Push each build with a unique tag, such as the commit ID</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. Delete the image after each deployment</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Turn on container health checks</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. Refer to that unique tag in a new task definition revision, and make tags immutable</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With unique tags that can&#x27;t change, each revision always means the same code. The size of a task doesn&#x27;t matter here. Without the image, new tasks can&#x27;t start at all. A health check says whether a task works, not which version it runs.</p></div></section><section class="question" data-answer="C"><h3>Question 5</h3><p>A Java application needs 90 seconds to start. Its ECS service stands behind an Application Load Balancer, and it replaces every task after about a minute. The log shows no errors.</p>
+<p>What is the BEST solution?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Remove the load balancer</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Set the desired count to zero, and then back to two</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Set a health check grace period that is longer than the start time</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Change the deployment to all at once</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>During the grace period, ECS ignores failed load balancer checks, so the application can finish starting. Removing the load balancer takes the service offline for its users. A restart repeats the same problem. The way of deploying doesn&#x27;t change the health check.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html">ECR authentication</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html">Immutable tags</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html">Image scanning</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html">ECR interface endpoints</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html">Task execution role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html">Task role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/healthcheck.html">Container health checks</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html">Rolling updates</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html">Stopped task errors</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>The application&#x27;s own calls use the task role. The execution role is used by ECS to start the task, which already works. Access keys in a task definition are readable and don&#x27;t rotate. The refusal comes from IAM, so the request already reached S3.</p></div><div class="key"><h3>Question 2: D</h3><p>ECR stores the image layers in S3, so the task needs a way there too. A repository has no address of its own to configure. An internet gateway in another VPC doesn&#x27;t help this subnet. More CPU doesn&#x27;t affect the network path.</p></div><div class="key"><h3>Question 3: A</h3><p>The circuit breaker notices repeated failures, stops the deployment and returns to the last completed one. A lifecycle policy deletes old images. A higher count starts even more failing tasks. Immutable tags are good practice, but don&#x27;t stop a faulty version.</p></div><div class="key"><h3>Question 4: B, E</h3><p>With unique tags that can&#x27;t change, each revision always means the same code. The size of a task doesn&#x27;t matter here. Without the image, new tasks can&#x27;t start at all. A health check says whether a task works, not which version it runs.</p></div><div class="key"><h3>Question 5: C</h3><p>During the grace period, ECS ignores failed load balancer checks, so the application can finish starting. Removing the load balancer takes the service offline for its users. A restart repeats the same problem. The way of deploying doesn&#x27;t change the health check.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>
