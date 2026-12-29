@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 6: S3 and event-driven integration</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+</style>
+</head>
+<body data-lesson="manus/day-06">
+<header><a href="../index.html">All lessons</a><a href="day-06.pdf">PDF</a><span id="progress"></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts: Amazon S3</a></li><li><a href="#s2">Core concepts: messaging</a></li><li><a href="#s3">Exam traps and keywords</a></li><li><a href="#s4">Hands-on lab</a></li><li><a href="#s5">Flashcards</a></li><li><a href="#s6">Practice questions</a></li><li><a href="#s7">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 6: S3 and event-driven integration</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>Yesterday was about storing data. Today is about moving it: a file arrives, an event is sent, and separate components react without knowing about each other. The key exam skill is choosing between SQS, SNS and EventBridge.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain the S3 features that developers configure</span></label></li><li class="task"><label><input type="checkbox"><span>Create a presigned URL and say when it stops working</span></label></li><li class="task"><label><input type="checkbox"><span>Set the visibility timeout, polling and a dead-letter queue for SQS</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between SQS, SNS and EventBridge</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts: Amazon S3</h2><h3>Objects, metadata and storage</h3>
+<div class="scroll"><table><thead><tr><th>Concept</th><th>Key facts</th></tr></thead><tbody><tr><td>Object key</td><td>The full name, including any prefix. Up to 1,024 bytes and case-sensitive. S3 has no real folders.</td></tr><tr><td>System metadata</td><td>Such as <code>Content-Type</code></td></tr><tr><td>User metadata</td><td>Headers starting with <code>x-amz-meta-</code>, up to 2 KB. To change it, copy the object.</td></tr><tr><td>Consistency</td><td>Strong read-after-write for new objects, overwrites and deletes</td></tr><tr><td>Versioning</td><td>Off by default. Once on, it can be suspended but not removed. A simple delete adds a delete marker.</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Storage class</th><th>Choose it for</th></tr></thead><tbody><tr><td>Standard</td><td>Frequent access</td></tr><tr><td>Intelligent-Tiering</td><td>Unknown or changing access</td></tr><tr><td>Standard-IA, One Zone-IA</td><td>Infrequent access. One Zone is for data you can recreate.</td></tr><tr><td>Glacier classes</td><td>Archives, from milliseconds to hours to retrieve</td></tr></tbody></table></div>
+<p><strong>Lifecycle rules</strong> move objects to cheaper classes or expire them. Also use them to remove old versions and incomplete multipart uploads.</p>
+<h3>Encryption</h3>
+<p>All new objects are encrypted with <strong>SSE-S3</strong> by default.</p>
+<div class="scroll"><table><thead><tr><th>Option</th><th>Who manages the key</th><th>Choose it when</th></tr></thead><tbody><tr><td>SSE-S3</td><td>S3</td><td>Default encryption is enough</td></tr><tr><td>SSE-KMS</td><td>AWS KMS</td><td>You need key policies, auditing or control over rotation</td></tr><tr><td>DSSE-KMS</td><td>AWS KMS, with two layers</td><td>Compliance requires dual-layer encryption</td></tr><tr><td>SSE-C</td><td>You send the key with each request</td><td>You must hold the keys yourself. It is now blocked by default on new buckets.</td></tr></tbody></table></div>
+<p>With SSE-KMS, reading an object also needs <strong><code>kms:Decrypt</code></strong>. If <code>s3:GetObject</code> is allowed but the request is still denied, check the key.</p>
+<h3>Multipart upload</h3>
+<p>Consider it from 100 MB. It is required above 5 GB, which is the largest single PUT. Parts upload in parallel, and only failed parts are retried.</p>
+<h3>Presigned URLs</h3>
+<p>A presigned URL gives temporary access to one operation on one object, without the user needing AWS credentials. It uses the <strong>permissions of whoever signed it</strong>.</p>
+<pre><code>import boto3
+
+s3 = boto3.client(&quot;s3&quot;)
+url = s3.generate_presigned_url(
+    &quot;get_object&quot;,
+    Params={&quot;Bucket&quot;: &quot;amzn-s3-demo-bucket&quot;, &quot;Key&quot;: &quot;reports/december.pdf&quot;},
+    ExpiresIn=300,      # seconds
+)</code></pre>
+<ul><li>The longest expiry is <strong>7 days</strong> with the CLI or an SDK.</li><li>If a <strong>role</strong> signs the URL, it stops working when the role&#x27;s session ends, even if the expiry is later.</li><li>It can be used many times until it expires, by anyone who has it.</li><li>For uploads, sign a <code>put_object</code> request. The file goes straight to S3 and doesn&#x27;t pass through your API.</li></ul></section><section id="s2" class="part"><h2>Core concepts: messaging</h2><h3>Which service?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>SQS</th><th>SNS</th><th>EventBridge</th></tr></thead><tbody><tr><td>Model</td><td>Queue: consumers pull</td><td>Publish and subscribe: pushes to subscribers</td><td>Event bus: routes by rules</td></tr><tr><td>Receivers of each message</td><td>One consumer</td><td>Every matching subscriber</td><td>Every target of each matching rule</td></tr><tr><td>Keeps messages</td><td>Up to 14 days</td><td>No, only while retrying delivery</td><td>No, unless you archive events</td></tr><tr><td>Filtering</td><td>No</td><td>Filter policy for each subscription</td><td>Rich event patterns</td></tr><tr><td>Strength</td><td>Buffering and steady processing</td><td>High-volume fan-out</td><td>Routing AWS, SaaS and custom events</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div>Do messages need to wait until a consumer is ready?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>SQS</strong></div><div>No: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Do you need content-based routing, or events from AWS services or SaaS partners?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>EventBridge</strong></div><div>No: <strong>SNS</strong> for simple fan-out</div></div></div>
+<p>They work well together. <strong>SNS to several SQS queues</strong> is the classic fan-out: each consumer gets its own copy, its own pace and its own DLQ.</p>
+<h3>SQS essentials</h3>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>Value</th><th>Purpose</th></tr></thead><tbody><tr><td>Visibility timeout</td><td>30 seconds by default, up to 12 hours</td><td>Hides a message while it is being processed</td></tr><tr><td>Long polling</td><td>Up to 20 seconds</td><td>Fewer empty responses and lower cost</td></tr><tr><td>Retention</td><td>4 days by default, 1 minute to 14 days</td><td>How long unread messages are kept</td></tr><tr><td>Delay</td><td>Up to 15 minutes</td><td>Postpones the first delivery</td></tr><tr><td>Message size</td><td>Up to 1 MiB</td><td>Put larger payloads in S3</td></tr><tr><td>Batch</td><td>Up to 10 messages</td><td>Fewer API calls</td></tr></tbody></table></div>
+<blockquote>Older material gives 256 KB as the SQS message limit. AWS documentation now says 1 MiB.</blockquote>
+<div class="flow"><div class="flow-row"><div>A consumer receives a message, and the <strong>visibility timeout</strong> starts</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The consumer processes the message</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Finished in time: the consumer <strong>deletes</strong> the message</div><div>Failed or too slow: the message becomes visible again</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Done</div><div>After <code>maxReceiveCount</code> receives, it moves to the <strong>dead-letter queue</strong></div></div></div>
+<p>SQS doesn&#x27;t delete a message just because it was received. The consumer must delete it. With a Lambda event source mapping, Lambda does this for you after a successful run.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Standard queue</th><th>FIFO queue</th></tr></thead><tbody><tr><td>Order</td><td>Best effort</td><td>Strict within a message group</td></tr><tr><td>Delivery</td><td>At least once, so duplicates are possible</td><td>Duplicates removed within a 5-minute window</td></tr><tr><td>Throughput</td><td>Nearly unlimited</td><td>Limited, with a high-throughput mode</td></tr><tr><td>Required fields</td><td>None</td><td><code>MessageGroupId</code>, plus a deduplication ID or content-based deduplication</td></tr></tbody></table></div>
+<p>More message groups allow more parallel processing. A single group processes one message at a time.</p>
+<p><strong>Dead-letter queues</strong></p>
+<ul><li>Set a longer retention on the DLQ than on the source queue. In a standard queue, a message <strong>keeps its original timestamp</strong> when it moves, so its age carries over.</li><li>After fixing the cause, use <strong>redrive</strong> to send the messages back.</li></ul>
+<h3>SNS essentials</h3>
+<ul><li>A <strong>filter policy</strong> on a subscription means that each subscriber gets only what it needs. It checks message attributes by default, or the message body if you change the scope.</li><li><strong>Raw message delivery</strong> sends your message without the SNS JSON wrapper.</li><li>A DLQ for SNS is an SQS queue attached to the <strong>subscription</strong>.</li></ul>
+<h3>EventBridge essentials</h3>
+<div class="scroll"><table><thead><tr><th>Item</th><th>Fact</th></tr></thead><tbody><tr><td>Buses</td><td>The default bus receives AWS service events. Custom buses are for your applications, and partner buses for SaaS.</td></tr><tr><td>Rules</td><td>Match events to targets, with up to 5 targets per rule</td></tr><tr><td>Retries</td><td>Up to 24 hours and 185 attempts by default for rules, then a DLQ if one is set</td></tr><tr><td>DLQ</td><td>A standard SQS queue</td></tr><tr><td>Archive and replay</td><td>Store events and send them again later</td></tr></tbody></table></div>
+<p>An event pattern matches only the fields you list:</p>
+<pre><code>{
+  &quot;source&quot;: [&quot;com.example.orders&quot;],
+  &quot;detail-type&quot;: [&quot;OrderPlaced&quot;],
+  &quot;detail&quot;: { &quot;total&quot;: [{ &quot;numeric&quot;: [&quot;&gt;&quot;, 100] }] }
+}</code></pre>
+<h3>S3 events</h3>
+<p>S3 can notify SNS, SQS, Lambda or EventBridge. Delivery is at least once, and order isn&#x27;t guaranteed. SNS and SQS destinations must be standard. Never write output to the same bucket and prefix that triggers the function, or it will loop.</p></section><section id="s3" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Decouple&quot; or &quot;absorb a spike&quot;</td><td>SQS</td></tr><tr><td>&quot;Several services need the same event&quot;</td><td>SNS fan-out or EventBridge</td></tr><tr><td>&quot;Route events by content&quot; or &quot;SaaS&quot;</td><td>EventBridge</td></tr><tr><td>&quot;Must be processed in order&quot;</td><td>FIFO queue</td></tr><tr><td>&quot;Messages are processed twice&quot;</td><td>Visibility timeout too short, and an idempotent consumer</td></tr><tr><td>&quot;High cost from empty receives&quot;</td><td>Long polling</td></tr><tr><td>&quot;Let a user upload without AWS credentials&quot;</td><td>Presigned URL</td></tr></tbody></table></div>
+<ul><li><strong>Trap: two consumers on one queue each get every message.</strong> They share the messages. Use fan-out instead.</li><li><strong>Trap: a presigned URL set for 7 days by a Lambda function.</strong> It fails when the role&#x27;s credentials expire.</li><li><strong>Trap: a FIFO queue as an S3 event destination.</strong> It isn&#x27;t supported directly.</li><li><strong>Trap: increasing retention to fix duplicates.</strong> Look at the visibility timeout.</li></ul></section><section id="s4" class="part"><h2>Hands-on lab</h2><p>You will build: S3 upload, to Lambda, to SQS, with a dead-letter queue. The cost should be close to zero.</p>
+<div class="flow"><div class="flow-row"><div>Upload a file to <code>incoming/</code> in S3</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>S3 invokes <code>dva-file-events</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The function sends a message to the <code>dva-files</code> queue</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>You receive the message with the CLI</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Received 3 times without being deleted: it moves to <code>dva-files-dlq</code></div></div></div>
+<pre><code>import json
+import os
+import urllib.parse
+import boto3
+
+sqs = boto3.client(&quot;sqs&quot;)
+
+def handler(event, context):
+    for record in event[&quot;Records&quot;]:
+        key = urllib.parse.unquote_plus(record[&quot;s3&quot;][&quot;object&quot;][&quot;key&quot;])
+        sqs.send_message(
+            QueueUrl=os.environ[&quot;QUEUE_URL&quot;],
+            MessageBody=json.dumps({
+                &quot;bucket&quot;: record[&quot;s3&quot;][&quot;bucket&quot;][&quot;name&quot;],
+                &quot;key&quot;: key,
+                &quot;size&quot;: record[&quot;s3&quot;][&quot;object&quot;].get(&quot;size&quot;),
+            }),
+        )</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Create the standard queues <code>dva-files</code> and <code>dva-files-dlq</code>. Set the DLQ&#x27;s retention to 14 days.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a redrive policy to <code>dva-files</code> with <code>maxReceiveCount</code> set to 3.</span></label></li><li class="task"><label><input type="checkbox"><span>Create the function. Allow it only <code>sqs:SendMessage</code> on <code>dva-files</code>, plus logging.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a bucket and an object-created notification for the <code>incoming/</code> prefix that invokes the function.</span></label></li><li class="task"><label><input type="checkbox"><span>Upload a file with a space in its name. Receive the message using <code>--wait-time-seconds 20</code> and check the key.</span></label></li><li class="task"><label><input type="checkbox"><span>Set the queue&#x27;s visibility timeout to 10 seconds. Receive the message repeatedly without deleting it until it moves to the DLQ.</span></label></li><li class="task"><label><input type="checkbox"><span>Start a redrive from the DLQ, then receive and delete the message properly.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a presigned URL with <code>aws s3 presign</code> and <code>--expires-in 60</code>. Open it in a private browser window, wait a minute and try again.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: empty and delete the bucket, then delete both queues, the function, its role and its log group. Keep them if you are starting the Day 7 project.</span></label></li></ul></section><section id="s5" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does the visibility timeout do?</span><span class="back">It hides a received message from other consumers while it is being processed.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the default and maximum visibility timeouts?</span><span class="back">30 seconds and 12 hours.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the longest message retention in SQS?</span><span class="back">14 days. The default is 4 days.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does long polling reduce?</span><span class="back">Empty responses, and so API calls and cost.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When does a message move to a DLQ?</span><span class="back">When it has been received more than <code>maxReceiveCount</code> times without being deleted.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you give several consumers their own copy of a message?</span><span class="back">Publish to SNS with a separate SQS queue for each consumer.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What keeps order in a FIFO queue?</span><span class="back">The <code>MessageGroupId</code>. Order is kept within each group.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Whose permissions does a presigned URL use?</span><span class="back">Those of the identity that signed it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the maximum presigned URL expiry with the CLI or an SDK?</span><span class="back">7 days, or sooner if the signing credentials expire.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What extra permission is needed to read an SSE-KMS object?</span><span class="back"><code>kms:Decrypt</code> on the key.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How many targets can an EventBridge rule have?</span><span class="back">Five.</span></button></div></section><section id="s6" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>When an order is placed, the billing, shipping and analytics services must each process it at their own pace. If one service is offline, it must not lose orders or affect the others.</p>
+<p>Which design should the developer use?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. One SQS queue that all three services poll</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. A Lambda function that calls each service in turn</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. An SNS topic with one SQS queue for each service</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. One SQS queue with a visibility timeout of 12 hours</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SNS sends a copy to each queue, and each queue holds messages until its service is ready. With one shared queue, each message normally goes to only one of the services, and a longer visibility timeout doesn&#x27;t change that. Calling the services in turn links them together, so one failure affects the rest.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A Lambda function creates presigned S3 URLs that are set to expire in 7 days. Users report that the links stop working within hours.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The function signed them with temporary credentials that expired</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The bucket has versioning enabled for its objects</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Each presigned URL can be used only one time</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. The objects were moved to S3 Standard-IA too early</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A presigned URL can&#x27;t outlive the credentials that signed it, and a function&#x27;s role uses temporary credentials. Versioning doesn&#x27;t invalidate links to the current object. A URL can be used repeatedly until it expires. Objects in Standard-IA can still be read immediately.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>Workers on Amazon EC2 poll an SQS standard queue. Each job takes about two minutes, and the queue uses the default visibility timeout. Many jobs are processed more than once.</p>
+<p>What should the developer do FIRST?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Reduce the queue&#x27;s message retention period</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Turn on long polling for the workers</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Add more workers to clear the queue faster</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Set the visibility timeout above two minutes</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The default timeout is 30 seconds, so messages reappear while they are still being processed. It should be longer than the job takes. Shorter retention risks losing messages. Long polling reduces empty responses. More workers would pick up the duplicates sooner. The jobs should still be idempotent, because standard queues can deliver a message more than once.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>An application&#x27;s role allows <code>s3:GetObject</code> on a bucket. Reads succeed for older objects, but new objects encrypted with a customer managed KMS key return <code>AccessDenied</code>.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Turn off versioning on the bucket</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Allow the role to use <code>kms:Decrypt</code> on the key</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Add <code>s3:ListBucket</code> permission to the role</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Create a presigned URL by using the same role</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Reading an SSE-KMS object needs permission to decrypt with its key as well as permission to read the object. Versioning doesn&#x27;t affect decryption. Listing the bucket isn&#x27;t needed to read a known key. A presigned URL uses the signer&#x27;s permissions, so it would fail in the same way.</p></div></section><section class="question" data-answer="C"><h3>Question 5</h3><p>A banking application must process each account&#x27;s transactions in order. Transactions for different accounts can be processed at the same time.</p>
+<p>Which solution meets these requirements?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. A standard queue with long polling enabled</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. A FIFO queue with one message group ID for all messages</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. A FIFO queue with the account ID as the message group ID</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. A standard queue with a delay of 15 minutes</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>FIFO queues keep order within a message group, and different groups can be processed in parallel. One group for everything would keep order but force all accounts through one at a time. Standard queues offer only best-effort ordering, with or without long polling or a delay.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s7" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html">S3 presigned URLs</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingServerSideEncryption.html">S3 server-side encryption</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">S3 storage classes</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingMetadata.html">S3 object metadata</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html">S3 event notifications</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html">SQS message quotas</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html">SQS visibility timeout</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">SQS dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html">SNS message filtering</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html">EventBridge retry policy</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html">EventBridge quotas</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>SNS sends a copy to each queue, and each queue holds messages until its service is ready. With one shared queue, each message normally goes to only one of the services, and a longer visibility timeout doesn&#x27;t change that. Calling the services in turn links them together, so one failure affects the rest.</p></div><div class="key"><h3>Question 2: A</h3><p>A presigned URL can&#x27;t outlive the credentials that signed it, and a function&#x27;s role uses temporary credentials. Versioning doesn&#x27;t invalidate links to the current object. A URL can be used repeatedly until it expires. Objects in Standard-IA can still be read immediately.</p></div><div class="key"><h3>Question 3: D</h3><p>The default timeout is 30 seconds, so messages reappear while they are still being processed. It should be longer than the job takes. Shorter retention risks losing messages. Long polling reduces empty responses. More workers would pick up the duplicates sooner. The jobs should still be idempotent, because standard queues can deliver a message more than once.</p></div><div class="key"><h3>Question 4: B</h3><p>Reading an SSE-KMS object needs permission to decrypt with its key as well as permission to read the object. Versioning doesn&#x27;t affect decryption. Listing the bucket isn&#x27;t needed to read a known key. A presigned URL uses the signer&#x27;s permissions, so it would fail in the same way.</p></div><div class="key"><h3>Question 5: C</h3><p>FIFO queues keep order within a message group, and different groups can be processed in parallel. One group for everything would keep order but force all accounts through one at a time. Standard queues offer only best-effort ordering, with or without long polling or a delay.</p></div></section></main>
+</div>
+<script>(() => {
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = `${tasks.filter((t) => t.checked).length} of ${tasks.length} tasks done`;
+  };
+  for (const task of tasks) {
+    const label = task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? "Correct" : `Incorrect. The answer is ${answer.join(" and ")}.`;
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent =
+        `${right} of ${answered} correct` + (answered < questions.length ? `, ${questions.length - answered} to go.` : ".");
+    });
+  }
+})();
+</script>
+</body>
+</html>

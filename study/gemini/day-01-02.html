@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Days 1–2: IAM, STS and AWS CLI/SDK fundamentals</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+</style>
+</head>
+<body data-lesson="gemini/day-01-02">
+<header><a href="../index.html">All lessons</a><a href="day-01-02.pdf">PDF</a><span id="progress"></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini track</p><h1>Days 1–2: IAM, STS and AWS CLI/SDK fundamentals</h1>
+<p><strong>Domain:</strong> Security (26%) and Development with AWS Services (30%)</p>
+<p>Almost every DVA-C03 scenario involves one AWS identity calling one AWS API. This lesson covers who is calling, how AWS decides whether to allow the call, and how your code should behave when the call is slow, throttled or paginated.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between a user, group, role and policy for a given scenario</span></label></li><li class="task"><label><input type="checkbox"><span>Predict the result when several policies apply to one request</span></label></li><li class="task"><label><input type="checkbox"><span>Explain both halves of cross-account role access</span></label></li><li class="task"><label><input type="checkbox"><span>Say which credentials the CLI or an SDK will use, and why</span></label></li><li class="task"><label><input type="checkbox"><span>Handle pagination, throttling and retries correctly</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>IAM identities</h3>
+<div class="scroll"><table><thead><tr><th>Identity</th><th>Credentials</th><th>Use it for</th></tr></thead><tbody><tr><td>User</td><td>Long-term password or access keys</td><td>Rare cases that can&#x27;t use a role or federation</td></tr><tr><td>Group</td><td>None; it only holds users</td><td>Giving the same permissions to several users</td></tr><tr><td>Role</td><td>Temporary, issued by STS</td><td>AWS services, applications, federation and cross-account access</td></tr></tbody></table></div>
+<p>A role has two kinds of policy, and exam questions often hinge on the difference:</p>
+<ul><li><strong>Trust policy:</strong> who may assume the role. It is a resource-based policy attached to the role.</li><li><strong>Permissions policy:</strong> what the role may do once assumed.</li></ul>
+<blockquote>A group is not a principal. You can&#x27;t name a group in a resource-based policy, and a group can&#x27;t assume a role.</blockquote>
+<h3>Policy types</h3>
+<div class="scroll"><table><thead><tr><th>Policy type</th><th>Attached to</th><th>Has a Principal element</th><th>Grants access</th></tr></thead><tbody><tr><td>Identity-based</td><td>User, group or role</td><td>No</td><td>Yes</td></tr><tr><td>Resource-based</td><td>A resource, such as a bucket, queue or role</td><td>Yes</td><td>Yes</td></tr><tr><td>Permissions boundary</td><td>User or role</td><td>No</td><td>No, it sets a maximum</td></tr><tr><td>Service control policy (SCP)</td><td>Organisation, OU or account</td><td>No</td><td>No, it sets a maximum</td></tr><tr><td>Session policy</td><td>A role session, passed when assuming the role</td><td>No</td><td>No, it narrows the session</td></tr></tbody></table></div>
+<p><strong>Decision table</strong></p>
+<div class="scroll"><table><thead><tr><th>You need to</th><th>Use</th></tr></thead><tbody><tr><td>Let a Lambda function read a table</td><td>Identity-based policy on its execution role</td></tr><tr><td>Let another account read your bucket directly</td><td>Bucket policy, plus an identity-based policy in the other account</td></tr><tr><td>Let S3 invoke a Lambda function</td><td>Resource-based policy on the function</td></tr><tr><td>Let developers create roles without exceeding set permissions</td><td>Permissions boundary</td></tr><tr><td>Block an action across every account in an OU</td><td>SCP</td></tr></tbody></table></div>
+<h3>Policy evaluation</h3>
+<p>For a request within one account, think of it in this order:</p>
+<div class="flow"><div class="flow-row"><div>Every request starts as an <strong>implicit deny</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does any applicable policy contain an <strong>explicit deny</strong>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: request denied</div><div>No: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Do SCPs, boundaries and session policies, where present, permit it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: request denied</div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does an identity-based or resource-based policy <strong>allow</strong> it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: request denied (implicit)</div><div>Yes: request allowed</div></div></div>
+<p>Two rules cover most questions:</p>
+<ul><li><strong>Same account:</strong> an allow in the identity-based policy, the resource-based policy or both is enough.</li><li><strong>Cross account:</strong> both sides must allow it. The caller&#x27;s account needs an identity-based allow, and the resource&#x27;s account needs a resource-based allow.</li></ul>
+<p>An explicit deny in any of them overrides every allow. Role trust policies need care: a principal in the same account that the trust policy names directly doesn&#x27;t also need an identity-based allow to assume the role.</p>
+<h3>Common policy snippets</h3>
+<p>Read objects under one prefix, over HTTPS only:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::amzn-s3-demo-bucket/reports/*&quot;,
+      &quot;Condition&quot;: { &quot;Bool&quot;: { &quot;aws:SecureTransport&quot;: &quot;true&quot; } }
+    }
+  ]
+}</code></pre>
+<p>Listing works on the bucket, not the objects, so it needs a different resource ARN:</p>
+<pre><code>{
+  &quot;Effect&quot;: &quot;Allow&quot;,
+  &quot;Action&quot;: &quot;s3:ListBucket&quot;,
+  &quot;Resource&quot;: &quot;arn:aws:s3:::amzn-s3-demo-bucket&quot;,
+  &quot;Condition&quot;: { &quot;StringLike&quot;: { &quot;s3:prefix&quot;: &quot;reports/*&quot; } }
+}</code></pre>
+<p>A trust policy that lets Lambda assume a role:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}</code></pre>
+<h3>AWS STS and cross-account access</h3>
+<p><code>AssumeRole</code> returns temporary credentials with three parts: an access key ID, a secret access key and a <strong>session token</strong>. Requests signed without the session token fail.</p>
+<div class="flow"><div class="flow-row"><div>Account B creates a role whose <strong>trust policy</strong> names account A or a principal in it</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Account A gives its user or role an identity-based allow for <code>sts:AssumeRole</code> on that role&#x27;s ARN</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The caller runs <code>AssumeRole</code> and receives temporary credentials</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The caller uses those credentials, with the <strong>permissions of the role</strong> in account B</div></div></div>
+<div class="scroll"><table><thead><tr><th>Session setting</th><th>Value</th></tr></thead><tbody><tr><td>Minimum duration</td><td>900 seconds (15 minutes)</td></tr><tr><td>Default duration</td><td>3,600 seconds (1 hour)</td></tr><tr><td>Maximum duration</td><td>Up to 43,200 seconds (12 hours), capped by the role&#x27;s own maximum</td></tr><tr><td>Role chaining (a role assuming another role)</td><td>1 hour at most</td></tr></tbody></table></div>
+<p>An <strong>external ID</strong> in the trust policy helps when a third party assumes a role in your account. It stops that party being tricked into using your role on behalf of another customer, which is known as the confused deputy problem.</p>
+<div class="scroll"><table><thead><tr><th>STS operation</th><th>Caller</th></tr></thead><tbody><tr><td><code>AssumeRole</code></td><td>An IAM user or role</td></tr><tr><td><code>AssumeRoleWithWebIdentity</code></td><td>A user signed in through an OpenID Connect provider</td></tr><tr><td><code>AssumeRoleWithSAML</code></td><td>A user signed in through a SAML identity provider</td></tr><tr><td><code>GetSessionToken</code></td><td>An IAM user, commonly to use MFA with API calls</td></tr><tr><td><code>GetCallerIdentity</code></td><td>Anyone, to find out which identity is in use</td></tr></tbody></table></div>
+<h3>Credential provider chain</h3>
+<p>When you don&#x27;t pass credentials in code, the SDK checks a series of places and <strong>stops at the first credentials it finds</strong>. The details vary by SDK. For boto3, the locations that matter most, in order, are:</p>
+<ol><li>Parameters passed in code to the client or session</li><li>Environment variables such as <code>AWS_ACCESS_KEY_ID</code></li><li>Assume-role, web identity and IAM Identity Center settings</li><li>The shared credentials file, <code>~/.aws/credentials</code></li><li>The config file, <code>~/.aws/config</code></li><li>The container credential provider, used for ECS task roles</li><li>The EC2 instance metadata service, used for instance profiles</li></ol>
+<p>This explains a classic fault: an application on EC2 ignores its instance role because old access keys are set in environment variables. The keys are found first.</p>
+<p>The CLI follows a similar order, starting with command-line options. An option overrides the matching environment variable, and an environment variable overrides the profile value.</p>
+<h3>CLI profiles</h3>
+<pre><code># ~/.aws/config
+[profile dev]
+region = ap-southeast-2
+
+[profile prod-readonly]
+role_arn = arn:aws:iam::111122223333:role/ReadOnly
+source_profile = dev
+region = ap-southeast-2</code></pre>
+<p>With <code>role_arn</code> and <code>source_profile</code>, the CLI calls <code>AssumeRole</code> for you:</p>
+<pre><code>aws sts get-caller-identity --profile prod-readonly</code></pre>
+<h3>Pagination</h3>
+<p>Many list and query operations return one page and a token. Code that ignores the token silently loses data. In boto3, use a paginator:</p>
+<pre><code>import boto3
+
+s3 = boto3.client(&quot;s3&quot;)
+for page in s3.get_paginator(&quot;list_objects_v2&quot;).paginate(Bucket=&quot;amzn-s3-demo-bucket&quot;):
+    for item in page.get(&quot;Contents&quot;, []):
+        print(item[&quot;Key&quot;])</code></pre>
+<div class="scroll"><table><thead><tr><th>CLI option</th><th>Effect</th></tr></thead><tbody><tr><td><code>--page-size</code></td><td>Items requested per API call. The output stays the same.</td></tr><tr><td><code>--max-items</code></td><td>Items shown in the output. Returns a <code>NextToken</code> if more remain.</td></tr><tr><td><code>--starting-token</code></td><td>Resumes from an earlier <code>NextToken</code></td></tr><tr><td><code>--no-paginate</code></td><td>Returns only the first page</td></tr></tbody></table></div>
+<h3>Retries, backoff and jitter</h3>
+<p>Retry only errors that may succeed next time:</p>
+<div class="scroll"><table><thead><tr><th>Retry</th><th>Don&#x27;t retry unchanged</th></tr></thead><tbody><tr><td>Throttling, such as HTTP 429 or <code>ThrottlingException</code></td><td><code>AccessDenied</code></td></tr><tr><td>Server errors (5xx)</td><td><code>ValidationException</code></td></tr><tr><td>Timeouts and dropped connections</td><td><code>ResourceNotFoundException</code>, in most cases</td></tr></tbody></table></div>
+<ul><li><strong>Exponential backoff</strong> makes each wait longer, which gives the service time to recover.</li><li><strong>Jitter</strong> randomises each wait, so that many clients don&#x27;t all retry at the same moment.</li><li><strong>A retry limit</strong> stops a failing call from continuing forever.</li><li><strong>Idempotency</strong> makes a retry safe. If a response is lost, the first request may still have worked.</li></ul>
+<p>SDKs already retry for you. The documented default for most services is 3 attempts in total, including the first request. AWS is moving SDKs to updated retry behaviour that currently needs opting in, so check your SDK&#x27;s documentation for exact values. Boto3 lets you set them explicitly:</p>
+<pre><code>from botocore.config import Config
+
+config = Config(retries={&quot;mode&quot;: &quot;standard&quot;, &quot;max_attempts&quot;: 5})
+table_client = boto3.client(&quot;dynamodb&quot;, config=config)</code></pre>
+<h3>SDK clients and resources</h3>
+<p>A boto3 <strong>client</strong> maps closely to the service&#x27;s API operations. A <strong>resource</strong> is a higher-level, object-oriented interface. AWS doesn&#x27;t intend to add features to the boto3 resource interface, so prefer clients for new code.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Application on EC2, ECS or Lambda needs access&quot;</td><td>A role, never stored access keys</td></tr><tr><td>&quot;Access another AWS account&quot;</td><td><code>AssumeRole</code>, or a resource-based policy with allows on both sides</td></tr><tr><td>&quot;Third party needs access to our account&quot;</td><td>Role with an external ID</td></tr><tr><td>&quot;Which identity is being used?&quot;</td><td><code>aws sts get-caller-identity</code></td></tr><tr><td>&quot;<code>ListBucket</code> fails but <code>GetObject</code> works&quot;</td><td>The bucket ARN is missing; only the <code>/*</code> object ARN was given</td></tr><tr><td>&quot;Throttling&quot; or &quot;rate exceeded&quot;</td><td>Exponential backoff with jitter</td></tr><tr><td>&quot;Results are incomplete&quot;</td><td>Missing pagination</td></tr></tbody></table></div>
+<ul><li><strong>Trap: a boundary or SCP grants access.</strong> Neither does. Each only limits what other policies can grant.</li><li><strong>Trap: fixing access by adding an allow.</strong> This doesn&#x27;t help if the cause is an explicit deny. Remove or narrow the deny.</li><li><strong>Trap: <code>--page-size</code> limits results.</strong> It doesn&#x27;t. <code>--max-items</code> does.</li><li><strong>Trap: changing the permissions policy when <code>AssumeRole</code> is denied.</strong> Check the trust policy and the caller&#x27;s <code>sts:AssumeRole</code> permission first.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>This lab uses IAM and STS, plus a tiny amount of S3 storage. Use a training account, and choose your own unique bucket name.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Run <code>aws sts get-caller-identity</code> and note the ARN. Confirm that it isn&#x27;t the root user.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a bucket and upload three small files under <code>reports/</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a role called <code>dva-lab-reader</code> whose trust policy names your own identity&#x27;s ARN as the principal.</span></label></li><li class="task"><label><input type="checkbox"><span>Attach a permissions policy that allows only <code>s3:GetObject</code> on the <code>reports/</code> prefix.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a CLI profile called <code>dva-lab</code> with <code>role_arn</code> and <code>source_profile</code>, then run <code>aws sts get-caller-identity --profile dva-lab</code>. The ARN should show an assumed role.</span></label></li><li class="task"><label><input type="checkbox"><span>With that profile, download one file. It should work.</span></label></li><li class="task"><label><input type="checkbox"><span>With that profile, run <code>aws s3 ls</code> on the bucket. Explain why it fails, then fix it with a separate <code>s3:ListBucket</code> statement on the bucket ARN.</span></label></li><li class="task"><label><input type="checkbox"><span>Add an explicit deny for <code>s3:GetObject</code> to the role. Confirm that the download now fails even though the allow is still there.</span></label></li><li class="task"><label><input type="checkbox"><span>List the bucket with <code>aws s3api list-objects-v2</code> and <code>--max-items 1</code>, then continue with <code>--starting-token</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the files, the bucket, the role and its policies, and the <code>dva-lab</code> profile.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What always wins in policy evaluation?</span><span class="back">An explicit deny, in any applicable policy.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a role&#x27;s trust policy control?</span><span class="back">Who can assume the role. The permissions policy controls what the role can do.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does cross-account access need?</span><span class="back">An allow on both sides: identity-based in the caller&#x27;s account and resource-based in the resource&#x27;s account.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Can a permissions boundary grant access?</span><span class="back">No. It only sets the maximum that identity-based policies can grant.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which three values make up temporary credentials?</span><span class="back">Access key ID, secret access key and session token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long does an <code>AssumeRole</code> session last by default?</span><span class="back">One hour. The minimum is 15 minutes, and the maximum is up to 12 hours if the role allows it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the session limit for role chaining?</span><span class="back">One hour.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why might an EC2 application ignore its instance role?</span><span class="back">Credentials earlier in the provider chain, such as environment variables, are found first.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why add jitter to backoff?</span><span class="back">It spreads out retries, so clients don&#x27;t all retry at once.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>--page-size</code> or <code>--max-items</code>: which limits the output?</span><span class="back"><code>--max-items</code>. <code>--page-size</code> only changes how many items each API call requests.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What problem does an external ID address?</span><span class="back">The confused deputy problem, when a third party assumes a role in your account.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="A,D"><h3>Question 1</h3><p>A Lambda function in account A must read items from a DynamoDB table in account B. The developer has created a role in account B with permission to read the table. The function&#x27;s call to <code>AssumeRole</code> fails with <code>AccessDenied</code>.</p>
+<p>Which changes are required for the call to succeed? (Select TWO.)</p><label class="option"><input type="checkbox" name="q1" value="A"><span>A. Allow <code>sts:AssumeRole</code> on the account B role in the function&#x27;s execution role policy</span></label><label class="option"><input type="checkbox" name="q1" value="B"><span>B. Attach a permissions boundary that allows DynamoDB reads to the account B role</span></label><label class="option"><input type="checkbox" name="q1" value="C"><span>C. Create an IAM user in account B and store its access keys in the function</span></label><label class="option"><input type="checkbox" name="q1" value="D"><span>D. Name the function&#x27;s execution role as a principal in the account B role&#x27;s trust policy</span></label><label class="option"><input type="checkbox" name="q1" value="E"><span>E. Increase the maximum session duration of the account B role to 12 hours</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Assuming a role across accounts needs an allow on each side: an identity-based policy for the caller, and a trust policy on the role that names the caller. A permissions boundary never grants access, and the role can already read the table. IAM user keys are long-term credentials and unnecessary here. Session duration affects how long the credentials last, not whether the call is allowed.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>An application on Amazon EC2 uses boto3 without specifying credentials. The instance profile role allows access to an Amazon SQS queue, but calls fail with <code>AccessDenied</code>. Running <code>aws sts get-caller-identity</code> on the instance, as the application&#x27;s user, returns an IAM user&#x27;s ARN.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The instance profile role has no trust policy for Amazon EC2</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The instance metadata service is unavailable to the application</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The SQS queue has no resource-based policy that names the role</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Access keys for an IAM user are configured on the instance</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The provider chain checks environment variables and shared files before the instance profile, so configured user keys are used first. The returned ARN shows that this is happening. A trust policy or metadata problem would stop the role&#x27;s credentials from being obtained, but wouldn&#x27;t produce an IAM user&#x27;s identity. Within one account, the role&#x27;s identity-based allow is enough without a queue policy.</p></div></section><section class="question" data-answer="B"><h3>Question 3</h3><p>Hundreds of clients call an API that sometimes returns throttling errors. Each client waits exactly two seconds and tries again, which causes repeated bursts of errors.</p>
+<p>What should the developer change?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Shorten the fixed wait so that each client recovers sooner</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Use exponential backoff with jitter and a retry limit</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Use exponential backoff without jitter and no retry limit</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Send each request twice so that one of them succeeds</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Backoff reduces the pressure on the service, jitter stops clients from retrying together, and a limit ends calls that keep failing. A shorter fixed wait makes the bursts more frequent. Backoff without jitter keeps clients synchronised. Sending duplicates adds load to a service that is already throttling.</p></div></section><section class="question" data-answer="A"><h3>Question 4</h3><p>A developer&#x27;s IAM user has a policy that allows <code>dynamodb:*</code> on all tables. The user also has a permissions boundary that allows only <code>s3:*</code> and <code>lambda:*</code>. No other policies apply.</p>
+<p>What happens when the developer calls <code>dynamodb:PutItem</code>?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. The call is denied, because the boundary doesn&#x27;t include DynamoDB actions</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. The call is allowed, because the identity-based policy grants the action</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. The call is allowed, because the boundary has no explicit deny statement</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. The call is denied, because boundaries block every write action by default</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Effective permissions are the overlap between the identity-based policy and the boundary, and DynamoDB isn&#x27;t in both. The identity-based allow alone isn&#x27;t enough once a boundary is set. An explicit deny isn&#x27;t needed, because anything the boundary leaves out is implicitly denied. Boundaries don&#x27;t treat write actions specially.</p></div></section><section class="question" data-answer="C"><h3>Question 5</h3><p>A Python script calls <code>list_objects_v2</code> once to count the objects in a bucket. It always reports 1,000, although the bucket holds about 40,000 objects.</p>
+<p>Which change fixes the script with the LEAST custom code?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Increase the client&#x27;s <code>max_attempts</code> retry setting</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Set the <code>MaxKeys</code> parameter to 40,000 in the call</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Use the boto3 paginator for <code>list_objects_v2</code></span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Request the list with a longer read timeout</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The operation returns up to 1,000 keys for each request, and the paginator follows the continuation tokens for you. Retries and timeouts deal with failed or slow calls, but this call succeeds. A larger <code>MaxKeys</code> value doesn&#x27;t raise the 1,000-key limit.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">IAM policy evaluation logic</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html">Cross-account policy evaluation</a></li><li><a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html">STS AssumeRole API reference</a></li><li><a href="https://docs.aws.amazon.com/boto3/latest/guide/credentials.html">Boto3 credentials</a></li><li><a href="https://docs.aws.amazon.com/boto3/latest/guide/resources.html">Boto3 resources</a></li><li><a href="https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-configure.html">Configuring the AWS CLI</a></li><li><a href="https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-pagination.html">AWS CLI pagination</a></li><li><a href="https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html">SDK retry behaviour</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: A, D</h3><p>Assuming a role across accounts needs an allow on each side: an identity-based policy for the caller, and a trust policy on the role that names the caller. A permissions boundary never grants access, and the role can already read the table. IAM user keys are long-term credentials and unnecessary here. Session duration affects how long the credentials last, not whether the call is allowed.</p></div><div class="key"><h3>Question 2: D</h3><p>The provider chain checks environment variables and shared files before the instance profile, so configured user keys are used first. The returned ARN shows that this is happening. A trust policy or metadata problem would stop the role&#x27;s credentials from being obtained, but wouldn&#x27;t produce an IAM user&#x27;s identity. Within one account, the role&#x27;s identity-based allow is enough without a queue policy.</p></div><div class="key"><h3>Question 3: B</h3><p>Backoff reduces the pressure on the service, jitter stops clients from retrying together, and a limit ends calls that keep failing. A shorter fixed wait makes the bursts more frequent. Backoff without jitter keeps clients synchronised. Sending duplicates adds load to a service that is already throttling.</p></div><div class="key"><h3>Question 4: A</h3><p>Effective permissions are the overlap between the identity-based policy and the boundary, and DynamoDB isn&#x27;t in both. The identity-based allow alone isn&#x27;t enough once a boundary is set. An explicit deny isn&#x27;t needed, because anything the boundary leaves out is implicitly denied. Boundaries don&#x27;t treat write actions specially.</p></div><div class="key"><h3>Question 5: C</h3><p>The operation returns up to 1,000 keys for each request, and the paginator follows the continuation tokens for you. Retries and timeouts deal with failed or slow calls, but this call succeeds. A larger <code>MaxKeys</code> value doesn&#x27;t raise the 1,000-key limit.</p></div></section></main>
+</div>
+<script>(() => {
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = `${tasks.filter((t) => t.checked).length} of ${tasks.length} tasks done`;
+  };
+  for (const task of tasks) {
+    const label = task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? "Correct" : `Incorrect. The answer is ${answer.join(" and ")}.`;
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent =
+        `${right} of ${answered} correct` + (answered < questions.length ? `, ${questions.length - answered} to go.` : ".");
+    });
+  }
+})();
+</script>
+</body>
+</html>

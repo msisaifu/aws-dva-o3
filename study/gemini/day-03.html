@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 3: AWS Lambda deep dive</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+</style>
+</head>
+<body data-lesson="gemini/day-03">
+<header><a href="../index.html">All lessons</a><a href="day-03.pdf">PDF</a><span id="progress"></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini track</p><h1>Day 3: AWS Lambda deep dive</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>Lambda appears across every exam domain. Most questions come down to three things: how the function was invoked, what happens when it fails, and how it scales. Get those right and the rest is detail.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Describe what happens in the Init, Invoke and Shutdown phases</span></label></li><li class="task"><label><input type="checkbox"><span>Choose memory, timeout and storage settings for a workload</span></label></li><li class="task"><label><input type="checkbox"><span>Say who retries a failure for each invocation type</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between a dead-letter queue, a destination and partial batch responses</span></label></li><li class="task"><label><input type="checkbox"><span>Separate reserved from provisioned concurrency, and know when SnapStart fits</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Execution environment lifecycle</h3>
+<div class="flow"><div class="flow-row"><div><strong>Init:</strong> start extensions and the runtime, then run code outside the handler</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Invoke:</strong> run the handler, once for each request</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Another request arrives: <strong>reuse</strong> the environment (warm start)</div><div>No requests for a while: <strong>Shutdown</strong></div></div></div>
+<div class="scroll"><table><thead><tr><th>Phase</th><th>What to know</th></tr></thead><tbody><tr><td>Init</td><td>Limited to 10 seconds for standard on-demand functions. A cold start includes this phase, and you are charged for the time.</td></tr><tr><td>Invoke</td><td>Limited by the function timeout. One environment handles one request at a time.</td></tr><tr><td>Shutdown</td><td>Up to 2 seconds if external extensions are registered, and none if there are no extensions</td></tr></tbody></table></div>
+<p>Put SDK clients and database connections <strong>outside the handler</strong>, so warm invocations reuse them:</p>
+<pre><code>import os
+import boto3
+
+table = boto3.client(&quot;dynamodb&quot;)          # Init: runs once per environment
+TABLE_NAME = os.environ[&quot;TABLE_NAME&quot;]
+
+def handler(event, context):              # Invoke: runs for every request
+    return table.get_item(TableName=TABLE_NAME, Key={&quot;pk&quot;: {&quot;S&quot;: event[&quot;id&quot;]}})</code></pre>
+<blockquote>Reuse is likely but never guaranteed. Treat global variables and <code>/tmp</code> as a cache, not as storage, and never keep one user&#x27;s data where the next request could read it.</blockquote>
+<h3>Memory, CPU, timeout and storage</h3>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td>Memory</td><td>128 MB to 10,240 MB</td></tr><tr><td>CPU</td><td>Rises with memory; 1,769 MB gives the equivalent of one vCPU</td></tr><tr><td>Timeout</td><td>3 seconds by default, 1,800 seconds (30 minutes) at most</td></tr><tr><td><code>/tmp</code> storage</td><td>512 MB to 10,240 MB</td></tr><tr><td>Environment variables</td><td>4 KB in total</td></tr><tr><td>Layers</td><td>5 per function</td></tr><tr><td>Zip package</td><td>50 MB zipped for direct upload; 250 MB unzipped, including layers</td></tr><tr><td>Container image</td><td>10 GB</td></tr><tr><td>Synchronous payload</td><td>6 MB each for request and response</td></tr><tr><td>Asynchronous payload</td><td>1 MB</td></tr></tbody></table></div>
+<blockquote><strong>Older material differs.</strong> Many DVA-C02 resources give a 15-minute timeout and a 256 KB asynchronous payload. The table shows the AWS documentation as of December 2026. If an exam question seems to rely on an older figure, choose the option that best fits the rest of the scenario.</blockquote>
+<p>There is no separate CPU setting. If a function is slow because it is <strong>CPU-bound</strong>, add memory. This can even cost less, because the function finishes sooner.</p>
+<h3>Environment variables, layers and extensions</h3>
+<ul><li><strong>Environment variables</strong> hold configuration that changes between environments. They are encrypted at rest, but use Secrets Manager or Parameter Store for secrets.</li><li><strong>Layers</strong> share libraries between functions. They count towards the 250 MB unzipped limit, so they don&#x27;t help a package that is too big. Use a container image for that.</li><li><strong>Extensions</strong> run alongside the function for monitoring, security or configuration tools. External extensions run as separate processes.</li></ul>
+<h3>Invocation models</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Synchronous</th><th>Asynchronous</th><th>Event source mapping</th></tr></thead><tbody><tr><td>How it works</td><td>Caller waits for the result</td><td>Lambda queues the event and returns HTTP 202</td><td>Lambda polls the source and invokes with a batch</td></tr><tr><td>Typical sources</td><td>API Gateway, Application Load Balancer, SDK <code>RequestResponse</code></td><td>S3, SNS, EventBridge, SDK <code>Event</code></td><td>SQS, Kinesis, DynamoDB Streams</td></tr><tr><td>Who retries</td><td>The caller</td><td>Lambda: 2 more attempts by default</td><td>Depends on the source</td></tr><tr><td>Failed events go to</td><td>The caller, as an error</td><td>Destination or dead-letter queue</td><td>The SQS queue&#x27;s own DLQ, or an on-failure destination for streams</td></tr></tbody></table></div>
+<h3>Asynchronous error handling</h3>
+<div class="flow"><div class="flow-row"><div>Event arrives and Lambda queues it</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function runs</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Success: send to the <strong>on-success destination</strong>, if set</div><div>Function error: wait 1 minute, then retry</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Second failure: wait 2 minutes, then retry once more</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Third failure: send to the <strong>on-failure destination</strong> or <strong>DLQ</strong>, or discard the event if neither is set</div></div></div>
+<p>Throttling (429) and system errors (5xx) follow a different path. Lambda returns the event to its internal queue and keeps trying for up to 6 hours by default.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Destination</th><th>Dead-letter queue</th></tr></thead><tbody><tr><td>Triggered by</td><td>Success or failure</td><td>Failure only</td></tr><tr><td>Targets</td><td>SQS, SNS, Lambda, EventBridge, and S3 for failures</td><td>SQS or SNS</td></tr><tr><td>Record contains</td><td>Request and response details</td><td>The original event, with error attributes</td></tr><tr><td>Set on</td><td>Function, version or alias</td><td>Function configuration</td></tr></tbody></table></div>
+<p>Both need <strong>standard</strong> queues and topics, not FIFO. Prefer destinations for new work, because they carry more detail.</p>
+<h3>Event source mapping error handling</h3>
+<div class="flow"><div class="flow-row"><div>Lambda polls a batch from the source and invokes the function</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The function fails</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SQS:</strong> messages reappear after the visibility timeout</div><div><strong>Streams:</strong> the batch is retried and the shard is blocked</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SQS:</strong> after <code>maxReceiveCount</code>, the message moves to the queue&#x27;s DLQ</div><div><strong>Streams:</strong> split the batch, limit retries or age, then use an on-failure destination</div></div></div>
+<div class="scroll"><table><thead><tr><th>Problem</th><th>Fix</th></tr></thead><tbody><tr><td>One bad SQS message makes the whole batch retry</td><td><code>ReportBatchItemFailures</code></td></tr><tr><td>SQS messages are processed again while still in progress</td><td>Queue visibility timeout of at least 6 times the function timeout</td></tr><tr><td>One bad stream record blocks a shard</td><td><code>BisectBatchOnFunctionError</code>, with limits on retries or record age</td></tr></tbody></table></div>
+<p>For SQS, the DLQ belongs on the <strong>queue</strong>, not on the function. A function&#x27;s DLQ handles asynchronous invocations only.</p>
+<h3>Versions, aliases and traffic shifting</h3>
+<ul><li>A <strong>version</strong> is an immutable snapshot of the code and configuration. <code>$LATEST</code> is the only one you can change.</li><li>An <strong>alias</strong> is a named pointer to a version, such as <code>prod</code>. Callers use the alias ARN, so they don&#x27;t change when you release.</li><li>An alias can split traffic between <strong>two published versions</strong> by weight. It can&#x27;t include <code>$LATEST</code>, and both versions need the same execution role and DLQ settings.</li></ul>
+<pre><code>aws lambda publish-version --function-name orders
+aws lambda update-alias --function-name orders --name prod \
+  --function-version 7 --routing-config &#x27;AdditionalVersionWeights={&quot;8&quot;=0.1}&#x27;</code></pre>
+<p>This keeps 90% of requests on version 7 and sends 10% to version 8. CodeDeploy automates the same approach.</p>
+<h3>Concurrency</h3>
+<p>Concurrency is the number of requests in progress at once:</p>
+<pre><code>concurrency = requests per second x average duration in seconds
+100 requests per second x 0.5 seconds = 50</code></pre>
+<div class="scroll"><table><thead><tr><th></th><th>Reserved concurrency</th><th>Provisioned concurrency</th></tr></thead><tbody><tr><td>Purpose</td><td>Guarantees capacity and also caps it</td><td>Keeps environments initialised</td></tr><tr><td>Reduces cold starts</td><td>No</td><td>Yes</td></tr><tr><td>Extra charge</td><td>No</td><td>Yes</td></tr><tr><td>Applies to</td><td>The whole function</td><td>A version or alias, not <code>$LATEST</code></td></tr><tr><td>Typical use</td><td>Protecting a database, or protecting other functions</td><td>Latency-sensitive APIs with predictable load</td></tr></tbody></table></div>
+<p>The default account limit is 1,000 concurrent executions per Region, although new accounts may start lower. Lambda keeps at least 100 unreserved. Setting reserved concurrency to 0 stops a function from running, which is a quick emergency brake.</p>
+<h3>Reducing cold starts</h3>
+<div class="scroll"><table><thead><tr><th>Option</th><th>How it helps</th><th>Limits</th></tr></thead><tbody><tr><td>Provisioned concurrency</td><td>Environments are ready before requests arrive</td><td>Costs money while configured</td></tr><tr><td>SnapStart</td><td>Restores from a snapshot taken after Init</td><td>Java 11+, Python 3.12+ and .NET 8+; published versions only</td></tr><tr><td>Smaller package, less Init work</td><td>Shorter Init phase</td><td>Needs code changes</td></tr><tr><td>More memory</td><td>More CPU during Init</td><td>Raises the price per millisecond</td></tr></tbody></table></div>
+<p>SnapStart <strong>can&#x27;t be combined</strong> with provisioned concurrency, Amazon EFS or more than 512 MB of <code>/tmp</code>. Because many environments start from one snapshot, generate unique values and open connections after the restore, not during Init.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Double-digit millisecond latency&quot; with &quot;predictable traffic&quot;</td><td>Provisioned concurrency</td></tr><tr><td>&quot;Java function, slow start, no extra cost&quot;</td><td>SnapStart</td></tr><tr><td>&quot;Too many database connections&quot;</td><td>Reserved concurrency or RDS Proxy</td></tr><tr><td>&quot;Route results to another service without code&quot;</td><td>Destinations</td></tr><tr><td>&quot;Only the failed messages&quot;</td><td><code>ReportBatchItemFailures</code></td></tr><tr><td>&quot;Function is CPU-bound&quot;</td><td>More memory</td></tr><tr><td>&quot;Send 10% of traffic to the new version&quot;</td><td>Weighted alias</td></tr></tbody></table></div>
+<ul><li><strong>Trap: reserved concurrency fixes cold starts.</strong> It only sets aside and limits capacity.</li><li><strong>Trap: putting a DLQ on a function that SQS invokes.</strong> Put it on the source queue.</li><li><strong>Trap: adding retry code for S3 events.</strong> S3 invokes asynchronously, so Lambda already retries twice.</li><li><strong>Trap: more layers for an oversized package.</strong> Layers share the same 250 MB limit.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>This fits within normal low-cost usage, but <strong>provisioned concurrency is charged while it is configured</strong>, so remove it straight after the test.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Create a function that logs a message outside the handler and another inside it. Invoke it several times and find which message appears only once.</span></label></li><li class="task"><label><input type="checkbox"><span>Compare the <code>Init Duration</code> value in the <code>REPORT</code> log line for the first and second invocations.</span></label></li><li class="task"><label><input type="checkbox"><span>Invoke it synchronously, then with <code>--invocation-type Event</code>. Note the different status codes.</span></label></li><li class="task"><label><input type="checkbox"><span>Add an SQS on-failure destination, make the function raise an error, and invoke it asynchronously. Watch both retries, then read the record in the queue.</span></label></li><li class="task"><label><input type="checkbox"><span>Publish two versions, create a <code>prod</code> alias, and split traffic 90/10. Invoke the alias 30 times and count the versions.</span></label></li><li class="task"><label><input type="checkbox"><span>Set reserved concurrency to 0, invoke the function and note the throttling error. Then remove the setting.</span></label></li><li class="task"><label><input type="checkbox"><span>Set provisioned concurrency to 1 on the alias, compare the first response time, then remove it immediately.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the function, its queue, its role and its log group.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What runs during the Init phase?</span><span class="back">Extensions, the runtime, and code outside the handler.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you give a function more CPU?</span><span class="back">Increase its memory. One vCPU is reached at 1,769 MB.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How many times does Lambda try an asynchronous event that keeps causing function errors?</span><span class="back">Three times: the first attempt and 2 retries.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who retries a synchronous invocation?</span><span class="back">The caller.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Destination or DLQ: which can also handle success?</span><span class="back">A destination.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where does the DLQ go when SQS triggers a function?</span><span class="back">On the source queue, through its redrive policy.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does reserved concurrency do?</span><span class="back">It guarantees and caps a function&#x27;s concurrency. It doesn&#x27;t reduce cold starts.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Can provisioned concurrency be set on <code>$LATEST</code>?</span><span class="back">No. Use a published version or an alias.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How many versions can one alias route to?</span><span class="back">Two, and both must be published.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can&#x27;t be combined with SnapStart?</span><span class="back">Provisioned concurrency, Amazon EFS, or more than 512 MB of <code>/tmp</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you calculate concurrency?</span><span class="back">Requests per second multiplied by average duration in seconds.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>An S3 event notification invokes a Lambda function to create thumbnails. Some images are corrupt and always cause an error. The team wants details of each failed event, including the error response, sent to an SQS queue without changing the function&#x27;s code.</p>
+<p>What should the developer configure?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. A redrive policy on the S3 bucket that points to the queue</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Reserved concurrency, so that failed events wait in the queue</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. An on-failure destination on the function that targets the queue</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. An event source mapping between the queue and the function</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>S3 invokes the function asynchronously. After the retries, an on-failure destination sends a record with request and response details, and needs no code. S3 buckets don&#x27;t have redrive policies. Reserved concurrency controls scaling, not failed events. An event source mapping would make the function read from the queue, which is the opposite direction.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A Lambda function writes to a relational database that supports a limited number of connections. During traffic peaks, the database rejects connections. The team must cap the number of simultaneous function instances at no extra charge.</p>
+<p>Which setting should the developer use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Reserved concurrency</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Provisioned concurrency</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A longer function timeout</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. A larger <code>/tmp</code> allocation</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Reserved concurrency sets a maximum for the function and has no charge. Provisioned concurrency prepares environments and is charged, but its purpose is lower latency. A longer timeout could hold connections open for longer. Temporary storage has no effect on connections.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>A function that compresses images takes 40 seconds with 512 MB of memory. Its logs show that it uses only 180 MB, and it makes no network calls while compressing.</p>
+<p>Which change is MOST likely to reduce the run time?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Reduce memory to 256 MB to match the actual usage</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Move the compression library from the package to a layer</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Increase the function&#x27;s timeout to two minutes</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Increase memory to about 1,769 MB</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Compression is CPU-bound, and CPU is allocated in proportion to memory, so more memory brings more CPU even though the extra memory isn&#x27;t needed. Reducing memory would slow the function down. A layer changes how a library is packaged, not how fast it runs. A longer timeout allows a slow run to finish but doesn&#x27;t speed it up.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>A developer wants to send 5% of production traffic to new function code and roll back quickly if errors rise. Clients call the function through the <code>prod</code> alias.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Update <code>$LATEST</code> and add it to the alias with a weight of 5%</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Publish a new version and give it a 5% weight on the alias</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Create a second alias and ask 5% of the clients to use it</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Publish a new version and set its reserved concurrency to 5%</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A weighted alias splits traffic between two published versions, and removing the weight rolls back at once. <code>$LATEST</code> can&#x27;t be used in weighted routing. A second alias requires clients to change. Reserved concurrency applies to a whole function and is a number of executions, not a share of traffic.</p></div></section><section class="question" data-answer="C"><h3>Question 5</h3><p>A Java 21 function has long cold starts caused by framework initialisation. Traffic is irregular, and the team doesn&#x27;t want to pay for idle capacity.</p>
+<p>Which solution is the BEST fit?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Provisioned concurrency with a high fixed value</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. A scheduled rule that invokes the function every hour</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. SnapStart on published versions of the function</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Reserved concurrency equal to the expected peak</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SnapStart restores environments from a snapshot taken after initialisation, supports Java, and suits irregular traffic without keeping environments running. Provisioned concurrency would work, but it is charged while idle. An hourly call keeps few environments warm, if any. Reserved concurrency doesn&#x27;t initialise anything in advance.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html">Lambda execution environment</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html">Asynchronous error handling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html">Destinations and dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">SQS error handling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html">Lambda concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html">Provisioned concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html">SnapStart</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html">Alias routing</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>S3 invokes the function asynchronously. After the retries, an on-failure destination sends a record with request and response details, and needs no code. S3 buckets don&#x27;t have redrive policies. Reserved concurrency controls scaling, not failed events. An event source mapping would make the function read from the queue, which is the opposite direction.</p></div><div class="key"><h3>Question 2: A</h3><p>Reserved concurrency sets a maximum for the function and has no charge. Provisioned concurrency prepares environments and is charged, but its purpose is lower latency. A longer timeout could hold connections open for longer. Temporary storage has no effect on connections.</p></div><div class="key"><h3>Question 3: D</h3><p>Compression is CPU-bound, and CPU is allocated in proportion to memory, so more memory brings more CPU even though the extra memory isn&#x27;t needed. Reducing memory would slow the function down. A layer changes how a library is packaged, not how fast it runs. A longer timeout allows a slow run to finish but doesn&#x27;t speed it up.</p></div><div class="key"><h3>Question 4: B</h3><p>A weighted alias splits traffic between two published versions, and removing the weight rolls back at once. <code>$LATEST</code> can&#x27;t be used in weighted routing. A second alias requires clients to change. Reserved concurrency applies to a whole function and is a number of executions, not a share of traffic.</p></div><div class="key"><h3>Question 5: C</h3><p>SnapStart restores environments from a snapshot taken after initialisation, supports Java, and suits irregular traffic without keeping environments running. Provisioned concurrency would work, but it is charged while idle. An hourly call keeps few environments warm, if any. Reserved concurrency doesn&#x27;t initialise anything in advance.</p></div></section></main>
+</div>
+<script>(() => {
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = `${tasks.filter((t) => t.checked).length} of ${tasks.length} tasks done`;
+  };
+  for (const task of tasks) {
+    const label = task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? "Correct" : `Incorrect. The answer is ${answer.join(" and ")}.`;
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent =
+        `${right} of ${answered} correct` + (answered < questions.length ? `, ${questions.length - answered} to go.` : ".");
+    });
+  }
+})();
+</script>
+</body>
+</html>

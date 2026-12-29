@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 4: API Gateway and serverless APIs</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+</style>
+</head>
+<body data-lesson="manus/day-04">
+<header><a href="../index.html">All lessons</a><a href="day-04.pdf">PDF</a><span id="progress"></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 4: API Gateway and serverless APIs</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>Today you put an API in front of Lambda and DynamoDB. The exam angle is practical: which API type to choose, how requests reach your code, and what each error code tells you.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between a REST API and an HTTP API</span></label></li><li class="task"><label><input type="checkbox"><span>Follow a request from the client to Lambda and back</span></label></li><li class="task"><label><input type="checkbox"><span>Tell a client error from a backend error by its status code</span></label></li><li class="task"><label><input type="checkbox"><span>Add validation, consistent errors and a protected route to an API</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>REST API or HTTP API?</h3>
+<div class="scroll"><table><thead><tr><th>Choose an HTTP API when</th><th>Choose a REST API when</th></tr></thead><tbody><tr><td>You want a simple, lower-cost proxy to Lambda or HTTP</td><td>You need API keys, usage plans or per-client limits</td></tr><tr><td>JWT authorisation is enough</td><td>You need request validation or caching</td></tr><tr><td>You want automatic deployments</td><td>You need WAF, resource policies or a private endpoint</td></tr><tr><td>CORS should be a simple setting</td><td>You need mapping templates, mock integrations or canary releases</td></tr></tbody></table></div>
+<h3>The path of a request</h3>
+<div class="flow"><div class="flow-row"><div>Client sends <code>POST /notes</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Throttling and authorisation:</strong> can this caller use this route right now?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: 401, 403 or 429</div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Validation</strong>, if configured: are the parameters and body acceptable?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: 400</div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Integration:</strong> API Gateway calls Lambda</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Lambda&#x27;s response goes back to the client</div></div></div>
+<p>Everything above the integration step happens <strong>before your code runs</strong>. If the function&#x27;s logs are empty, look there first.</p>
+<h3>Stages, deployments and stage variables</h3>
+<ul><li>A <strong>deployment</strong> is a snapshot of a REST API. Changes aren&#x27;t live until you deploy them to a stage.</li><li>A <strong>stage</strong> is a named environment such as <code>dev</code> or <code>prod</code>, with its own URL, logging and throttling settings.</li><li>A <strong>stage variable</strong> is a setting for one stage. A common use is choosing a different Lambda alias for each stage.</li></ul>
+<h3>Lambda proxy integration</h3>
+<p>API Gateway passes the whole request to the function and returns the function&#x27;s response unchanged.</p>
+<div class="scroll"><table><thead><tr><th>In the event</th><th>Contains</th></tr></thead><tbody><tr><td><code>pathParameters</code></td><td>Values from the path, such as <code>{id}</code></td></tr><tr><td><code>queryStringParameters</code></td><td>Query string values, or null if there are none</td></tr><tr><td><code>headers</code></td><td>Request headers</td></tr><tr><td><code>body</code></td><td>The raw body as a string, or null</td></tr><tr><td><code>requestContext</code></td><td>Request ID, stage and caller identity</td></tr></tbody></table></div>
+<p>The function must return <code>statusCode</code> and a <strong>string</strong> <code>body</code>. With a REST API, a wrong format gives a <strong>502</strong>.</p>
+<p>A non-proxy integration can use <strong>mapping templates</strong> to reshape requests and responses. This lets you adapt to a fixed backend without changing its code, but it is more work to maintain.</p>
+<h3>Authorisers</h3>
+<div class="scroll"><table><thead><tr><th>Method</th><th>Use when</th></tr></thead><tbody><tr><td>IAM</td><td>Callers have AWS credentials and sign requests</td></tr><tr><td>Cognito (REST) or JWT (HTTP)</td><td>Users sign in and send a token</td></tr><tr><td>Lambda authoriser</td><td>You need custom logic</td></tr></tbody></table></div>
+<p>API keys are for tracking and limiting clients. They don&#x27;t prove who someone is.</p>
+<h3>Throttling</h3>
+<p>By default, an account can handle 10,000 requests per second per Region in most Regions, across all its APIs. You can set lower limits for a stage or method, and for individual clients with a REST API usage plan. Clients over a limit get <strong>429</strong> and should retry with exponential backoff and jitter.</p>
+<h3>4xx or 5xx?</h3>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Meaning</th><th>First thing to check</th></tr></thead><tbody><tr><td>400</td><td>Bad request</td><td>Body or parameters against the validation model</td></tr><tr><td>401</td><td>Not authenticated</td><td>Is the token present, current and in the expected header?</td></tr><tr><td>403</td><td>Not allowed</td><td>Authoriser policy, API key, WAF, or a wrong path or stage</td></tr><tr><td>404</td><td>Not found</td><td>Usually returned by your own code</td></tr><tr><td>429</td><td>Too many requests</td><td>Throttling limits and usage plan quotas</td></tr><tr><td>500</td><td>Internal error</td><td>Permission for API Gateway to invoke the function</td></tr><tr><td>502</td><td>Bad response from the backend</td><td>Function&#x27;s response format, or an unhandled exception</td></tr><tr><td>504</td><td>Timeout</td><td>Function duration against the integration timeout</td></tr></tbody></table></div>
+<blockquote>A <code>403</code> with &quot;Missing Authentication Token&quot; often means that the <strong>path or method doesn&#x27;t exist</strong> on that stage, not that a token is missing.</blockquote>
+<p>The integration timeout is 29 seconds for a REST API, although Regional and private APIs can request more. It is at most 30 seconds for an HTTP API. A longer Lambda timeout doesn&#x27;t change it.</p>
+<h3>CORS</h3>
+<p>Browsers check CORS when a page calls an API on a different origin.</p>
+<ul><li><strong>HTTP API:</strong> configure CORS on the API, and API Gateway adds the headers.</li><li><strong>REST API with proxy integration:</strong> handle the <code>OPTIONS</code> preflight request, <strong>and</strong> return <code>Access-Control-Allow-Origin</code> from the function, including on errors.</li></ul>
+<p>If the call works from <code>curl</code> but not the browser, suspect CORS.</p>
+<h3>Custom domains, certificates and caching</h3>
+<p>You need only the main ideas for these:</p>
+<ul><li>A <strong>custom domain</strong> maps a name such as <code>api.example.com</code> to a stage. It needs an ACM certificate.</li><li>For an <strong>edge-optimised</strong> endpoint, the certificate must be in <code>us-east-1</code>. For a <strong>Regional</strong> endpoint, it must be in the API&#x27;s own Region.</li><li><strong>Caching</strong> is a REST API feature set on a stage. The default time to live is 300 seconds, the maximum is 3,600, and only <code>GET</code> methods are cached by default. It is charged by the hour.</li></ul></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Least cost, simple Lambda proxy&quot;</td><td>HTTP API</td></tr><tr><td>&quot;Reject invalid requests before Lambda runs&quot;</td><td>REST API request validation</td></tr><tr><td>&quot;Works in the console test, fails on the URL&quot;</td><td>REST API not deployed</td></tr><tr><td>&quot;Function succeeds, client gets 502&quot;</td><td>Wrong response format</td></tr><tr><td>&quot;Function takes longer than 30 seconds&quot;</td><td>Asynchronous pattern with a 202 response</td></tr><tr><td>&quot;Reduce repeated backend calls for the same data&quot;</td><td>API caching</td></tr></tbody></table></div>
+<ul><li><strong>Trap: returning an object as the body.</strong> It must be a string.</li><li><strong>Trap: using an API key for security.</strong> Use an authoriser.</li><li><strong>Trap: leaking internal errors.</strong> Return a consistent message to the client, and log the detail.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Build a CRUD API for notes using API Gateway, Lambda and DynamoDB. Use a <strong>REST API</strong>, because you need request validation. The cost should be very low. Don&#x27;t turn on API caching, which is charged by the hour.</p>
+<div class="scroll"><table><thead><tr><th>Method and path</th><th>DynamoDB operation</th></tr></thead><tbody><tr><td><code>POST /notes</code></td><td><code>PutItem</code></td></tr><tr><td><code>GET /notes/{id}</code></td><td><code>GetItem</code></td></tr><tr><td><code>PUT /notes/{id}</code></td><td><code>UpdateItem</code></td></tr><tr><td><code>DELETE /notes/{id}</code></td><td><code>DeleteItem</code></td></tr></tbody></table></div>
+<p>Use one error format everywhere:</p>
+<pre><code>import json
+import logging
+
+logger = logging.getLogger()
+logger.setLevel(&quot;INFO&quot;)
+
+def error(status, code, message, request_id):
+    return {
+        &quot;statusCode&quot;: status,
+        &quot;headers&quot;: {&quot;Content-Type&quot;: &quot;application/json&quot;, &quot;Access-Control-Allow-Origin&quot;: &quot;*&quot;},
+        &quot;body&quot;: json.dumps({&quot;error&quot;: {&quot;code&quot;: code, &quot;message&quot;: message}, &quot;requestId&quot;: request_id}),
+    }
+
+def handler(event, context):
+    request_id = event[&quot;requestContext&quot;][&quot;requestId&quot;]
+    try:
+        return route(event)          # your own function
+    except KeyError:
+        return error(404, &quot;NOT_FOUND&quot;, &quot;Note not found&quot;, request_id)
+    except Exception:
+        logger.exception(&quot;Unhandled error %s&quot;, request_id)
+        return error(500, &quot;INTERNAL&quot;, &quot;Something went wrong&quot;, request_id)</code></pre>
+<p>The <code>*</code> origin is only for the lab. Name your real origin in production.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Create an on-demand table called <code>notes</code> with a partition key called <code>id</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Give the function&#x27;s role only the four DynamoDB actions above, on that table&#x27;s ARN.</span></label></li><li class="task"><label><input type="checkbox"><span>Create the REST API with a Lambda proxy integration on each method, then deploy it to <code>dev</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Test every method with <code>curl</code>, including a note that doesn&#x27;t exist.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a JSON schema model that requires <code>title</code>, and turn on body validation for <code>POST</code>. Confirm that invalid requests never reach the function.</span></label></li><li class="task"><label><input type="checkbox"><span>Set <code>DELETE</code> to use IAM authorisation and redeploy. Confirm that an unsigned request gets 403.</span></label></li><li class="task"><label><input type="checkbox"><span>Return a dictionary as the body to cause a 502, find the cause in the logs, then fix it.</span></label></li><li class="task"><label><input type="checkbox"><span>Set a very low throttling limit on the stage, and send requests in a loop until you get 429.</span></label></li><li class="task"><label><input type="checkbox"><span>Keep the API and table for Day 5. If you stop here, delete the API, function, role, table and log group.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which API type supports request validation?</span><span class="back">REST API.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What must a proxy function return?</span><span class="back">A <code>statusCode</code> and a string <code>body</code>, usually with headers.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What causes a 502 with Lambda proxy?</span><span class="back">A badly formatted response or an unhandled exception.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What causes a 504?</span><span class="back">The integration didn&#x27;t respond in time.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does 429 mean?</span><span class="back">The request was throttled, or a usage plan quota was exceeded.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What might &quot;Missing Authentication Token&quot; really mean?</span><span class="back">The path or method doesn&#x27;t exist on that stage.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When do REST API changes go live?</span><span class="back">After you create a deployment to the stage.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a stage variable used for?</span><span class="back">Settings for one stage, such as which Lambda alias to call.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where does the certificate go for a Regional custom domain?</span><span class="back">In ACM in the same Region as the API.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which methods does API caching cover by default?</span><span class="back"><code>GET</code> only.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A REST API passes many malformed <code>POST</code> requests to a Lambda function, which rejects them. The team wants to stop paying for these invocations with the LEAST effort.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Add a second Lambda function that checks each request first</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Turn on caching for the <code>POST</code> method</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Set the function&#x27;s reserved concurrency to a lower value</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Add a JSON schema model and turn on request validation</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API Gateway can check the body against a model and return a 400 before calling the function. Another function would still be invoked and charged for each request. Caching suits repeated reads, not varied <code>POST</code> bodies. Lower concurrency would throttle valid requests as well.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A client calls <code>GET /prod/orders</code> and receives a 403 response with the message &quot;Missing Authentication Token&quot;. The method has no authorisation configured and works in the console&#x27;s test feature.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The client must send an API key with the request</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The method has not been deployed to the <code>prod</code> stage</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The Lambda function returned an invalid response</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. The Lambda function exceeded its timeout setting</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API Gateway returns this message when the path or method doesn&#x27;t exist on the stage, which is what happens before a new method is deployed. No API key requirement is mentioned, and a missing key gives a different message. An invalid function response gives a 502, and a timeout gives a 504 or another server error.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A team has one REST API with <code>dev</code> and <code>prod</code> stages. Each stage must call a different version of the same Lambda function, without duplicating the API.</p>
+<p>What should the developer use?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A stage variable that holds the Lambda alias name</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A separate API key for each of the two stages</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. A mapping template that rewrites the function&#x27;s code</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. A usage plan that is linked to each function version</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The integration can refer to a stage variable in the function&#x27;s ARN, so each stage calls its own alias. API keys and usage plans identify and limit clients, and don&#x27;t choose a backend. A mapping template changes requests or responses, not which code runs.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A single-page application calls an HTTP API from another domain, and the browser reports a CORS error. The Lambda function already returns CORS headers.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Add more CORS headers to the function&#x27;s response</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Convert the function to asynchronous invocation</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Configure CORS on the HTTP API itself</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Request an ACM certificate in <code>us-east-1</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With CORS configured on an HTTP API, API Gateway answers the preflight request and adds the headers. The function&#x27;s headers don&#x27;t answer the preflight, and are ignored once CORS is configured on the API. Asynchronous invocation doesn&#x27;t affect browser checks. A certificate is for custom domains.</p></div></section><section class="question" data-answer="B"><h3>Question 5</h3><p>A startup needs an API that forwards requests to Lambda and checks JWTs from an OpenID Connect provider. It doesn&#x27;t need API keys, caching or WAF, and cost is the main concern.</p>
+<p>Which option is the BEST fit?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. A REST API with a Lambda authoriser</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. An HTTP API with a JWT authoriser</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. A private REST API with a resource policy</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. A WebSocket API with a custom <code>$connect</code> route</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>HTTP APIs cost less than REST APIs and include a JWT authoriser that works with OpenID Connect providers. A REST API with a custom authoriser would work, but costs more and needs extra code. A private API can&#x27;t be reached from the public internet. A WebSocket API is for two-way, persistent connections.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html">Choosing between REST and HTTP APIs</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-proxy-integrations.html">Lambda proxy integrations</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-method-request-validation.html">Request validation</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/supported-gateway-response-types.html">Gateway response types</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">REST API quotas</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html">HTTP API quotas</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html">API caching</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-edge-optimized-custom-domain-name.html">Edge-optimised custom domains</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>API Gateway can check the body against a model and return a 400 before calling the function. Another function would still be invoked and charged for each request. Caching suits repeated reads, not varied <code>POST</code> bodies. Lower concurrency would throttle valid requests as well.</p></div><div class="key"><h3>Question 2: B</h3><p>API Gateway returns this message when the path or method doesn&#x27;t exist on the stage, which is what happens before a new method is deployed. No API key requirement is mentioned, and a missing key gives a different message. An invalid function response gives a 502, and a timeout gives a 504 or another server error.</p></div><div class="key"><h3>Question 3: A</h3><p>The integration can refer to a stage variable in the function&#x27;s ARN, so each stage calls its own alias. API keys and usage plans identify and limit clients, and don&#x27;t choose a backend. A mapping template changes requests or responses, not which code runs.</p></div><div class="key"><h3>Question 4: C</h3><p>With CORS configured on an HTTP API, API Gateway answers the preflight request and adds the headers. The function&#x27;s headers don&#x27;t answer the preflight, and are ignored once CORS is configured on the API. Asynchronous invocation doesn&#x27;t affect browser checks. A certificate is for custom domains.</p></div><div class="key"><h3>Question 5: B</h3><p>HTTP APIs cost less than REST APIs and include a JWT authoriser that works with OpenID Connect providers. A REST API with a custom authoriser would work, but costs more and needs extra code. A private API can&#x27;t be reached from the public internet. A WebSocket API is for two-way, persistent connections.</p></div></section></main>
+</div>
+<script>(() => {
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = `${tasks.filter((t) => t.checked).length} of ${tasks.length} tasks done`;
+  };
+  for (const task of tasks) {
+    const label = task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? "Correct" : `Incorrect. The answer is ${answer.join(" and ")}.`;
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent =
+        `${right} of ${answered} correct` + (answered < questions.length ? `, ${questions.length - answered} to go.` : ".");
+    });
+  }
+})();
+</script>
+</body>
+</html>

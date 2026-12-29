@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 4: Amazon API Gateway</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+</style>
+</head>
+<body data-lesson="gemini/day-04">
+<header><a href="../index.html">All lessons</a><a href="day-04.pdf">PDF</a><span id="progress"></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini track</p><h1>Day 4: Amazon API Gateway</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>API Gateway is the front door for most serverless applications on the exam. Questions usually ask you to choose an API type, choose an authoriser, or explain an error code.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between REST, HTTP and WebSocket APIs</span></label></li><li class="task"><label><input type="checkbox"><span>Match an endpoint type to where the clients are</span></label></li><li class="task"><label><input type="checkbox"><span>Explain deployments, stages, stage variables and canary releases</span></label></li><li class="task"><label><input type="checkbox"><span>Choose an integration type and an authorisation method</span></label></li><li class="task"><label><input type="checkbox"><span>Diagnose CORS, caching and status code problems</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>API types</h3>
+<div class="scroll"><table><thead><tr><th></th><th>REST API</th><th>HTTP API</th><th>WebSocket API</th></tr></thead><tbody><tr><td>Best for</td><td>Full API management features</td><td>Simple, lower-cost proxies to Lambda or HTTP</td><td>Two-way, real-time messages</td></tr><tr><td>Communication</td><td>Request and response</td><td>Request and response</td><td>Persistent connection</td></tr><tr><td>Typical example</td><td>Public API with API keys and quotas</td><td>Backend for a web or mobile app</td><td>Chat or live dashboards</td></tr></tbody></table></div>
+<p><strong>REST vs HTTP API features</strong></p>
+<div class="scroll"><table><thead><tr><th>Feature</th><th>REST API</th><th>HTTP API</th></tr></thead><tbody><tr><td>API keys and usage plans</td><td>Yes</td><td>No</td></tr><tr><td>Response caching</td><td>Yes</td><td>No</td></tr><tr><td>Request validation</td><td>Yes</td><td>No</td></tr><tr><td>Request body transformation</td><td>Yes</td><td>No</td></tr><tr><td>Mock integration</td><td>Yes</td><td>No</td></tr><tr><td>AWS WAF</td><td>Yes</td><td>No</td></tr><tr><td>Resource policies</td><td>Yes</td><td>No</td></tr><tr><td>Private and edge-optimised endpoints</td><td>Yes</td><td>No</td></tr><tr><td>Canary releases</td><td>Yes</td><td>No</td></tr><tr><td>X-Ray tracing</td><td>Yes</td><td>No</td></tr><tr><td>Automatic deployments</td><td>No</td><td>Yes</td></tr><tr><td>Lambda authoriser</td><td>Yes</td><td>Yes</td></tr><tr><td>Cognito user pools</td><td>Yes, with a Cognito authoriser</td><td>Yes, through a JWT authoriser</td></tr></tbody></table></div>
+<p>A quick rule: choose an <strong>HTTP API</strong> when the scenario stresses low cost and simplicity, and a <strong>REST API</strong> when it names any feature in the &quot;REST only&quot; rows.</p>
+<p><strong>WebSocket routes</strong> use a route selection expression. Three routes are predefined: <code>$connect</code>, <code>$disconnect</code> and <code>$default</code>, which catches messages that match nothing else. A connection lasts up to 2 hours and closes after 10 idle minutes.</p>
+<h3>Endpoint types</h3>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Use when</th><th>Note</th></tr></thead><tbody><tr><td>Edge-optimised</td><td>Clients are spread around the world</td><td>Default for REST APIs. A custom domain needs its ACM certificate in <code>us-east-1</code>.</td></tr><tr><td>Regional</td><td>Clients are in one Region, or you manage your own CloudFront distribution</td><td>The only type for HTTP APIs</td></tr><tr><td>Private</td><td>Only clients in your VPC should have access</td><td>Reached through an interface VPC endpoint; needs a resource policy</td></tr></tbody></table></div>
+<h3>Deployments, stages and canaries</h3>
+<div class="flow"><div class="flow-row"><div>Change a REST API&#x27;s resources or methods</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Create a <strong>deployment</strong> (a snapshot of the API)</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Associate it with a <strong>stage</strong>, such as <code>dev</code> or <code>prod</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Clients call the stage&#x27;s URL</div></div></div>
+<blockquote><strong>The most common trap in this topic:</strong> changes to a REST API aren&#x27;t live until you deploy them. If a new method returns an error but looks right in the console, check for a missing deployment.</blockquote>
+<p><strong>Stage variables</strong> are key-value pairs that act like environment variables for a stage. A common pattern points each stage at a different Lambda alias:</p>
+<pre><code>arn:aws:lambda:ap-southeast-2:111122223333:function:orders:${stageVariables.lambdaAlias}</code></pre>
+<p>Each alias also needs a resource-based policy that lets API Gateway invoke it. If this is missing, calls through the stage variable fail even though the function itself works.</p>
+<p>A <strong>canary release</strong> sends a set percentage of a stage&#x27;s traffic to a new deployment. It has separate logs and can override stage variables. <strong>Promote</strong> the canary to make it the main deployment, or disable it to roll back.</p>
+<h3>Integration types</h3>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Code</th><th>API Gateway changes the request or response</th><th>Use for</th></tr></thead><tbody><tr><td>Lambda proxy</td><td><code>AWS_PROXY</code></td><td>No</td><td>Most Lambda APIs</td></tr><tr><td>Lambda custom</td><td><code>AWS</code></td><td>Yes, with mapping templates</td><td>Reshaping data without changing code</td></tr><tr><td>AWS service</td><td><code>AWS</code></td><td>Yes</td><td>Calling SQS, DynamoDB or others without a function</td></tr><tr><td>HTTP proxy</td><td><code>HTTP_PROXY</code></td><td>No</td><td>Passing requests to an existing endpoint</td></tr><tr><td>HTTP custom</td><td><code>HTTP</code></td><td>Yes</td><td>Adapting an older backend</td></tr><tr><td>Mock</td><td><code>MOCK</code></td><td>Yes</td><td>Testing, and CORS preflight responses</td></tr></tbody></table></div>
+<p>With a Lambda proxy integration on a REST API, the function must return this shape. The <code>body</code> must be a <strong>string</strong>:</p>
+<pre><code>import json
+
+def handler(event, context):
+    order_id = event[&quot;pathParameters&quot;][&quot;id&quot;]
+    return {
+        &quot;statusCode&quot;: 200,
+        &quot;headers&quot;: {&quot;Content-Type&quot;: &quot;application/json&quot;},
+        &quot;body&quot;: json.dumps({&quot;id&quot;: order_id}),
+    }</code></pre>
+<p>Returning any other format produces a <strong>502 Bad Gateway</strong>.</p>
+<h3>Authorisation</h3>
+<div class="scroll"><table><thead><tr><th>Method</th><th>Best for</th><th>How the caller proves identity</th></tr></thead><tbody><tr><td>IAM</td><td>AWS services, and callers with AWS credentials</td><td>Request signed with Signature Version 4</td></tr><tr><td>Cognito user pool authoriser</td><td>Your own users, signed in with Cognito</td><td>JWT from the user pool</td></tr><tr><td>Lambda authoriser</td><td>Custom logic, or a third-party token</td><td>Token, headers or query strings</td></tr><tr><td>JWT authoriser (HTTP API)</td><td>Any OpenID Connect or OAuth 2.0 provider</td><td>JWT</td></tr></tbody></table></div>
+<p>A Lambda authoriser returns an IAM policy, and API Gateway can cache the result to avoid calling it every time. There are two kinds:</p>
+<ul><li><strong>TOKEN</strong> receives a single bearer token.</li><li><strong>REQUEST</strong> receives headers, query strings, stage variables and context. AWS recommends this kind.</li></ul>
+<blockquote><strong>API keys identify clients for usage plans. They are not authorisation.</strong> If a scenario asks how to secure an API, an API key alone is wrong.</blockquote>
+<h3>Request validation and throttling</h3>
+<p>A REST API can check that required parameters exist and that the body matches a JSON schema model. Invalid requests get a <strong>400</strong> response before your backend runs, which saves cost.</p>
+<p>Throttling limits apply in this order:</p>
+<ol><li>Per-client or per-method limits in a usage plan</li><li>Per-method limits on the stage</li><li>The account limit for the Region, 10,000 requests per second by default in most Regions</li><li>The overall AWS Regional limit</li></ol>
+<h3>Limits and status codes</h3>
+<div class="scroll"><table><thead><tr><th>Limit</th><th>Value</th></tr></thead><tbody><tr><td>Payload</td><td>10 MB</td></tr><tr><td>REST integration timeout</td><td>29 seconds. It can be raised on request for Regional and private APIs.</td></tr><tr><td>HTTP API integration timeout</td><td>30 seconds at most</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Likely cause</th></tr></thead><tbody><tr><td>400</td><td>Request validation failed</td></tr><tr><td>401</td><td>Token missing or invalid</td></tr><tr><td>403</td><td>Access denied by a policy, authoriser or WAF; missing API key; or a path that doesn&#x27;t exist</td></tr><tr><td>429</td><td>Throttled, or usage plan quota exceeded</td></tr><tr><td>502</td><td>Lambda proxy response in the wrong format</td></tr><tr><td>504</td><td>Integration timed out or failed to respond</td></tr></tbody></table></div>
+<p>If a backend needs longer than the timeout, don&#x27;t fight the limit. Return <strong>202 Accepted</strong> at once, process the work through SQS or Step Functions, and let the client check for the result.</p>
+<h3>Caching</h3>
+<p>Caching is set on a REST API stage. It covers <strong>GET</strong> methods by default.</p>
+<div class="scroll"><table><thead><tr><th>Item</th><th>Value</th></tr></thead><tbody><tr><td>Default time to live</td><td>300 seconds</td></tr><tr><td>Maximum time to live</td><td>3,600 seconds; 0 disables caching</td></tr><tr><td>Largest cached response</td><td>1 MB</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Symptom</th><th>Likely cause and fix</th></tr></thead><tbody><tr><td>Clients see stale data</td><td>TTL too long. Lower it, or flush the stage cache.</td></tr><tr><td>Users see each other&#x27;s results</td><td>Parameter or header missing from the cache key. Add it.</td></tr><tr><td>Any client can bypass the cache</td><td>Require authorisation for <code>Cache-Control: max-age=0</code>, which uses the <code>execute-api:InvalidateCache</code> permission</td></tr></tbody></table></div>
+<h3>CORS</h3>
+<p>Browsers enforce CORS when a page calls an API on another domain. For some requests, the browser first sends an <code>OPTIONS</code> <strong>preflight</strong> request.</p>
+<div class="scroll"><table><thead><tr><th>Setup</th><th>Who returns the CORS headers</th></tr></thead><tbody><tr><td>REST API with Lambda proxy</td><td>Your function, on the actual response. The <code>OPTIONS</code> method usually uses a mock integration.</td></tr><tr><td>REST API with a non-proxy integration</td><td>API Gateway, through method and integration responses</td></tr><tr><td>HTTP API</td><td>API Gateway, from the API&#x27;s CORS settings. It ignores CORS headers from the backend.</td></tr></tbody></table></div>
+<p><strong>Troubleshooting checklist</strong></p>
+<ul><li>If it works in <code>curl</code> but fails in the browser, suspect CORS.</li><li>If the preflight fails, check that <code>OPTIONS</code> exists and doesn&#x27;t require authorisation.</li><li>If the preflight passes but the call fails, check that the function returns <code>Access-Control-Allow-Origin</code>.</li><li>If the CORS error appears only when something else fails, add the headers to <strong>gateway responses</strong> for 4XX and 5XX errors. The browser may be hiding a 403 or 504.</li><li>If the settings look right but nothing changes, redeploy the REST API.</li></ul></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Lowest cost, simple proxy&quot;</td><td>HTTP API</td></tr><tr><td>&quot;Usage plans&quot;, &quot;API keys&quot;, &quot;caching&quot; or &quot;WAF&quot;</td><td>REST API</td></tr><tr><td>&quot;Real time&quot;, &quot;two-way&quot;</td><td>WebSocket API</td></tr><tr><td>&quot;Third-party token&quot; or &quot;custom authorisation logic&quot;</td><td>Lambda authoriser</td></tr><tr><td>&quot;Different Lambda version for each stage&quot;</td><td>Stage variables with aliases</td></tr><tr><td>&quot;Test before the backend exists&quot;</td><td>Mock integration</td></tr><tr><td>&quot;No Lambda function between the API and SQS&quot;</td><td>AWS service integration</td></tr></tbody></table></div>
+<ul><li><strong>Trap: using mapping templates with a proxy integration.</strong> Proxy passes the request through unchanged.</li><li><strong>Trap: raising the Lambda timeout to fix a 504.</strong> The API&#x27;s integration timeout still applies.</li><li><strong>Trap: an ACM certificate in the local Region for an edge-optimised domain.</strong> It must be in <code>us-east-1</code>.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>API Gateway charges per request, so this lab costs very little. <strong>An API cache is charged by the hour</strong>, so read about it but don&#x27;t turn it on.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Create a Regional REST API with <code>GET /orders/{id}</code> and a Lambda proxy integration. Deploy it to <code>dev</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Return a dictionary as the <code>body</code> instead of a string. Observe the 502, then fix it.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a new method without deploying, and call it. Then deploy and call it again.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a JSON schema model to <code>POST /orders</code>, turn on body validation, and send an invalid body. Confirm the 400 response and that the function did not run.</span></label></li><li class="task"><label><input type="checkbox"><span>Create <code>dev</code> and <code>prod</code> Lambda aliases, and use a stage variable to choose between them.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a usage plan with an API key and a very low rate limit. Send requests in a loop until you see 429.</span></label></li><li class="task"><label><input type="checkbox"><span>Call the API from a small HTML page on another origin. Fix the CORS error using the checklist above.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the API, usage plan, API key, functions, roles and log groups.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which API type supports usage plans and caching?</span><span class="back">REST API.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which API type deploys automatically?</span><span class="back">HTTP API. A REST API needs a deployment for changes to go live.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the default endpoint type for a REST API?</span><span class="back">Edge-optimised.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where must the certificate be for an edge-optimised custom domain?</span><span class="back">In ACM in <code>us-east-1</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a 502 suggest with a Lambda proxy integration?</span><span class="back">The function returned the wrong response format.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a 504 suggest?</span><span class="back">The integration timed out or failed to respond.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which status code means throttled?</span><span class="back">429, which is also used when a usage plan quota is exceeded.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the default cache TTL?</span><span class="back">300 seconds, with a maximum of 3,600.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who adds CORS headers for a REST API with Lambda proxy?</span><span class="back">The Lambda function.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Are API keys a security control?</span><span class="back">No. They identify clients for usage plans.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Name the three predefined WebSocket routes.</span><span class="back"><code>$connect</code>, <code>$disconnect</code> and <code>$default</code>.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A company will sell access to an API. Each customer needs a monthly request quota and an individual rate limit.</p>
+<p>Which solution has the LEAST custom code?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. An HTTP API with a Lambda authoriser that counts requests</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. A REST API with usage plans and API keys</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. A WebSocket API with one connection for each customer</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. An HTTP API with a JWT authoriser for each customer</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Usage plans provide quotas and per-client throttling through API keys, and only REST APIs support them. Counting requests in an authoriser means building and storing the counts yourself. A WebSocket connection doesn&#x27;t provide quotas. A JWT authoriser checks identity but doesn&#x27;t limit usage.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>A web page calls a REST API that uses a Lambda proxy integration. The <code>OPTIONS</code> preflight succeeds, but the browser blocks the <code>GET</code> response with a CORS error. The same <code>GET</code> request works with <code>curl</code>.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Turn on AWS WAF for the API&#x27;s stage</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Change the API&#x27;s endpoint type to Regional</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Add an API key to the browser&#x27;s request</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Return <code>Access-Control-Allow-Origin</code> from the function</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With a proxy integration, API Gateway passes the function&#x27;s response through unchanged, so the function must add the CORS header to the actual response. WAF filters requests and doesn&#x27;t add this header. The endpoint type doesn&#x27;t affect CORS. An API key identifies a client, and the request already works outside the browser.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A REST API invokes a Lambda function that generates a report. The function now takes about four minutes, and clients receive a 504 error. Clients can check back later for the report.</p>
+<p>What is the BEST solution?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Return 202 at once and process the report asynchronously</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Increase the Lambda function&#x27;s timeout to five minutes</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Turn on API caching with a TTL of 3,600 seconds</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Move the API to an HTTP API with a longer timeout</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The integration timeout is far shorter than four minutes, so the work should be separated from the request, for example with SQS or Step Functions. A longer function timeout doesn&#x27;t change the API&#x27;s timeout. Caching can&#x27;t help until a response has succeeded. HTTP APIs have a maximum integration timeout of 30 seconds.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A REST API must accept opaque tokens issued by a partner. Each token has to be checked by calling the partner&#x27;s validation service.</p>
+<p>Which authorisation method should the developer use?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. IAM authorisation with Signature Version 4</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. A Cognito user pool authoriser</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. A Lambda authoriser with result caching</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. An API key for each token that is issued</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Only a Lambda authoriser can run custom logic, such as calling an external validation service, and caching reduces repeat calls. IAM authorisation needs AWS credentials. A Cognito authoriser accepts tokens issued by its user pool. API keys identify clients for usage plans and don&#x27;t validate tokens.</p></div></section><section class="question" data-answer="B"><h3>Question 5</h3><p>A developer adds a <code>DELETE</code> method to a REST API and tests it successfully in the console. Calls to the <code>prod</code> stage URL with the new method fail, while existing methods still work.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. The <code>prod</code> stage has reached its throttling limit</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. The API has not been deployed to the <code>prod</code> stage</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. The stage&#x27;s cache is returning an older response</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. The function&#x27;s reserved concurrency is set to zero</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>REST API changes take effect on a stage only after a deployment, although the console&#x27;s test feature uses the current configuration. Throttling would affect existing methods as well. Caching applies to <code>GET</code> methods by default. With no available concurrency, the console test would have failed too.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html">Choosing between REST and HTTP APIs</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-endpoint-types.html">API endpoint types</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">REST API quotas</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html">HTTP API quotas</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-proxy-integrations.html">Lambda proxy integrations</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html">Lambda authorisers</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html">API caching</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html">Request throttling</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/canary-release.html">Canary releases</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/supported-gateway-response-types.html">Gateway response types</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-cors.html">CORS for REST APIs</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-cors.html">CORS for HTTP APIs</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-overview.html">WebSocket APIs</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>Usage plans provide quotas and per-client throttling through API keys, and only REST APIs support them. Counting requests in an authoriser means building and storing the counts yourself. A WebSocket connection doesn&#x27;t provide quotas. A JWT authoriser checks identity but doesn&#x27;t limit usage.</p></div><div class="key"><h3>Question 2: D</h3><p>With a proxy integration, API Gateway passes the function&#x27;s response through unchanged, so the function must add the CORS header to the actual response. WAF filters requests and doesn&#x27;t add this header. The endpoint type doesn&#x27;t affect CORS. An API key identifies a client, and the request already works outside the browser.</p></div><div class="key"><h3>Question 3: A</h3><p>The integration timeout is far shorter than four minutes, so the work should be separated from the request, for example with SQS or Step Functions. A longer function timeout doesn&#x27;t change the API&#x27;s timeout. Caching can&#x27;t help until a response has succeeded. HTTP APIs have a maximum integration timeout of 30 seconds.</p></div><div class="key"><h3>Question 4: C</h3><p>Only a Lambda authoriser can run custom logic, such as calling an external validation service, and caching reduces repeat calls. IAM authorisation needs AWS credentials. A Cognito authoriser accepts tokens issued by its user pool. API keys identify clients for usage plans and don&#x27;t validate tokens.</p></div><div class="key"><h3>Question 5: B</h3><p>REST API changes take effect on a stage only after a deployment, although the console&#x27;s test feature uses the current configuration. Throttling would affect existing methods as well. Caching applies to <code>GET</code> methods by default. With no available concurrency, the console test would have failed too.</p></div></section></main>
+</div>
+<script>(() => {
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = `${tasks.filter((t) => t.checked).length} of ${tasks.length} tasks done`;
+  };
+  for (const task of tasks) {
+    const label = task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? "Correct" : `Incorrect. The answer is ${answer.join(" and ")}.`;
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent =
+        `${right} of ${answered} correct` + (answered < questions.length ? `, ${questions.length - answered} to go.` : ".");
+    });
+  }
+})();
+</script>
+</body>
+</html>
