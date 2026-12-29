@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Days 8–9: Decoupling, messaging and orchestration</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="gemini/day-08-09">
+<header><a href="../index.html#gemini">All lessons</a><a href="day-08-09.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-08-09.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-08-09.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini track</p><h1>Days 8–9: Decoupling, messaging and orchestration</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>When one component calls another directly, a slow or broken service takes its callers down with it. Messaging services break that link. The exam gives you a scenario and asks which service fits, so learn what makes each one different.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between SQS, SNS, EventBridge and Kinesis from the wording of a scenario</span></label></li><li class="task"><label><input type="checkbox"><span>Process an SQS batch with Lambda so that one bad message doesn&#x27;t repeat the others</span></label></li><li class="task"><label><input type="checkbox"><span>Explain fan-out, filtering, archive and replay</span></label></li><li class="task"><label><input type="checkbox"><span>Size a Kinesis stream and say when enhanced fan-out helps</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between Standard and Express workflows in Step Functions</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Side-by-side comparison</h3>
+<div class="scroll"><table><thead><tr><th></th><th>SQS</th><th>SNS</th><th>EventBridge</th><th>Kinesis Data Streams</th></tr></thead><tbody><tr><td>Model</td><td>Queue</td><td>Publish and subscribe</td><td>Event bus with rules</td><td>Ordered stream of records</td></tr><tr><td>Delivery</td><td>Consumers pull</td><td>Pushes to subscribers</td><td>Pushes to targets</td><td>Consumers read at their own position</td></tr><tr><td>Who gets each message</td><td>One consumer</td><td>Every matching subscriber</td><td>Targets of every matching rule</td><td>Every consumer application</td></tr><tr><td>Kept for</td><td>4 days by default, up to 14</td><td>Not kept</td><td>Not kept, unless archived</td><td>24 hours by default, up to 365 days</td></tr><tr><td>Replay</td><td>No</td><td>No for standard topics</td><td>Yes, from an archive</td><td>Yes, within the retention period</td></tr><tr><td>Order</td><td>FIFO queues only</td><td>FIFO topics only</td><td>Not guaranteed</td><td>Within a shard</td></tr><tr><td>Filtering</td><td>No</td><td>Filter policies</td><td>Event patterns</td><td>In the consumer</td></tr><tr><td>Choose it for</td><td>Buffering work</td><td>Simple, fast fan-out</td><td>Routing by content, AWS and SaaS events</td><td>Streaming data and analytics</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div>Is it a continuous stream that several applications read, or that you must replay in order?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>Kinesis Data Streams</strong></div><div>No: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Must work wait safely until a consumer is ready?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>SQS</strong></div><div>No: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Do you need rules on the event&#x27;s content, or events from AWS services or SaaS partners?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>EventBridge</strong></div><div>No: <strong>SNS</strong></div></div></div>
+<h3>SQS: standard and FIFO</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Standard</th><th>FIFO</th></tr></thead><tbody><tr><td>Order</td><td>Best effort</td><td>Kept within each message group</td></tr><tr><td>Delivery</td><td>At least once</td><td>Exactly-once processing, with duplicates removed for 5 minutes</td></tr><tr><td>Throughput</td><td>Nearly unlimited</td><td>300 calls per second for each API action, or 3,000 messages with batches of 10. High-throughput mode allows more.</td></tr><tr><td>Name</td><td>Any</td><td>Must end in <code>.fifo</code></td></tr></tbody></table></div>
+<ul><li><strong>Visibility timeout:</strong> 30 seconds by default, 12 hours at most. It hides a message while a consumer works on it. If the consumer needs longer, it can call <code>ChangeMessageVisibility</code>.</li><li><strong>Short polling</strong> is the default. It checks only some of the servers and answers at once, so it can return nothing even when messages exist.</li><li><strong>Long polling</strong> waits up to 20 seconds and checks all the servers. It means fewer empty responses and a lower cost.</li><li><strong>Dead-letter queue (DLQ):</strong> receives messages that have been received more than <code>maxReceiveCount</code> times. A FIFO queue needs a FIFO DLQ.</li></ul>
+<h3>Lambda and SQS: partial batch responses</h3>
+<p>By default, if your function throws an error, the <strong>whole batch</strong> becomes visible again, including messages that worked. Turn on <code>ReportBatchItemFailures</code> in the event source mapping, then return only the failures:</p>
+<pre><code>def handler(event, context):
+    failures = []
+    for record in event[&quot;Records&quot;]:
+        try:
+            process(record[&quot;body&quot;])
+        except Exception as error:
+            print(f&quot;Failed {record[&#x27;messageId&#x27;]}: {error}&quot;)
+            failures.append({&quot;itemIdentifier&quot;: record[&quot;messageId&quot;]})
+    return {&quot;batchItemFailures&quot;: failures}</code></pre>
+<ul><li>An <strong>empty list</strong> means that everything succeeded.</li><li>If the function throws an exception anyway, the whole batch fails.</li><li>With a <strong>FIFO</strong> queue, stop at the first failure and return that message and all the unprocessed ones, so that order is kept.</li><li>Set the queue&#x27;s visibility timeout to <strong>at least six times</strong> the function timeout.</li></ul>
+<h3>SNS: fan-out and filtering</h3>
+<ul><li><strong>Standard topics</strong> support many endpoint types, including Lambda, SQS, HTTP, email and SMS.</li><li><strong>FIFO topics</strong> keep order and deliver to <strong>SQS queues</strong>. To reach Lambda, put a queue in between.</li><li><strong>Fan-out</strong> means one topic with several SQS queues. Each consumer gets its own copy, its own pace and its own DLQ.</li><li>A <strong>filter policy</strong> belongs to a subscription. It checks message attributes by default, or the message body if you set the scope to <code>MessageBody</code>.</li><li>For SNS to send to a queue, the <strong>queue&#x27;s access policy</strong> must allow the topic.</li></ul>
+<pre><code>{
+  &quot;order_type&quot;: [&quot;express&quot;],
+  &quot;total&quot;: [{ &quot;numeric&quot;: [&quot;&gt;=&quot;, 100] }]
+}</code></pre>
+<h3>EventBridge</h3>
+<div class="scroll"><table><thead><tr><th>Part</th><th>What it does</th></tr></thead><tbody><tr><td>Event bus</td><td>Receives events. The default bus gets AWS service events. Use custom buses for your own applications and partner buses for SaaS.</td></tr><tr><td>Rule</td><td>Matches events with a pattern and sends them to up to 5 targets</td></tr><tr><td>Schema registry</td><td>Stores the structure of events. It can discover schemas from a bus and generate code bindings.</td></tr><tr><td>Archive and replay</td><td>Keeps events, indefinitely by default, and sends them to the bus again later</td></tr><tr><td>Scheduler</td><td>Runs a target once or on a schedule</td></tr></tbody></table></div>
+<p>A <code>PutEvents</code> request can be up to 1 MB in total. <strong>Check <code>FailedEntryCount</code> in the response</strong>, because the call can succeed while individual entries fail.</p>
+<blockquote>Older material gives 256 KB as the limit for SQS messages and EventBridge requests. AWS documentation now says 1 MiB for SQS and 1 MB for EventBridge. SNS is still 256 KiB by default, and a topic can be raised to 1 MiB.</blockquote>
+<h3>Kinesis Data Streams</h3>
+<p>A stream is made of <strong>shards</strong>. The <strong>partition key</strong> decides which shard a record goes to, and order is kept within a shard.</p>
+<div class="scroll"><table><thead><tr><th>Per shard</th><th>Limit</th></tr></thead><tbody><tr><td>Write</td><td>1 MB per second and 1,000 records per second, whichever you reach first</td></tr><tr><td>Read, shared by all standard consumers</td><td>2 MB per second and 5 read calls per second</td></tr><tr><td>Read with <strong>enhanced fan-out</strong></td><td>2 MB per second for <strong>each</strong> registered consumer</td></tr></tbody></table></div>
+<ul><li><strong>Worked example:</strong> 3,500 records per second of 1 KB each needs 4 shards, because each shard accepts 1,000 records per second.</li><li><code>ProvisionedThroughputExceededException</code> means that a shard is over its limit. Use a partition key with more distinct values, add shards, or retry with backoff.</li><li><strong>On-demand mode</strong> manages the capacity for you.</li><li>With Lambda, each shard is processed in order. A bad record can block its shard, so set a retry limit, split failed batches and add an on-failure destination.</li></ul>
+<h3>Data Streams or Data Firehose?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Data Streams</th><th>Data Firehose</th></tr></thead><tbody><tr><td>Purpose</td><td>Custom, real-time processing</td><td>Delivery to a destination</td></tr><tr><td>Consumers</td><td>You write them</td><td>None to write</td></tr><tr><td>Speed</td><td>Real time</td><td>Near real time, because it buffers by size or time</td></tr><tr><td>Replay</td><td>Yes</td><td>No</td></tr><tr><td>Destinations</td><td>Whatever you code</td><td>S3, Redshift, OpenSearch, Splunk, Iceberg tables and HTTP endpoints</td></tr></tbody></table></div>
+<p>Firehose can transform records with a Lambda function on the way.</p>
+<h3>Step Functions</h3>
+<p>Step Functions runs a <strong>state machine</strong>: a workflow of steps, with branching, retries and error handling that you would otherwise write yourself.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Standard</th><th>Express</th></tr></thead><tbody><tr><td>Longest run</td><td>1 year</td><td>5 minutes</td></tr><tr><td>Execution</td><td>Exactly once</td><td>At least once (asynchronous) or at most once (synchronous)</td></tr><tr><td>Charged by</td><td>State transitions</td><td>Number, duration and memory of runs</td></tr><tr><td>Wait for a callback or a job</td><td>Yes</td><td>No</td></tr><tr><td>Choose it for</td><td>Long or auditable processes, such as orders and approvals</td><td>High-volume, short, idempotent work</td></tr></tbody></table></div>
+<ul><li>You <strong>can&#x27;t change the type</strong> after creating the state machine.</li><li><strong><code>Retry</code></strong> tries a failed step again, with backoff. <strong><code>Catch</code></strong> sends it to a fallback step.</li><li><strong><code>.waitForTaskToken</code></strong> pauses until something returns the token, which suits human approval.</li><li>Data passed between steps can be up to 256 KiB. Put larger data in S3 and pass its key.</li></ul>
+<pre><code>&quot;ChargeCard&quot;: {
+  &quot;Type&quot;: &quot;Task&quot;,
+  &quot;Resource&quot;: &quot;arn:aws:states:::lambda:invoke&quot;,
+  &quot;Arguments&quot;: { &quot;FunctionName&quot;: &quot;charge-card&quot;, &quot;Payload&quot;: &quot;{% $states.input %}&quot; },
+  &quot;Retry&quot;: [{ &quot;ErrorEquals&quot;: [&quot;Lambda.TooManyRequestsException&quot;], &quot;IntervalSeconds&quot;: 2, &quot;MaxAttempts&quot;: 3, &quot;BackoffRate&quot;: 2 }],
+  &quot;Catch&quot;: [{ &quot;ErrorEquals&quot;: [&quot;States.ALL&quot;], &quot;Next&quot;: &quot;CancelOrder&quot; }],
+  &quot;Next&quot;: &quot;ShipOrder&quot;
+}</code></pre>
+<p>This example uses JSONata, so the state machine needs <code>&quot;QueryLanguage&quot;: &quot;JSONata&quot;</code>.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Buffer&quot;, &quot;absorb spikes&quot; or &quot;process later&quot;</td><td>SQS</td></tr><tr><td>&quot;Notify several systems at once&quot;</td><td>SNS</td></tr><tr><td>&quot;Route by event content&quot; or &quot;SaaS partner&quot;</td><td>EventBridge</td></tr><tr><td>&quot;Replay&quot;, &quot;clickstream&quot; or &quot;several applications read the same data&quot;</td><td>Kinesis Data Streams</td></tr><tr><td>&quot;Load streaming data into S3 with the least code&quot;</td><td>Data Firehose</td></tr><tr><td>&quot;Coordinate several steps&quot; or &quot;human approval&quot;</td><td>Step Functions Standard</td></tr><tr><td>&quot;Consumers compete for read throughput&quot;</td><td>Enhanced fan-out</td></tr></tbody></table></div>
+<ul><li><strong>Trap: using SQS when several applications need every message.</strong> Consumers share a queue. Fan out instead.</li><li><strong>Trap: Express workflows for approvals.</strong> They end after 5 minutes and can&#x27;t wait for a callback.</li><li><strong>Trap: more shards to fix one hot partition key.</strong> One key always goes to one shard, so change the key.</li><li><strong>Trap: calling Lambda functions from each other to build a workflow.</strong> Use Step Functions.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You will build a fan-out with filtering, and see a partial batch failure. The cost should be close to zero. This lab doesn&#x27;t use Kinesis, because a provisioned stream is charged for every hour that it exists.</p>
+<div class="flow"><div class="flow-row"><div>Publish an order to the <code>dva-orders</code> topic</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>dva-all-orders</code> queue gets every order</div><div><code>dva-express</code> queue gets only express orders</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A Lambda function processes <code>dva-express</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Bad messages: returned as failures, then moved to <code>dva-express-dlq</code></div><div>Good messages: deleted</div></div></div>
+<ul><li class="task"><label><input type="checkbox"><span>Create the standard topic <code>dva-orders</code> and three standard queues: <code>dva-all-orders</code>, <code>dva-express</code> and <code>dva-express-dlq</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Subscribe the first two queues to the topic. In each queue&#x27;s access policy, allow <code>sqs:SendMessage</code> only when <code>aws:SourceArn</code> is your topic.</span></label></li><li class="task"><label><input type="checkbox"><span>Turn on raw message delivery for both subscriptions. Add the filter policy <code>{&quot;order_type&quot;: [&quot;express&quot;]}</code> to <code>dva-express</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Publish one message with the attribute <code>order_type</code> set to <code>express</code>, and one set to <code>standard</code>. Check which queue received each.</span></label></li><li class="task"><label><input type="checkbox"><span>Set the visibility timeout of <code>dva-express</code> to 60 seconds. Add a redrive policy with <code>maxReceiveCount</code> set to 2.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a function with a 10-second timeout, using the code above. Write a <code>process</code> function that raises an error if the body contains <code>bad</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Give its role <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code> and <code>sqs:GetQueueAttributes</code> on <code>dva-express</code> only, plus logging.</span></label></li><li class="task"><label><input type="checkbox"><span>Add the event source mapping with <code>ReportBatchItemFailures</code> turned on.</span></label></li><li class="task"><label><input type="checkbox"><span>Publish several good express orders and one bad one. Check that only the bad one reaches the DLQ.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up: delete the event source mapping, function, role, log group, topic and all three queues.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which service keeps data for replay for up to 365 days?</span><span class="back">Kinesis Data Streams. The default is 24 hours.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>ReportBatchItemFailures</code> change?</span><span class="back">Only the failed messages are retried, instead of the whole batch.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an empty <code>batchItemFailures</code> list mean?</span><span class="back">The whole batch succeeded.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long should the visibility timeout be for a Lambda consumer?</span><span class="back">At least six times the function timeout.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the difference between short and long polling?</span><span class="back">Short polling checks some servers and returns at once. Long polling checks them all and waits up to 20 seconds.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the write limits of one Kinesis shard?</span><span class="back">1 MB per second and 1,000 records per second, whichever is reached first.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does enhanced fan-out give?</span><span class="back">2 MB per second per shard for each consumer, instead of a shared 2 MB.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which service loads streaming data into S3 without consumer code?</span><span class="back">Amazon Data Firehose.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long can Standard and Express workflows run?</span><span class="back">1 year and 5 minutes.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which workflow type supports <code>.waitForTaskToken</code>?</span><span class="back">Standard only.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an EventBridge archive let you do?</span><span class="back">Replay past events to the bus.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where does an SNS filter policy go?</span><span class="back">On the subscription.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A website sends click events that three separate applications must read independently. A new application must also be able to process the last three days of events, in order for each user.</p>
+<p>Which service should the developer use?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Amazon SQS with a FIFO queue</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Amazon SNS with a standard topic</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Amazon Data Firehose with an S3 destination</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Amazon Kinesis Data Streams with the user ID as the partition key</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A data stream lets several applications read the same records, keeps order for each partition key, and can hold data for longer than three days so that a new application can start from earlier records. Consumers of one SQS queue share its messages. A standard SNS topic doesn&#x27;t store messages for later subscribers. Firehose delivers data to a destination and has no consumers that read from a position.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A loan process calls several services, waits up to four days for a manager&#x27;s approval, and must keep a record of each step.</p>
+<p>Which solution requires the LEAST custom code?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. A Step Functions Standard workflow that waits for a task token</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A Step Functions Express workflow that is started again every five minutes</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A Lambda function that polls a DynamoDB table until approval arrives</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. An SQS queue with a visibility timeout of four days</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A Standard workflow can run for up to a year, keeps an execution history and can pause until a token is returned. Express workflows last five minutes at most and don&#x27;t support callbacks. A Lambda function can&#x27;t run for days, and polling adds code. A visibility timeout can&#x27;t be longer than 12 hours, and a queue doesn&#x27;t coordinate steps.</p></div></section><section class="question" data-answer="B"><h3>Question 3</h3><p>Five applications read from the same Kinesis data stream with <code>GetRecords</code>. As more applications were added, all of them began to fall behind. The write rate hasn&#x27;t changed.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Increase the stream&#x27;s data retention period</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Register the applications as enhanced fan-out consumers</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Use one partition key value for all of the records</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Reduce the number of shards in the stream</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Standard consumers share 2 MB per second and five read calls per second for each shard. Enhanced fan-out gives each registered consumer its own 2 MB per second. Longer retention keeps data for longer but doesn&#x27;t make reads faster. A single partition key would send every record to one shard. Fewer shards would reduce the total throughput.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>An SNS topic sends every order to four SQS queues. One team wants its queue to receive only orders from Australia. The publisher already sends the country as a message attribute.</p>
+<p>Which solution has the LEAST operational overhead?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Create a second topic and change the publisher to choose between them</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Add a Lambda function that deletes the unwanted messages from the queue</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Add a filter policy to that queue&#x27;s subscription</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Turn on long polling for that queue</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A subscription filter policy makes SNS deliver only matching messages, with no code. A second topic requires a change to the publisher. A clean-up function adds code and still processes every message. Long polling changes how consumers wait for messages, not which messages arrive.</p></div></section><section class="question" data-answer="A,D"><h3>Question 5</h3><p>A Lambda function reads batches from an SQS standard queue. It catches the error for each failed message, logs it and returns normally. Failed messages disappear and never reach the dead-letter queue.</p>
+<p>Which changes will make sure that only failed messages are retried? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Turn on <code>ReportBatchItemFailures</code> in the event source mapping</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Raise an exception after the whole batch has been processed</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Increase the queue&#x27;s message retention period</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Return the failed message IDs in <code>batchItemFailures</code></span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Replace the dead-letter queue with an SNS topic</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Returning normally tells Lambda that the batch succeeded, so it deletes every message. The mapping must have partial batch responses turned on, and the function must return the IDs that failed. An exception would return the whole batch to the queue, including the messages that worked. Retention doesn&#x27;t matter once messages are deleted. An SQS dead-letter queue must be another SQS queue.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html">SQS message quotas</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html">SQS short and long polling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">Lambda: handling SQS errors</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html">Lambda: configuring an SQS queue</a></li><li><a href="https://docs.aws.amazon.com/general/latest/gr/sns.html">SNS quotas</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/fifo-message-delivery.html">SNS FIFO message delivery</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-putevents.html">EventBridge PutEvents</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html">EventBridge archives</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-schema.html">EventBridge schemas</a></li><li><a href="https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html">Kinesis Data Streams quotas</a></li><li><a href="https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html">Kinesis enhanced fan-out</a></li><li><a href="https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html">What is Amazon Data Firehose?</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html">Step Functions workflow types</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html">Step Functions quotas</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>A data stream lets several applications read the same records, keeps order for each partition key, and can hold data for longer than three days so that a new application can start from earlier records. Consumers of one SQS queue share its messages. A standard SNS topic doesn&#x27;t store messages for later subscribers. Firehose delivers data to a destination and has no consumers that read from a position.</p></div><div class="key"><h3>Question 2: A</h3><p>A Standard workflow can run for up to a year, keeps an execution history and can pause until a token is returned. Express workflows last five minutes at most and don&#x27;t support callbacks. A Lambda function can&#x27;t run for days, and polling adds code. A visibility timeout can&#x27;t be longer than 12 hours, and a queue doesn&#x27;t coordinate steps.</p></div><div class="key"><h3>Question 3: B</h3><p>Standard consumers share 2 MB per second and five read calls per second for each shard. Enhanced fan-out gives each registered consumer its own 2 MB per second. Longer retention keeps data for longer but doesn&#x27;t make reads faster. A single partition key would send every record to one shard. Fewer shards would reduce the total throughput.</p></div><div class="key"><h3>Question 4: C</h3><p>A subscription filter policy makes SNS deliver only matching messages, with no code. A second topic requires a change to the publisher. A clean-up function adds code and still processes every message. Long polling changes how consumers wait for messages, not which messages arrive.</p></div><div class="key"><h3>Question 5: A, D</h3><p>Returning normally tells Lambda that the batch succeeded, so it deletes every message. The mapping must have partial batch responses turned on, and the function must return the IDs that failed. An exception would return the whole batch to the queue, including the messages that worked. Retention doesn&#x27;t matter once messages are deleted. An SQS dead-letter queue must be another SQS queue.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

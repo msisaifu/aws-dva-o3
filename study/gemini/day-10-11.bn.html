@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 10–11: Docker, ECR ও ECS দিয়ে container</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="gemini/day-10-11">
+<header><a href="../index.html#gemini">সব পাঠ</a><a href="day-10-11.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-10-11.html" lang="en" data-lang="en">English</a><a href="day-10-11.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini ট্র্যাক</p><h1>দিন 10–11: Docker, ECR ও ECS দিয়ে container</h1>
+<p><strong>Domain:</strong> Testing and Deployment (22%)</p>
+<p>container আপনার code-কে চলার জন্য দরকারি সবকিছুসহ একটি package-এ রাখে, তাই আপনার laptop-এ ও AWS-এ এটি একইভাবে চলে। পরীক্ষায় তিনটি বিষয়ে জোর দেওয়া হয়: ভালো মানের image তৈরি করা, সেটি ECR-এ push করা, আর ECS task-কে সঠিক permission দেওয়া।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Write a small, secure Dockerfile with a multi-stage build"><span>multi-stage build দিয়ে ছোট ও নিরাপদ Dockerfile লেখা</span></label></li><li class="task"><label><input type="checkbox" data-key="Log in to Amazon ECR, then tag and push an image"><span>Amazon ECR-এ login করা, তারপর image-এ tag দেওয়া ও push করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Tell a task role from a task execution role"><span>task role ও task execution role-এর পার্থক্য বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Describe an ECS task definition, task, service and cluster"><span>ECS task definition, task, service ও cluster কী তা বর্ণনা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose an ECS deployment strategy"><span>ECS-এর জন্য deployment strategy বেছে নেওয়া</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>অংশগুলো কীভাবে একসঙ্গে কাজ করে</h3>
+<div class="flow"><div class="flow-row"><div><strong>Dockerfile</strong>-এ লেখা থাকে image কীভাবে তৈরি হবে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>docker build</code> <strong>image</strong> তৈরি করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>docker push</code> সেটি <strong>Amazon ECR</strong>-এ জমা রাখে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ECS <strong>task definition</strong> বলে দেয় কোন image চলবে এবং কীভাবে চলবে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ECS <strong>service</strong> সঠিক সংখ্যক <strong>task</strong> চালু রাখে</div></div></div>
+<h3>ভালো Dockerfile লেখার নিয়ম</h3>
+<p>এই multi-stage build এক stage-এ package install করে, আর চূড়ান্ত image-এ শুধু তার ফলাফলটুকু copy করে:</p>
+<pre><code>FROM python:3.13-slim AS build
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir --target=/packages -r requirements.txt
+
+FROM python:3.13-slim
+WORKDIR /app
+COPY --from=build /packages /packages
+COPY app.py .
+ENV PYTHONPATH=/packages
+RUN useradd --no-create-home appuser
+USER appuser
+EXPOSE 8080
+CMD [&quot;python&quot;, &quot;app.py&quot;]</code></pre>
+<div class="scroll"><table><thead><tr><th>নিয়ম</th><th>কারণ</th></tr></thead><tbody><tr><td>multi-stage build ব্যবহার করুন</td><td>build tool চূড়ান্ত image-এ থাকে না, তাই image ছোট হয় এবং আক্রমণের সুযোগও কমে</td></tr><tr><td>code-এর আগে dependency file copy করুন</td><td>শুধু code বদলালে Docker cache করা install layer আবার ব্যবহার করে</td></tr><tr><td>ছোট base image বেছে নিন</td><td>pull দ্রুত হয় এবং vulnerability কম থাকে</td></tr><tr><td>root ছাড়া অন্য user হিসেবে চালান</td><td>application আক্রান্ত হলে ক্ষতি সীমিত থাকে</td></tr><tr><td>একটি <code>.dockerignore</code> file যোগ করুন</td><td><code>.git</code>, <code>.env</code> ও local file image-এর বাইরে থাকে</td></tr><tr><td>image-এ কখনো secret রাখবেন না</td><td>যে image-টি pull করতে পারে সে-ই secret পড়তে পারে, এমনকি পরের কোনো layer তা মুছে দিলেও</td></tr></tbody></table></div>
+<p><strong><code>CMD</code> নাকি <code>ENTRYPOINT</code>?</strong> কোন program সবসময় চলবে, তা <code>ENTRYPOINT</code> ঠিক করে। <code>CMD</code> ঠিক করে default command বা argument, যা সহজেই override করা যায়। ECS-এ task definition-এর <code>command</code> ফিল্ডটি <code>CMD</code>-কে override করে।</p>
+<h3>Amazon ECR-এ push করা</h3>
+<p>এই command-গুলো শিখে রাখুন, কারণ পরীক্ষায় এগুলোর ক্রম ও login ধাপ নিয়ে প্রশ্ন আসে:</p>
+<pre><code>REGION=ap-southeast-2
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY=$ACCOUNT.dkr.ecr.$REGION.amazonaws.com
+
+aws ecr create-repository --repository-name dva-web --region $REGION
+
+aws ecr get-login-password --region $REGION \
+  | docker login --username AWS --password-stdin $REGISTRY
+
+docker build -t dva-web:1.0 .
+docker tag dva-web:1.0 $REGISTRY/dva-web:1.0
+docker push $REGISTRY/dva-web:1.0</code></pre>
+<ul><li>username সবসময় <code>AWS</code>। password হলো একটি token, যার মেয়াদ <strong>12 ঘণ্টা</strong>।</li><li><code>ecr:GetAuthorizationToken</code> অবশ্যই <strong>সব resource</strong>-এ (<code>*</code>) allow করতে হবে, কারণ এটি কোনো একটি repository-র সঙ্গে যুক্ত নয়।</li><li>push করার আগেই repository থাকতে হবে, যদি না আপনি repository creation template সেট করে রাখেন।</li></ul>
+<h3>ECR-এর feature</h3>
+<div class="scroll"><table><thead><tr><th>Feature</th><th>যা জানা দরকার</th></tr></thead><tbody><tr><td>Private repository</td><td>access নিয়ন্ত্রণ করে IAM ও repository policy। cross-account pull-এর জন্য repository policy ব্যবহার করুন।</td></tr><tr><td>Public repository</td><td>ECR Public Gallery থেকে যে কেউ pull করতে পারে। <code>us-east-1</code>-এ <code>aws ecr-public</code> দিয়ে login করুন।</td></tr><tr><td>Basic scanning</td><td>operating system package-এ জানা vulnerability আছে কি না দেখে</td></tr><tr><td>Enhanced scanning</td><td>Amazon Inspector ব্যবহার করে। programming language-এর package-ও যাচাই করে, এবং continuous scan করতে পারে।</td></tr><tr><td>Lifecycle policy</td><td>বয়স বা সংখ্যা অনুযায়ী image expire বা archive করে, প্রায় 24 ঘণ্টার মধ্যে। আগে preview দেখে নিন।</td></tr><tr><td>Immutable tags</td><td>tag overwrite করা যায় না। একই tag আবার push করলে <code>ImageTagAlreadyExistsException</code> আসে।</td></tr></tbody></table></div>
+<blockquote><code>latest</code>-এর মতো tag আগামীকাল অন্য একটি image-কে নির্দেশ করতে পারে। প্রতিবার একই deployment পেতে immutable tag অথবা image digest (<code>@sha256:...</code>) ব্যবহার করুন।</blockquote>
+<h3>ECS-এর মূল অংশ</h3>
+<div class="scroll"><table><thead><tr><th>Term</th><th>অর্থ</th></tr></thead><tbody><tr><td>Task definition</td><td>version-সহ একটি template: image, CPU, memory, port, role, environment ও logging</td></tr><tr><td>Task</td><td>একটি task definition-এর একটি চলমান কপি। এতে একাধিক container থাকতে পারে।</td></tr><tr><td>Service</td><td>নির্দিষ্ট সংখ্যক task চালু রাখে, ব্যর্থ task বদলে দেয় এবং load balancer-এর সঙ্গে যুক্ত হয়</td></tr><tr><td>Cluster</td><td>service ও task-এর একটি logical group</td></tr></tbody></table></div>
+<p>task definition edit করা যায় না। আপনি একটি <strong>নতুন revision</strong> register করেন, তারপর সেটি ব্যবহার করতে service update করেন।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Fargate</th><th>ECS on EC2</th></tr></thead><tbody><tr><td>Server</td><td>AWS পরিচালনা করে</td><td>instance বেছে নেওয়া, patch করা ও scale করা আপনার কাজ</td></tr><tr><td>খরচ কিসের জন্য</td><td>প্রতিটি task যতটুকু CPU ও memory চায়</td><td>instance-এর জন্য, ব্যস্ত থাকুক বা না থাকুক</td></tr><tr><td>Network mode</td><td>সবসময় <code>awsvpc</code>: প্রতিটি task-এর নিজস্ব network interface থাকে</td><td><code>awsvpc</code>, <code>bridge</code>, <code>host</code> অথবা <code>none</code></td></tr><tr><td>কখন বেছে নেবেন</td><td>সবচেয়ে কম operational overhead চাইলে</td><td>বিশেষ instance type বা host-এর পুরো নিয়ন্ত্রণ চাইলে</td></tr></tbody></table></div>
+<p>Fargate task default হিসেবে 20 GiB সাময়িক storage পায়, যা সর্বোচ্চ 200 GiB পর্যন্ত বাড়ানো যায়। private subnet-এ থাকা task-এর ECR থেকে image pull করতে NAT gateway অথবা VPC endpoint লাগে।</p>
+<h3>Task role নাকি execution role?</h3>
+<p>আজকের বিষয়গুলোর মধ্যে পরীক্ষায় এটিই সবচেয়ে বেশি আসে।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Task role</th><th>Task execution role</th></tr></thead><tbody><tr><td>কে ব্যবহার করে</td><td>container-এর ভেতরে <strong>আপনার application code</strong></td><td>task প্রস্তুত করতে <strong>ECS নিজে</strong></td></tr><tr><td>কখন</td><td>application চলার সময়</td><td>বেশির ভাগ ক্ষেত্রে application শুরু হওয়ার আগে</td></tr><tr><td>সাধারণ permission</td><td>DynamoDB table পড়া, S3-তে লেখা</td><td>ECR থেকে pull করা, CloudWatch Logs-এ লেখা, task definition-এ উল্লেখ করা secret আনা</td></tr><tr><td>Task definition-এর field</td><td><code>taskRoleArn</code></td><td><code>executionRoleArn</code></td></tr><tr><td>ভুল থাকলে</td><td>app শুরু হয়, তারপর <code>AccessDenied</code> পায়</td><td>task শুরুই হতে পারে না, যেমন <code>CannotPullContainerError</code> দেখা যায়</td></tr></tbody></table></div>
+<p>দুটি role-ই <code>ecs-tasks.amazonaws.com</code>-কে trust করে।</p>
+<pre><code>{
+  &quot;family&quot;: &quot;dva-web&quot;,
+  &quot;requiresCompatibilities&quot;: [&quot;FARGATE&quot;],
+  &quot;networkMode&quot;: &quot;awsvpc&quot;,
+  &quot;cpu&quot;: &quot;256&quot;,
+  &quot;memory&quot;: &quot;512&quot;,
+  &quot;taskRoleArn&quot;: &quot;arn:aws:iam::111122223333:role/dva-web-task&quot;,
+  &quot;executionRoleArn&quot;: &quot;arn:aws:iam::111122223333:role/dva-web-execution&quot;,
+  &quot;containerDefinitions&quot;: [{
+    &quot;name&quot;: &quot;web&quot;,
+    &quot;image&quot;: &quot;111122223333.dkr.ecr.ap-southeast-2.amazonaws.com/dva-web:1.0&quot;,
+    &quot;portMappings&quot;: [{ &quot;containerPort&quot;: 8080 }],
+    &quot;secrets&quot;: [{
+      &quot;name&quot;: &quot;DB_PASSWORD&quot;,
+      &quot;valueFrom&quot;: &quot;arn:aws:secretsmanager:ap-southeast-2:111122223333:secret:dva-db-AbCdEf&quot;
+    }],
+    &quot;logConfiguration&quot;: {
+      &quot;logDriver&quot;: &quot;awslogs&quot;,
+      &quot;options&quot;: {
+        &quot;awslogs-group&quot;: &quot;/ecs/dva-web&quot;,
+        &quot;awslogs-region&quot;: &quot;ap-southeast-2&quot;,
+        &quot;awslogs-stream-prefix&quot;: &quot;web&quot;
+      }
+    }
+  }]
+}</code></pre>
+<ul><li>password-এর জন্য <code>secrets</code> ব্যবহার করুন, <code>environment</code> নয়, কারণ সেখানে মান plain text-এ দেখা যায়।</li><li>secret পড়া হয় <strong>container শুরু হওয়ার সময়</strong>। secret rotate হওয়ার পর <strong>Force new deployment</strong> দিয়ে নতুন task চালু করুন।</li></ul>
+<h3>Deployment strategy</h3>
+<div class="scroll"><table><thead><tr><th>Strategy</th><th>কীভাবে কাজ করে</th><th>কখন বেছে নেবেন</th></tr></thead><tbody><tr><td>Rolling</td><td>আপনার দেওয়া সীমার মধ্যে ধাপে ধাপে task বদলায়</td><td>সহজ default পদ্ধতিটি চাইলে</td></tr><tr><td>Blue/green</td><td>পুরোনো version-এর পাশে নতুন version চালায়, তারপর traffic সরিয়ে নেয়</td><td>release-এর আগে testing ও দ্রুত rollback দরকার হলে</td></tr><tr><td>Canary</td><td>আগে traffic-এর ছোট একটি অংশ পাঠায়, তারপর বাকিটা</td><td>আসল traffic দিয়ে যাচাই করে ঝুঁকি সীমিত রাখতে চাইলে</td></tr><tr><td>Linear</td><td>সমান সমান ধাপে traffic সরায়</td><td>ধীরে ধীরে release করতে চাইলে</td></tr></tbody></table></div>
+<p>ECS এখন চারটিই নিজে দেয়। পুরোনো প্রশ্নে ECS-এ blue/green deployment-এর জন্য <strong>AWS CodeDeploy</strong> ব্যবহার করা হয়, যার জন্য দুটি target group-সহ একটি load balancer লাগে।</p>
+<p>rolling update-এর গতি নিয়ন্ত্রণ করে দুটি setting:</p>
+<ul><li><strong><code>minimumHealthyPercent</code>:</strong> শতকরা যত ভাগ task-কে healthy থাকতেই হবে।</li><li><strong><code>maximumPercent</code>:</strong> update চলার সময় সর্বোচ্চ যতগুলো task চলতে পারে।</li></ul>
+<p><strong>উদাহরণ:</strong> 4টি task, minimum 50% ও maximum 200% হলে ECS অন্তত 2টি healthy task রাখে এবং সর্বোচ্চ 8টি task চালায়।</p>
+<p>কোনো rolling deployment steady state-এ পৌঁছাতে না পারলে <strong>deployment circuit breaker</strong> তা শনাক্ত করে। এটি স্বয়ংক্রিয়ভাবে সর্বশেষ সম্পন্ন deployment-এ rollback করতে পারে।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Run containers without managing servers&quot;</td><td>Fargate</td></tr><tr><td>&quot;<code>AccessDenied</code> in the application logs&quot;</td><td>Task role</td></tr><tr><td>&quot;<code>CannotPullContainerError</code>&quot;</td><td>Execution role, অথবা ECR পর্যন্ত network route নেই</td></tr><tr><td>&quot;Reduce image size&quot;</td><td>Multi-stage build</td></tr><tr><td>&quot;Remove old images automatically&quot;</td><td>ECR lifecycle policy</td></tr><tr><td>&quot;Scan language packages continuously&quot;</td><td>Amazon Inspector-সহ enhanced scanning</td></tr><tr><td>&quot;Prevent a tag from being overwritten&quot;</td><td>Immutable tags</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: execution role-কে DynamoDB-র access দেওয়া।</strong> application code কখনো এই role ব্যবহার করে না।</li><li><strong>ফাঁদ: image বা environment-এ AWS access key রাখা।</strong> task role ব্যবহার করুন।</li><li><strong>ফাঁদ: চলমান task rotate হওয়া secret দেখতে পাবে বলে ধরে নেওয়া।</strong> নতুন task চালু করুন।</li><li><strong>ফাঁদ: task definition edit করা।</strong> নতুন revision register করুন, তারপর service update করুন।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>আপনি একটি image তৈরি করবেন, সেটি ECR-এ push করবেন এবং Fargate-এ একবার চালাবেন। Docker install করা থাকতে হবে। <strong>task যতক্ষণ চলে, Fargate ততক্ষণ চার্জ করে</strong>, তাই কাজ শেষ হলেই এটি বন্ধ করুন। একটি ছোট task কয়েক মিনিট চালালে খরচ বড়জোর কয়েক cent হওয়ার কথা।</p>
+<p>এটি <code>app.py</code> নামে save করুন। এটি একটি bucket-এর object-গুলোর তালিকা করে, যা দিয়ে আপনি task role পরীক্ষা করতে পারবেন:</p>
+<pre><code>import os
+import boto3
+
+bucket = os.environ[&quot;BUCKET&quot;]
+result = boto3.client(&quot;s3&quot;).list_objects_v2(Bucket=bucket)
+print(f&quot;Found {result[&#x27;KeyCount&#x27;]} objects in {bucket}&quot;)</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create requirements.txt containing boto3, and use the Dockerfile above."><span><code>boto3</code> লেখা একটি <code>requirements.txt</code> তৈরি করুন, আর ওপরের Dockerfile ব্যবহার করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create the dva-web repository with immutable tags and scan on push."><span>immutable tag ও scan on push চালু রেখে <code>dva-web</code> repository তৈরি করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Log in, build, tag and push version 1.0. On an Apple silicon Mac, add --platform linux/amd64 to the build."><span>login করুন, তারপর version 1.0 build করুন, tag দিন ও push করুন। Apple silicon Mac হলে build command-এ <code>--platform linux/amd64</code> যোগ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Push a changed image as 1.0 again and read the error."><span>image-এ কিছু বদলে আবার 1.0 হিসেবে push করুন এবং error-টি পড়ুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a bucket with one file in it, and the log group /ecs/dva-web."><span>একটি ফাইলসহ একটি bucket তৈরি করুন, আর <code>/ecs/dva-web</code> log group তৈরি করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create the execution role with the AWS managed policy AmazonECSTaskExecutionRolePolicy. Create the task role with no permissions."><span>AWS managed policy <code>AmazonECSTaskExecutionRolePolicy</code> দিয়ে execution role তৈরি করুন। task role তৈরি করুন <strong>কোনো permission ছাড়া</strong>।</span></label></li><li class="task"><label><input type="checkbox" data-key="Register the task definition, without the secrets section, and set BUCKET in environment. Run one task in a public subnet with a public IP address."><span><code>secrets</code> অংশটি বাদ দিয়ে task definition register করুন, আর <code>environment</code>-এ <code>BUCKET</code> সেট করুন। public subnet-এ public IP address-সহ একটি task চালান।</span></label></li><li class="task"><label><input type="checkbox" data-key="Find AccessDenied in the logs. The image was pulled and logs were written, so the execution role works."><span>log-এ <code>AccessDenied</code> খুঁজে বের করুন। image pull হয়েছে এবং log লেখা হয়েছে, তাই execution role ঠিকমতো কাজ করছে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Allow s3:ListBucket on that bucket in the task role. Run the task again and check the output."><span><strong>task role</strong>-এ ওই bucket-এর জন্য <code>s3:ListBucket</code> allow করুন। task আবার চালান এবং output দেখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: stop any tasks, deregister the task definition, then delete the cluster, repository, bucket, log group and both roles."><span>পরিষ্কার করুন: কোনো task চলতে থাকলে বন্ধ করুন, task definition deregister করুন, তারপর cluster, repository, bucket, log group ও দুটি role delete করুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS task-এর application code কোন role ব্যবহার করে?</span><span class="back">Task role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন role image pull করে ও log পাঠায়?</span><span class="back">Task execution role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR-এ <code>docker login</code>-এর username কী?</span><span class="back"><code>AWS</code>, সঙ্গে <code>aws ecr get-login-password</code> থেকে পাওয়া token।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR login token-এর মেয়াদ কতক্ষণ?</span><span class="back">default হিসেবে 12 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">multi-stage build কেন ব্যবহার করবেন?</span><span class="back">এটি build tool-কে চূড়ান্ত image-এর বাইরে রাখে, তাই image ছোট ও বেশি নিরাপদ হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Fargate কোন network mode ব্যবহার করে?</span><span class="back">সবসময় <code>awsvpc</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR lifecycle policy কী করে?</span><span class="back">বয়স বা সংখ্যা অনুযায়ী পুরোনো image expire বা archive করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">basic ও enhanced scanning-এর পার্থক্য কী?</span><span class="back">Basic operating system package যাচাই করে। Enhanced Amazon Inspector ব্যবহার করে এবং language package-ও যাচাই করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">task definition কীভাবে বদলাবেন?</span><span class="back">নতুন revision register করুন এবং service update করুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS deployment circuit breaker কী করে?</span><span class="back">ব্যর্থ হতে থাকা rolling deployment শনাক্ত করে এবং সেটি rollback করতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">চলমান task কীভাবে rotate হওয়া secret পায়?</span><span class="back">পায় না। নতুন task চালু করুন, যেমন Force new deployment দিয়ে।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>private subnet-এ একটি নতুন Fargate task container শুরু হওয়ার আগেই <code>CannotPullContainerError</code> দিয়ে বন্ধ হয়ে যায়। image-টি Amazon ECR-এ আছে, আর task execution role-এর permission সঠিক।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) কারণ কোনটি?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. task role ECR repository-তে access allow করে না</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. subnet-এ ECR-এর জন্য NAT gateway বা VPC endpoint কোনোটিই নেই</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. service-এর সঙ্গে কোনো load balancer যুক্ত নেই</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. ECR repository-তে immutable image tag ব্যবহার করা হয়েছে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>task-এর permission-এর পাশাপাশি ECR পর্যন্ত network path-ও লাগে। private subnet-এ NAT gateway অথবা সঠিক VPC endpoint থাকতে হয়। image pull করতে task role ব্যবহার করা হয় না। container শুরু করতে load balancer লাগে না। Immutable tag image overwrite হওয়া ঠেকায়, pull হওয়া নয়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 2</h3><p>একটি team-এর container image-এর আকার 1.4 GB, কারণ এতে এমন compiler আছে যেগুলো শুধু application build করতেই লাগে। deployment ধীর হয়ে গেছে।</p>
+<p>developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. শেষে একটি <code>RUN</code> instruction দিয়ে compiler-গুলো delete করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. image-টি একটি public ECR repository-তে রাখা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. task definition-এ memory বাড়ানো</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. multi-stage build ব্যবহার করে শুধু build হওয়া file-গুলো copy করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>multi-stage build compiler-গুলোকে আগের stage-এই রেখে আসে। পরের layer-এ file delete করলে সেগুলো আড়াল হয়, কিন্তু আগের layer-গুলোতে ডেটা থেকেই যায়। repository-র ধরন image-এর আকার বদলায় না। memory বাড়ালে বড় image দ্রুত download হয় না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 3</h3><p>একটি ECS service তার task definition-এর <code>secrets</code> field-এর মাধ্যমে AWS Secrets Manager থেকে database password পড়ে। password rotate হওয়ার পর চলমান task-গুলো database-এ connect করতে পারছে না।</p>
+<p>connection ফিরিয়ে আনতে developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. service-টির জন্য force new deployment চালানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. একই task definition অন্য একটি cluster-এ register করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. নতুন password-টি container image-এ যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. task role-কে secret rotate করার permission দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>container শুরু হওয়ার সময় ECS secret পড়ে, তাই চলমান task-গুলো বদলানো না হওয়া পর্যন্ত পুরোনো মানই ধরে রাখে। অন্য cluster ব্যবহার করলে চলমান task-গুলো update হয় না। image-এ password রাখলে, যে কেউ image pull করতে পারে সে-ই তা দেখতে পায়। secret rotate করার permission দিলেও আগে থেকে inject করা মান নতুন হয় না।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একটি CI pipeline প্রতিটি commit-এ একটি ECR repository-তে নতুন image push করে। storage-এর খরচ বাড়ছে, আর team-এর শুধু সবচেয়ে সাম্প্রতিক 20টি image দরকার।</p>
+<p>কোন সমাধানে operational overhead সবচেয়ে কম (LEAST)?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. পুরোনো image delete করে এমন একটি scheduled Lambda function চালানো</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. repository-টির জন্য enhanced scanning চালু করা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. সর্বশেষ 20টি image রাখে এমন একটি lifecycle policy যোগ করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. push করা প্রতিটি image-এর জন্য একটিই tag বারবার ব্যবহার করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>lifecycle policy সংখ্যা বা বয়স অনুযায়ী image expire করে, আর এতে রক্ষণাবেক্ষণ করার মতো কোনো code নেই। Lambda function দিয়েও কাজ হবে, কিন্তু সেটি লিখতে ও দেখাশোনা করতে হয়। Scanning vulnerability খুঁজে বের করে, image সরায় না। একই tag আবার ব্যবহার করলে পুরোনো image-গুলো tag ছাড়া repository-তে থেকে যায়, তাই সেগুলো storage দখল করেই রাখে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 5</h3><p>10টি task-এর একটি service rolling update ব্যবহার করে। update চলার সময় healthy task-এর সংখ্যা কখনো 10-এর নিচে নামা চলবে না, আর অল্প সময়ের জন্য বাড়তি task-এর খরচ দিতে team রাজি আছে।</p>
+<p>developer-এর কোন setting ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Minimum healthy percent 50 এবং maximum percent 100</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Minimum healthy percent 100 এবং maximum percent 200</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Minimum healthy percent 100 এবং maximum percent 100</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Minimum healthy percent 0 এবং maximum percent 200</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>minimum 100% হলে 10টি task-ই healthy থাকে, আর maximum 200% হলে পুরোনো task বন্ধ করার আগে নতুন task চালু করার সুযোগ ECS পায়। minimum 50% হলে healthy task কমে মাত্র 5টি পর্যন্ত নামতে পারে, আর minimum 0% হলে একটিও না থাকতে পারে। দুটিই 100% হলে ECS নতুন task চালু করতে পারে না, পুরোনো task বন্ধও করতে পারে না, তাই update এগোতে পারে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html">ECR private registry authentication</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/docker-push-ecr-image.html">Pushing an image to ECR</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/public/public-registry-auth.html">ECR Public authentication</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html">ECR image scanning</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html">ECR lifecycle policies</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html">ECR tag immutability</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html">ECS task IAM role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html">ECS task execution role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-storage.html">Fargate task storage</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html">Secrets in ECS containers</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html">ECS rolling deployments</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html">ECS deployment circuit breaker</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>task-এর permission-এর পাশাপাশি ECR পর্যন্ত network path-ও লাগে। private subnet-এ NAT gateway অথবা সঠিক VPC endpoint থাকতে হয়। image pull করতে task role ব্যবহার করা হয় না। container শুরু করতে load balancer লাগে না। Immutable tag image overwrite হওয়া ঠেকায়, pull হওয়া নয়।</p></div><div class="key"><h3>প্রশ্ন 2: D</h3><p>multi-stage build compiler-গুলোকে আগের stage-এই রেখে আসে। পরের layer-এ file delete করলে সেগুলো আড়াল হয়, কিন্তু আগের layer-গুলোতে ডেটা থেকেই যায়। repository-র ধরন image-এর আকার বদলায় না। memory বাড়ালে বড় image দ্রুত download হয় না।</p></div><div class="key"><h3>প্রশ্ন 3: A</h3><p>container শুরু হওয়ার সময় ECS secret পড়ে, তাই চলমান task-গুলো বদলানো না হওয়া পর্যন্ত পুরোনো মানই ধরে রাখে। অন্য cluster ব্যবহার করলে চলমান task-গুলো update হয় না। image-এ password রাখলে, যে কেউ image pull করতে পারে সে-ই তা দেখতে পায়। secret rotate করার permission দিলেও আগে থেকে inject করা মান নতুন হয় না।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>lifecycle policy সংখ্যা বা বয়স অনুযায়ী image expire করে, আর এতে রক্ষণাবেক্ষণ করার মতো কোনো code নেই। Lambda function দিয়েও কাজ হবে, কিন্তু সেটি লিখতে ও দেখাশোনা করতে হয়। Scanning vulnerability খুঁজে বের করে, image সরায় না। একই tag আবার ব্যবহার করলে পুরোনো image-গুলো tag ছাড়া repository-তে থেকে যায়, তাই সেগুলো storage দখল করেই রাখে।</p></div><div class="key"><h3>প্রশ্ন 5: B</h3><p>minimum 100% হলে 10টি task-ই healthy থাকে, আর maximum 200% হলে পুরোনো task বন্ধ করার আগে নতুন task চালু করার সুযোগ ECS পায়। minimum 50% হলে healthy task কমে মাত্র 5টি পর্যন্ত নামতে পারে, আর minimum 0% হলে একটিও না থাকতে পারে। দুটিই 100% হলে ECS নতুন task চালু করতে পারে না, পুরোনো task বন্ধও করতে পারে না, তাই update এগোতে পারে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

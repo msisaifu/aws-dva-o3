@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 8: developer-দের জন্য IAM</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="manus/day-08">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-08.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-08.html" lang="en" data-lang="en">English</a><a href="day-08.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 8: developer-দের জন্য IAM</h1>
+<p><strong>Domain:</strong> Security (26%)</p>
+<p>কে, কোন resource-এ, কী করতে পারবে তা ঠিক করে IAM। পরীক্ষার চার ভাগের এক ভাগ security, আর এর অনেক প্রশ্নে আসলে একটিই দক্ষতা লাগে: একটি request কেন allowed বা denied হলো তা বের করা।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain users, groups, roles and both kinds of role policy"><span>user, group, role এবং role-এর দুই ধরনের policy ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Work out the result of any combination of policies"><span>একাধিক policy একসঙ্গে থাকলে ফল কী হবে তা বের করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Set up cross-account access with a role"><span>role দিয়ে cross-account access সেট করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Say which role Lambda, ECS and a CI/CD pipeline each use"><span>Lambda, ECS ও CI/CD pipeline কোনটি কোন role ব্যবহার করে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Replace broad permissions with least privilege"><span>অতিরিক্ত permission বদলে least privilege প্রয়োগ করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>Identity</h3>
+<div class="scroll"><table><thead><tr><th>Identity</th><th>এটি কী</th><th>কোথায় ব্যবহার করবেন</th></tr></thead><tbody><tr><td>Root user</td><td>account-এর মালিক, যার সম্পূর্ণ access আছে</td><td>প্রায় কোথাও নয়। MFA দিয়ে সুরক্ষিত রাখুন।</td></tr><tr><td>User</td><td>long-term credentials-সহ একজন ব্যক্তি বা একটি program</td><td>বিরল ক্ষেত্রে, যেখানে role ব্যবহার করা যায় না</td></tr><tr><td>Group</td><td>একই policy ভাগ করে নেওয়া একদল user</td><td>user পরিচালনা করতে। policy-তে group কখনো principal হতে পারে না।</td></tr><tr><td>Role</td><td>সীমিত সময়ের জন্য assume করা permission</td><td>অ্যাপ্লিকেশন, AWS service, অন্য account এবং sign in করা কর্মী</td></tr></tbody></table></div>
+<blockquote>কোনো উত্তরে access key যদি code-এ, EC2 instance-এ বা repository-তে রাখা হয়, তবে যে উত্তরে <strong>role</strong> ব্যবহার করা হয়েছে সেটি খুঁজুন।</blockquote>
+<h3>Role-এর দুটি দিক</h3>
+<div class="flow"><div class="flow-row"><div><strong>Trust policy:</strong> কে এই role assume করতে পারবে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>AWS STS <strong>temporary credentials</strong> ফেরত দেয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Permissions policy:</strong> role-টি কী করতে পারবে?</div></div></div>
+<p>এই trust policy Lambda-কে একটি role assume করতে দেয়:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Effect&quot;: &quot;Allow&quot;,
+    &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+    &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+  }]
+}</code></pre>
+<p>এই permissions policy একটি table-এ দুটি action allow করে:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Effect&quot;: &quot;Allow&quot;,
+    &quot;Action&quot;: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:Query&quot;],
+    &quot;Resource&quot;: &quot;arn:aws:dynamodb:ap-southeast-2:111122223333:table/dva-notes&quot;
+  }]
+}</code></pre>
+<h3>Policy-র ধরন</h3>
+<div class="scroll"><table><thead><tr><th>Policy</th><th>কিসের সঙ্গে যুক্ত</th><th>access দেয়?</th></tr></thead><tbody><tr><td>Identity-based</td><td>user, group বা role</td><td>হ্যাঁ</td></tr><tr><td>Resource-based</td><td>কোনো resource, যেমন bucket, queue, key বা function। এতে একটি <strong>principal</strong>-এর নাম থাকে।</td><td>হ্যাঁ</td></tr><tr><td>Permissions boundary</td><td>user বা role</td><td>না। identity-based policy সর্বোচ্চ কতটুকু allow করতে পারবে, তা ঠিক করে।</td></tr><tr><td>Session policy</td><td>role-এর একটি session</td><td>না। ওই session-এর permission আরও সীমিত করে।</td></tr><tr><td>Service control policy (SCP)</td><td>AWS Organizations-এর account বা unit</td><td>না। account সর্বোচ্চ কতটুকু allow করতে পারবে, তা ঠিক করে।</td></tr></tbody></table></div>
+<h3>AWS কীভাবে সিদ্ধান্ত নেয়</h3>
+<div class="flow"><div class="flow-row"><div>প্রযোজ্য কোনো policy-তে কি <strong>explicit deny</strong> আছে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>denied</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>SCP, boundary বা session policy থাকলে, সেগুলোর সবই কি এটি অনুমোদন করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>না: <strong>denied</strong></div><div>হ্যাঁ: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>কোনো identity-based বা resource-based policy কি এটি <strong>allow</strong> করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>allowed</strong></div><div>না: <strong>denied</strong> (implicit deny)</div></div></div>
+<p>এটি সরল করা রূপ। একই account-এ কিছু resource-based policy সরাসরি একটি role session-কে access দিতে পারে, boundary-তে যা-ই থাকুক। পরীক্ষার জন্য তিনটি নিয়ম মনে রাখুন:</p>
+<ul><li><strong>explicit deny সব সময় জেতে</strong>।</li><li>কোনো কিছু allow না করলে সবই denied।</li><li>boundary থাকলে ফল হয় boundary ও identity-based policy-র <strong>মিল থাকা অংশটুকু</strong>।</li></ul>
+<p><strong>উদাহরণ:</strong> একটি role-এর policy S3 ও DynamoDB allow করে। তার boundary allow করে S3 ও SQS। role-টি <strong>শুধু S3</strong> ব্যবহার করতে পারবে। DynamoDB boundary-র বাইরে, আর SQS-এর permission কোনো কিছুই দেয়নি।</p>
+<h3>একই account, নাকি cross-account?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>একই account</th><th>ভিন্ন account</th></tr></thead><tbody><tr><td>কোথায় allow থাকতে হবে</td><td>identity-based <strong>অথবা</strong> resource-based policy-তে</td><td><strong>দুই</strong> দিকেই</td></tr><tr><td>ব্যতিক্রম</td><td>KMS key ও role trust policy-র অনুমতি সব সময়ই লাগে</td><td>নেই</td></tr></tbody></table></div>
+<p><strong>role দিয়ে cross-account access:</strong></p>
+<div class="flow"><div class="flow-row"><div>account B একটি role তৈরি করে, যা account A-কে trust করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>account A তার user বা role-কে ওই role-এর ওপর <code>sts:AssumeRole</code> call করতে দেয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>caller temporary credentials পায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>caller account B-তে <strong>শুধু</strong> ওই role-এর permission নিয়ে কাজ করে</div></div></div>
+<p>role-টি ব্যবহার করার সময় caller তার আসল permission ছেড়ে দেয়। একই request-এ যদি এক account থেকে পড়ে অন্য account-এ লিখতে হয়, তবে resource-based policy বেশি সহজ হতে পারে।</p>
+<p>বাইরের কোনো কোম্পানিকে access দিতে হলে trust policy-তে একটি <strong>external ID</strong> যোগ করুন। এটি confused deputy সমস্যা ঠেকায়, যেখানে কৌশলে কোনো third party-কে দিয়ে অন্য কারও হয়ে আপনার role ব্যবহার করানো হয়।</p>
+<h3>STS-এর তথ্য</h3>
+<div class="scroll"><table><thead><tr><th>বিষয়</th><th>মান</th></tr></thead><tbody><tr><td><code>AssumeRole</code> session</td><td>default 1 ঘণ্টা, 15 মিনিট থেকে role-এর সর্বোচ্চ সীমা পর্যন্ত</td></tr><tr><td>role-এর সর্বোচ্চ session</td><td>default 1 ঘণ্টা, 12 ঘণ্টা পর্যন্ত সেট করা যায়</td></tr><tr><td>Role chaining (একটি role আরেকটি role assume করে)</td><td>সর্বোচ্চ 1 ঘণ্টা</td></tr><tr><td>আপনি কোন identity তা দেখা</td><td><code>aws sts get-caller-identity</code>, এতে কোনো permission লাগে না</td></tr><tr><td>Temporary credentials</td><td>access key, secret key <strong>এবং session token</strong></td></tr></tbody></table></div>
+<h3>Compute ও pipeline-এর role</h3>
+<div class="scroll"><table><thead><tr><th>Workload</th><th>Role</th><th>Trusted principal</th></tr></thead><tbody><tr><td>Lambda</td><td>Execution role</td><td><code>lambda.amazonaws.com</code></td></tr><tr><td>ECS-এর অ্যাপ্লিকেশন code</td><td>Task role</td><td><code>ecs-tasks.amazonaws.com</code></td></tr><tr><td>ECS-এর setup-এর কাজ</td><td>Task execution role</td><td><code>ecs-tasks.amazonaws.com</code></td></tr><tr><td>EC2</td><td>instance profile-এ থাকা role</td><td><code>ec2.amazonaws.com</code></td></tr><tr><td>CodeBuild</td><td>Service role</td><td><code>codebuild.amazonaws.com</code></td></tr><tr><td>GitHub Actions ও এ ধরনের tool</td><td>OpenID Connect (OIDC) দিয়ে assume করা role</td><td>OIDC provider, শুধু আপনার repository-র জন্য সীমিত</td></tr></tbody></table></div>
+<p>function তৈরি করতে তার role-এর ওপর <strong><code>iam:PassRole</code></strong>-ও লাগে। এর ফলে কেউ নিজের যা ক্ষমতা আছে, তার চেয়ে বেশি ক্ষমতা কোনো service-কে দিতে পারে না।</p>
+<h3>Least-privilege policy লেখা</h3>
+<ul><li>action ও ARN নির্দিষ্ট করে লিখুন। <code>&quot;Action&quot;: &quot;*&quot;</code> ও <code>&quot;Resource&quot;: &quot;*&quot;</code> এড়িয়ে চলুন।</li><li><strong>condition</strong> যোগ করুন, যেমন service access-এর জন্য <code>aws:SourceArn</code>, বা আপনার organisation-এর জন্য <code>aws:PrincipalOrgID</code>।</li><li>কোন action কোন resource ব্যবহার করে তা যাচাই করুন। <code>s3:ListBucket</code>-এর জন্য <strong>bucket</strong> ARN লাগে। <code>s3:GetObject</code>-এর জন্য <strong>object</strong> ARN লাগে, যার শেষে <code>/*</code> থাকে।</li><li><strong>policy variable</strong> প্রত্যেক user-কে নিজের আলাদা জায়গা দেয়, যেমন <code>home/${aws:username}/*</code>।</li></ul>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>কী করে</th></tr></thead><tbody><tr><td>IAM policy simulator</td><td>আসল request না পাঠিয়েই দেখায়, একটি policy কোনো action allow করত কি না</td></tr><tr><td>Access Analyzer policy validation</td><td>error, warning ও অতিরিক্ত broad statement খুঁজে বের করে</td></tr><tr><td>Access Analyzer policy generation</td><td>CloudTrail-এ থাকা আগের কার্যকলাপ থেকে policy-র খসড়া তৈরি করে</td></tr><tr><td>Last accessed information</td><td>কোন permission ব্যবহার হয়নি তা দেখায়</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Application on EC2 needs AWS access&quot;</td><td>Instance role, কখনো access key নয়</td></tr><tr><td>&quot;Third-party company needs access&quot;</td><td>external ID-সহ cross-account role</td></tr><tr><td>&quot;Developers can create roles but not exceed a limit&quot;</td><td>Permissions boundary</td></tr><tr><td>&quot;Not authorized to perform <code>iam:PassRole</code>&quot;</td><td>caller-কে ওই role pass করার permission দিন</td></tr><tr><td>&quot;Allowed in the policy but still denied&quot;</td><td>explicit deny, SCP, boundary বা key policy</td></tr><tr><td>&quot;Which identity is this CLI using?&quot;</td><td><code>aws sts get-caller-identity</code></td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: boundary বা SCP access দেয়।</strong> এগুলো শুধু সীমা ঠিক করে।</li><li><strong>ফাঁদ: role কী করতে পারবে, তার তালিকা থাকে trust policy-তে।</strong> সেখানে থাকে কে role-টি assume করতে পারবে।</li><li><strong>ফাঁদ: cross-account access-এর জন্য caller-এর account-এ allow থাকলেই যথেষ্ট।</strong> অন্য account-কেও allow করতে হবে।</li><li><strong>ফাঁদ: বেশি নির্দিষ্ট allow একটি সাধারণ deny-কে হারিয়ে দেয়।</strong> যেকোনো explicit deny-ই জেতে।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>Day 7-এর project রেখে দিয়ে থাকলে সেটি ব্যবহার করুন। না রাখলে, role আছে এমন যেকোনো function দিয়েই চলবে। IAM ও STS-এর কোনো খরচ নেই।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="List the policies on your Week 1 roles. Note each * in an action or resource."><span>প্রথম সপ্তাহের role-গুলোর policy-র তালিকা দেখুন। action বা resource-এ থাকা প্রতিটি <code>*</code> লিখে রাখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Replace them with the exact actions and ARNs from the Day 7 permissions table. Test the application again."><span>সেগুলোর বদলে Day 7-এর permission table থেকে নির্দিষ্ট action ও ARN বসান। অ্যাপ্লিকেশনটি আবার test করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Run aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://policy.json and fix what it reports."><span><code>aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://policy.json</code> চালান এবং এটি যেসব সমস্যা জানায় সেগুলো ঠিক করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Simulate one allowed and one denied action, replacing the ARN with your own:"><span>ARN-এর জায়গায় নিজেরটি বসিয়ে একটি allowed ও একটি denied action simulate করুন:</span></label></li></ul>
+<pre><code>aws iam simulate-principal-policy \
+  --policy-source-arn arn:aws:iam::111122223333:role/dva-notes-role \
+  --action-names dynamodb:PutItem dynamodb:DeleteTable \
+  --resource-arns arn:aws:dynamodb:ap-southeast-2:111122223333:table/dva-notes \
+  --query &quot;EvaluationResults[].[EvalActionName,EvalDecision]&quot; --output table</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a role called dva-reader. It should trust your own CLI identity and allow only dynamodb:Query on the table."><span><code>dva-reader</code> নামে একটি role তৈরি করুন। এটি আপনার নিজের CLI identity-কে trust করবে এবং table-টির ওপর শুধু <code>dynamodb:Query</code> allow করবে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Run aws sts get-caller-identity. Assume the role, then run it again and compare the ARNs:"><span><code>aws sts get-caller-identity</code> চালান। role-টি assume করে আবার চালান, আর ARN দুটি মিলিয়ে দেখুন:</span></label></li></ul>
+<pre><code>aws configure set role_arn arn:aws:iam::111122223333:role/dva-reader --profile dva-reader
+aws configure set source_profile default --profile dva-reader
+aws sts get-caller-identity --profile dva-reader</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="With --profile dva-reader, run a query, then try to delete an item. Read the error message: it names the action, the resource and the missing policy type."><span><code>--profile dva-reader</code> দিয়ে একটি query চালান, তারপর একটি item delete করার চেষ্টা করুন। error message-টি পড়ুন: এতে action, resource এবং কোন ধরনের policy নেই তা লেখা থাকে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the dva-reader role and its profile from ~/.aws/config."><span>পরিষ্কার করুন: <code>dva-reader</code> role এবং <code>~/.aws/config</code> থেকে তার profile delete করুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">policy evaluation-এ সব সময় কী জেতে?</span><span class="back">explicit deny।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">trust policy কী নিয়ন্ত্রণ করে?</span><span class="back">কে role-টি assume করতে পারবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">permissions boundary কী করে?</span><span class="back">identity-based policy সর্বোচ্চ কতটুকু allow করতে পারবে তা ঠিক করে। এটি নিজে কোনো access দেয় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">cross-account access-এর জন্য কী দরকার?</span><span class="back">দুই account-এই allow।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">external ID কী ঠেকায়?</span><span class="back">third-party access-এর ক্ষেত্রে confused deputy সমস্যা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">role chaining হলে একটি session কতক্ষণ চলতে পারে?</span><span class="back">সর্বোচ্চ এক ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন permission থাকলে আপনি একটি service-কে role দিতে পারেন?</span><span class="back"><code>iam:PassRole</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">temporary credentials-এর তিনটি অংশ কী কী?</span><span class="back">Access key ID, secret access key ও session token।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>s3:ListBucket</code> কোন ARN ব্যবহার করে?</span><span class="back">bucket-এর ARN, <code>/*</code> ছাড়া।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">GitHub Actions-এর কীভাবে AWS access পাওয়া উচিত?</span><span class="back">কোনো key জমা না রেখে, OIDC-র মাধ্যমে একটি role assume করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">policy simulator কি আসল request পাঠায়?</span><span class="back">না। তাই live environment-এও test করুন।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি role-এর identity-based policy Amazon S3 ও Amazon SQS-এর সব action allow করে। এর permissions boundary Amazon S3 ও Amazon DynamoDB-র সব action allow করে। আর কোনো policy প্রযোজ্য নয়।</p>
+<p>role-টি কোন কোন service ব্যবহার করতে পারবে?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Amazon S3, Amazon SQS ও Amazon DynamoDB</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Amazon S3 ও Amazon SQS</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. শুধু Amazon S3</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Amazon S3 ও Amazon DynamoDB</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>ফল হলো identity-based policy ও boundary-র মিল থাকা অংশ, অর্থাৎ S3। policy SQS allow করে, কিন্তু boundary করে না। boundary-তে DynamoDB আছে, কিন্তু boundary নিজে access দেয় না, আর কোনো policy-ও এটি allow করে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>account A-র একটি অ্যাপ্লিকেশনকে account B-র একটি bucket থেকে object পড়তে হবে। account A-র role-এ ওই bucket-এর জন্য <code>s3:GetObject</code> আগে থেকেই allow করা আছে, তবু request denied হচ্ছে।</p>
+<p>কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. account B-র bucket policy-তে এমন একটি statement যোগ করা, যা account A-র role-কে allow করে</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. account A-র role-এ S3-র জন্য একটি permissions boundary যোগ করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. account A-তে একই permission-সহ দ্বিতীয় একটি identity-based policy যুক্ত করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. role-এর trust policy account B-র bucket-এ copy করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>cross-account access-এর জন্য দুই দিকেই allow লাগে, আর account B এখনো তা দেয়নি। boundary শুধু permission সীমিত করে। account A-তে দ্বিতীয় policy দিলে আগে থেকেই যা allow করা আছে, তারই পুনরাবৃত্তি হয়। trust policy থাকে role-এর সঙ্গে এবং কে সেটি assume করতে পারবে তা নিয়ন্ত্রণ করে, তাই এটি bucket-এ কাজ করে না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একজন developer Lambda function তৈরি করতে পারেন। কিন্তু আগে থেকে থাকা একটি execution role দিয়ে function তৈরি করতে গেলে তা ব্যর্থ হয়, আর error-এ <code>iam:PassRole</code>-এর উল্লেখ থাকে।</p>
+<p>সবচেয়ে নিরাপদ (MOST secure) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. developer-কে IAM-এর সম্পূর্ণ access দেওয়া</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. role-এর trust policy-তে developer-কে যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. function-এর environment-এ developer-এর access key রেখে function-টি তৈরি করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. developer-কে শুধু ওই role-এর ARN-এর ওপর <code>iam:PassRole</code> allow করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>কোনো service-কে role pass করতে <code>iam:PassRole</code> লাগে, আর একটি ARN-এ সীমিত রাখলে least privilege বজায় থাকে। IAM-এর সম্পূর্ণ access দিলে দরকারের চেয়ে অনেক বেশি কিছু allow হয়ে যেত। কে role assume করতে পারবে তা নিয়ন্ত্রণ করে trust policy, আর এখানে role-টি assume করে Lambda। function-এ রাখা access key হলো long-term credentials, যা ফাঁস হতে পারে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি GitHub Actions workflow একজন IAM user-এর access key ব্যবহার করে AWS-এ deploy করে। key-গুলো repository secret হিসেবে রাখা আছে। security team সব long-term credentials সরিয়ে ফেলতে চায়।</p>
+<p>developer-এর কোন সমাধান ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. একটি scheduled job দিয়ে প্রতিদিন access key rotate করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. একটি OIDC identity provider এবং repository-টিকে trust করে এমন একটি role configure করা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. access key-গুলো repository-র একটি encrypted ফাইলে সরিয়ে নেওয়া</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. MFA চালু রেখে root user-এর access key ব্যবহার করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>OIDC থাকলে workflow প্রতিবার চলার সময় তার token-এর বদলে temporary credentials নেয়, তাই কোনো AWS key জমা থাকে না। trust policy-তে access শুধু সঠিক repository ও branch-এ সীমিত রাখা উচিত। rotate করা বা encrypt করা key-ও long-term credentials-ই থাকে। automation-এর জন্য root user-এর key কখনোই ব্যবহার করা উচিত নয়।</p></div></section><section class="question" data-answer="B,E"><h3>প্রশ্ন 5</h3><p>একটি role-কে <code>amzn-s3-demo-bucket</code> bucket-এর ভেতরের তালিকা দেখতে এবং এর যেকোনো object download করতে হবে।</p>
+<p><code>s3:ListBucket</code> ও <code>s3:GetObject</code>-এর জন্য policy-তে কোন কোন resource উল্লেখ করা উচিত? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. <code>s3:ListBucket</code>-এর জন্য <code>arn:aws:s3:::amzn-s3-demo-bucket/*</code></span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. <code>s3:ListBucket</code>-এর জন্য <code>arn:aws:s3:::amzn-s3-demo-bucket</code></span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. <code>s3:GetObject</code>-এর জন্য <code>arn:aws:s3:::amzn-s3-demo-bucket</code></span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. <code>s3:GetObject</code>-এর জন্য <code>arn:aws:s3:::*</code></span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. <code>s3:GetObject</code>-এর জন্য <code>arn:aws:s3:::amzn-s3-demo-bucket/*</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>তালিকা দেখা bucket-এর ওপর একটি action, তাই এতে bucket-এর ARN লাগে। পড়া object-এর ওপর একটি action, তাই এতে <code>/*</code>-সহ ARN লাগে। দুটি অদলবদল করলে দুই action-ই denied থাকে। সব bucket-এর জন্য wildcard দিলে download করা যেত, কিন্তু least privilege ভঙ্গ হতো।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">IAM policy evaluation logic</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html">Cross-account policy evaluation</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html">Permissions boundaries</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_manage-assume.html">Ways to assume a role</a></li><li><a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html">AssumeRole API</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html">Passing a role to a service</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_testing-policies.html">IAM policy simulator</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-validation.html">Access Analyzer policy validation</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>ফল হলো identity-based policy ও boundary-র মিল থাকা অংশ, অর্থাৎ S3। policy SQS allow করে, কিন্তু boundary করে না। boundary-তে DynamoDB আছে, কিন্তু boundary নিজে access দেয় না, আর কোনো policy-ও এটি allow করে না।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>cross-account access-এর জন্য দুই দিকেই allow লাগে, আর account B এখনো তা দেয়নি। boundary শুধু permission সীমিত করে। account A-তে দ্বিতীয় policy দিলে আগে থেকেই যা allow করা আছে, তারই পুনরাবৃত্তি হয়। trust policy থাকে role-এর সঙ্গে এবং কে সেটি assume করতে পারবে তা নিয়ন্ত্রণ করে, তাই এটি bucket-এ কাজ করে না।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>কোনো service-কে role pass করতে <code>iam:PassRole</code> লাগে, আর একটি ARN-এ সীমিত রাখলে least privilege বজায় থাকে। IAM-এর সম্পূর্ণ access দিলে দরকারের চেয়ে অনেক বেশি কিছু allow হয়ে যেত। কে role assume করতে পারবে তা নিয়ন্ত্রণ করে trust policy, আর এখানে role-টি assume করে Lambda। function-এ রাখা access key হলো long-term credentials, যা ফাঁস হতে পারে।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>OIDC থাকলে workflow প্রতিবার চলার সময় তার token-এর বদলে temporary credentials নেয়, তাই কোনো AWS key জমা থাকে না। trust policy-তে access শুধু সঠিক repository ও branch-এ সীমিত রাখা উচিত। rotate করা বা encrypt করা key-ও long-term credentials-ই থাকে। automation-এর জন্য root user-এর key কখনোই ব্যবহার করা উচিত নয়।</p></div><div class="key"><h3>প্রশ্ন 5: B, E</h3><p>তালিকা দেখা bucket-এর ওপর একটি action, তাই এতে bucket-এর ARN লাগে। পড়া object-এর ওপর একটি action, তাই এতে <code>/*</code>-সহ ARN লাগে। দুটি অদলবদল করলে দুই action-ই denied থাকে। সব bucket-এর জন্য wildcard দিলে download করা যেত, কিন্তু least privilege ভঙ্গ হতো।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

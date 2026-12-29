@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 8–9: Decoupling, messaging ও orchestration</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="gemini/day-08-09">
+<header><a href="../index.html#gemini">সব পাঠ</a><a href="day-08-09.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-08-09.html" lang="en" data-lang="en">English</a><a href="day-08-09.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini ট্র্যাক</p><h1>দিন 8–9: Decoupling, messaging ও orchestration</h1>
+<p><strong>Domain:</strong> Development with AWS Services (30%)</p>
+<p>একটি component যখন আরেকটিকে সরাসরি call করে, তখন একটি service ধীর হলে বা নষ্ট হলে তার caller-রাও অচল হয়ে পড়ে। Messaging service এই সরাসরি নির্ভরতা ভেঙে দেয়। পরীক্ষায় একটি পরিস্থিতি দিয়ে জানতে চাওয়া হয় কোন service মানানসই, তাই প্রতিটি service কোথায় আলাদা তা শিখে নিন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Choose between SQS, SNS, EventBridge and Kinesis from the wording of a scenario"><span>প্রশ্নের ভাষা দেখে SQS, SNS, EventBridge ও Kinesis-এর মধ্যে সঠিকটি বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Process an SQS batch with Lambda so that one bad message doesn&#x27;t repeat the others"><span>Lambda দিয়ে SQS batch এমনভাবে process করা, যাতে একটি খারাপ message-এর জন্য অন্যগুলো আবার process না হয়</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain fan-out, filtering, archive and replay"><span>Fan-out, filtering, archive ও replay ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Size a Kinesis stream and say when enhanced fan-out helps"><span>Kinesis stream-এর আকার হিসাব করা এবং enhanced fan-out কখন কাজে লাগে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between Standard and Express workflows in Step Functions"><span>Step Functions-এ Standard ও Express workflow-এর মধ্যে সঠিকটি বেছে নেওয়া</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>পাশাপাশি তুলনা</h3>
+<div class="scroll"><table><thead><tr><th></th><th>SQS</th><th>SNS</th><th>EventBridge</th><th>Kinesis Data Streams</th></tr></thead><tbody><tr><td>Model</td><td>Queue</td><td>Publish ও subscribe</td><td>Rule-সহ event bus</td><td>Record-এর ক্রমানুসারে সাজানো stream</td></tr><tr><td>Delivery</td><td>Consumer নিজে টেনে নেয় (pull)</td><td>Subscriber-দের কাছে পাঠিয়ে দেয় (push)</td><td>Target-এ পাঠিয়ে দেয় (push)</td><td>প্রতিটি consumer নিজের অবস্থান থেকে পড়ে</td></tr><tr><td>প্রতিটি message কে পায়</td><td>একজন consumer</td><td>মেলে এমন প্রত্যেক subscriber</td><td>মেলে এমন প্রতিটি rule-এর target</td><td>প্রতিটি consumer application</td></tr><tr><td>কত দিন রাখা হয়</td><td>default 4 দিন, সর্বোচ্চ 14 দিন</td><td>রাখা হয় না</td><td>রাখা হয় না, যদি না archive করা হয়</td><td>default 24 ঘণ্টা, সর্বোচ্চ 365 দিন</td></tr><tr><td>Replay</td><td>না</td><td>standard topic-এ না</td><td>হ্যাঁ, archive থেকে</td><td>হ্যাঁ, retention period-এর মধ্যে</td></tr><tr><td>ক্রম</td><td>শুধু FIFO queue-এ</td><td>শুধু FIFO topic-এ</td><td>নিশ্চয়তা নেই</td><td>একটি shard-এর ভেতরে</td></tr><tr><td>Filtering</td><td>না</td><td>Filter policy</td><td>Event pattern</td><td>Consumer-এর ভেতরে</td></tr><tr><td>কখন বেছে নেবেন</td><td>কাজ buffer করতে</td><td>সহজ ও দ্রুত fan-out</td><td>content অনুযায়ী routing, AWS ও SaaS event</td><td>Streaming data ও analytics</td></tr></tbody></table></div>
+<div class="flow"><div class="flow-row"><div>এটি কি এমন একটানা stream, যা একাধিক application পড়ে, অথবা যা ক্রম মেনে replay করতে হবে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>Kinesis Data Streams</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>consumer প্রস্তুত না হওয়া পর্যন্ত কাজকে কি নিরাপদে অপেক্ষা করতে হবে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>SQS</strong></div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>event-এর content-এর ওপর rule, অথবা AWS service বা SaaS partner-এর event কি দরকার?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>EventBridge</strong></div><div>না: <strong>SNS</strong></div></div></div>
+<h3>SQS: standard ও FIFO</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Standard</th><th>FIFO</th></tr></thead><tbody><tr><td>ক্রম</td><td>Best effort</td><td>প্রতিটি message group-এর ভেতরে বজায় থাকে</td></tr><tr><td>Delivery</td><td>At least once</td><td>Exactly-once processing, 5 মিনিট পর্যন্ত duplicate বাদ দেওয়া হয়</td></tr><tr><td>Throughput</td><td>প্রায় সীমাহীন</td><td>প্রতিটি API action-এর জন্য সেকেন্ডে 300টি call, অথবা 10টির batch-এ 3,000টি message। High-throughput mode-এ আরও বেশি সম্ভব।</td></tr><tr><td>নাম</td><td>যেকোনো</td><td>শেষে <code>.fifo</code> থাকতেই হবে</td></tr></tbody></table></div>
+<ul><li><strong>Visibility timeout:</strong> default 30 সেকেন্ড, সর্বোচ্চ 12 ঘণ্টা। একটি consumer কোনো message নিয়ে কাজ করার সময় এটি message-টিকে লুকিয়ে রাখে। consumer-এর আরও সময় লাগলে সে <code>ChangeMessageVisibility</code> call করতে পারে।</li><li><strong>Short polling</strong> হলো default। এটি শুধু কিছু server দেখে সঙ্গে সঙ্গে উত্তর দেয়, তাই message থাকলেও খালি response আসতে পারে।</li><li><strong>Long polling</strong> সর্বোচ্চ 20 সেকেন্ড অপেক্ষা করে এবং সব server দেখে। এতে খালি response কমে, খরচও কমে।</li><li><strong>Dead-letter queue (DLQ):</strong> যেসব message <code>maxReceiveCount</code>-এর চেয়ে বেশি বার receive করা হয়েছে, সেগুলো এখানে আসে। FIFO queue-এর জন্য FIFO DLQ লাগে।</li></ul>
+<h3>Lambda ও SQS: partial batch response</h3>
+<p>default আচরণ হলো, আপনার function কোনো error throw করলে <strong>পুরো batch</strong> আবার দৃশ্যমান হয়, এমনকি যেসব message সফল হয়েছিল সেগুলোও। event source mapping-এ <code>ReportBatchItemFailures</code> চালু করুন, তারপর শুধু ব্যর্থ message-গুলো return করুন:</p>
+<pre><code>def handler(event, context):
+    failures = []
+    for record in event[&quot;Records&quot;]:
+        try:
+            process(record[&quot;body&quot;])
+        except Exception as error:
+            print(f&quot;Failed {record[&#x27;messageId&#x27;]}: {error}&quot;)
+            failures.append({&quot;itemIdentifier&quot;: record[&quot;messageId&quot;]})
+    return {&quot;batchItemFailures&quot;: failures}</code></pre>
+<ul><li><strong>খালি list</strong> মানে সবকিছু সফল হয়েছে।</li><li>এরপরও function যদি exception throw করে, তাহলে পুরো batch ব্যর্থ হয়।</li><li><strong>FIFO</strong> queue হলে প্রথম ব্যর্থতাতেই থামুন এবং সেই message ও process না হওয়া বাকি সব message return করুন, যাতে ক্রম বজায় থাকে।</li><li>Queue-এর visibility timeout রাখুন function timeout-এর <strong>অন্তত ছয় গুণ</strong>।</li></ul>
+<h3>SNS: fan-out ও filtering</h3>
+<ul><li><strong>Standard topic</strong> অনেক ধরনের endpoint support করে, যেমন Lambda, SQS, HTTP, email ও SMS।</li><li><strong>FIFO topic</strong> ক্রম বজায় রাখে এবং <strong>SQS queue</strong>-এ deliver করে। Lambda-র কাছে পৌঁছাতে হলে মাঝখানে একটি queue রাখুন।</li><li><strong>Fan-out</strong> মানে একটি topic-এর সঙ্গে একাধিক SQS queue। প্রতিটি consumer পায় নিজের কপি, নিজের গতি ও নিজের DLQ।</li><li><strong>Filter policy</strong> থাকে subscription-এ। default হিসেবে এটি message attribute যাচাই করে, আর scope <code>MessageBody</code> করে দিলে message body যাচাই করে।</li><li>SNS যাতে কোনো queue-এ message পাঠাতে পারে, সেজন্য <strong>queue-এর access policy</strong>-তে topic-টিকে allow করতে হবে।</li></ul>
+<pre><code>{
+  &quot;order_type&quot;: [&quot;express&quot;],
+  &quot;total&quot;: [{ &quot;numeric&quot;: [&quot;&gt;=&quot;, 100] }]
+}</code></pre>
+<h3>EventBridge</h3>
+<div class="scroll"><table><thead><tr><th>অংশ</th><th>কী করে</th></tr></thead><tbody><tr><td>Event bus</td><td>Event গ্রহণ করে। AWS service-এর event আসে default bus-এ। নিজের application-এর জন্য custom bus আর SaaS-এর জন্য partner bus ব্যবহার করুন।</td></tr><tr><td>Rule</td><td>Pattern দিয়ে event মেলায় এবং সর্বোচ্চ 5টি target-এ পাঠায়</td></tr><tr><td>Schema registry</td><td>Event-এর গঠন জমা রাখে। এটি bus থেকে schema খুঁজে বের করতে এবং code binding তৈরি করতে পারে।</td></tr><tr><td>Archive ও replay</td><td>Event রেখে দেয়, default হিসেবে অনির্দিষ্টকালের জন্য, এবং পরে আবার bus-এ পাঠায়</td></tr><tr><td>Scheduler</td><td>একটি target একবার বা schedule অনুযায়ী চালায়</td></tr></tbody></table></div>
+<p>একটি <code>PutEvents</code> request মোট সর্বোচ্চ 1 MB হতে পারে। <strong>Response-এ <code>FailedEntryCount</code> যাচাই করুন</strong>, কারণ call সফল হলেও আলাদা আলাদা entry ব্যর্থ হতে পারে।</p>
+<blockquote>পুরোনো উপকরণে ভিন্ন তথ্য আছে: সেখানে SQS message ও EventBridge request-এর সীমা 256 KB বলা হয়। AWS documentation এখন বলে SQS-এর জন্য 1 MiB ও EventBridge-এর জন্য 1 MB। SNS-এর default এখনও 256 KiB, তবে একটি topic-এর সীমা 1 MiB পর্যন্ত বাড়ানো যায়।</blockquote>
+<h3>Kinesis Data Streams</h3>
+<p>একটি stream তৈরি হয় একাধিক <strong>shard</strong> দিয়ে। কোন record কোন shard-এ যাবে তা ঠিক করে <strong>partition key</strong>, আর ক্রম বজায় থাকে একটি shard-এর ভেতরে।</p>
+<div class="scroll"><table><thead><tr><th>প্রতিটি shard-এ</th><th>সীমা</th></tr></thead><tbody><tr><td>Write</td><td>সেকেন্ডে 1 MB এবং সেকেন্ডে 1,000টি record, যেটিতে আগে পৌঁছায়</td></tr><tr><td>Read, সব standard consumer মিলে ভাগ করে নেয়</td><td>সেকেন্ডে 2 MB এবং সেকেন্ডে 5টি read call</td></tr><tr><td><strong>Enhanced fan-out</strong> দিয়ে read</td><td><strong>প্রতিটি</strong> registered consumer-এর জন্য সেকেন্ডে 2 MB</td></tr></tbody></table></div>
+<ul><li><strong>হিসাবের উদাহরণ:</strong> সেকেন্ডে 1 KB আকারের 3,500টি record-এর জন্য 4টি shard লাগে, কারণ প্রতিটি shard সেকেন্ডে 1,000টি record নিতে পারে।</li><li><code>ProvisionedThroughputExceededException</code> মানে কোনো shard তার সীমা ছাড়িয়ে গেছে। এমন partition key ব্যবহার করুন যার আলাদা আলাদা মান বেশি, shard বাড়ান, অথবা backoff-সহ retry করুন।</li><li><strong>On-demand mode</strong> আপনার হয়ে capacity সামলায়।</li><li>Lambda ব্যবহার করলে প্রতিটি shard ক্রম মেনে process হয়। একটি খারাপ record তার shard আটকে দিতে পারে, তাই retry-র সীমা ঠিক করুন, ব্যর্থ batch ভাগ করুন এবং একটি on-failure destination যোগ করুন।</li></ul>
+<h3>Data Streams নাকি Data Firehose?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Data Streams</th><th>Data Firehose</th></tr></thead><tbody><tr><td>উদ্দেশ্য</td><td>Custom, real-time processing</td><td>একটি destination-এ পৌঁছে দেওয়া</td></tr><tr><td>Consumer</td><td>আপনি নিজে লেখেন</td><td>কিছু লিখতে হয় না</td></tr><tr><td>গতি</td><td>Real time</td><td>Near real time, কারণ এটি size বা সময় অনুযায়ী buffer করে</td></tr><tr><td>Replay</td><td>হ্যাঁ</td><td>না</td></tr><tr><td>Destination</td><td>আপনি code-এ যা লিখবেন</td><td>S3, Redshift, OpenSearch, Splunk, Iceberg table ও HTTP endpoint</td></tr></tbody></table></div>
+<p>Firehose পাঠানোর পথে একটি Lambda function দিয়ে record transform করতে পারে।</p>
+<h3>Step Functions</h3>
+<p>Step Functions একটি <strong>state machine</strong> চালায়: ধাপে ধাপে সাজানো একটি workflow, যেখানে branching, retry ও error handling থাকে। এটি না থাকলে এগুলো আপনাকে নিজেই লিখতে হতো।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Standard</th><th>Express</th></tr></thead><tbody><tr><td>সর্বোচ্চ কতক্ষণ চলে</td><td>1 বছর</td><td>5 মিনিট</td></tr><tr><td>Execution</td><td>Exactly once</td><td>At least once (asynchronous) অথবা at most once (synchronous)</td></tr><tr><td>কিসের ভিত্তিতে খরচ</td><td>State transition</td><td>কতবার চলে, কতক্ষণ চলে ও কত memory লাগে</td></tr><tr><td>Callback বা job-এর জন্য অপেক্ষা</td><td>হ্যাঁ</td><td>না</td></tr><tr><td>কখন বেছে নেবেন</td><td>দীর্ঘ বা audit করতে হয় এমন প্রক্রিয়া, যেমন order ও approval</td><td>বিপুল পরিমাণ, সংক্ষিপ্ত ও idempotent কাজ</td></tr></tbody></table></div>
+<ul><li>State machine তৈরি করার পর তার <strong>type বদলানো যায় না</strong>।</li><li><strong><code>Retry</code></strong> ব্যর্থ ধাপটি backoff-সহ আবার চেষ্টা করে। <strong><code>Catch</code></strong> সেটিকে একটি fallback ধাপে পাঠায়।</li><li><strong><code>.waitForTaskToken</code></strong> কেউ token ফেরত না দেওয়া পর্যন্ত workflow থামিয়ে রাখে, যা মানুষের approval-এর জন্য মানানসই।</li><li>ধাপগুলোর মধ্যে সর্বোচ্চ 256 KiB data পাঠানো যায়। এর চেয়ে বড় data S3-তে রাখুন এবং তার key পাঠান।</li></ul>
+<pre><code>&quot;ChargeCard&quot;: {
+  &quot;Type&quot;: &quot;Task&quot;,
+  &quot;Resource&quot;: &quot;arn:aws:states:::lambda:invoke&quot;,
+  &quot;Arguments&quot;: { &quot;FunctionName&quot;: &quot;charge-card&quot;, &quot;Payload&quot;: &quot;{% $states.input %}&quot; },
+  &quot;Retry&quot;: [{ &quot;ErrorEquals&quot;: [&quot;Lambda.TooManyRequestsException&quot;], &quot;IntervalSeconds&quot;: 2, &quot;MaxAttempts&quot;: 3, &quot;BackoffRate&quot;: 2 }],
+  &quot;Catch&quot;: [{ &quot;ErrorEquals&quot;: [&quot;States.ALL&quot;], &quot;Next&quot;: &quot;CancelOrder&quot; }],
+  &quot;Next&quot;: &quot;ShipOrder&quot;
+}</code></pre>
+<p>এই উদাহরণে JSONata ব্যবহার করা হয়েছে, তাই state machine-এ <code>&quot;QueryLanguage&quot;: &quot;JSONata&quot;</code> থাকতে হবে।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Buffer&quot;, &quot;absorb spikes&quot; বা &quot;process later&quot;</td><td>SQS</td></tr><tr><td>&quot;Notify several systems at once&quot;</td><td>SNS</td></tr><tr><td>&quot;Route by event content&quot; বা &quot;SaaS partner&quot;</td><td>EventBridge</td></tr><tr><td>&quot;Replay&quot;, &quot;clickstream&quot; বা &quot;several applications read the same data&quot;</td><td>Kinesis Data Streams</td></tr><tr><td>&quot;Load streaming data into S3 with the least code&quot;</td><td>Data Firehose</td></tr><tr><td>&quot;Coordinate several steps&quot; বা &quot;human approval&quot;</td><td>Step Functions Standard</td></tr><tr><td>&quot;Consumers compete for read throughput&quot;</td><td>Enhanced fan-out</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: একাধিক application-এর প্রতিটি message দরকার হলেও SQS ব্যবহার করা।</strong> একটি queue-এর message তার consumer-দের মধ্যে ভাগ হয়ে যায়। এর বদলে fan-out করুন।</li><li><strong>ফাঁদ: approval-এর জন্য Express workflow।</strong> এগুলো 5 মিনিট পর শেষ হয়ে যায় এবং callback-এর জন্য অপেক্ষা করতে পারে না।</li><li><strong>ফাঁদ: একটি hot partition key ঠিক করতে shard বাড়ানো।</strong> একটি key সব সময় একটি shard-এই যায়, তাই key বদলান।</li><li><strong>ফাঁদ: workflow বানাতে একটি Lambda function থেকে আরেকটি call করা।</strong> Step Functions ব্যবহার করুন।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>আপনি filtering-সহ একটি fan-out বানাবেন এবং একটি partial batch failure দেখবেন। খরচ প্রায় শূন্য হওয়ার কথা। এই lab-এ Kinesis ব্যবহার করা হয়নি, কারণ একটি provisioned stream যত ঘণ্টা থাকে, তত ঘণ্টারই খরচ ধরা হয়।</p>
+<div class="flow"><div class="flow-row"><div><code>dva-orders</code> topic-এ একটি order publish করুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>dva-all-orders</code> queue সব order পায়</div><div><code>dva-express</code> queue শুধু express order পায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>একটি Lambda function <code>dva-express</code> process করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>খারাপ message: failure হিসেবে return হয়, তারপর <code>dva-express-dlq</code>-এ চলে যায়</div><div>ভালো message: delete হয়</div></div></div>
+<ul><li class="task"><label><input type="checkbox" data-key="Create the standard topic dva-orders and three standard queues: dva-all-orders, dva-express and dva-express-dlq."><span><code>dva-orders</code> নামে একটি standard topic এবং তিনটি standard queue তৈরি করুন: <code>dva-all-orders</code>, <code>dva-express</code> ও <code>dva-express-dlq</code>।</span></label></li><li class="task"><label><input type="checkbox" data-key="Subscribe the first two queues to the topic. In each queue&#x27;s access policy, allow sqs:SendMessage only when aws:SourceArn is your topic."><span>প্রথম দুটি queue-কে topic-এ subscribe করান। প্রতিটি queue-এর access policy-তে <code>sqs:SendMessage</code> allow করুন শুধু তখনই, যখন <code>aws:SourceArn</code> আপনার topic।</span></label></li><li class="task"><label><input type="checkbox" data-key="Turn on raw message delivery for both subscriptions. Add the filter policy {&quot;order_type&quot;: [&quot;express&quot;]} to dva-express."><span>দুটি subscription-এই raw message delivery চালু করুন। <code>dva-express</code>-এ filter policy <code>{&quot;order_type&quot;: [&quot;express&quot;]}</code> যোগ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Publish one message with the attribute order_type set to express, and one set to standard. Check which queue received each."><span>একটি message publish করুন যার <code>order_type</code> attribute-এর মান <code>express</code>, আর একটি যার মান <code>standard</code>। কোন queue কোনটি পেল তা যাচাই করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Set the visibility timeout of dva-express to 60 seconds. Add a redrive policy with maxReceiveCount set to 2."><span><code>dva-express</code>-এর visibility timeout 60 সেকেন্ড করুন। একটি redrive policy যোগ করুন, যেখানে <code>maxReceiveCount</code>-এর মান 2।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a function with a 10-second timeout, using the code above. Write a process function that raises an error if the body contains bad."><span>ওপরের code ব্যবহার করে 10 সেকেন্ড timeout-এর একটি function তৈরি করুন। এমন একটি <code>process</code> function লিখুন, যা body-তে <code>bad</code> থাকলে error raise করে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Give its role sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes on dva-express only, plus logging."><span>Function-এর role-কে শুধু <code>dva-express</code>-এর ওপর <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code> ও <code>sqs:GetQueueAttributes</code> দিন, সঙ্গে logging-এর permission।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add the event source mapping with ReportBatchItemFailures turned on."><span><code>ReportBatchItemFailures</code> চালু রেখে event source mapping যোগ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Publish several good express orders and one bad one. Check that only the bad one reaches the DLQ."><span>কয়েকটি ভালো express order ও একটি খারাপ express order publish করুন। শুধু খারাপটিই DLQ-তে পৌঁছায় কি না যাচাই করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the event source mapping, function, role, log group, topic and all three queues."><span>পরিষ্কার করুন: event source mapping, function, role, log group, topic ও তিনটি queue-ই delete করুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন service replay-এর জন্য সর্বোচ্চ 365 দিন data রাখে?</span><span class="back">Kinesis Data Streams। default 24 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>ReportBatchItemFailures</code> কী বদলায়?</span><span class="back">পুরো batch-এর বদলে শুধু ব্যর্থ message-গুলো retry হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">খালি <code>batchItemFailures</code> list মানে কী?</span><span class="back">পুরো batch সফল হয়েছে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda consumer-এর জন্য visibility timeout কত হওয়া উচিত?</span><span class="back">Function timeout-এর অন্তত ছয় গুণ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Short polling ও long polling-এর পার্থক্য কী?</span><span class="back">Short polling কিছু server দেখে সঙ্গে সঙ্গে উত্তর দেয়। Long polling সব server দেখে এবং সর্বোচ্চ 20 সেকেন্ড অপেক্ষা করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি Kinesis shard-এর write limit কত?</span><span class="back">সেকেন্ডে 1 MB এবং সেকেন্ডে 1,000টি record, যেটিতে আগে পৌঁছায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Enhanced fan-out কী দেয়?</span><span class="back">ভাগাভাগি করা 2 MB-র বদলে প্রতিটি consumer-এর জন্য প্রতিটি shard-এ সেকেন্ডে 2 MB।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Consumer code ছাড়াই কোন service streaming data S3-তে load করে?</span><span class="back">Amazon Data Firehose।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Standard ও Express workflow সর্বোচ্চ কতক্ষণ চলতে পারে?</span><span class="back">যথাক্রমে 1 বছর ও 5 মিনিট।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন ধরনের workflow <code>.waitForTaskToken</code> support করে?</span><span class="back">শুধু Standard।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">EventBridge archive দিয়ে কী করা যায়?</span><span class="back">আগের event আবার bus-এ replay করা যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SNS filter policy কোথায় বসে?</span><span class="back">Subscription-এ।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="D"><h3>প্রশ্ন 1</h3><p>একটি website click event পাঠায়, যা তিনটি আলাদা application-কে স্বাধীনভাবে পড়তে হবে। নতুন কোনো application-কেও গত তিন দিনের event process করতে পারতে হবে, প্রতিটি user-এর ক্ষেত্রে ক্রম মেনে।</p>
+<p>Developer-এর কোন service ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. FIFO queue-সহ Amazon SQS</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Standard topic-সহ Amazon SNS</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. S3 destination-সহ Amazon Data Firehose</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Partition key হিসেবে user ID দিয়ে Amazon Kinesis Data Streams</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>একটি data stream থেকে একাধিক application একই record পড়তে পারে, প্রতিটি partition key-র জন্য ক্রম বজায় থাকে, আর data তিন দিনের বেশি রাখা যায়, তাই নতুন application আগের record থেকে শুরু করতে পারে। একটি SQS queue-এর message তার consumer-দের মধ্যে ভাগ হয়ে যায়। Standard SNS topic পরে আসা subscriber-দের জন্য message জমা রাখে না। Firehose একটি destination-এ data পৌঁছে দেয়, এর এমন কোনো consumer নেই যা একটি নির্দিষ্ট অবস্থান থেকে পড়ে।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি loan প্রক্রিয়া কয়েকটি service call করে, manager-এর approval-এর জন্য সর্বোচ্চ চার দিন অপেক্ষা করে, এবং একে প্রতিটি ধাপের record রাখতেই হবে।</p>
+<p>কোন সমাধানে সবচেয়ে কম (LEAST) custom code লাগে?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. একটি Step Functions Standard workflow, যা task token-এর জন্য অপেক্ষা করে</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. একটি Step Functions Express workflow, যা প্রতি পাঁচ মিনিটে আবার চালু করা হয়</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. একটি Lambda function, যা approval না আসা পর্যন্ত একটি DynamoDB table poll করে</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. একটি SQS queue, যার visibility timeout চার দিন</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Standard workflow সর্বোচ্চ এক বছর চলতে পারে, execution history রাখে এবং token ফেরত না আসা পর্যন্ত থেমে থাকতে পারে। Express workflow সর্বোচ্চ পাঁচ মিনিট চলে এবং callback support করে না। Lambda function কয়েক দিন ধরে চলতে পারে না, আর polling করতে বাড়তি code লাগে। Visibility timeout 12 ঘণ্টার বেশি হতে পারে না, আর queue ধাপগুলোর সমন্বয় করে না।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 3</h3><p>পাঁচটি application <code>GetRecords</code> দিয়ে একই Kinesis data stream থেকে পড়ে। application যত বেড়েছে, সবগুলোই তত পিছিয়ে পড়তে শুরু করেছে। Write rate বদলায়নি।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Stream-এর data retention period বাড়ানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Application-গুলোকে enhanced fan-out consumer হিসেবে register করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. সব record-এর জন্য একটিই partition key মান ব্যবহার করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Stream-এর shard সংখ্যা কমানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Standard consumer-রা প্রতিটি shard-এর সেকেন্ডে 2 MB ও সেকেন্ডে পাঁচটি read call নিজেদের মধ্যে ভাগ করে নেয়। Enhanced fan-out প্রতিটি registered consumer-কে তার নিজস্ব সেকেন্ডে 2 MB দেয়। Retention বাড়ালে data বেশি দিন থাকে, কিন্তু read দ্রুত হয় না। একটিমাত্র partition key ব্যবহার করলে সব record একটি shard-এ চলে যাবে। Shard কমালে মোট throughput কমে যাবে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একটি SNS topic প্রতিটি order চারটি SQS queue-এ পাঠায়। একটি team চায় তাদের queue-এ শুধু Australia-র order আসুক। Publisher আগে থেকেই country-কে message attribute হিসেবে পাঠায়।</p>
+<p>কোন সমাধানে operational overhead সবচেয়ে কম (LEAST)?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. দ্বিতীয় একটি topic তৈরি করা এবং publisher-কে এমনভাবে বদলানো, যাতে সে দুটির মধ্যে একটি বেছে নেয়</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. এমন একটি Lambda function যোগ করা, যা queue থেকে অপ্রয়োজনীয় message delete করে</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. ওই queue-এর subscription-এ একটি filter policy যোগ করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. ওই queue-এ long polling চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Subscription-এ filter policy থাকলে SNS শুধু মিলে যাওয়া message-ই deliver করে, কোনো code লাগে না। দ্বিতীয় topic-এর জন্য publisher বদলাতে হয়। পরিষ্কার করার function বাড়তি code যোগ করে এবং তবুও প্রতিটি message process করে। Long polling বদলায় consumer কীভাবে message-এর জন্য অপেক্ষা করে, কোন message আসবে তা নয়।</p></div></section><section class="question" data-answer="A,D"><h3>প্রশ্ন 5</h3><p>একটি Lambda function একটি SQS standard queue থেকে batch পড়ে। প্রতিটি ব্যর্থ message-এর error এটি catch করে, log করে এবং স্বাভাবিকভাবে return করে। ব্যর্থ message-গুলো হারিয়ে যায় এবং কখনোই dead-letter queue-এ পৌঁছায় না।</p>
+<p>কোন পরিবর্তনগুলো নিশ্চিত করবে যে শুধু ব্যর্থ message-গুলোই retry হবে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Event source mapping-এ <code>ReportBatchItemFailures</code> চালু করা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. পুরো batch process হওয়ার পর একটি exception raise করা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Queue-এর message retention period বাড়ানো</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. ব্যর্থ message-গুলোর ID <code>batchItemFailures</code>-এ return করা</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Dead-letter queue-এর বদলে একটি SNS topic ব্যবহার করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>স্বাভাবিকভাবে return করলে Lambda ধরে নেয় batch সফল হয়েছে, তাই সে সব message delete করে দেয়। Mapping-এ partial batch response চালু থাকতে হবে, আর function-কে ব্যর্থ message-গুলোর ID return করতে হবে। Exception হলে পুরো batch queue-এ ফিরে যেত, সফল message-গুলোসহ। Message delete হয়ে গেলে retention-এর আর কোনো ভূমিকা থাকে না। SQS-এর dead-letter queue হতে হবে আরেকটি SQS queue।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html">SQS message quotas</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html">SQS short and long polling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">Lambda: handling SQS errors</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html">Lambda: configuring an SQS queue</a></li><li><a href="https://docs.aws.amazon.com/general/latest/gr/sns.html">SNS quotas</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/fifo-message-delivery.html">SNS FIFO message delivery</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-putevents.html">EventBridge PutEvents</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html">EventBridge archives</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-schema.html">EventBridge schemas</a></li><li><a href="https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html">Kinesis Data Streams quotas</a></li><li><a href="https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html">Kinesis enhanced fan-out</a></li><li><a href="https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html">What is Amazon Data Firehose?</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html">Step Functions workflow types</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html">Step Functions quotas</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: D</h3><p>একটি data stream থেকে একাধিক application একই record পড়তে পারে, প্রতিটি partition key-র জন্য ক্রম বজায় থাকে, আর data তিন দিনের বেশি রাখা যায়, তাই নতুন application আগের record থেকে শুরু করতে পারে। একটি SQS queue-এর message তার consumer-দের মধ্যে ভাগ হয়ে যায়। Standard SNS topic পরে আসা subscriber-দের জন্য message জমা রাখে না। Firehose একটি destination-এ data পৌঁছে দেয়, এর এমন কোনো consumer নেই যা একটি নির্দিষ্ট অবস্থান থেকে পড়ে।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Standard workflow সর্বোচ্চ এক বছর চলতে পারে, execution history রাখে এবং token ফেরত না আসা পর্যন্ত থেমে থাকতে পারে। Express workflow সর্বোচ্চ পাঁচ মিনিট চলে এবং callback support করে না। Lambda function কয়েক দিন ধরে চলতে পারে না, আর polling করতে বাড়তি code লাগে। Visibility timeout 12 ঘণ্টার বেশি হতে পারে না, আর queue ধাপগুলোর সমন্বয় করে না।</p></div><div class="key"><h3>প্রশ্ন 3: B</h3><p>Standard consumer-রা প্রতিটি shard-এর সেকেন্ডে 2 MB ও সেকেন্ডে পাঁচটি read call নিজেদের মধ্যে ভাগ করে নেয়। Enhanced fan-out প্রতিটি registered consumer-কে তার নিজস্ব সেকেন্ডে 2 MB দেয়। Retention বাড়ালে data বেশি দিন থাকে, কিন্তু read দ্রুত হয় না। একটিমাত্র partition key ব্যবহার করলে সব record একটি shard-এ চলে যাবে। Shard কমালে মোট throughput কমে যাবে।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>Subscription-এ filter policy থাকলে SNS শুধু মিলে যাওয়া message-ই deliver করে, কোনো code লাগে না। দ্বিতীয় topic-এর জন্য publisher বদলাতে হয়। পরিষ্কার করার function বাড়তি code যোগ করে এবং তবুও প্রতিটি message process করে। Long polling বদলায় consumer কীভাবে message-এর জন্য অপেক্ষা করে, কোন message আসবে তা নয়।</p></div><div class="key"><h3>প্রশ্ন 5: A, D</h3><p>স্বাভাবিকভাবে return করলে Lambda ধরে নেয় batch সফল হয়েছে, তাই সে সব message delete করে দেয়। Mapping-এ partial batch response চালু থাকতে হবে, আর function-কে ব্যর্থ message-গুলোর ID return করতে হবে। Exception হলে পুরো batch queue-এ ফিরে যেত, সফল message-গুলোসহ। Message delete হয়ে গেলে retention-এর আর কোনো ভূমিকা থাকে না। SQS-এর dead-letter queue হতে হবে আরেকটি SQS queue।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

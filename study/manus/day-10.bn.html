@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 10: Encryption ও key management</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="manus/day-10">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-10.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-10.html" lang="en" data-lang="en">English</a><a href="day-10.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 10: Encryption ও key management</h1>
+<p><strong>Domain:</strong> Security (26%)</p>
+<p>encryption-এর প্রশ্নে গণিত প্রায় থাকেই না। সেখানে জানতে চাওয়া হয় key কার নিয়ন্ত্রণে, কে এটি ব্যবহার করতে পারে, আর কোনো permission না থাকলে কী ঘটে। প্রায় সব প্রশ্নের কেন্দ্রেই থাকে AWS KMS।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain encryption at rest and in transit"><span>encryption at rest ও encryption in transit ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between AWS owned, AWS managed and customer managed keys"><span>AWS owned, AWS managed ও customer managed key-র মধ্যে সঠিকটি বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Describe envelope encryption step by step"><span>envelope encryption ধাপে ধাপে বর্ণনা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Control a key with a key policy, IAM and grants"><span>key policy, IAM ও grant দিয়ে একটি key নিয়ন্ত্রণ করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Say how each main service encrypts data"><span>প্রধান service-গুলোর প্রতিটি কীভাবে ডেটা encrypt করে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Let a function read one secret and use one key, and nothing else"><span>একটি function-কে শুধু একটি secret পড়তে ও একটি key ব্যবহার করতে দেওয়া, এর বাইরে কিছুই নয়</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>At rest ও in transit</h3>
+<div class="scroll"><table><thead><tr><th></th><th>At rest</th><th>In transit</th></tr></thead><tbody><tr><td>কী সুরক্ষিত রাখে</td><td>সংরক্ষিত ডেটা</td><td>network দিয়ে চলাচল করা ডেটা</td></tr><tr><td>প্রধান tool</td><td>AWS KMS, এবং প্রতিটি service-এর নিজস্ব built-in encryption</td><td>TLS (HTTPS), সঙ্গে ACM-এর certificate</td></tr><tr><td>উদাহরণ</td><td>SSE-KMS দিয়ে encrypt করা একটি S3 object</td><td>browser থেকে API Gateway-তে call</td></tr></tbody></table></div>
+<p>কোনো bucket-এ HTTPS বাধ্যতামূলক করতে, যেসব request-এ <code>aws:SecureTransport</code>-এর মান <code>false</code>, সেগুলো deny করুন।</p>
+<p><strong>Client-side encryption</strong>-এ আপনার code ডেটা পাঠানোর আগেই encrypt করে, তাই AWS শুধু ciphertext সংরক্ষণ করে। <strong>Server-side encryption</strong>-এ service ডেটা পাওয়ার পর কাজটি করে।</p>
+<h3>KMS key-র ধরন</h3>
+<div class="scroll"><table><thead><tr><th></th><th>AWS owned key</th><th>AWS managed key</th><th>Customer managed key</th></tr></thead><tbody><tr><td>আপনি কি এটি দেখতে পান?</td><td>না</td><td>হ্যাঁ, <code>aws/service-name</code> নামে</td><td>হ্যাঁ</td></tr><tr><td>এর policy কি বদলাতে পারেন?</td><td>না</td><td>না</td><td><strong>হ্যাঁ</strong></td></tr><tr><td>Rotation</td><td>service ঠিক করে</td><td>প্রতি বছর, স্বয়ংক্রিয়ভাবে</td><td>ঐচ্ছিক: default হিসেবে প্রতি 365 দিনে, অথবা 90 থেকে 2,560 দিনের মধ্যে</td></tr><tr><td>Cross-account ব্যবহার</td><td>না</td><td>না</td><td><strong>হ্যাঁ</strong></td></tr><tr><td>খরচ</td><td>নেই</td><td>মাসিক ফি নেই, তবে request-এর জন্য charge হতে পারে</td><td>মাসিক ফি ও request-এর charge</td></tr></tbody></table></div>
+<p>নিজের key policy, cross-account access, rotation-এর নিয়ন্ত্রণ অথবা key disable করার সুযোগ দরকার হলে <strong>customer managed key</strong> বেছে নিন।</p>
+<ul><li>বেশির ভাগ key <strong>symmetric</strong>: একই key দিয়ে encrypt ও decrypt হয়, আর এটি কখনো unencrypted অবস্থায় KMS-এর বাইরে যায় না।</li><li><strong>Asymmetric</strong> key-র একটি public অংশ থাকে, যা আপনি অন্যদের দিতে পারেন। এটি signing অথবা AWS-এর বাইরে encrypt করার কাজে লাগে।</li><li><strong>Alias</strong> হলো সহজে চেনা যায় এমন একটি নাম, যেমন <code>alias/dva-app</code>। আপনার code এই নাম ব্যবহার করে যেতে পারে, আর আপনি পেছনের key বদলে দিতে পারেন।</li></ul>
+<h3>Envelope encryption</h3>
+<p><code>Encrypt</code> সর্বোচ্চ <strong>4,096 byte</strong> নেয়। এর চেয়ে বড় কিছু হলে ডেটা encrypt করুন একটি <strong>data key</strong> দিয়ে, আর সেই data key encrypt করুন KMS দিয়ে।</p>
+<div class="flow"><div class="flow-row"><div>আপনার app <strong><code>GenerateDataKey</code></strong> call করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>KMS data key-টি দুই রূপে ফেরত দেয়: <strong>plaintext</strong> ও <strong>encrypted</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আপনার app plaintext key দিয়ে নিজের কাছেই ডেটা encrypt করে, তারপর key-টি memory থেকে মুছে ফেলে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আপনার app encrypted ডেটার <strong>সঙ্গে encrypted data key</strong> সংরক্ষণ করে</div></div></div>
+<p>ডেটা আবার পড়তে হলে:</p>
+<div class="flow"><div class="flow-row"><div>আপনার app encrypted data key-টি <strong><code>Decrypt</code></strong>-এ পাঠায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>KMS plaintext data key ফেরত দেয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আপনার app নিজের কাছেই ডেটা decrypt করে</div></div></div>
+<p>বড় ডেটা কখনোই KMS-এ যায় না। <strong>AWS Encryption SDK</strong> এই পুরো কাজ আপনার হয়ে করে দেয়।</p>
+<div class="scroll"><table><thead><tr><th>API</th><th>কী কাজে ব্যবহার করবেন</th></tr></thead><tbody><tr><td><code>Encrypt</code></td><td>ছোট ডেটা encrypt করতে, যেমন password</td></tr><tr><td><code>Decrypt</code></td><td>ডেটা অথবা data key decrypt করতে</td></tr><tr><td><code>GenerateDataKey</code></td><td>এখনই ব্যবহারের জন্য data key নিতে</td></tr><tr><td><code>GenerateDataKeyWithoutPlaintext</code></td><td>পরে ব্যবহারের জন্য encrypted data key নিতে</td></tr><tr><td><code>ReEncrypt</code></td><td>plaintext না দেখেই ciphertext-কে অন্য key-তে নিতে</td></tr></tbody></table></div>
+<p><strong>Encryption context</strong> হলো কিছু নাম ও মানের একটি সেট, যা decrypt করার সময় হুবহু মিলতে হয়। এটি গোপন নয় এবং CloudTrail-এ দেখা যায়, তাই এতে কখনো সংবেদনশীল তথ্য রাখবেন না।</p>
+<h3>কে একটি key ব্যবহার করতে পারে?</h3>
+<div class="flow"><div class="flow-row"><div><strong>key policy</strong> কি caller-কে সরাসরি allow করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: allowed, যদি না অন্য কিছু deny করে</div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>key policy কি account-কে <strong>IAM policy</strong> ব্যবহার করতে দেয়, এবং caller-এর IAM policy কি এটি allow করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: allowed, যদি না অন্য কিছু deny করে</div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>caller-এর জন্য কি কোনো <strong>grant</strong> আছে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: allowed, যদি না অন্য কিছু deny করে</div><div>না: <strong>denied</strong></div></div></div>
+<ul><li>প্রতিটি KMS key-র একটি <strong>key policy</strong> থাকে। key policy account-কে IAM permission ব্যবহার করতে দিলে তবেই সেই permission কাজ করে। default policy <code>:root</code> principal-এর মাধ্যমে এই অনুমতি দেয়।</li><li><strong>Grant</strong> কোনো policy edit না করেই সাময়িক ও নির্দিষ্ট permission দেয়। AWS service-গুলো প্রায়ই এটি ব্যবহার করে। নতুন grant কার্যকর হতে অল্প সময় লাগতে পারে, তাই সঙ্গে সঙ্গে ব্যবহার করতে চাইলে এর <strong>grant token</strong> ব্যবহার করুন।</li><li><strong>Cross-account ব্যবহারে</strong> দুটিই লাগে: key যে account-এ আছে সেখানকার key policy, আর caller-এর account-এ একটি IAM policy।</li><li><strong><code>kms:ViaService</code></strong> condition একটি key-কে শুধু উল্লেখ করা service-এর মাধ্যমে ব্যবহার করতে দেয়, যেমন S3।</li></ul>
+<h3>Rotation ও deletion</h3>
+<ul><li>rotation <strong>একই key ID ও ARN</strong>-এর পেছনে নতুন key material তৈরি করে। পুরোনো material রেখে দেওয়া হয়, তাই আগের ডেটা তখনও decrypt করা যায়।</li><li>এটি আগের ডেটা <strong>আবার encrypt করে না</strong>।</li><li>আপনি <strong>on demand</strong> rotation-ও করতে পারেন, প্রতিটি key-র জন্য সর্বোচ্চ 25 বার।</li><li>automatic rotation asymmetric key, HMAC key বা custom key store-এর key সমর্থন করে না। এগুলো নিজে rotate করুন: একটি নতুন key তৈরি করে alias-টি সেদিকে ঘুরিয়ে দিন।</li><li>key delete করার আগে <strong>7 থেকে 30 দিনের waiting period</strong> থাকে, default 30 দিন। এরপর ওই key দিয়ে encrypt করা সবকিছু চিরতরে হারিয়ে যায়। নিশ্চিত না হলে delete না করে key-টি <strong>disable</strong> করুন।</li></ul>
+<h3>কোন service কীভাবে encrypt করে</h3>
+<div class="scroll"><table><thead><tr><th>Service</th><th>At rest</th><th>মনে রাখুন</th></tr></thead><tbody><tr><td>S3</td><td>default হিসেবে SSE-S3। SSE-KMS ও অন্যগুলো ঐচ্ছিক।</td><td>SSE-KMS object পড়তে <code>kms:Decrypt</code> লাগে। <strong>S3 Bucket Keys</strong> KMS request-এর খরচ সর্বোচ্চ 99% পর্যন্ত কমাতে পারে।</td></tr><tr><td>DynamoDB</td><td>সব সময় চালু, default হিসেবে AWS owned key দিয়ে</td><td>key-র ধরন যেকোনো সময় বদলানো যায়</td></tr><tr><td>EBS</td><td>ঐচ্ছিক, অথবা Region-এর জন্য সেট করে রাখলে default হিসেবে চালু</td><td>বিদ্যমান volume সরাসরি encrypt করা যায় না। একটি snapshot তৈরি করুন, তারপর সেটি থেকে একটি encrypted volume বানান।</td></tr><tr><td>RDS</td><td>database তৈরির সময় বেছে নিতে হয়</td><td>বিদ্যমান database encrypt করতে তার snapshot encryption-সহ copy করে restore করুন</td></tr><tr><td>Secrets Manager</td><td>সব সময় চালু, default হিসেবে <code>aws/secretsmanager</code> দিয়ে</td><td>অন্য account থেকে secret access করতে customer managed key লাগে</td></tr><tr><td>CloudWatch Logs</td><td>সব সময় চালু। log group-এ একটি KMS key যোগ করা যায়।</td><td>key policy-তে CloudWatch Logs service-কে allow করতে হবে। শুধু নতুন ডেটায় key-টি ব্যবহৃত হয়।</td></tr><tr><td>Lambda</td><td>environment variable সব সময় encrypted থাকে</td><td>function-এর configuration যে পড়তে পারে, সে হয়তো এগুলো দেখতেও পারবে। তাই secret রাখুন Secrets Manager-এ।</td></tr></tbody></table></div>
+<h3>ACM ও TLS</h3>
+<p><strong>AWS Certificate Manager (ACM)</strong> TLS certificate দেয় এবং আপনার হয়ে সেগুলো renew করে।</p>
+<ul><li>CloudFront, load balancer ও API Gateway-এর মতো service-এ ব্যবহৃত public certificate-এর জন্য কোনো charge নেই।</li><li><strong>DNS validation</strong>-এ DNS record যত দিন থাকে, তত দিন renewal স্বয়ংক্রিয়ভাবে হয়। email validation-এ একজন মানুষকে পদক্ষেপ নিতে হয়।</li><li>public certificate-এর মেয়াদ এখন <strong>198 দিন</strong>। পুরোনো উপকরণে 13 মাস বলা হয়।</li><li>একটি certificate একটি Region-এর জন্যই। <strong>CloudFront-এর জন্য এটি <code>us-east-1</code>-এ থাকতে হবে।</strong> Application Load Balancer-এর ক্ষেত্রে certificate থাকতে হবে load balancer-এর নিজের Region-এ।</li><li>নিজের server-এ public certificate ব্যবহার করতে চাইলে একটি <strong>exportable</strong> certificate request করুন। অন্য public certificate export করা যায় না।</li></ul>
+<p><strong>TLS termination</strong> হলো সেই জায়গা, যেখানে HTTPS decrypt হয়:</p>
+<div class="scroll"><table><thead><tr><th>কোথায় শেষ হয়</th><th>এরপর কী হয়</th></tr></thead><tbody><tr><td>load balancer বা CloudFront-এ</td><td>traffic HTTP হিসেবে এগোতে পারে, অথবা আবার encrypt হতে পারে</td></tr><tr><td>অ্যাপ্লিকেশনে</td><td>পুরো পথেই traffic encrypted থাকে। &quot;end-to-end encryption&quot; প্রশ্নে এটিই চাওয়া হয়।</td></tr></tbody></table></div>
+<h3>Secrets Manager নাকি Parameter Store?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Secrets Manager</th><th>Parameter Store</th></tr></thead><tbody><tr><td>Automatic rotation</td><td>হ্যাঁ</td><td>না</td></tr><tr><td>Encryption</td><td>সব সময়</td><td><code>SecureString</code> type ব্যবহার করলে</td></tr><tr><td>খরচ</td><td>প্রতিটি secret ও API call-এর জন্য charge হয়</td><td>standard parameter-এর কোনো charge নেই</td></tr><tr><td>কিসের জন্য বেছে নেবেন</td><td>যেসব database password ও API key rotate করতেই হবে</td><td>configuration, এবং যেসব secret-এর rotation দরকার নেই</td></tr></tbody></table></div>
+<p>প্রতিটি call-এ নতুন করে না এনে secret cache করুন। Lambda-র ক্ষেত্রে <strong>AWS Parameters and Secrets Lambda Extension</strong> আপনার হয়ে কাজটি করে।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Encrypt a large file locally&quot;</td><td><code>GenerateDataKey</code></td></tr><tr><td>&quot;<code>AccessDenied</code> on <code>GetObject</code>, but the S3 policy is correct&quot;</td><td>key-র ওপর <code>kms:Decrypt</code></td></tr><tr><td>&quot;Too many KMS requests from S3&quot;</td><td>S3 Bucket Keys</td></tr><tr><td>&quot;Audit and control who uses the key&quot;</td><td>Customer managed key ও CloudTrail</td></tr><tr><td>&quot;Rotate credentials automatically&quot;</td><td>Secrets Manager</td></tr><tr><td>&quot;Certificate for CloudFront&quot;</td><td><code>us-east-1</code>-এ ACM</td></tr><tr><td>&quot;Encrypt an existing RDS database&quot;</td><td>Snapshot, encrypted copy, restore</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: বড় ফাইল <code>Encrypt</code>-এ পাঠানো।</strong> সীমা 4,096 byte।</li><li><strong>ফাঁদ: rotation পুরোনো ডেটা আবার encrypt করে।</strong> তা করে না, আর পুরোনো ডেটা পড়াও যায়।</li><li><strong>ফাঁদ: KMS key-র জন্য IAM policy সব সময়ই যথেষ্ট।</strong> key policy-তেও অনুমতি থাকতে হবে।</li><li><strong>ফাঁদ: plaintext data key ডেটার পাশে রেখে দেওয়া।</strong> শুধু encrypted key-টি সংরক্ষণ করুন।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p><strong>এই lab-এ সামান্য খরচ আছে।</strong> একটি customer managed key-র খরচ মাসে প্রায় US$1, আর একটি secret-এর মাসে প্রায় US$0.40। যতক্ষণ এগুলো থাকে, ততক্ষণের জন্যই charge হয়। delete হওয়ার অপেক্ষায় থাকা key-র জন্য কোনো charge নেই। আপনার Region-এর বর্তমান দাম দেখে নিন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a symmetric customer managed key with the alias alias/dva-app. Turn on automatic rotation."><span><code>alias/dva-app</code> alias দিয়ে একটি symmetric customer managed key তৈরি করুন। automatic rotation চালু করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create a bucket whose default encryption is SSE-KMS with that key, and turn on S3 Bucket Keys."><span>একটি bucket তৈরি করুন, যার default encryption হবে ওই key দিয়ে SSE-KMS। S3 Bucket Keys চালু করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Upload a file, then run aws s3api head-object and find the encryption type and key ARN."><span>একটি ফাইল upload করুন, তারপর <code>aws s3api head-object</code> চালিয়ে encryption-এর ধরন ও key ARN খুঁজে বের করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Store a made-up secret, encrypted with your key. Don&#x27;t use a real password:"><span>আপনার key দিয়ে encrypt করে একটি বানানো secret সংরক্ষণ করুন। আসল password ব্যবহার করবেন না:</span></label></li></ul>
+<pre><code>aws secretsmanager create-secret --name dva/app-secret \
+  --kms-key-id alias/dva-app \
+  --secret-string &#x27;{&quot;apiKey&quot;: &quot;example-only&quot;}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a function called dva-secret-reader. It should read the secret and return only its length:"><span><code>dva-secret-reader</code> নামে একটি function তৈরি করুন। এটি secret পড়বে, কিন্তু ফেরত দেবে শুধু তার দৈর্ঘ্য:</span></label></li></ul>
+<pre><code>import json
+import os
+
+import boto3
+
+client = boto3.client(&quot;secretsmanager&quot;)
+
+def handler(event, context):
+    value = client.get_secret_value(SecretId=os.environ[&quot;SECRET_ARN&quot;])[&quot;SecretString&quot;]
+    return {&quot;secretLength&quot;: len(json.loads(value)[&quot;apiKey&quot;])}    # Never log the secret itself.</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Give its role basic logging and only secretsmanager:GetSecretValue on the secret. Invoke it and read the error, which mentions KMS."><span>এর role-কে basic logging এবং ওই secret-এর ওপর <strong>শুধু</strong> <code>secretsmanager:GetSecretValue</code> দিন। function-টি invoke করে error পড়ুন, সেখানে KMS-এর উল্লেখ থাকবে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add the second statement below, using your own ARNs. Invoke it again."><span>নিজের ARN বসিয়ে নিচের দ্বিতীয় statement-টি যোগ করুন। আবার invoke করুন।</span></label></li></ul>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;secretsmanager:GetSecretValue&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:secretsmanager:ap-southeast-2:111122223333:secret:dva/app-secret-AbCdEf&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;kms:Decrypt&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: { &quot;kms:ViaService&quot;: &quot;secretsmanager.ap-southeast-2.amazonaws.com&quot; }
+      }
+    }
+  ]
+}</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a second secret and check that the function can&#x27;t read it."><span>দ্বিতীয় একটি secret তৈরি করুন এবং function যে সেটি পড়তে পারে না, তা যাচাই করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up: delete the function, its role and log group, both secrets, and the bucket with its files. Then schedule the key for deletion with a 7-day waiting period, checking first that nothing else uses it."><span>পরিষ্কার করুন: function, তার role ও log group, দুটি secret, এবং ফাইলসহ bucket delete করুন। এরপর 7 দিনের waiting period দিয়ে key-টি delete হওয়ার জন্য schedule করুন, তবে <strong>আগে দেখে নিন অন্য কিছু এটি ব্যবহার করছে কি না</strong>।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Encrypt</code> সর্বোচ্চ কত বড় plaintext নেয়?</span><span class="back">symmetric key দিয়ে 4,096 byte।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>GenerateDataKey</code> কী ফেরত দেয়?</span><span class="back">একটি plaintext data key এবং তার একটি encrypted কপি।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">envelope encryption-এ ডেটার সঙ্গে কী সংরক্ষণ করেন?</span><span class="back">encrypted data key।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">key rotation কি আগের ডেটা আবার encrypt করে?</span><span class="back">না। সেই ডেটা decrypt করার জন্য KMS পুরোনো key material রেখে দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">KMS key delete করার waiting period কত?</span><span class="back">7 থেকে 30 দিন, default 30 দিন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">KMS key-র ক্ষেত্রে IAM policy কখন কাজ করে?</span><span class="back">যখন key policy account-কে IAM policy ব্যবহার করতে দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">grant কিসের জন্য?</span><span class="back">একটি key সাময়িক ও নির্দিষ্টভাবে ব্যবহারের জন্য, প্রায়ই AWS service-এর মাধ্যমে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3 Bucket Keys কী কমায়?</span><span class="back">KMS-এ যাওয়া request, আর তাতে তার খরচও।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">বিদ্যমান RDS database কীভাবে encrypt করবেন?</span><span class="back">তার snapshot encryption-সহ copy করুন, তারপর restore করুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CloudFront-এর certificate কোথায় থাকতে হবে?</span><span class="back"><code>us-east-1</code>-এর ACM-এ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">encryption context কি গোপন?</span><span class="back">না। এটি CloudTrail-এ plain text হিসেবে দেখা যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন ধরনের key cross-account ব্যবহার করা যায়?</span><span class="back">customer managed key।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি Lambda function-এর role-এ একটি IAM policy আছে, যা একই account-এর একটি customer managed key-র ওপর <code>kms:Decrypt</code> allow করে। তবুও call-গুলো <code>AccessDeniedException</code> দিয়ে ব্যর্থ হচ্ছে। একজন administrator সম্প্রতি default key policy-টি বদলে অন্য policy বসিয়েছেন।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) কারণ কোনটি?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Lambda function customer managed key ব্যবহার করতে পারে না</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. key policy এখন আর account-কে IAM policy ব্যবহার করতে দেয় না</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. automatic rotation key-টির ARN বদলে দিয়েছে</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. প্রতিটি request-এ function-এর একটি grant token দরকার</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>key policy account-কে IAM policy ব্যবহার করতে দিলে তবেই KMS key-র ক্ষেত্রে IAM policy কার্যকর হয়, আর default policy সেই অনুমতি দেয়। ওই statement না থাকলে key policy-তে role-টিকে সরাসরি allow করতে হবে। Lambda customer managed key ব্যবহার করতে পারে। rotation-এ ARN একই থাকে। grant token লাগে শুধু তখনই, যখন নতুন grant সব জায়গায় কার্যকর হওয়ার আগেই সেটি ব্যবহার করতে হয়।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি অ্যাপ্লিকেশন SSE-KMS দিয়ে encrypt করা লাখ লাখ ছোট S3 object পড়ে। KMS request-এর charge এখন storage-এর খরচের চেয়ে বেশি। কোম্পানিকে তার customer managed key ব্যবহার করে যেতেই হবে।</p>
+<p>developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. bucket-এর জন্য S3 Bucket Keys চালু করা এবং আগের object-গুলো আবার encrypt করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. bucket-এর default encryption বদলে SSE-S3 করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. KMS key-র জন্য automatic rotation চালু করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. প্রতিটি object prefix-এর জন্য আলাদা KMS key তৈরি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>bucket-level key থাকলে S3 অনেক কম বার KMS-কে call করে। setting-টি নতুন object-এর জন্য প্রযোজ্য, তাই আগের object-গুলোকে এই সুবিধা পেতে হলে সেগুলো নিজেদের ওপরই copy করতে হবে। SSE-S3 কোম্পানির key ব্যবহার করে না। request-এর সংখ্যার ওপর rotation-এর কোনো প্রভাব নেই। key বাড়ালে request কমবে না, উল্টো মাসিক charge বাড়বে।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>বিদ্যমান একটি Amazon RDS for PostgreSQL database encrypted নয়। নতুন একটি নীতিমালা অনুযায়ী KMS key দিয়ে encryption at rest বাধ্যতামূলক।</p>
+<p>developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. চলমান database-টি modify করে encryption চালু করা</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. database-এর security group-এ একটি KMS key policy যুক্ত করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. database-এর সব connection-এ TLS বাধ্যতামূলক করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. encryption চালু করে একটি snapshot copy করা, তারপর সেই copy থেকে restore করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>encryption বেছে নেওয়া হয় database তৈরির সময়। তাই বিদ্যমান database encrypt করতে হলে তার snapshot-এর একটি encrypted copy থেকে restore করতে হয়। এরপর অ্যাপ্লিকেশন নতুন endpoint ব্যবহার করে। চলমান database modify করে encryption চালু করা যায় না। security group network access নিয়ন্ত্রণ করে, এর কোনো key policy নেই। TLS ডেটাকে in transit সুরক্ষা দেয়, at rest নয়।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একজন developer একটি custom domain-এর জন্য <code>ap-southeast-2</code>-এ একটি ACM certificate request করেন। Amazon CloudFront distribution configure করার সময় তালিকায় certificate-টি দেখা যায় না।</p>
+<p>developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. certificate-টি export করে S3 origin-এ upload করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. certificate-টির automatic renewal-এর জন্য অপেক্ষা করা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. <code>us-east-1</code>-এ আবার certificate-টি request করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. distribution-টি <code>ap-southeast-2</code>-তে সরিয়ে নেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CloudFront শুধু US East (N. Virginia)-এর ACM certificate ব্যবহার করে। S3 bucket TLS certificate রাখে না। renewal-এ certificate-এর Region বদলায় না। CloudFront একটি global service, তাই distribution-কে কোনো Region-এ সরানো যায় না।</p></div></section><section class="question" data-answer="B,E"><h3>প্রশ্ন 5</h3><p>একটি Lambda function-কে একটি secret পড়তে হবে, যা একটি customer managed KMS key দিয়ে encrypt করা।</p>
+<p>এর execution role-এ কোন permission-গুলো থাকা উচিত? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. সব secret-এর ওপর <code>secretsmanager:*</code></span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. ওই secret-এর ARN-এর ওপর <code>secretsmanager:GetSecretValue</code></span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. সব key-র ওপর <code>kms:CreateGrant</code></span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. ওই key-র ARN-এর ওপর <code>kms:Encrypt</code></span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. ওই key-র ARN-এর ওপর <code>kms:Decrypt</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>secret পড়তে দুটি permission লাগে: এর value নেওয়ার এবং এর key দিয়ে সেটি decrypt করার। সব secret-এর ওপর Secrets Manager-এর সব action দেওয়া প্রয়োজনের চেয়ে অনেক বেশি। grant তৈরি করতে দিলে function অন্যদেরও key-র access দিতে পারত। পড়ার কাজে <code>kms:Encrypt</code> কোনো সাহায্য করে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html">AWS KMS concepts</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/APIReference/API_Encrypt.html">KMS Encrypt API</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">Rotating KMS keys</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html">Deleting KMS keys</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/grants.html">KMS grants</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html">S3 Bucket Keys</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/EncryptionAtRest.html">DynamoDB encryption at rest</a></li><li><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html">EBS encryption</a></li><li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html">RDS encryption</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html">Encrypting CloudWatch Logs</a></li><li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/security-encryption.html">Secrets Manager encryption</a></li><li><a href="https://docs.aws.amazon.com/acm/latest/userguide/acm-certificate-characteristics.html">ACM certificate characteristics</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>key policy account-কে IAM policy ব্যবহার করতে দিলে তবেই KMS key-র ক্ষেত্রে IAM policy কার্যকর হয়, আর default policy সেই অনুমতি দেয়। ওই statement না থাকলে key policy-তে role-টিকে সরাসরি allow করতে হবে। Lambda customer managed key ব্যবহার করতে পারে। rotation-এ ARN একই থাকে। grant token লাগে শুধু তখনই, যখন নতুন grant সব জায়গায় কার্যকর হওয়ার আগেই সেটি ব্যবহার করতে হয়।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>bucket-level key থাকলে S3 অনেক কম বার KMS-কে call করে। setting-টি নতুন object-এর জন্য প্রযোজ্য, তাই আগের object-গুলোকে এই সুবিধা পেতে হলে সেগুলো নিজেদের ওপরই copy করতে হবে। SSE-S3 কোম্পানির key ব্যবহার করে না। request-এর সংখ্যার ওপর rotation-এর কোনো প্রভাব নেই। key বাড়ালে request কমবে না, উল্টো মাসিক charge বাড়বে।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>encryption বেছে নেওয়া হয় database তৈরির সময়। তাই বিদ্যমান database encrypt করতে হলে তার snapshot-এর একটি encrypted copy থেকে restore করতে হয়। এরপর অ্যাপ্লিকেশন নতুন endpoint ব্যবহার করে। চলমান database modify করে encryption চালু করা যায় না। security group network access নিয়ন্ত্রণ করে, এর কোনো key policy নেই। TLS ডেটাকে in transit সুরক্ষা দেয়, at rest নয়।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>CloudFront শুধু US East (N. Virginia)-এর ACM certificate ব্যবহার করে। S3 bucket TLS certificate রাখে না। renewal-এ certificate-এর Region বদলায় না। CloudFront একটি global service, তাই distribution-কে কোনো Region-এ সরানো যায় না।</p></div><div class="key"><h3>প্রশ্ন 5: B, E</h3><p>secret পড়তে দুটি permission লাগে: এর value নেওয়ার এবং এর key দিয়ে সেটি decrypt করার। সব secret-এর ওপর Secrets Manager-এর সব action দেওয়া প্রয়োজনের চেয়ে অনেক বেশি। grant তৈরি করতে দিলে function অন্যদেরও key-র access দিতে পারত। পড়ার কাজে <code>kms:Encrypt</code> কোনো সাহায্য করে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>

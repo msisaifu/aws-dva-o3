@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 9: Cognito, API authorisation and secure access</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+</style>
+</head>
+<body data-lesson="manus/day-09">
+<header><a href="../index.html#manus">All lessons</a><a href="day-09.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-09.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-09.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 9: Cognito, API authorisation and secure access</h1>
+<p><strong>Domain:</strong> Security (26%)</p>
+<p>Yesterday was about identities inside AWS. Today is about your application&#x27;s users: how they sign in, how an API checks them, and how they reach private files without AWS accounts of their own.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between a Cognito user pool and an identity pool</span></label></li><li class="task"><label><input type="checkbox"><span>Choose the right authoriser for an API</span></label></li><li class="task"><label><input type="checkbox"><span>Compare S3 presigned URLs with CloudFront signed URLs and cookies</span></label></li><li class="task"><label><input type="checkbox"><span>Say what AWS WAF can and can&#x27;t protect</span></label></li><li class="task"><label><input type="checkbox"><span>Name the identity that is authorised at each step of a request</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>User pool or identity pool?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>User pool</th><th>Identity pool</th></tr></thead><tbody><tr><td>Question it answers</td><td><strong>Who are you?</strong> (authentication)</td><td><strong>Which AWS resources may you use?</strong> (authorisation)</td></tr><tr><td>Gives the app</td><td>Tokens (JWTs)</td><td>Temporary AWS credentials</td></tr><tr><td>Features</td><td>Sign-up, sign-in, MFA, password reset, groups, social and SAML sign-in</td><td>Roles for signed-in users and guests</td></tr><tr><td>Choose it when</td><td>Users sign in to your application or API</td><td>The app calls AWS services directly, such as S3</td></tr></tbody></table></div>
+<p>They are often used together:</p>
+<div class="flow"><div class="flow-row"><div>The user signs in to the <strong>user pool</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The app receives JWTs</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Call your own API: send a token to <strong>API Gateway</strong></div><div>Call AWS directly: exchange the ID token at the <strong>identity pool</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The authoriser checks the token</div><div>STS returns temporary credentials for an IAM role</div></div></div>
+<h3>Tokens from a user pool</h3>
+<div class="scroll"><table><thead><tr><th>Token</th><th>Contains</th><th>Use it for</th><th>Lasts</th></tr></thead><tbody><tr><td>ID token</td><td>Who the user is: name, email, groups</td><td>Your app, and identity pools</td><td>1 hour by default</td></tr><tr><td>Access token</td><td>What the user may do: scopes and groups</td><td>Authorising API calls</td><td>1 hour by default</td></tr><tr><td>Refresh token</td><td>Nothing for your app to read</td><td>Getting new ID and access tokens</td><td>30 days by default, from 60 minutes to 10 years</td></tr></tbody></table></div>
+<ul><li>A JWT is <strong>signed, not encrypted</strong>. Anyone who holds one can read it, so don&#x27;t put secrets in it.</li><li>If you check a token yourself, verify its signature, expiry, issuer, audience or client ID, and <code>token_use</code>.</li><li><strong>Lambda triggers</strong> customise the flow. For example, use pre sign-up to check a user, and pre token generation to change the claims.</li><li>For web and mobile apps, use the <strong>authorisation code flow with PKCE</strong>. A public client can&#x27;t keep a client secret.</li></ul>
+<h3>Choosing an API authoriser</h3>
+<div class="scroll"><table><thead><tr><th>Authoriser</th><th>API types</th><th>How the caller proves identity</th><th>Choose it when</th></tr></thead><tbody><tr><td>IAM</td><td>REST, HTTP, WebSocket</td><td>Signs the request with SigV4</td><td>Callers have AWS credentials</td></tr><tr><td>Cognito user pool</td><td>REST</td><td>Sends a user pool token</td><td>Your users are in Cognito</td></tr><tr><td>JWT</td><td>HTTP</td><td>Sends a JWT from any OIDC provider, including Cognito</td><td>You want simple token checks on an HTTP API</td></tr><tr><td>Lambda</td><td>REST, HTTP, WebSocket</td><td>Anything your code can check</td><td>You need custom logic or another token format</td></tr></tbody></table></div>
+<p><strong>Lambda authorisers:</strong></p>
+<ul><li>A <strong>token</strong> authoriser receives one header. A <strong>request</strong> authoriser can also use other headers, query strings and more.</li><li>For a REST API, it returns an <strong>IAM policy</strong>. For an HTTP API, it can return a simple <code>isAuthorized</code> value instead.</li><li>Results can be <strong>cached</strong>: for 300 seconds by default on REST APIs, and up to 3,600. If the policy covers only one path, a cached result can wrongly deny the next path.</li><li>The optional <strong>context</strong> passes values, such as a tenant ID, to your backend.</li></ul>
+<blockquote>With a Cognito authoriser on a REST API, set scopes on the method to accept <strong>access</strong> tokens. Without scopes, API Gateway expects an <strong>ID</strong> token.</blockquote>
+<div class="scroll"><table><thead><tr><th>Response</th><th>Usually means</th></tr></thead><tbody><tr><td>401</td><td>The token is missing, expired or invalid</td></tr><tr><td>403</td><td>The caller is known but not allowed</td></tr></tbody></table></div>
+<p>The authoriser checks that the caller may use the API. <strong>Your code must still check that the data belongs to them.</strong> Take the user ID from the verified claims, never from the request body:</p>
+<pre><code>def handler(event, context):
+    claims = event[&quot;requestContext&quot;][&quot;authorizer&quot;][&quot;claims&quot;]    # REST API with Cognito
+    user_id = claims[&quot;sub&quot;]</code></pre>
+<h3>Private files: S3 or CloudFront?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>S3 presigned URL</th><th>CloudFront signed URL</th><th>CloudFront signed cookies</th></tr></thead><tbody><tr><td>Gives access to</td><td>One object and one operation</td><td>One file, or a path pattern</td><td>Many files at once</td></tr><tr><td>Signed with</td><td>AWS credentials</td><td>A private key from a trusted key group</td><td>A private key from a trusted key group</td></tr><tr><td>Can limit</td><td>Expiry</td><td>Expiry, start time and IP range</td><td>Expiry, start time and IP range</td></tr><tr><td>Choose it for</td><td>Simple uploads and downloads</td><td>Fast global delivery of single files</td><td>Streaming video or a members&#x27; area</td></tr></tbody></table></div>
+<p>When you use CloudFront for private files, keep the bucket private and allow only the distribution, using <strong>origin access control (OAC)</strong>. Otherwise, users could go around CloudFront. OAC replaces the older origin access identity (OAI).</p>
+<p>A presigned URL stops working when the credentials that signed it expire, so a URL signed by a Lambda function can end sooner than you set.</p>
+<h3>AWS WAF</h3>
+<p>AWS WAF filters <strong>HTTP requests</strong> before they reach your application. You attach a <strong>web ACL</strong>, which the console now calls a protection pack, containing rules.</p>
+<div class="scroll"><table><thead><tr><th>Rule</th><th>Protects against</th></tr></thead><tbody><tr><td>Managed rule groups</td><td>Common attacks, including SQL injection and cross-site scripting</td></tr><tr><td>Rate-based rule</td><td>Too many requests from one source</td></tr><tr><td>IP set or geographic match</td><td>Unwanted addresses or countries</td></tr></tbody></table></div>
+<ul><li>It protects CloudFront, Application Load Balancers, API Gateway <strong>REST</strong> APIs, AppSync and Cognito user pools, among others.</li><li>It <strong>doesn&#x27;t attach to an HTTP API</strong>. Put CloudFront in front, or use a REST API.</li><li>For CloudFront, the web ACL must be created in <code>us-east-1</code>.</li><li>Start new rules in <strong>Count</strong> mode to see what they would block.</li></ul>
+<div class="scroll"><table><thead><tr><th>Service</th><th>Protects against</th></tr></thead><tbody><tr><td>AWS WAF</td><td>Harmful web requests</td></tr><tr><td>AWS Shield</td><td>Denial-of-service (DDoS) attacks. The Standard level is free and automatic.</td></tr><tr><td>Security groups</td><td>Unwanted network connections by port and source. They can&#x27;t read a request.</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Sign-up and sign-in&quot;</td><td>User pool</td></tr><tr><td>&quot;Temporary AWS credentials for app users&quot; or &quot;guest access&quot;</td><td>Identity pool</td></tr><tr><td>&quot;Validate a token from a third party with custom rules&quot;</td><td>Lambda authoriser</td></tr><tr><td>&quot;Block SQL injection&quot; or &quot;limit requests by IP address&quot;</td><td>AWS WAF</td></tr><tr><td>&quot;Give subscribers access to many files&quot;</td><td>CloudFront signed cookies</td></tr><tr><td>&quot;Users must not bypass CloudFront&quot;</td><td>OAC and a private bucket</td></tr><tr><td>&quot;Reduce calls to the Lambda authoriser&quot;</td><td>Authoriser caching</td></tr></tbody></table></div>
+<ul><li><strong>Trap: a user pool gives AWS credentials.</strong> That is the identity pool&#x27;s job.</li><li><strong>Trap: an API key secures an API.</strong> It identifies a client for usage limits.</li><li><strong>Trap: a valid token means that the user owns the data.</strong> Check ownership in your code.</li><li><strong>Trap: WAF replaces authorisation.</strong> It filters traffic and doesn&#x27;t know your users.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You will protect the Day 7 API. If you didn&#x27;t keep it, use any REST API with a Lambda function. A test user pool this small should be free, but check current pricing. This lab doesn&#x27;t create a WAF web ACL, because those have a monthly charge.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Create a user pool with email sign-in, and an app client <strong>without</strong> a secret that allows <code>ALLOW_USER_PASSWORD_AUTH</code>. That flow is for this test only.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a user and set a permanent password with <code>aws cognito-idp admin-set-user-password --permanent</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a Cognito authoriser to <code>POST /notes</code> and deploy the API. Leave <code>GET /notes</code> open for now.</span></label></li><li class="task"><label><input type="checkbox"><span>Call <code>POST /notes</code> without a token. You should get 401.</span></label></li><li class="task"><label><input type="checkbox"><span>Get an ID token, then call the API with it:</span></label></li></ul>
+<pre><code>TOKEN=$(aws cognito-idp initiate-auth --auth-flow USER_PASSWORD_AUTH \
+  --client-id &quot;$CLIENT_ID&quot; \
+  --auth-parameters USERNAME=&quot;$EMAIL&quot;,PASSWORD=&quot;$PASSWORD&quot; \
+  --query AuthenticationResult.IdToken --output text)
+
+curl -i -X POST &quot;$API_URL/notes&quot; -H &quot;Authorization: $TOKEN&quot; -d &#x27;{&quot;text&quot;: &quot;Signed in&quot;}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Change the function to use the <code>sub</code> claim as <code>userId</code>, then protect <code>GET /notes</code> as well.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a second user. Check that each user sees only their own notes.</span></label></li><li class="task"><label><input type="checkbox"><span>Create a 60-second presigned URL for an attachment with <code>aws s3 presign --expires-in 60</code>. Open it, wait, then try again.</span></label></li><li class="task"><label><input type="checkbox"><span>Copy this table into your notes and fill in the last column for your project:</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th>Step</th><th>Identity being checked</th><th>Checked by</th><th>Your resource</th></tr></thead><tbody><tr><td>Sign in</td><td>The user&#x27;s email and password</td><td>User pool</td><td></td></tr><tr><td>Call the API</td><td>The user&#x27;s ID token</td><td>API Gateway authoriser</td><td></td></tr><tr><td>Invoke the function</td><td>API Gateway</td><td>The function&#x27;s resource-based policy</td><td></td></tr><tr><td>Write to DynamoDB</td><td>The function&#x27;s execution role</td><td>IAM</td><td></td></tr><tr><td>Upload to S3</td><td>The role that signed the URL</td><td>S3 and IAM</td><td></td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>Clean up: delete the user pool. Keep the rest for Day 10, or delete it using the Day 7 list.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a user pool give your app?</span><span class="back">Tokens (JWTs) that prove who the user is.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an identity pool give your app?</span><span class="back">Temporary AWS credentials.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which token gets new tokens?</span><span class="back">The refresh token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Is a JWT encrypted?</span><span class="back">No. It is signed, so it can be read but not changed unnoticed.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which API type has a built-in JWT authoriser?</span><span class="back">HTTP APIs.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a REST API&#x27;s Lambda authoriser return?</span><span class="back">An IAM policy and a principal ID, with optional context.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where should your code get the user&#x27;s ID?</span><span class="back">From the verified token claims, never from the request body.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When do you choose signed cookies over a signed URL?</span><span class="back">When users need access to many files.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does OAC do?</span><span class="back">It lets only your CloudFront distribution read a private S3 bucket.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Can AWS WAF attach to an HTTP API?</span><span class="back">No. It supports REST APIs, or you can put CloudFront in front.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where must a WAF web ACL for CloudFront be created?</span><span class="back">In <code>us-east-1</code>.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A company&#x27;s partners send requests to an API Gateway REST API with a token in the partner&#x27;s own format. A company service must check each token, and the number of checks should be kept low.</p>
+<p>Which solution should the developer use?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. A Cognito user pool authoriser with scopes</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. A Lambda authoriser with caching turned on</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. IAM authorisation with one shared access key</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. An API key and usage plan for each partner</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Only a Lambda authoriser can run custom logic to check an unusual token, and caching reuses the result for later requests. A Cognito authoriser accepts tokens from its user pool. A shared access key is a long-term credential and doesn&#x27;t check the token. API keys identify clients for usage limits and don&#x27;t prove identity.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>A training site streams video through Amazon CloudFront. Each video is made of hundreds of small files. Only signed-in members may watch, and the file addresses must not change.</p>
+<p>What should the developer use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. An S3 presigned URL for each video file</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A CloudFront signed URL for each video file</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A public S3 bucket with file names that are hard to guess</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. CloudFront signed cookies</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Signed cookies give access to many files without changing their addresses. Signed and presigned URLs add a signature to each address, so the address of every file would change, and S3 presigned URLs would also go around CloudFront. A hidden name isn&#x27;t access control, because anyone with the link can use it.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>An API uses a Cognito authoriser. The Lambda function reads <code>userId</code> from the request body and returns that user&#x27;s orders. A tester signs in and sees another customer&#x27;s orders by changing the value.</p>
+<p>What should the developer change?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Read the user ID from the token claims that the authoriser verified</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Shorten the lifetime of the user pool&#x27;s access tokens</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Attach an AWS WAF web ACL to the API&#x27;s stage</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Encrypt the <code>userId</code> value in the request body with AWS KMS</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The token is valid, so the authoriser lets the request through. The flaw is trusting an ID that the caller controls. The claims can&#x27;t be changed without breaking the signature. Shorter tokens would still allow it. WAF looks for harmful request patterns, and this request looks normal. Encryption doesn&#x27;t prove which user sent the value.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>An API Gateway REST API is receiving thousands of requests a minute from a few IP addresses, along with attempts at SQL injection.</p>
+<p>Which solution has the LEAST operational overhead?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Add rules to the Lambda function&#x27;s security group</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Write a Lambda authoriser that counts requests from each address</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Attach a web ACL with a rate-based rule and a managed rule group</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Move the API to a private endpoint inside a VPC</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>AWS WAF handles both problems with rules that need no code: rate-based rules limit each address, and managed rule groups detect SQL injection. API Gateway doesn&#x27;t connect through the function&#x27;s security group, and security groups can&#x27;t inspect requests. Counting in an authoriser means building and storing the counts. A private endpoint would block all of the API&#x27;s public users.</p></div></section><section class="question" data-answer="C,D"><h3>Question 5</h3><p>A photo app lets people browse public images in Amazon S3 before they sign in. After signing in, they can also upload to their own folder. The app calls S3 directly.</p>
+<p>Which steps should the developer take? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Store an IAM user&#x27;s access keys in the app</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Make the whole bucket public for reading and writing</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Set up an identity pool with a guest role that can read the public images</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Use a signed-in role with a policy variable that limits uploads to the user&#x27;s folder</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Send the user pool&#x27;s refresh token to Amazon S3</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>An identity pool gives temporary credentials to guests and signed-in users through separate roles, and a policy variable limits each user to their own folder. Keys inside an app can be extracted. A bucket that anyone can write to is open to abuse. S3 needs requests signed with AWS credentials and doesn&#x27;t accept a refresh token.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-with-identity-providers.html">Cognito user pool tokens</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html">Cognito refresh tokens</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-identity.html">Cognito identity pools</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-integrate-with-cognito.html">Cognito authorisers for REST APIs</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html">Lambda authorisers for REST APIs</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html">JWT authorisers for HTTP APIs</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-choosing-signed-urls-cookies.html">CloudFront signed URLs or signed cookies</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html">Restricting access to an S3 origin</a></li><li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html">Resources that AWS WAF protects</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>Only a Lambda authoriser can run custom logic to check an unusual token, and caching reuses the result for later requests. A Cognito authoriser accepts tokens from its user pool. A shared access key is a long-term credential and doesn&#x27;t check the token. API keys identify clients for usage limits and don&#x27;t prove identity.</p></div><div class="key"><h3>Question 2: D</h3><p>Signed cookies give access to many files without changing their addresses. Signed and presigned URLs add a signature to each address, so the address of every file would change, and S3 presigned URLs would also go around CloudFront. A hidden name isn&#x27;t access control, because anyone with the link can use it.</p></div><div class="key"><h3>Question 3: A</h3><p>The token is valid, so the authoriser lets the request through. The flaw is trusting an ID that the caller controls. The claims can&#x27;t be changed without breaking the signature. Shorter tokens would still allow it. WAF looks for harmful request patterns, and this request looks normal. Encryption doesn&#x27;t prove which user sent the value.</p></div><div class="key"><h3>Question 4: C</h3><p>AWS WAF handles both problems with rules that need no code: rate-based rules limit each address, and managed rule groups detect SQL injection. API Gateway doesn&#x27;t connect through the function&#x27;s security group, and security groups can&#x27;t inspect requests. Counting in an authoriser means building and storing the counts. A private endpoint would block all of the API&#x27;s public users.</p></div><div class="key"><h3>Question 5: C, D</h3><p>An identity pool gives temporary credentials to guests and signed-in users through separate roles, and a policy variable limits each user to their own folder. Keys inside an app can be extracted. A bucket that anyone can write to is open to abuse. S3 needs requests signed with AWS credentials and doesn&#x27;t accept a refresh token.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script>
+</body>
+</html>
