@@ -24,7 +24,13 @@ REQUIRED_LAB = ["Objectives", "Clean up", "Flashcards", "Sources"]
 # Lessons that have a full lab get a link to it in the header.
 # Every lab is written in these three languages, in this order.
 CODE = {"python": "Python", "node": "Node.js", "rust": "Rust"}
-LABS = {"gemini/day-03": "lambda", "manus/day-03": "lambda", "gemini/day-04": "api-gateway", "manus/day-04": "api-gateway"}
+LABS = {
+    "gemini/day-01-02": ["iam"], "manus/day-01": ["iam"], "manus/day-08": ["iam"], "manus/day-09": ["cognito"], "manus/day-10": ["encryption"],
+    "gemini/day-03": ["lambda"], "manus/day-03": ["lambda"],
+    "gemini/day-04": ["api-gateway", "cognito"], "manus/day-04": ["api-gateway"],
+    "gemini/day-05-06": ["dynamodb", "s3"], "manus/day-05": ["dynamodb"], "manus/day-06": ["s3", "messaging"], "gemini/day-08-09": ["messaging"], "gemini/day-10-11": ["containers"],
+}
+LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging"}   # shown when a lesson has more than one lab
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
@@ -322,8 +328,9 @@ def render(path, track, lesson, english=None):
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
     kind = text["lab"] if track == "labs" else f'{track.capitalize()} {text["track"]}'
-    lab = LABS.get(f"{track}/{base}")
-    lab_link = f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}</a>' if lab else ""
+    labs = LABS.get(f"{track}/{base}", [])
+    lab_link = "".join(f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}{f": {LAB_NAMES[lab]}" if len(labs) > 1 else ""}</a>'
+                       for lab in labs)
     lab_script = f'<script>{(STUDY / "lab.js").read_text(encoding="utf-8")}</script>' if track == "labs" else ""
     main = f"""{markdown(lesson["intro"])}
 {"".join(content)}"""

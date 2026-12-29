@@ -1,6 +1,6 @@
 # Containers: Docker, ECR and ECS
 
-**Sources:** gemini/day-10-11.md
+**Sources:** labs/containers.md, gemini/day-10-11.md
 
 ## From your laptop to AWS
 

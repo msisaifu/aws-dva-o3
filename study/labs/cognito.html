@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cognito lab: from zero to advanced</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="labs/cognito">
+<header><a href="../index.html#labs">All lessons</a><a href="cognito.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="cognito.html" lang="en" data-lang="en" aria-current="true">English</a><a href="cognito.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Level 0: Get ready</a></li><li><a href="#s2">Level 1: Sign up and sign in</a></li><li><a href="#s3">Level 2: Look inside the tokens</a></li><li><a href="#s4">Level 3: An API that checks tokens</a></li><li><a href="#s5">Level 4: A valid token isn&#x27;t enough</a></li><li><a href="#s6">Level 5: Groups and scopes</a></li><li><a href="#s7">Level 6: Your own rules at sign-up</a></li><li><a href="#s8">Level 7: AWS credentials for users</a></li><li><a href="#s9">Level 8: Sign out, and choose the right tool</a></li><li><a href="#s10">Level 9: Rebuild it with AWS SAM</a></li><li><a href="#s11">When something goes wrong</a></li><li><a href="#s12">Clean up</a></li><li><a href="#s13">Flashcards</a></li><li><a href="#s14">Practice questions</a></li><li><a href="#s15">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Hands-on lab</p><h1>Cognito lab: from zero to advanced</h1>
+<div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Security, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>In this lab you add sign-up and sign-in to a small notes service. Ana and Ben each see only their own notes, an administrator sees them all, and strangers see nothing. You start with a user pool, look inside its tokens, and let API Gateway check them. Then you run your own code during sign-up, and give users temporary AWS credentials for their own files. The code comes in <strong>Python, Node.js and Rust</strong>: choose the one you like.</p>
+<div class="flow"><div class="flow-row"><div><strong>Levels 1 to 2:</strong> users, sign-in, and what is inside a token</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 3 to 5:</strong> an API that checks tokens, owners and groups</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Level 6:</strong> your own rules at sign-up</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 7 to 9:</strong> AWS credentials for users, signing out, and AWS SAM</div></div></div>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Create a user pool and an app client, and sign users up and in</span></label></li><li class="task"><label><input type="checkbox"><span>Tell the ID, access and refresh tokens apart, and know what each is for</span></label></li><li class="task"><label><input type="checkbox"><span>Protect an HTTP API with a JWT authoriser</span></label></li><li class="task"><label><input type="checkbox"><span>Take the user&#x27;s identity from verified claims, never from the request</span></label></li><li class="task"><label><input type="checkbox"><span>Use groups and scopes to limit what a user may do</span></label></li><li class="task"><label><input type="checkbox"><span>Run a Lambda trigger during sign-up</span></label></li><li class="task"><label><input type="checkbox"><span>Exchange a token for temporary AWS credentials with an identity pool</span></label></li><li class="task"><label><input type="checkbox"><span>Explain what signing out does, and what it doesn&#x27;t</span></label></li></ul></section><section id="s1" class="part"><h2>Level 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that may manage Cognito, Lambda, API Gateway, DynamoDB, S3, IAM roles and logs. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>curl</code>, <code>zip</code>, <code>openssl</code>, and a terminal running bash or zsh. On Windows, use WSL.</li><li>For Level 9 only, the <a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html">AWS SAM CLI</a></li></ul>
+<blockquote><strong>Choose your language</strong> with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.</blockquote>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Nothing else to install. The Lambda runtime already includes <code>boto3</code>, the AWS SDK for Python.</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Nothing else to install. The Lambda runtime already includes version 3 of the AWS SDK for JavaScript.</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Install <a href="https://www.rust-lang.org/tools/install">Rust</a> and <a href="https://www.cargo-lambda.info/guide/installation.html">Cargo Lambda</a>. Check both with <code>cargo lambda --version</code>.</p></div>
+<blockquote><strong>Cost:</strong> close to zero. Cognito is free for the first 10,000 monthly active users who sign in directly, on the Lite and Essentials plans. A new user pool uses Essentials. The Plus plan has no free tier, so don&#x27;t choose it here. The other services see only a few requests.</blockquote>
+<h3>Step 0.1: Make a folder and a settings file</h3>
+<pre><code>mkdir -p ~/dva-cognito-lab
+cd ~/dva-cognito-lab</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=python3.13</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=nodejs24.x</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=provided.al2023</code></pre></div>
+<p>The test users share one random password, which stays in this folder:</p>
+<pre><code>umask 077
+echo &quot;export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9&quot; &gt;&gt; lab.env
+echo &quot;export BUCKET=dva-lab-files-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
+source lab.env
+aws sts get-caller-identity</code></pre>
+<p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
+<blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-cognito-lab</code> and then <code>source lab.env</code>.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: Sign up and sign in</h2><p><strong>Goal:</strong> create a user pool, and get the first user into it.</p>
+<p>A <strong>user pool</strong> is a directory of users that also signs them in. An <strong>app client</strong> is one application&#x27;s connection to it, with its own rules about how users may sign in.</p>
+<h3>Step 1.1: Create the pool and the client</h3>
+<pre><code>POOL_ID=$(aws cognito-idp create-user-pool --pool-name dva-lab-users \
+  --username-attributes email --query UserPool.Id --output text)
+echo &quot;export POOL_ID=$POOL_ID&quot; &gt;&gt; lab.env
+CLIENT_ID=$(aws cognito-idp create-user-pool-client --user-pool-id &quot;$POOL_ID&quot; \
+  --client-name dva-lab-app --no-generate-secret \
+  --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH \
+  --prevent-user-existence-errors ENABLED \
+  --query UserPoolClient.ClientId --output text)
+echo &quot;export CLIENT_ID=$CLIENT_ID&quot; &gt;&gt; lab.env
+source lab.env
+echo &quot;$POOL_ID $CLIENT_ID&quot;</code></pre>
+<ul><li><strong>No secret:</strong> this client stands for a web or mobile app, which can&#x27;t hide one. A server can have a client with a secret.</li><li><strong><code>ALLOW_USER_PASSWORD_AUTH</code></strong> lets us sign in from the terminal. It sends the password to Cognito over HTTPS. Real apps use managed login with the <strong>authorisation code flow and PKCE</strong>, or SRP, which never sends the password.</li><li><strong><code>prevent-user-existence-errors</code></strong> gives strangers the same answer for a wrong password and for an unknown user.</li></ul>
+<h3>Step 1.2: Sign Ana up</h3>
+<pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username ana@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
+aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; --auth-flow USER_PASSWORD_AUTH \
+  --auth-parameters &quot;USERNAME=ana@example.com,PASSWORD=$PASSWORD&quot;</code></pre>
+<p><code>sign-up</code> is a public operation: an app calls it without AWS credentials. Ana now exists, but signing in fails with <code>UserNotConfirmedException</code>. A real pool would email a code to prove that the address is hers. Our pool sends no emails, because nobody reads mail at <code>example.com</code>, so confirm Ana as an administrator:</p>
+<pre><code>aws cognito-idp admin-confirm-sign-up --user-pool-id &quot;$POOL_ID&quot; --username ana@example.com
+aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username ben@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
+aws cognito-idp admin-confirm-sign-up --user-pool-id &quot;$POOL_ID&quot; --username ben@example.com
+aws cognito-idp list-users --user-pool-id &quot;$POOL_ID&quot; \
+  --query &quot;Users[].[Username, UserStatus]&quot; --output text</code></pre>
+<p>The usernames are long IDs, not email addresses. This ID is the user&#x27;s <strong><code>sub</code></strong>. It never changes, even if Ana changes her email, so use it as the key for her data.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Both users are <code>CONFIRMED</code></span></label></li><li class="task"><label><input type="checkbox"><span>You know why the first sign-in failed</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> operations that start with <code>admin-</code> need IAM permissions, and belong on your server. <code>sign-up</code> and <code>initiate-auth</code> can be called by an app.</blockquote></section><section id="s3" class="part"><h2>Level 2: Look inside the tokens</h2><p><strong>Goal:</strong> see what Cognito gives an app after sign-in.</p>
+<p>Save this as <code>sign-in.sh</code>:</p>
+<pre><code>#!/bin/bash
+umask 077
+tokens=$(aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; \
+  --auth-flow USER_PASSWORD_AUTH --output text \
+  --auth-parameters &quot;USERNAME=$1@example.com,PASSWORD=$PASSWORD&quot; \
+  --query &quot;AuthenticationResult.[IdToken, AccessToken, RefreshToken]&quot;) || exit 1
+read -r id access refresh &lt;&lt;&lt; &quot;$tokens&quot;
+cat &gt; &quot;$1.tokens&quot; &lt;&lt;EOF
+ID_TOKEN=&quot;$id&quot;
+ACCESS_TOKEN=&quot;$access&quot;
+REFRESH_TOKEN=&quot;$refresh&quot;
+EOF
+echo &quot;signed in: $1&quot;</code></pre>
+<p>Save this as <code>show.sh</code>:</p>
+<pre><code>#!/bin/bash
+source &quot;$1.tokens&quot; || exit 1
+[ &quot;$2&quot; = id ] &amp;&amp; token=$ID_TOKEN || token=$ACCESS_TOKEN
+claims=$(echo &quot;$token&quot; | cut -d. -f2 | tr &#x27;_-&#x27; &#x27;/+&#x27;)
+while [ $(( ${#claims} % 4 )) -ne 0 ]; do claims=&quot;$claims=&quot;; done
+echo &quot;$claims&quot; | openssl base64 -d -A | tr &#x27;,&#x27; &#x27;\n&#x27;
+echo</code></pre>
+<pre><code>chmod +x sign-in.sh show.sh
+./sign-in.sh ana
+./show.sh ana id
+./show.sh ana access</code></pre>
+<p>You read both tokens without any key. A JWT is <strong>signed, not encrypted</strong>: everybody can read it, but nobody can change it unnoticed. Compare the two:</p>
+<div class="scroll"><table><thead><tr><th>Claim</th><th>ID token</th><th>Access token</th></tr></thead><tbody><tr><td><code>token_use</code></td><td><code>id</code></td><td><code>access</code></td></tr><tr><td><code>sub</code></td><td>Ana&#x27;s ID</td><td>Ana&#x27;s ID</td></tr><tr><td><code>email</code></td><td>Yes</td><td>No</td></tr><tr><td>The app client</td><td><code>aud</code></td><td><code>client_id</code></td></tr><tr><td><code>scope</code></td><td>No</td><td><code>aws.cognito.signin.user.admin</code></td></tr><tr><td><code>iss</code> and <code>exp</code></td><td>The user pool, and the expiry time</td><td>The same</td></tr></tbody></table></div>
+<ul><li>The <strong>ID token</strong> tells your app who signed in.</li><li>The <strong>access token</strong> is for calling APIs. This scope lets Ana read and change her own profile in Cognito.</li><li>The <strong>refresh token</strong> isn&#x27;t in the table, because apps can&#x27;t read it. It only gets new tokens.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>You found the claim that tells the two tokens apart</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why a token must not contain secrets</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> ID and access tokens last 1 hour by default, and you can choose from 5 minutes to 1 day. Refresh tokens last 30 days by default.</blockquote></section><section id="s4" class="part"><h2>Level 3: An API that checks tokens</h2><p><strong>Goal:</strong> let API Gateway refuse strangers, before your code runs.</p>
+<h3>Step 3.1: Write the function</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>notes.py</code>:</p>
+<pre><code>import json
+import os
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE_NAME&quot;])
+
+
+def reply(status, body):
+    return {
+        &quot;statusCode&quot;: status,
+        &quot;headers&quot;: {&quot;content-type&quot;: &quot;application/json&quot;},
+        &quot;body&quot;: json.dumps(body),
+    }
+
+
+def handler(event, context):
+    claims = event[&quot;requestContext&quot;][&quot;authorizer&quot;][&quot;jwt&quot;][&quot;claims&quot;]
+    owner = claims[&quot;sub&quot;]
+    route = event[&quot;routeKey&quot;]
+
+    if route == &quot;POST /notes&quot;:
+        text = json.loads(event[&quot;body&quot;])[&quot;text&quot;]
+        table.put_item(Item={&quot;owner&quot;: owner, &quot;id&quot;: event[&quot;requestContext&quot;][&quot;requestId&quot;], &quot;text&quot;: text})
+        return reply(201, {&quot;saved&quot;: text})
+
+    if route == &quot;GET /all-notes&quot;:
+        groups = claims.get(&quot;cognito:groups&quot;, &quot;&quot;).strip(&quot;[]&quot;).split()
+        if &quot;admins&quot; not in groups:
+            return reply(403, {&quot;message&quot;: &quot;Only for administrators&quot;})
+        items = table.scan()[&quot;Items&quot;]
+    else:
+        items = table.query(KeyConditionExpression=Key(&quot;owner&quot;).eq(owner))[&quot;Items&quot;]
+    return reply(200, {&quot;notes&quot;: sorted(item[&quot;text&quot;] for item in items)})</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+for name in notes check_sign_up; do
+  if [ -f &quot;$name.py&quot; ]; then zip -q &quot;dist/$name.zip&quot; &quot;$name.py&quot;; fi
+done</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>notes.mjs</code>:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, PutCommand, QueryCommand, ScanCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const table = DynamoDBDocumentClient.from(new DynamoDBClient());
+const TableName = process.env.TABLE_NAME;
+
+const reply = (statusCode, body) =&gt; ({
+  statusCode,
+  headers: { &quot;content-type&quot;: &quot;application/json&quot; },
+  body: JSON.stringify(body),
+});
+
+export const handler = async (event) =&gt; {
+  const { claims } = event.requestContext.authorizer.jwt;
+  const owner = claims.sub;
+
+  if (event.routeKey === &quot;POST /notes&quot;) {
+    const { text } = JSON.parse(event.body);
+    const Item = { owner, id: event.requestContext.requestId, text };
+    await table.send(new PutCommand({ TableName, Item }));
+    return reply(201, { saved: text });
+  }
+
+  let command = new QueryCommand({
+    TableName,
+    KeyConditionExpression: &quot;#owner = :owner&quot;,
+    ExpressionAttributeNames: { &quot;#owner&quot;: &quot;owner&quot; },
+    ExpressionAttributeValues: { &quot;:owner&quot;: owner },
+  });
+  if (event.routeKey === &quot;GET /all-notes&quot;) {
+    const groups = (claims[&quot;cognito:groups&quot;] ?? &quot;&quot;).replace(/^\[|\]$/g, &quot;&quot;).split(&quot; &quot;);
+    if (!groups.includes(&quot;admins&quot;)) return reply(403, { message: &quot;Only for administrators&quot; });
+    command = new ScanCommand({ TableName });
+  }
+  const { Items } = await table.send(command);
+  return reply(200, { notes: Items.map(({ text }) =&gt; text).sort() });
+};</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+for name in notes check_sign_up; do
+  if [ -f &quot;$name.mjs&quot; ]; then zip -q &quot;dist/$name.zip&quot; &quot;$name.mjs&quot;; fi
+done</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>Cargo.toml</code>:</p>
+<pre><code>[package]
+name = &quot;dva-cognito-lab&quot;
+version = &quot;0.1.0&quot;
+edition = &quot;2024&quot;
+
+[dependencies]
+aws-config = &quot;1&quot;
+aws-sdk-dynamodb = &quot;1&quot;
+lambda_runtime = &quot;1&quot;
+serde_json = &quot;1&quot;
+tokio = { version = &quot;1&quot;, features = [&quot;macros&quot;] }</code></pre>
+<p>Save this as <code>src/bin/notes.rs</code>:</p>
+<pre><code>use aws_config::BehaviorVersion;
+use aws_sdk_dynamodb::{Client, types::AttributeValue};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+
+fn reply(status: u16, body: Value) -&gt; Result&lt;Value, Error&gt; {
+    Ok(json!({
+        &quot;statusCode&quot;: status,
+        &quot;headers&quot;: { &quot;content-type&quot;: &quot;application/json&quot; },
+        &quot;body&quot;: body.to_string(),
+    }))
+}
+
+async fn handler(client: &amp;Client, table: &amp;str, event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let event = event.payload;
+    let context = &amp;event[&quot;requestContext&quot;];
+    let claims = &amp;context[&quot;authorizer&quot;][&quot;jwt&quot;][&quot;claims&quot;];
+    let owner = claims[&quot;sub&quot;].as_str().ok_or(&quot;no sub claim&quot;)?;
+
+    let items = match event[&quot;routeKey&quot;].as_str() {
+        Some(&quot;POST /notes&quot;) =&gt; {
+            let body: Value = serde_json::from_str(event[&quot;body&quot;].as_str().unwrap_or(&quot;{}&quot;))?;
+            let text = body[&quot;text&quot;].as_str().ok_or(&quot;no text&quot;)?;
+            let id = context[&quot;requestId&quot;].as_str().ok_or(&quot;no request ID&quot;)?;
+            client
+                .put_item()
+                .table_name(table)
+                .item(&quot;owner&quot;, AttributeValue::S(owner.into()))
+                .item(&quot;id&quot;, AttributeValue::S(id.into()))
+                .item(&quot;text&quot;, AttributeValue::S(text.into()))
+                .send()
+                .await?;
+            return reply(201, json!({ &quot;saved&quot;: text }));
+        }
+        Some(&quot;GET /all-notes&quot;) =&gt; {
+            let groups = claims[&quot;cognito:groups&quot;].as_str().unwrap_or_default();
+            let mut groups = groups.trim_matches([&#x27;[&#x27;, &#x27;]&#x27;]).split(&#x27; &#x27;);
+            if !groups.any(|group| group == &quot;admins&quot;) {
+                return reply(403, json!({ &quot;message&quot;: &quot;Only for administrators&quot; }));
+            }
+            client.scan().table_name(table).send().await?.items
+        }
+        _ =&gt; {
+            let query = client
+                .query()
+                .table_name(table)
+                .key_condition_expression(&quot;#owner = :owner&quot;)
+                .expression_attribute_names(&quot;#owner&quot;, &quot;owner&quot;)
+                .expression_attribute_values(&quot;:owner&quot;, AttributeValue::S(owner.into()));
+            query.send().await?.items
+        }
+    };
+    let items = items.unwrap_or_default();
+    let mut notes: Vec&lt;_&gt; = items.iter().filter_map(|item| item.get(&quot;text&quot;)?.as_s().ok()).collect();
+    notes.sort();
+    reply(200, json!({ &quot;notes&quot;: notes }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = Client::new(&amp;aws_config::load_defaults(BehaviorVersion::latest()).await);
+    let table = std::env::var(&quot;TABLE_NAME&quot;)?;
+    run(service_fn(|event| handler(&amp;client, &amp;table, event))).await
+}</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+cargo lambda build --release --arm64 --output-format zip
+rm -rf dist
+mkdir dist
+for name in notes check_sign_up; do
+  if [ -f &quot;src/bin/$name.rs&quot; ]; then
+    cp &quot;target/lambda/$name/bootstrap.zip&quot; &quot;dist/$name.zip&quot;
+  fi
+done</code></pre>
+<p>The first build takes a few minutes, and later ones are quick.</p></div>
+<p>The function never checks a token. API Gateway has done that, and passes on the <strong>claims</strong>. The owner of a note is always the <code>sub</code> claim.</p>
+<h3>Step 3.2: Create the table and the function</h3>
+<pre><code>aws dynamodb create-table --table-name dva-lab-user-notes \
+  --attribute-definitions AttributeName=owner,AttributeType=S AttributeName=id,AttributeType=S \
+  --key-schema AttributeName=owner,KeyType=HASH AttributeName=id,KeyType=RANGE \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+aws dynamodb wait table-exists --table-name dva-lab-user-notes
+cat &gt; lambda-trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+cat &gt; notes-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:Query&quot;, &quot;dynamodb:Scan&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-user-notes&quot;
+    }
+  ]
+}
+EOF
+for name in notes check-sign-up; do
+  aws iam create-role --role-name &quot;dva-lab-user-$name-role&quot; \
+    --assume-role-policy-document file://lambda-trust.json --query Role.Arn
+  aws iam attach-role-policy --role-name &quot;dva-lab-user-$name-role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+done
+aws iam put-role-policy --role-name dva-lab-user-notes-role \
+  --policy-name notes --policy-document file://notes-policy.json
+chmod +x build.sh
+./build.sh
+sleep 10
+aws lambda create-function --function-name dva-lab-user-notes \
+  --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler notes.handler \
+  --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-notes-role&quot; \
+  --zip-file fileb://dist/notes.zip --timeout 15 --memory-size 256 \
+  --environment &quot;Variables={TABLE_NAME=dva-lab-user-notes}&quot; --query FunctionName
+aws lambda wait function-active-v2 --function-name dva-lab-user-notes</code></pre>
+<h3>Step 3.3: Create the API and its authoriser</h3>
+<pre><code>API_ID=$(aws apigatewayv2 create-api --name dva-lab-user-notes \
+  --protocol-type HTTP --query ApiId --output text)
+echo &quot;export API_ID=$API_ID&quot; &gt;&gt; lab.env
+AUTHORIZER_ID=$(aws apigatewayv2 create-authorizer --api-id &quot;$API_ID&quot; \
+  --name dva-lab-users --authorizer-type JWT \
+  --identity-source &#x27;$request.header.Authorization&#x27; \
+  --jwt-configuration &quot;Audience=$CLIENT_ID,Issuer=https://cognito-idp.${AWS_REGION}.amazonaws.com/${POOL_ID}&quot; \
+  --query AuthorizerId --output text)
+INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id &quot;$API_ID&quot; \
+  --integration-type AWS_PROXY --payload-format-version 2.0 \
+  --integration-uri &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-user-notes&quot; \
+  --query IntegrationId --output text)
+for route in &quot;POST /notes&quot; &quot;GET /notes&quot; &quot;GET /all-notes&quot;; do
+  aws apigatewayv2 create-route --api-id &quot;$API_ID&quot; --route-key &quot;$route&quot; \
+    --authorization-type JWT --authorizer-id &quot;$AUTHORIZER_ID&quot; \
+    --target &quot;integrations/$INTEGRATION_ID&quot; --query RouteKey
+done
+aws apigatewayv2 create-stage --api-id &quot;$API_ID&quot; \
+  --stage-name &#x27;$default&#x27; --auto-deploy --query StageName
+aws lambda add-permission --function-name dva-lab-user-notes \
+  --statement-id allow-api --action lambda:InvokeFunction \
+  --principal apigateway.amazonaws.com \
+  --source-arn &quot;arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*&quot; --query Statement &gt; /dev/null
+echo &quot;export API_URL=https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>The authoriser has only two settings. The <strong>issuer</strong> says whose signature to accept, and API Gateway fetches the public keys from there. The <strong>audience</strong> says for which app client the token must have been made.</p>
+<h3>Step 3.4: Call it</h3>
+<p>Save this as <code>call.sh</code>:</p>
+<pre><code>#!/bin/bash
+source &quot;$1.tokens&quot; || exit 1
+[ &quot;$4&quot; = id ] &amp;&amp; token=$ID_TOKEN || token=$ACCESS_TOKEN
+curl -s -w &#x27; [%{http_code}]\n&#x27; -X &quot;$2&quot; &quot;$API_URL$3&quot; \
+  -H &quot;authorization: Bearer $token&quot; -H &quot;content-type: application/json&quot; ${5:+-d &quot;$5&quot;}</code></pre>
+<pre><code>chmod +x call.sh
+sleep 5
+curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot;
+curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;authorization: Bearer not.a.token&quot;
+./call.sh ana POST /notes access &#x27;{&quot;text&quot;: &quot;Buy tea&quot;}&#x27;
+./call.sh ana GET /notes</code></pre>
+<p>The first two return <code>401</code>, and the function never ran, so you didn&#x27;t pay for it. Then Ana saves and reads her note.</p>
+<div class="flow"><div class="flow-row"><div>The request arrives with <code>Authorization: Bearer …</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>API Gateway checks the <strong>signature, issuer, audience and expiry</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A check fails: 401</div><div>All pass: the function runs with the claims</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The function reads <code>sub</code> and touches only that user&#x27;s items</div></div></div>
+<ul><li class="task"><label><input type="checkbox"><span>Requests without a valid token get 401</span></label></li><li class="task"><label><input type="checkbox"><span>Ana can save and read a note</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> a <strong>JWT authoriser</strong> on an HTTP API works with any OpenID Connect provider. On a REST API, the classic choice is a <strong>Cognito user pool authoriser</strong>.</blockquote></section><section id="s5" class="part"><h2>Level 4: A valid token isn&#x27;t enough</h2><p><strong>Goal:</strong> make sure that Ben can&#x27;t reach Ana&#x27;s notes.</p>
+<p>API Gateway knows that Ben is a real user. Only your code knows which data is his. Ben tries to save a note in Ana&#x27;s name:</p>
+<pre><code>./sign-in.sh ben
+ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;&quot;&#x27; -f4)
+./call.sh ben POST /notes access &quot;{\&quot;text\&quot;: \&quot;Ben was here\&quot;, \&quot;owner\&quot;: \&quot;$ANA_SUB\&quot;}&quot;
+./call.sh ana GET /notes
+./call.sh ben GET /notes</code></pre>
+<p>Ana&#x27;s list is unchanged, and the note belongs to Ben. The function ignored the <code>owner</code> in the body and used the claim. If it had trusted the body, this attack would have worked. The mistake is so common that it has names: <strong>broken object level authorisation</strong>, or insecure direct object reference.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Ben&#x27;s note is in Ben&#x27;s list only</span></label></li><li class="task"><label><input type="checkbox"><span>You can say who checks what: API Gateway the token, your code the owner</span></label></li></ul></section><section id="s6" class="part"><h2>Level 5: Groups and scopes</h2><p><strong>Goal:</strong> give one user more rights, and accept only the right kind of token.</p>
+<h3>Step 5.1: Make Ana an administrator</h3>
+<pre><code>aws cognito-idp create-group --user-pool-id &quot;$POOL_ID&quot; \
+  --group-name admins --query Group.GroupName
+aws cognito-idp admin-add-user-to-group --user-pool-id &quot;$POOL_ID&quot; \
+  --username ana@example.com --group-name admins
+./call.sh ana GET /all-notes
+./sign-in.sh ana
+./show.sh ana access | grep groups
+./call.sh ana GET /all-notes
+./call.sh ben GET /all-notes</code></pre>
+<p>Ana&#x27;s first call returns <code>403</code>, although she is already in the group. Her token was made <strong>before</strong> that, and a token never changes. After a new sign-in, it contains <code>cognito:groups</code>. The same delay works against you when you <strong>remove</strong> a right: the old token keeps it until it expires.</p>
+<p>An HTTP API passes a list such as <code>cognito:groups</code> to your function as the text <code>[admins]</code>, which is why the code removes the brackets.</p>
+<h3>Step 5.2: Accept access tokens only</h3>
+<pre><code>./call.sh ana GET /notes id</code></pre>
+<p>This works, and it shouldn&#x27;t. An ID token is meant for the app, and there is no general way to tell the two kinds apart. AWS therefore recommends that a route asks for a <strong>scope</strong>, which only access tokens have:</p>
+<pre><code>for route in $(aws apigatewayv2 get-routes --api-id &quot;$API_ID&quot; \
+  --query &quot;Items[].RouteId&quot; --output text); do
+  aws apigatewayv2 update-route --api-id &quot;$API_ID&quot; --route-id &quot;$route&quot; \
+    --authorization-scopes aws.cognito.signin.user.admin --query RouteKey
+done
+sleep 5
+./call.sh ana GET /notes id
+./call.sh ana GET /notes access</code></pre>
+<p>Now the ID token gets <code>403</code>, and the access token works. Real systems define their own scopes, such as <code>notes/read</code>, with a <strong>resource server</strong> in the user pool. Tokens get those through managed login or the OAuth endpoints, not through <code>initiate-auth</code>.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You know why a new group needs a new token</span></label></li><li class="task"><label><input type="checkbox"><span>An ID token is refused</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> <code>401</code> means &quot;I don&#x27;t accept your token&quot;. <code>403</code> means &quot;I accept it, but you may not do this&quot;.</blockquote></section><section id="s7" class="part"><h2>Level 6: Your own rules at sign-up</h2><p><strong>Goal:</strong> only accept colleagues, by running your code during sign-up.</p>
+<p>A user pool can call Lambda functions at certain moments. These are <strong>Lambda triggers</strong>. The function receives an event, may change its <code>response</code> part, and must return the whole event.</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>check_sign_up.py</code>:</p>
+<pre><code>def handler(event, context):
+    email = event[&quot;request&quot;][&quot;userAttributes&quot;].get(&quot;email&quot;, &quot;&quot;)
+    if not email.endswith(&quot;@example.com&quot;):
+        raise ValueError(&quot;Please use your work email address&quot;)
+    event[&quot;response&quot;][&quot;autoConfirmUser&quot;] = True
+    return event</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>check_sign_up.mjs</code>:</p>
+<pre><code>export const handler = async (event) =&gt; {
+  const { email = &quot;&quot; } = event.request.userAttributes;
+  if (!email.endsWith(&quot;@example.com&quot;)) {
+    throw new Error(&quot;Please use your work email address&quot;);
+  }
+  event.response.autoConfirmUser = true;
+  return event;
+};</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>src/bin/check_sign_up.rs</code>:</p>
+<pre><code>use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::Value;
+
+async fn handler(event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let mut event = event.payload;
+    let email = event[&quot;request&quot;][&quot;userAttributes&quot;][&quot;email&quot;].as_str().unwrap_or_default();
+    if !email.ends_with(&quot;@example.com&quot;) {
+        return Err(&quot;Please use your work email address&quot;.into());
+    }
+    event[&quot;response&quot;][&quot;autoConfirmUser&quot;] = true.into();
+    Ok(event)
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    run(service_fn(handler)).await
+}</code></pre></div>
+<pre><code>./build.sh
+aws lambda create-function --function-name dva-lab-check-sign-up \
+  --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler check_sign_up.handler \
+  --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-check-sign-up-role&quot; \
+  --zip-file fileb://dist/check_sign_up.zip --timeout 5 --query FunctionName
+aws lambda wait function-active-v2 --function-name dva-lab-check-sign-up
+aws lambda add-permission --function-name dva-lab-check-sign-up \
+  --statement-id allow-user-pool --action lambda:InvokeFunction \
+  --principal cognito-idp.amazonaws.com \
+  --source-arn &quot;arn:aws:cognito-idp:${AWS_REGION}:${ACCOUNT_ID}:userpool/${POOL_ID}&quot; \
+  --query Statement &gt; /dev/null
+aws cognito-idp update-user-pool --user-pool-id &quot;$POOL_ID&quot; --lambda-config \
+  &quot;PreSignUp=arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-check-sign-up&quot;
+aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username eve@other.example --password &quot;$PASSWORD&quot;
+aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username cara@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
+./sign-in.sh cara</code></pre>
+<p>Eve is refused with <code>UserLambdaValidationException</code> and your message. Cara is confirmed at once and can sign in.</p>
+<blockquote><strong>Only in a lab:</strong> we confirm Cara without checking that the address is hers, so anybody could claim any <code>@example.com</code> address. In a real pool, leave <code>autoConfirmUser</code> off, and let Cognito send a code.</blockquote>
+<blockquote><strong>A trap in <code>update-user-pool</code>:</strong> settings that you leave out go back to their <strong>defaults</strong>. In a real pool, pass all of them again, or better, keep the pool in a template.</blockquote>
+<div class="scroll"><table><thead><tr><th>Trigger</th><th>Use it to</th></tr></thead><tbody><tr><td>Pre sign-up</td><td>Accept, refuse or confirm a new user</td></tr><tr><td>Post confirmation</td><td>Create a profile, or send a welcome message</td></tr><tr><td>Pre token generation</td><td>Add, change or remove claims</td></tr><tr><td>Migrate user</td><td>Move users from an old system when they sign in</td></tr><tr><td>Define, create and verify auth challenge</td><td>Build your own sign-in steps</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>Eve can&#x27;t sign up, and Cara can</span></label></li><li class="task"><label><input type="checkbox"><span>You know what a trigger must return</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> Cognito waits at most 5 seconds for a trigger. &quot;Add a tenant ID to the token&quot; means the <strong>pre token generation</strong> trigger.</blockquote></section><section id="s8" class="part"><h2>Level 7: AWS credentials for users</h2><p><strong>Goal:</strong> let each user store files in S3 directly, without passing them through your API.</p>
+<p>A user pool answers &quot;who are you?&quot;. An <strong>identity pool</strong> answers &quot;which AWS resources may you use?&quot;. It exchanges the ID token for temporary credentials of an IAM role.</p>
+<h3>Step 7.1: Create the identity pool and its role</h3>
+<pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location
+PROVIDER=&quot;cognito-idp.${AWS_REGION}.amazonaws.com/${POOL_ID}&quot;
+echo &quot;export PROVIDER=$PROVIDER&quot; &gt;&gt; lab.env
+IDENTITY_POOL_ID=$(aws cognito-identity create-identity-pool \
+  --identity-pool-name dva-lab-identities --no-allow-unauthenticated-identities \
+  --cognito-identity-providers &quot;ProviderName=$PROVIDER,ClientId=$CLIENT_ID,ServerSideTokenCheck=true&quot; \
+  --query IdentityPoolId --output text)
+echo &quot;export IDENTITY_POOL_ID=$IDENTITY_POOL_ID&quot; &gt;&gt; lab.env
+source lab.env
+cat &gt; files-trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Federated&quot;: &quot;cognito-identity.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRoleWithWebIdentity&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: { &quot;cognito-identity.amazonaws.com:aud&quot;: &quot;${IDENTITY_POOL_ID}&quot; },
+        &quot;ForAnyValue:StringLike&quot;: { &quot;cognito-identity.amazonaws.com:amr&quot;: &quot;authenticated&quot; }
+      }
+    }
+  ]
+}
+EOF
+cat &gt; files-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:GetObject&quot;, &quot;s3:PutObject&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/private/\${cognito-identity.amazonaws.com:sub}/*&quot;
+    }
+  ]
+}
+EOF
+aws iam create-role --role-name dva-lab-user-files-role \
+  --assume-role-policy-document file://files-trust.json --query Role.Arn
+aws iam put-role-policy --role-name dva-lab-user-files-role \
+  --policy-name own-files --policy-document file://files-policy.json
+aws cognito-identity set-identity-pool-roles --identity-pool-id &quot;$IDENTITY_POOL_ID&quot; \
+  --roles &quot;authenticated=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-files-role&quot;</code></pre>
+<ul><li>The trust policy accepts only <strong>this</strong> identity pool (<code>aud</code>), and only signed-in users (<code>amr</code>). Without the first condition, somebody else&#x27;s identity pool could use your role.</li><li><code>${cognito-identity.amazonaws.com:sub}</code> is filled in for each request with the user&#x27;s <strong>identity ID</strong>. One role serves everybody, and each user gets their own folder.</li></ul>
+<h3>Step 7.2: Exchange a token for credentials</h3>
+<p>Save this as <code>get-keys.sh</code>:</p>
+<pre><code>#!/bin/bash
+umask 077
+source &quot;$1.tokens&quot; || exit 1
+login=&quot;$PROVIDER=$ID_TOKEN&quot;
+identity=$(aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot; \
+  --logins &quot;$login&quot; --query IdentityId --output text) || exit 1
+keys=$(aws cognito-identity get-credentials-for-identity --identity-id &quot;$identity&quot; \
+  --logins &quot;$login&quot; --output text \
+  --query &quot;Credentials.[AccessKeyId, SecretKey, SessionToken]&quot;) || exit 1
+read -r key secret token &lt;&lt;&lt; &quot;$keys&quot;
+cat &gt; &quot;$1.keys&quot; &lt;&lt;EOF
+export IDENTITY_ID=&quot;$identity&quot;
+export AWS_ACCESS_KEY_ID=&quot;$key&quot;
+export AWS_SECRET_ACCESS_KEY=&quot;$secret&quot;
+export AWS_SESSION_TOKEN=&quot;$token&quot;
+EOF
+echo &quot;$1 has the identity $identity&quot;</code></pre>
+<p>Save this as <code>files.sh</code>:</p>
+<pre><code>#!/bin/bash
+source &quot;$2.keys&quot; || exit 1
+folder=$IDENTITY_ID
+source &quot;$1.keys&quot; || exit 1
+unset AWS_PROFILE
+if [ &quot;$3&quot; = put ]; then
+  aws s3api put-object --bucket &quot;$BUCKET&quot; --key &quot;private/$folder/hello.txt&quot; \
+    --body hello.txt &gt; /dev/null &amp;&amp; echo saved
+else
+  aws s3api get-object --bucket &quot;$BUCKET&quot; --key &quot;private/$folder/hello.txt&quot; \
+    copy.txt &gt; /dev/null &amp;&amp; cat copy.txt
+fi</code></pre>
+<p><code>files.sh ana ben get</code> means: as Ana, read from Ben&#x27;s folder.</p>
+<pre><code>chmod +x get-keys.sh files.sh
+echo &quot;Hello from S3&quot; &gt; hello.txt
+sleep 10
+aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;
+./get-keys.sh ana
+./get-keys.sh ben
+./files.sh ana ana put
+./files.sh ana ana get
+./files.sh ben ana get</code></pre>
+<p>The first command has no token. This pool allows no guests, so it is refused. Ana can use her folder, and Ben gets <code>AccessDenied</code> on it. No code of yours ran: IAM decided.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Ana can save and read her file, and Ben can&#x27;t read it</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain user pool and identity pool in one sentence each</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;users upload directly to S3 or DynamoDB with temporary credentials&quot; and &quot;guest access&quot; both mean an <strong>identity pool</strong>.</blockquote></section><section id="s9" class="part"><h2>Level 8: Sign out, and choose the right tool</h2><p><strong>Goal:</strong> see what happens to tokens after a sign-out.</p>
+<h3>Step 8.1: Refresh, then sign out</h3>
+<p>Save this as <code>refresh.sh</code>:</p>
+<pre><code>#!/bin/bash
+source &quot;$1.tokens&quot; || exit 1
+aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; \
+  --auth-flow REFRESH_TOKEN_AUTH --auth-parameters &quot;REFRESH_TOKEN=$REFRESH_TOKEN&quot; \
+  --query &quot;AuthenticationResult.[TokenType, ExpiresIn]&quot; --output text</code></pre>
+<pre><code>chmod +x refresh.sh
+./refresh.sh ana
+aws cognito-idp admin-user-global-sign-out --user-pool-id &quot;$POOL_ID&quot; --username ana@example.com
+./refresh.sh ana
+./call.sh ana GET /notes</code></pre>
+<p>The first refresh returned new tokens, without a password. After the sign-out, refreshing fails, because the refresh token is revoked. But the last command <strong>still works</strong>. API Gateway checks the signature and the expiry, and doesn&#x27;t ask Cognito whether the token was revoked.</p>
+<p>So keep access tokens short, for example 15 minutes, and let the app refresh them. If you must lock somebody out at once, your code has to check a list of its own.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You saw a token work after a sign-out</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain why short access tokens are safer</span></label></li></ul>
+<h3>Step 8.2: Choose the right tool</h3>
+<div class="scroll"><table><thead><tr><th>You need</th><th>Choose</th></tr></thead><tbody><tr><td>Sign-up and sign-in for an app</td><td>User pool</td></tr><tr><td>AWS credentials for app users or guests</td><td>Identity pool</td></tr><tr><td>Token checks on an HTTP API</td><td>JWT authoriser</td></tr><tr><td>Token checks on a REST API</td><td>Cognito user pool authoriser</td></tr><tr><td>Your own rules, or tokens that aren&#x27;t JWTs</td><td>Lambda authoriser</td></tr><tr><td>Callers that have AWS credentials</td><td>IAM authorisation</td></tr><tr><td>Sign-in for your employees across AWS accounts</td><td>IAM Identity Center</td></tr><tr><td>A block on SQL injection, bad IP addresses or floods of requests</td><td>AWS WAF</td></tr></tbody></table></div>
+<p>AWS WAF can protect a REST API and a user pool, but it doesn&#x27;t attach to an HTTP API. We don&#x27;t create it here, because a web ACL has a monthly charge.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can choose between the four authorisers</span></label></li></ul></section><section id="s10" class="part"><h2>Level 9: Rebuild it with AWS SAM</h2><p><strong>Goal:</strong> describe users, trigger, API and function in one file.</p>
+<p>Save this as <code>template.yaml</code>:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - notes with users
+
+Parameters:
+  Runtime:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: !Ref Runtime
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 5
+
+Resources:
+  Users:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+
+  App:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      AccessTokenValidity: 15
+      TokenValidityUnits:
+        AccessToken: minutes
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: owner, AttributeType: S }
+        - { AttributeName: id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: owner, KeyType: HASH }
+        - { AttributeName: id, KeyType: RANGE }
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: Users
+        Authorizers:
+          Users:
+            IdentitySource: $request.header.Authorization
+            AuthorizationScopes: [aws.cognito.signin.user.admin]
+            JwtConfiguration:
+              issuer: !Sub &quot;https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}&quot;
+              audience: [!Ref App]
+
+  Notes:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/notes.zip
+      Handler: notes.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:Query&quot;, &quot;dynamodb:Scan&quot;]
+              Resource: !GetAtt Table.Arn
+      Events:
+        Save:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /notes }
+        List:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /notes }
+        ListAll:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /all-notes }
+
+  CheckSignUp:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/check_sign_up.zip
+      Handler: check_sign_up.handler
+      Events:
+        SignUp:
+          Type: Cognito
+          Properties:
+            UserPool: !Ref Users
+            Trigger: PreSignUp
+
+Outputs:
+  ApiUrl:
+    Value: !Sub &quot;https://${Api}.execute-api.${AWS::Region}.amazonaws.com&quot;
+  ClientId:
+    Value: !Ref App</code></pre>
+<pre><code>source lab.env
+sam validate --lint --region &quot;$AWS_REGION&quot;
+sam deploy --stack-name dva-lab-users --region &quot;$AWS_REGION&quot; --resolve-s3 \
+  --capabilities CAPABILITY_IAM --no-confirm-changeset \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
+<ul><li><code>DefaultAuthorizer</code> protects <strong>every</strong> route, so a new one can&#x27;t be left open by accident.</li><li>The <code>Cognito</code> event connects the trigger and adds the permission for the user pool to call the function.</li><li>Many changes to a user pool are updates, but some, such as <code>UsernameAttributes</code>, <strong>replace</strong> the pool and lose its users. For a real pool, add <code>DeletionPolicy: Retain</code> and turn on deletion protection.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>The template passes validation, and the stack is created</span></label></li><li class="task"><label><input type="checkbox"><span>You know why a default authoriser is safer</span></label></li></ul></section><section id="s11" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>UserNotConfirmedException</code></td><td>The user hasn&#x27;t confirmed the address</td><td>Confirm with the code, or as an administrator</td></tr><tr><td><code>NotAuthorizedException: Incorrect username or password</code></td><td>A wrong password, or an unknown user</td><td>The pool hides which one, on purpose</td></tr><tr><td><code>InvalidParameterException: USER_PASSWORD_AUTH flow not enabled</code></td><td>The app client doesn&#x27;t allow this flow</td><td>Add it to <code>ExplicitAuthFlows</code></td></tr><tr><td><code>InvalidPasswordException</code></td><td>The password doesn&#x27;t meet the pool&#x27;s policy</td><td>Make it longer or more varied</td></tr><tr><td><code>401</code> from the API with a fresh token</td><td>A wrong issuer or audience in the authoriser</td><td>Compare them with <code>iss</code> and <code>client_id</code> in the token</td></tr><tr><td><code>401</code> after an hour</td><td>The token has expired</td><td>Refresh it</td></tr><tr><td><code>403</code> with <code>Forbidden</code></td><td>The token lacks the route&#x27;s scope</td><td>Send the access token, not the ID token</td></tr><tr><td><code>403</code> after joining a group</td><td>The token is older than the change</td><td>Sign in again, or refresh</td></tr><tr><td><code>UserLambdaValidationException</code></td><td>Your trigger refused the user</td><td>Read the message, and the function&#x27;s log</td></tr><tr><td><code>UnexpectedLambdaException</code></td><td>Cognito may not call the trigger</td><td>Add the permission for <code>cognito-idp.amazonaws.com</code></td></tr><tr><td><code>InvalidIdentityPoolConfigurationException</code></td><td>The pool has no role, or the role&#x27;s trust policy doesn&#x27;t match</td><td>Check <code>aud</code> and <code>amr</code> in the trust policy</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>Clean up</h2><p>Run this from the <code>~/dva-cognito-lab</code> folder. It deletes only what the lab created. If you skipped a level, ignore the &quot;not found&quot; messages for it.</p>
+<h3>Step 1: Delete the SAM system, the API and the pools</h3>
+<pre><code>source lab.env
+sam delete --stack-name dva-lab-users --region &quot;$AWS_REGION&quot; --no-prompts
+aws apigatewayv2 delete-api --api-id &quot;$API_ID&quot;
+aws cognito-identity delete-identity-pool --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;
+aws cognito-idp delete-user-pool --user-pool-id &quot;$POOL_ID&quot;</code></pre>
+<h3>Step 2: Delete the functions, table, bucket and roles</h3>
+<pre><code>for name in user-notes check-sign-up; do
+  aws lambda delete-function --function-name &quot;dva-lab-$name&quot;
+  aws logs delete-log-group --log-group-name &quot;/aws/lambda/dva-lab-$name&quot;
+done
+aws dynamodb delete-table --table-name dva-lab-user-notes --query TableDescription.TableName
+aws s3 rm &quot;s3://$BUCKET&quot; --recursive --quiet
+aws s3api delete-bucket --bucket &quot;$BUCKET&quot;
+for name in notes check-sign-up; do
+  aws iam detach-role-policy --role-name &quot;dva-lab-user-$name-role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+done
+aws iam delete-role-policy --role-name dva-lab-user-notes-role --policy-name notes
+aws iam delete-role-policy --role-name dva-lab-user-files-role --policy-name own-files
+for name in notes check-sign-up files; do
+  aws iam delete-role --role-name &quot;dva-lab-user-$name-role&quot;
+done</code></pre>
+<h3>Step 3: Check that nothing is left</h3>
+<pre><code>aws cognito-idp list-user-pools --max-results 60 \
+  --query &quot;UserPools[?starts_with(Name, &#x27;dva-lab&#x27;)].Name&quot;
+aws cognito-identity list-identity-pools --max-results 60 \
+  --query &quot;IdentityPools[?starts_with(IdentityPoolName, &#x27;dva-lab&#x27;)].IdentityPoolName&quot;
+aws apigatewayv2 get-apis --query &quot;Items[?starts_with(Name, &#x27;dva-lab&#x27;)].Name&quot;
+aws lambda list-functions \
+  --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;
+rm -f {ana,ben,cara}.{tokens,keys} lab.env</code></pre>
+<p>All five should come back empty, unless you still have resources from another lab. The last line removes the tokens, keys and password from your computer. SAM keeps its own bucket for deployments, called <code>aws-sam-cli-managed-default…</code>. Leave it if you use SAM elsewhere.</p>
+<ul><li class="task"><label><input type="checkbox"><span>No lab pools, APIs, functions or roles are left</span></label></li></ul></section><section id="s13" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a user pool do?</span><span class="back">It stores users, signs them in and gives the app tokens.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an identity pool do?</span><span class="back">It exchanges a token for temporary AWS credentials of an IAM role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which token should an API accept?</span><span class="back">The access token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which claim tells an ID token from an access token?</span><span class="back"><code>token_use</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Is a JWT encrypted?</span><span class="back">No. It is signed: everybody can read it, but nobody can change it unnoticed.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which claim should be the key for a user&#x27;s data?</span><span class="back"><code>sub</code>, because it never changes.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a JWT authoriser check?</span><span class="back">The signature, issuer, audience or client ID, times, and any scopes that the route asks for.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why does a new group not work at once?</span><span class="back">The old token doesn&#x27;t contain it. The user needs a new token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which trigger can refuse a new user?</span><span class="back">Pre sign-up.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which trigger adds claims to a token?</span><span class="back">Pre token generation.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does signing out stop an access token at API Gateway?</span><span class="back">No. It works until it expires.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which policy variable gives each identity pool user a private folder?</span><span class="back"><code>${cognito-identity.amazonaws.com:sub}</code></span></button></div></section><section id="s14" class="part"><h2>Practice questions</h2><section class="question" data-answer="A"><h3>Question 1</h3><p>A mobile app must let users sign up with an email address and password. After signing in, each user uploads photos directly to their own prefix in an Amazon S3 bucket.</p>
+<p>Which combination should the developer use?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. A user pool for sign-in, and an identity pool for temporary AWS credentials</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. An identity pool for sign-in, and a user pool for temporary AWS credentials</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. A user pool only, because its access token is accepted by Amazon S3</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. An IAM user for each person, created by a Lambda trigger</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The user pool handles sign-up and sign-in. The identity pool exchanges the ID token for temporary credentials of a role, whose policy can use the identity ID as the prefix. S3 doesn&#x27;t accept user pool tokens. IAM users are for people and tools in your account, not for app users.</p></div></section><section class="question" data-answer="C"><h3>Question 2</h3><p>An HTTP API uses a JWT authoriser with an Amazon Cognito user pool. A test shows that a signed-in user can read another customer&#x27;s orders by changing <code>customerId</code> in the query string.</p>
+<p>How should the developer fix this?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Reduce the validity of the access token to 5 minutes</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Require an API key as well as the token</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Use the <code>sub</code> claim from the request context as the customer ID, and ignore the query string</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Turn on MFA in the user pool</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The authoriser proves who the caller is, but the code must decide which data belongs to them. The verified claim can&#x27;t be changed by the caller. Shorter tokens, API keys and MFA don&#x27;t stop a real user from asking for someone else&#x27;s data.</p></div></section><section class="question" data-answer="B"><h3>Question 3</h3><p>A SaaS application needs a <code>tenant_id</code> claim in every token that its Amazon Cognito user pool issues. The value is stored in a DynamoDB table.</p>
+<p>Which solution should the developer use?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A pre sign-up trigger that writes the claim to the token</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A pre token generation trigger that reads the table and adds the claim</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. A post confirmation trigger that calls <code>AdminUpdateUserAttributes</code> with <code>tenant_id</code></span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. A Lambda authoriser that adds the claim to the token</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The pre token generation trigger runs each time tokens are made and can add, change or remove claims. Pre sign-up runs before the user exists and can&#x27;t change tokens. A user attribute appears only as a custom attribute in the ID token, not in every token. An authoriser can pass on context, but it can&#x27;t change a signed token.</p></div></section><section class="question" data-answer="A"><h3>Question 4</h3><p>An administrator signs a user out of all devices with <code>AdminUserGlobalSignOut</code>. The user can still call the company&#x27;s HTTP API for some time. The API has a JWT authoriser.</p>
+<p>What explains this?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. The authoriser checks the token&#x27;s signature and expiry, but not whether it was revoked</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. API Gateway caches the function&#x27;s responses for 1 hour</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. The user&#x27;s refresh token is still valid</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Global sign-out only affects identity pools</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The token carries everything the authoriser needs, so nobody asks Cognito. It keeps working until it expires, which is a reason for short access tokens. HTTP APIs don&#x27;t cache responses. Global sign-out does revoke refresh tokens, and it belongs to user pools.</p></div></section><section class="question" data-answer="B,D"><h3>Question 5</h3><p>A developer adds a JWT authoriser to an HTTP API. Every request returns <code>401</code>, even with a token that was issued a minute ago. The function&#x27;s log is empty.</p>
+<p>Which TWO causes are possible? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. The function&#x27;s role can&#x27;t read the user pool</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. The authoriser&#x27;s audience doesn&#x27;t contain the app client&#x27;s ID</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. The user isn&#x27;t in the right group</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. The issuer URL in the authoriser names another user pool</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. The function returned an error</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API Gateway compares the issuer and the audience or client ID with the token, and refuses it with <code>401</code> before the function runs. That is also why the log is empty. The function&#x27;s role plays no part in this check. Groups are checked by your code, and a function error would be a <code>500</code>.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools.html">Amazon Cognito user pools</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-authentication-flow-methods.html">Authentication flows</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-id-token.html">ID tokens</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html">Access tokens</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html">Ending sessions with token revocation</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html">JWT authorisers for HTTP APIs</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-working-with-lambda-triggers.html">Lambda triggers</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-sign-up.html">Pre sign-up trigger</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/iam-roles.html">Identity pools and IAM roles</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/authentication-flow.html">Identity pool authentication flow</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-sign-in-feature-plans.html">Feature plans</a></li><li><a href="https://aws.amazon.com/cognito/pricing/">Amazon Cognito pricing</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: A</h3><p>The user pool handles sign-up and sign-in. The identity pool exchanges the ID token for temporary credentials of a role, whose policy can use the identity ID as the prefix. S3 doesn&#x27;t accept user pool tokens. IAM users are for people and tools in your account, not for app users.</p></div><div class="key"><h3>Question 2: C</h3><p>The authoriser proves who the caller is, but the code must decide which data belongs to them. The verified claim can&#x27;t be changed by the caller. Shorter tokens, API keys and MFA don&#x27;t stop a real user from asking for someone else&#x27;s data.</p></div><div class="key"><h3>Question 3: B</h3><p>The pre token generation trigger runs each time tokens are made and can add, change or remove claims. Pre sign-up runs before the user exists and can&#x27;t change tokens. A user attribute appears only as a custom attribute in the ID token, not in every token. An authoriser can pass on context, but it can&#x27;t change a signed token.</p></div><div class="key"><h3>Question 4: A</h3><p>The token carries everything the authoriser needs, so nobody asks Cognito. It keeps working until it expires, which is a reason for short access tokens. HTTP APIs don&#x27;t cache responses. Global sign-out does revoke refresh tokens, and it belongs to user pools.</p></div><div class="key"><h3>Question 5: B, D</h3><p>API Gateway compares the issuer and the audience or client ID with the token, and refuses it with <code>401</code> before the function runs. That is also why the log is empty. The function&#x27;s role plays no part in this check. Groups are checked by your code, and a function error would be a <code>500</code>.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

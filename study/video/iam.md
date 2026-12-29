@@ -1,6 +1,6 @@
 # IAM and STS: who can do what
 
-**Sources:** gemini/day-01-02.md, manus/day-08.md
+**Sources:** labs/iam.md, gemini/day-01-02.md, manus/day-08.md
 
 ## Why was this request denied?
 

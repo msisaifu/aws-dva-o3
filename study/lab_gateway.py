@@ -17,6 +17,8 @@ import uuid
 import boto3
 import jsonschema
 
+import lab_cognito
+
 IP = "203.0.113.10"  # What checkip.amazonaws.com returns in a test.
 ACCOUNT = "123456789012"
 PATCHES = {  # From "Patch operations" in the API Gateway API reference.
@@ -469,17 +471,26 @@ class Gateway:
     def http_settings(self, method, p, body):
         if not p:
             if method == "POST":
-                api = {"apiId": new_id(), "apiEndpoint": "", "routes": {}, "integrations": {}, "stages": {}, **body}
+                api = {"apiId": new_id(), "apiEndpoint": "", "routes": {}, "integrations": {}, "stages": {}, "authorizers": {}, **body}
                 api["id"] = api["apiId"]
                 api["apiEndpoint"] = f"https://{api['id']}.execute-api.ap-southeast-2.amazonaws.com"
                 self.http[api["id"]] = api
-                return {k: v for k, v in api.items() if k not in ("routes", "integrations", "stages", "id")}
+                return {k: v for k, v in api.items() if k not in ("routes", "integrations", "stages", "authorizers", "id")}
             return {"items": [{"apiId": a["id"], "name": a["name"]} for a in self.http.values()]}
         api = self.find(self.http, p[0])
         if len(p) == 1:
             del self.http[p[0]]
             return None
-        key = {"routes": "routeId", "integrations": "integrationId", "stages": "stageName"}[p[1]]
+        key = {"routes": "routeId", "integrations": "integrationId", "stages": "stageName", "authorizers": "authorizerId"}[p[1]]
+        if len(p) == 2 and method == "GET":
+            return {"items": list(api[p[1]].values())}
+        if len(p) == 3:
+            item = self.find(api[p[1]], p[2])
+            if method == "DELETE":
+                del api[p[1]][p[2]]
+                return None
+            item.update(body)
+            return item
         if p[1] == "integrations" and not body.get("payloadFormatVersion"):
             raise Refused(400, "BadRequestException", "PayloadFormatVersion is a required parameter for the specified integration type.")
         item = {key: new_id(7), **body}
@@ -504,11 +515,25 @@ class Gateway:
             return 404, cors, '{"message":"Not Found"}'
         if route.get("authorizationType") == "AWS_IAM" and not request["signed"]:
             return 403, cors, '{"message":"Forbidden"}'
+        claims = None
+        if route.get("authorizationType") == "JWT":
+            claims = lab_cognito.authorise(api["authorizers"][route["authorizerId"]], route, request["headers"])
+            if isinstance(claims, int):
+                return claims, cors, json.dumps({"message": {401: "Unauthorized", 403: "Forbidden"}[claims]})
         how = api["integrations"][route["target"].split("/")[1]]
         source = f"arn:aws:execute-api:ap-southeast-2:{ACCOUNT}:{api['id']}/$default/{verb}{template}"
         if not self.may_invoke(how["integrationUri"], source):
             return 500, cors, '{"message":"Internal Server Error"}'
-        reply, failed = self.invoke(how["integrationUri"], self.event(api, "$default", template, request, params, None, None))
+        event = self.event(api, "$default", template, request, params, None, None)
+        if how["payloadFormatVersion"] == "2.0":
+            event = {"version": "2.0", "routeKey": route["routeKey"], "rawPath": path, "rawQueryString": urllib.parse.urlencode(request["query"] or {}),
+                     "headers": dict(request["headers"]), "requestContext": {
+                         "accountId": ACCOUNT, "apiId": api["id"], "requestId": request["id"], "routeKey": route["routeKey"], "stage": "$default",
+                         "http": {"method": verb, "path": path, "protocol": "HTTP/1.1", "sourceIp": IP, "userAgent": "lab"},
+                         **({"authorizer": {"jwt": {"claims": claims, "scopes": route.get("authorizationScopes")}}} if claims else {})},
+                     "isBase64Encoded": False, **({"body": request["body"]} if request["body"] else {}),
+                     **({"pathParameters": params} if params else {}), **({"queryStringParameters": request["query"]} if request["query"] else {})}
+        reply, failed = self.invoke(how["integrationUri"], event)
         if failed:
             return 500, cors, '{"message":"Internal Server Error"}'
         headers = {k: v for k, v in (reply.get("headers") or {}).items() if not k.lower().startswith("access-control") or not api.get("corsConfiguration")}

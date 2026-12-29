@@ -1,6 +1,6 @@
 # Messaging: SQS, SNS, EventBridge, Kinesis and Step Functions
 
-**Sources:** gemini/day-08-09.md, manus/day-06.md
+**Sources:** labs/messaging.md, gemini/day-08-09.md, manus/day-06.md
 
 ## Which service fits?
 

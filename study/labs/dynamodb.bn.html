@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DynamoDB ল্যাব: শূন্য থেকে অ্যাডভান্সড</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="labs/dynamodb">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="dynamodb.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="dynamodb.html" lang="en" data-lang="en">English</a><a href="dynamodb.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: একটি table, একটি item</a></li><li><a href="#s3">লেভেল 2: Key, Query ও Scan</a></li><li><a href="#s4">লেভেল 3: Function থেকে পড়ুন</a></li><li><a href="#s5">লেভেল 4: খোঁজার দ্বিতীয় উপায়</a></li><li><a href="#s6">লেভেল 5: দুজন মানুষ, একটি order</a></li><li><a href="#s7">লেভেল 6: শেষ mug একবারই বিক্রি করুন</a></li><li><a href="#s8">লেভেল 7: অনেক item লোড করুন</a></li><li><a href="#s9">লেভেল 8: পরিবর্তনে সাড়া দিন</a></li><li><a href="#s10">লেভেল 9: পুরোনো item নিজে থেকেই মুছুক</a></li><li><a href="#s11">লেভেল 10: Capacity, backup ও alarm</a></li><li><a href="#s12">লেভেল 11: AWS SAM দিয়ে আবার তৈরি করুন</a></li><li><a href="#s13">কোনো সমস্যা হলে</a></li><li><a href="#s14">পরিষ্কার করা</a></li><li><a href="#s15">ফ্ল্যাশকার্ড</a></li><li><a href="#s16">অনুশীলনী প্রশ্ন</a></li><li><a href="#s17">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>DynamoDB ল্যাব: শূন্য থেকে অ্যাডভান্সড</h1>
+<div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization</p>
+<p>এই ল্যাবে আপনি একটি ছোট online shop-এর data layer বানাবেন। শুরু হবে একটি table-এ একটি product দিয়ে। শেষে থাকবে দুইভাবে খোঁজা যায় এমন order, এমন কেনাকাটা যাতে stock-এর বেশি কখনো বিক্রি হয় না, নিজে থেকে update হওয়া বিক্রির হিসাব, আর সবকিছুর জন্য একটি AWS SAM template। Code আছে <strong>Python, Node.js ও Rust</strong>-এ, আপনার পছন্দেরটি বেছে নিন।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 2:</strong> item, তারপর key, Query ও Scan</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 3 থেকে 4:</strong> প্রথম function, তারপর খোঁজার দ্বিতীয় উপায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5 থেকে 7:</strong> নিরাপদ update</div><div>সব হবে অথবা কিছুই হবে না এমন কেনাকাটা</div><div>একসঙ্গে অনেক item লোড</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 8 থেকে 9:</strong> stream দিয়ে পরিবর্তনে সাড়া দেওয়া, আর পুরোনো item মুছে যাওয়া</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 10 থেকে 11:</strong> capacity, backup ও alarm, তারপর infrastructure as code</div></div></div>
+<p>Lambda নতুন লাগছে? আগে Lambda ল্যাবটি করুন। এই ল্যাবে DynamoDB বিস্তারিত বোঝানো হয়েছে, আর role ও function-এর অংশ দ্রুত এগিয়েছে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Create tables, and choose partition and sort keys from the questions an application asks"><span>Table তৈরি করা, এবং application-এর প্রশ্ন দেখে partition key ও sort key বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Measure the difference between a Query and a Scan"><span>Query ও Scan-এর পার্থক্য মেপে দেখা</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a global secondary index, and know when only a local one will do"><span>একটি global secondary index যোগ করা, এবং কখন local index ছাড়া চলবে না তা জানা</span></label></li><li class="task"><label><input type="checkbox" data-key="Prevent lost updates and overselling with conditions and transactions"><span>Condition ও transaction দিয়ে হারানো update ও অতিরিক্ত বিক্রি ঠেকানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Handle pages, unprocessed items and duplicate stream records"><span>Page, unprocessed item ও একাধিকবার আসা stream record সামলানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Calculate capacity, and tell the causes of throttling apart"><span>Capacity হিসাব করা, এবং throttling-এর কারণগুলো আলাদা করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা DynamoDB, Lambda, IAM, SQS, CloudWatch ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।</li><li>AWS CLI version 2, <code>zip</code>, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।</li><li>শুধু লেভেল 11-এর জন্য <a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html">AWS SAM CLI</a></li></ul>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন।</blockquote>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>আর কিছু install করতে হবে না। Lambda runtime-এ Python-এর AWS SDK <code>boto3</code> আগে থেকেই আছে।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>আর কিছু install করতে হবে না। Lambda runtime-এ AWS SDK for JavaScript version 3 আগে থেকেই আছে।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p><a href="https://www.rust-lang.org/tools/install">Rust</a> এবং <a href="https://www.cargo-lambda.info/guide/installation.html">Cargo Lambda</a> install করুন। <code>cargo lambda --version</code> চালিয়ে দুটিই যাচাই করুন।</p></div>
+<blockquote><strong>খরচ:</strong> table-গুলো on-demand mode-এ চলে, তাই প্রতিটি request ও storage-এর জন্য খরচ হয়। এই ল্যাবে কয়েকশো ছোট request পাঠানো হয়। লেভেল 10-এ point-in-time recovery চালু হয়, যার খরচ table-এর আকার অনুযায়ী, আর এই table-গুলো খুবই ছোট। আগে একটি AWS Budgets alert সেট করুন, আর শেষে অবশ্যই পরিষ্কার করুন।</blockquote>
+<h3>ধাপ 0.1: একটি folder ও একটি settings file তৈরি করুন</h3>
+<pre><code>mkdir -p ~/dva-dynamodb-lab
+cd ~/dva-dynamodb-lab</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>lab.env</code> নামে সেভ করুন:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=python3.13</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এটি <code>lab.env</code> নামে সেভ করুন:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=nodejs24.x</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>এটি <code>lab.env</code> নামে সেভ করুন:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=provided.al2023</code></pre></div>
+<pre><code>source lab.env
+aws sts get-caller-identity</code></pre>
+<p>ARN-এর শেষে <code>:root</code> থাকলে থামুন এবং অন্য identity ব্যবহার করুন।</p>
+<blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-dynamodb-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: একটি table, একটি item</h2><p><strong>লক্ষ্য:</strong> একটি item তৈরি করা, পড়া, বদলানো এবং ভুল করে নষ্ট করা।</p>
+<p>একটি <strong>table</strong>-এ থাকে <strong>item</strong>, আর item হলো কিছু <strong>attribute</strong>-এর সমষ্টি। শুধু key সব item-এ একই ধরনের হতে হয়। বাকি সবকিছু item ভেদে আলাদা হতে পারে।</p>
+<h3>ধাপ 1.1: একটি table তৈরি করুন</h3>
+<pre><code>aws dynamodb create-table --table-name dva-lab-products \
+  --attribute-definitions AttributeName=productId,AttributeType=S \
+  --key-schema AttributeName=productId,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
+<ul><li><code>HASH</code> মানে <strong>partition key</strong>। এর মান দেখে DynamoDB ঠিক করে item কোথায় রাখবে।</li><li><code>attribute-definitions</code>-এ শুধু key-তে ব্যবহৃত attribute থাকে। <code>S</code> মানে string।</li><li><code>PAY_PER_REQUEST</code> হলো <strong>on-demand mode</strong>: capacity নিয়ে পরিকল্পনা করতে হয় না।</li></ul>
+<h3>ধাপ 1.2: একটি item লিখুন ও পড়ুন</h3>
+<p>এটি <code>mug.json</code> নামে সেভ করুন:</p>
+<pre><code>{
+  &quot;productId&quot;: { &quot;S&quot;: &quot;p-1&quot; },
+  &quot;name&quot;: { &quot;S&quot;: &quot;Coffee mug&quot; },
+  &quot;priceCents&quot;: { &quot;N&quot;: &quot;1800&quot; },
+  &quot;stock&quot;: { &quot;N&quot;: &quot;5&quot; }
+}</code></pre>
+<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
+aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
+<p>প্রতিটি মানের সঙ্গে তার type থাকে, আর সংখ্যা text হিসেবে যায়, যাতে কোনো অঙ্ক হারিয়ে না যায়। SDK এই format আড়াল করতে পারে, লেভেল 3-এ দেখবেন।</p>
+<h3>ধাপ 1.3: নিরাপদে বদলান, তারপর অনিরাপদে</h3>
+<pre><code>aws dynamodb update-item --table-name dva-lab-products \
+  --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
+  --update-expression &quot;SET priceCents = :price&quot; \
+  --expression-attribute-values &#x27;{&quot;:price&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27; \
+  --return-values UPDATED_NEW
+aws dynamodb put-item --table-name dva-lab-products \
+  --item &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}, &quot;priceCents&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27;
+aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
+<p>নাম ও stock হারিয়ে গেছে। <code>update-item</code> শুধু উল্লেখ করা attribute বদলায়। <code>put-item</code> কোনো সতর্কতা ছাড়াই <strong>পুরো item বদলে দেয়</strong>। আগের item ফিরিয়ে দিন, তারপর নাম বদলানোর চেষ্টা করুন:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
+aws dynamodb update-item --table-name dva-lab-products \
+  --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
+  --update-expression &quot;SET name = :name&quot; \
+  --expression-attribute-values &#x27;{&quot;:name&quot;: {&quot;S&quot;: &quot;Blue coffee mug&quot;}}&#x27;</code></pre>
+<p>এটি <code>ValidationException</code> দিয়ে ব্যর্থ হয়, কারণ <code>name</code> একটি <strong>reserved word</strong>। এর জায়গায় <code>#</code> দিয়ে শুরু হওয়া একটি বিকল্প নাম দিন:</p>
+<pre><code>aws dynamodb update-item --table-name dva-lab-products \
+  --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
+  --update-expression &quot;SET #n = :name&quot; \
+  --expression-attribute-names &#x27;{&quot;#n&quot;: &quot;name&quot;}&#x27; \
+  --expression-attribute-values &#x27;{&quot;:name&quot;: {&quot;S&quot;: &quot;Blue coffee mug&quot;}}&#x27; \
+  --return-values ALL_NEW</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain what happened to the name and the stock"><span>নাম ও stock-এর কী হয়েছিল ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know what #n and :name are for"><span><code>#n</code> ও <code>:name</code> কীসের জন্য জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> <code>GetItem</code> default-এ <strong>eventually consistent</strong>, তাই একটু আগের write না-ও দেখাতে পারে। সর্বশেষ মান পেতে <code>--consistent-read</code> দিন, এতে পড়ার খরচ দ্বিগুণ।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: Key, Query ও Scan</h2><p><strong>লক্ষ্য:</strong> প্রশ্ন দেখে key ডিজাইন করা, এবং ভালো key কতটা বাঁচায় তা মাপা।</p>
+<p>Shop-এর দুটি প্রশ্ন: &quot;এই customer কী কী order করেছেন, নতুনগুলো আগে?&quot; এবং &quot;এই warehouse-এর এখনো কী কী পাঠানো বাকি?&quot; এই লেভেলে প্রথমটির উত্তর মিলবে।</p>
+<h3>ধাপ 2.1: দুই অংশের key দিয়ে table তৈরি করুন</h3>
+<pre><code>aws dynamodb create-table --table-name dva-lab-orders \
+  --attribute-definitions AttributeName=customerId,AttributeType=S \
+    AttributeName=orderId,AttributeType=S \
+  --key-schema AttributeName=customerId,KeyType=HASH AttributeName=orderId,KeyType=RANGE \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
+<p><code>RANGE</code> মানে <strong>sort key</strong>। একই <code>customerId</code>-এর order একসঙ্গে থাকে, <code>orderId</code> অনুযায়ী সাজানো। প্রতিটি order ID শুরু হয় তারিখ দিয়ে, যেমন <code>2026-12-08#0035</code>, তাই ID অনুযায়ী সাজালে তারিখ অনুযায়ীও সাজানো হয়।</p>
+<h3>ধাপ 2.2: 100টি order যোগ করুন</h3>
+<p>এটি <code>seed.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+set -e
+for part in 0 1 2 3; do
+  awk -v part=&quot;$part&quot; &#x27;BEGIN {
+    split(&quot;SYD MEL BNE&quot;, place, &quot; &quot;)
+    text = sprintf(&quot;%370s&quot;, &quot;&quot;); gsub(/ /, &quot;x&quot;, text)
+    printf &quot;{\&quot;dva-lab-orders\&quot;: [&quot;
+    for (i = part * 25; i &lt; part * 25 + 25; i++) {
+      day = sprintf(&quot;2026-12-%02d&quot;, int(i / 5) + 1)
+      open = (i % 4 == 0)
+      printf &quot;%s{\&quot;PutRequest\&quot;: {\&quot;Item\&quot;: {&quot;, (i &gt; part * 25 ? &quot;, &quot; : &quot;&quot;)
+      printf &quot;\&quot;customerId\&quot;: {\&quot;S\&quot;: \&quot;c-%d\&quot;}, &quot;, i % 5 + 1
+      printf &quot;\&quot;orderId\&quot;: {\&quot;S\&quot;: \&quot;%s#%04d\&quot;}, &quot;, day, i
+      printf &quot;\&quot;warehouse\&quot;: {\&quot;S\&quot;: \&quot;%s\&quot;}, &quot;, place[i % 3 + 1]
+      printf &quot;\&quot;status\&quot;: {\&quot;S\&quot;: \&quot;%s\&quot;}, &quot;, (open ? &quot;OPEN&quot; : &quot;SHIPPED&quot;)
+      if (open) printf &quot;\&quot;openSince\&quot;: {\&quot;S\&quot;: \&quot;%s\&quot;}, &quot;, day
+      printf &quot;\&quot;totalCents\&quot;: {\&quot;N\&quot;: \&quot;%d\&quot;}, \&quot;version\&quot;: {\&quot;N\&quot;: \&quot;1\&quot;}, &quot;, 1000 + i * 10
+      printf &quot;\&quot;invoiceText\&quot;: {\&quot;S\&quot;: \&quot;%s\&quot;}}}}&quot;, text
+    }
+    printf &quot;]}&quot;
+  }&#x27; &gt; &quot;orders-$part.json&quot;
+  aws dynamodb batch-write-item --request-items &quot;file://orders-$part.json&quot;
+done</code></pre>
+<pre><code>chmod +x seed.sh
+./seed.sh</code></pre>
+<p>একটি batch-এ সর্বোচ্চ <strong>25</strong>টি put ও delete থাকতে পারে, তাই 100টি order-এর জন্য চারটি লাগে। প্রতিটি <code>&quot;UnprocessedItems&quot;: {}</code> দেখাবে, অর্থাৎ কিছুই বাদ পড়েনি। লম্বা <code>invoiceText</code> থাকায় order-গুলো মাপার মতো বড় হয়।</p>
+<h3>ধাপ 2.3: Query দিয়ে প্রশ্ন করুন</h3>
+<pre><code>aws dynamodb query --table-name dva-lab-orders \
+  --key-condition-expression &quot;customerId = :c&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; \
+  --no-scan-index-forward --max-items 3 --query &quot;Items[].orderId.S&quot;
+aws dynamodb query --table-name dva-lab-orders \
+  --key-condition-expression &quot;customerId = :c AND begins_with(orderId, :day)&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:day&quot;: {&quot;S&quot;: &quot;2026-12-1&quot;}}&#x27; \
+  --query &quot;Items[].orderId.S&quot;</code></pre>
+<p>প্রথমটি সবচেয়ে নতুন তিনটি order দেখায়। দ্বিতীয়টি 10 থেকে 19 ডিসেম্বরের দশটি order দেখায়। Partition key-তে সব সময় <code>=</code> লাগে। Sort key-তে <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code> ও <code>begins_with</code>-ও চলে।</p>
+<h3>ধাপ 2.4: Scan-এর সঙ্গে তুলনা করুন</h3>
+<p>তিনটি command-ই customer <code>c-1</code>-এর order গোনে, অথবা তার খোলা order:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
+  --key-condition-expression &quot;customerId = :c&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; --return-consumed-capacity TOTAL \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;
+aws dynamodb scan --table-name dva-lab-orders --select COUNT \
+  --filter-expression &quot;customerId = :c&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; --return-consumed-capacity TOTAL \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;
+aws dynamodb query --table-name dva-lab-orders --select COUNT \
+  --key-condition-expression &quot;customerId = :c&quot; --filter-expression &quot;#s = :open&quot; \
+  --expression-attribute-names &#x27;{&quot;#s&quot;: &quot;status&quot;}&#x27; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:open&quot;: {&quot;S&quot;: &quot;OPEN&quot;}}&#x27; \
+  --return-consumed-capacity TOTAL \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;</code></pre>
+<div class="scroll"><table><thead><tr><th>Command</th><th>পেয়েছে</th><th>পড়েছে</th><th>Unit</th></tr></thead><tbody><tr><td>Query</td><td>20</td><td>20</td><td>1.5</td></tr><tr><td>Filter-সহ Scan</td><td>20</td><td>100</td><td>6</td></tr><tr><td>Filter-সহ Query</td><td>5</td><td>20</td><td>1.5</td></tr></tbody></table></div>
+<ul><li>Scan 100টি order-ই পড়েছে এবং 80টি ফেলে দিয়েছে। দশ লাখ order থাকলে দশ লাখই পড়ত।</li><li>শেষ Query কম order পেয়েছে, কিন্তু খরচ প্রথমটির সমান। <strong>Filter পড়ার পরে চলে, তাই এতে কখনো capacity বাঁচে না।</strong></li></ul>
+<h3>ধাপ 2.5: একবারে একটি page নিন</h3>
+<pre><code>aws dynamodb query --table-name dva-lab-orders \
+  --key-condition-expression &quot;customerId = :c&quot; --filter-expression &quot;#s = :open&quot; \
+  --expression-attribute-names &#x27;{&quot;#s&quot;: &quot;status&quot;}&#x27; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:open&quot;: {&quot;S&quot;: &quot;OPEN&quot;}}&#x27; \
+  --limit 3 --query &quot;{Found: Count, Read: ScannedCount, Next: LastEvaluatedKey}&quot;</code></pre>
+<p>এটি তিনটি order পড়ে একটি খোলা order পেয়েছে। কোথায় থেমেছে তা <code>LastEvaluatedKey</code> বলে। এগোতে হলে সেটি <code>ExclusiveStartKey</code> হিসেবে ফেরত পাঠান। একটি page খালি হলেও এর পরে আরও থাকতে পারে: <strong>শুধু <code>LastEvaluatedKey</code> না থাকলেই বুঝবেন শেষ।</strong> 1 MB পড়া হলেও DynamoDB page শেষ করে দেয়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain all three rows of the table"><span>Table-এর তিনটি সারিই ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why Limit 3 returned fewer than three orders"><span><code>Limit</code> 3 দিয়েও কেন তিনটির কম order এল জানেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: Function থেকে পড়ুন</h2><p><strong>লক্ষ্য:</strong> একজন customer-এর order page করে ফেরত দেওয়া, নতুনগুলো আগে।</p>
+<h3>ধাপ 3.1: শুধু query করতে পারে এমন role তৈরি করুন</h3>
+<p>এটি <code>trust.json</code> নামে সেভ করুন:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}</code></pre>
+<pre><code>cat &gt; read-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:Query&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-orders&quot;
+    }
+  ]
+}
+EOF
+aws iam create-role --role-name dva-lab-shop-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn
+aws iam attach-role-policy --role-name dva-lab-shop-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+aws iam put-role-policy --role-name dva-lab-shop-role \
+  --policy-name read-orders --policy-document file://read-policy.json</code></pre>
+<h3>ধাপ 3.2: Function লিখুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>list_orders.py</code> নামে সেভ করুন:</p>
+<pre><code>import os
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;ORDERS_TABLE&quot;])
+
+
+def handler(event, context):
+    customer = event[&quot;customerId&quot;]
+    options = {}
+    if event.get(&quot;next&quot;):
+        options[&quot;ExclusiveStartKey&quot;] = {&quot;customerId&quot;: customer, &quot;orderId&quot;: event[&quot;next&quot;]}
+    page = table.query(
+        KeyConditionExpression=Key(&quot;customerId&quot;).eq(customer),
+        ProjectionExpression=&quot;orderId, #s, totalCents, version&quot;,
+        ExpressionAttributeNames={&quot;#s&quot;: &quot;status&quot;},
+        ScanIndexForward=False,
+        Limit=event.get(&quot;limit&quot;, 10),
+        **options,
+    )
+    orders = [
+        {**order, &quot;totalCents&quot;: int(order[&quot;totalCents&quot;]), &quot;version&quot;: int(order[&quot;version&quot;])}
+        for order in page[&quot;Items&quot;]
+    ]
+    return {&quot;orders&quot;: orders, &quot;next&quot;: page.get(&quot;LastEvaluatedKey&quot;, {}).get(&quot;orderId&quot;)}</code></pre>
+<p><code>resource</code> interface type-এর চিহ্নগুলো আড়াল করে। এটি সংখ্যা ফেরত দেয় <code>Decimal</code> হিসেবে, যা Lambda JSON-এ বদলাতে পারে না, তাই code সেগুলো <code>int</code> দিয়ে বদলে নেয়।</p>
+<p>এটি <code>build.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+zip -q dist/code.zip *.py
+for name in list_orders ship_order place_order load_orders count_sales; do
+  cp dist/code.zip &quot;dist/$name.zip&quot;
+done</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এটি <code>list_orders.mjs</code> নামে সেভ করুন:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, QueryCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+export const handler = async ({ customerId, limit = 10, next }) =&gt; {
+  const page = await client.send(new QueryCommand({
+    TableName: process.env.ORDERS_TABLE,
+    KeyConditionExpression: &quot;customerId = :customer&quot;,
+    ProjectionExpression: &quot;orderId, #s, totalCents, version&quot;,
+    ExpressionAttributeNames: { &quot;#s&quot;: &quot;status&quot; },
+    ExpressionAttributeValues: { &quot;:customer&quot;: customerId },
+    ScanIndexForward: false,
+    Limit: limit,
+    ExclusiveStartKey: next ? { customerId, orderId: next } : undefined,
+  }));
+  return { orders: page.Items, next: page.LastEvaluatedKey?.orderId ?? null };
+};</code></pre>
+<p><strong>Document client</strong> type-এর চিহ্নগুলো আড়াল করে সাধারণ JavaScript মান দেয়।</p>
+<p>এটি <code>build.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+zip -q dist/code.zip *.mjs
+for name in list_orders ship_order place_order load_orders count_sales; do
+  cp dist/code.zip &quot;dist/$name.zip&quot;
+done</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>এটি <code>Cargo.toml</code> নামে সেভ করুন:</p>
+<pre><code>[package]
+name = &quot;dva-dynamodb-lab&quot;
+version = &quot;0.1.0&quot;
+edition = &quot;2024&quot;
+
+[dependencies]
+aws-config = &quot;1&quot;
+aws-sdk-dynamodb = &quot;1&quot;
+lambda_runtime = &quot;1&quot;
+serde = { version = &quot;1&quot;, features = [&quot;derive&quot;] }
+serde_dynamo = { version = &quot;4&quot;, features = [&quot;aws-sdk-dynamodb+1&quot;] }
+serde_json = &quot;1&quot;
+tokio = { version = &quot;1&quot;, features = [&quot;macros&quot;, &quot;time&quot;] }</code></pre>
+<p>এটি <code>src/lib.rs</code> নামে সেভ করুন:</p>
+<pre><code>use aws_config::BehaviorVersion;
+use aws_sdk_dynamodb::{Client, error::DisplayErrorContext, types::AttributeValue};
+use lambda_runtime::Error;
+
+pub async fn client() -&gt; Client {
+    Client::new(&amp;aws_config::load_defaults(BehaviorVersion::latest()).await)
+}
+
+pub fn setting(name: &amp;str) -&gt; String {
+    std::env::var(name).unwrap_or_else(|_| panic!(&quot;{name} is not set&quot;))
+}
+
+pub fn text(value: impl Into&lt;String&gt;) -&gt; AttributeValue {
+    AttributeValue::S(value.into())
+}
+
+pub fn number(value: impl ToString) -&gt; AttributeValue {
+    AttributeValue::N(value.to_string())
+}
+
+/// SDK errors print only &quot;service error&quot; unless you ask for the details.
+pub fn explain(error: impl std::error::Error) -&gt; Error {
+    DisplayErrorContext(error).to_string().into()
+}</code></pre>
+<p>এটি <code>src/bin/list_orders.rs</code> নামে সেভ করুন:</p>
+<pre><code>use aws_sdk_dynamodb::Client;
+use dva_dynamodb_lab::{client, explain, setting, text};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Request {
+    customer_id: String,
+    limit: Option&lt;i32&gt;,
+    next: Option&lt;String&gt;,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Order {
+    order_id: String,
+    status: String,
+    total_cents: u64,
+    version: u32,
+}
+
+#[derive(Serialize)]
+struct Page {
+    orders: Vec&lt;Order&gt;,
+    next: Option&lt;String&gt;,
+}
+
+async fn handler(client: &amp;Client, event: LambdaEvent&lt;Request&gt;) -&gt; Result&lt;Page, Error&gt; {
+    let Request { customer_id, limit, next } = event.payload;
+    let mut query = client
+        .query()
+        .table_name(setting(&quot;ORDERS_TABLE&quot;))
+        .key_condition_expression(&quot;customerId = :customer&quot;)
+        .projection_expression(&quot;orderId, #s, totalCents, version&quot;)
+        .expression_attribute_names(&quot;#s&quot;, &quot;status&quot;)
+        .expression_attribute_values(&quot;:customer&quot;, text(&amp;customer_id))
+        .scan_index_forward(false)
+        .limit(limit.unwrap_or(10));
+    if let Some(order_id) = next {
+        query = query
+            .exclusive_start_key(&quot;customerId&quot;, text(customer_id))
+            .exclusive_start_key(&quot;orderId&quot;, text(order_id));
+    }
+    let page = query.send().await.map_err(explain)?;
+    let last = page.last_evaluated_key.as_ref().and_then(|key| key.get(&quot;orderId&quot;)?.as_s().ok().cloned());
+    Ok(Page { orders: serde_dynamo::from_items(page.items.unwrap_or_default())?, next: last })
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = client().await;
+    run(service_fn(|event| handler(&amp;client, event))).await
+}</code></pre>
+<p><code>serde_dynamo</code> library item-কে আপনার নিজের type-এ বদলে দেয়।</p>
+<p>এটি <code>build.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+set -e
+cargo lambda build --release --arm64 --output-format zip
+rm -rf dist
+mkdir dist
+for folder in target/lambda/*/; do
+  cp &quot;${folder}bootstrap.zip&quot; &quot;dist/$(basename &quot;$folder&quot;).zip&quot;
+done</code></pre>
+<p>প্রথম build-এ কয়েক মিনিট লাগে, পরেরগুলো দ্রুত হয়।</p></div>
+<p><code>#s</code> বসেছে <code>status</code>-এর জায়গায়, এটিও reserved word। Projection <strong>উত্তর</strong> ছোট করে, কিন্তু filter-এর মতোই পড়ার খরচ কমায় না।</p>
+<h3>ধাপ 3.3: তৈরি করুন ও page উল্টে দেখুন</h3>
+<p>দুটি helper থাকলে এখন থেকে কম লিখতে হবে। এটি <code>create-fn.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+set -e
+file=$1
+name=&quot;dva-lab-${file//_/-}&quot;
+aws lambda create-function --function-name &quot;$name&quot; \
+  --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler &quot;$file.handler&quot; \
+  --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/$2&quot; \
+  --zip-file &quot;fileb://dist/$file.zip&quot; --timeout 15 --memory-size 256 \
+  --environment &quot;Variables={ORDERS_TABLE=dva-lab-orders,PRODUCTS_TABLE=dva-lab-products,SALES_TABLE=dva-lab-sales}&quot; \
+  --query FunctionName
+aws lambda wait function-active-v2 --function-name &quot;$name&quot;</code></pre>
+<p>এটি <code>call.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<pre><code>chmod +x build.sh create-fn.sh call.sh
+./build.sh
+sleep 10
+./create-fn.sh list_orders dva-lab-shop-role
+./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2}&#x27;
+./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2, &quot;next&quot;: &quot;2026-12-19#0090&quot;}&#x27;</code></pre>
+<p>প্রথম page-এর শেষে থাকে <code>&quot;next&quot;: &quot;2026-12-19#0090&quot;</code>। দ্বিতীয় call সেখান থেকে এগিয়ে আগের আরও দুটি order আনে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The two pages don&#x27;t repeat or skip an order"><span>দুটি page-এ কোনো order দুবার আসেনি বা বাদ পড়েনি</span></label></li></ul></section><section id="s5" class="part"><h2>লেভেল 4: খোঁজার দ্বিতীয় উপায়</h2><p><strong>লক্ষ্য:</strong> Scan ছাড়াই উত্তর দেওয়া, &quot;এই warehouse-এর এখনো কী কী পাঠানো বাকি?&quot;</p>
+<p><code>warehouse</code> key-র অংশ নয়, তাই table-এর Query এটি ব্যবহার করতে পারে না। <strong>Global secondary index</strong> (GSI) হলো অন্য key দিয়ে সাজানো table-এর একটি কপি, যা DynamoDB নিজেই হালনাগাদ রাখে।</p>
+<h3>ধাপ 4.1: Index যোগ করুন</h3>
+<p>এটি <code>index.json</code> নামে সেভ করুন:</p>
+<pre><code>[
+  {
+    &quot;Create&quot;: {
+      &quot;IndexName&quot;: &quot;to-send&quot;,
+      &quot;KeySchema&quot;: [
+        { &quot;AttributeName&quot;: &quot;warehouse&quot;, &quot;KeyType&quot;: &quot;HASH&quot; },
+        { &quot;AttributeName&quot;: &quot;openSince&quot;, &quot;KeyType&quot;: &quot;RANGE&quot; }
+      ],
+      &quot;Projection&quot;: {
+        &quot;ProjectionType&quot;: &quot;INCLUDE&quot;,
+        &quot;NonKeyAttributes&quot;: [&quot;totalCents&quot;]
+      }
+    }
+  }
+]</code></pre>
+<pre><code>aws dynamodb update-table --table-name dva-lab-orders \
+  --attribute-definitions AttributeName=warehouse,AttributeType=S \
+    AttributeName=openSince,AttributeType=S \
+  --global-secondary-index-updates file://index.json --query TableDescription.TableStatus
+index_status() {
+  aws dynamodb describe-table --table-name dva-lab-orders \
+    --query &quot;Table.GlobalSecondaryIndexes[0].IndexStatus&quot; --output text
+}
+until [ &quot;$(index_status)&quot; = &quot;ACTIVE&quot; ]; do sleep 15; done
+index_status</code></pre>
+<p>DynamoDB আগের order-গুলো দিয়ে index ভরছে, এতে কয়েক মিনিট লাগতে পারে। এই সময়ও table কাজ করে।</p>
+<p><strong>Projection</strong> বলে index-এ কী কপি হবে। Index ও table-এর key সব সময় থাকে। এখানে <code>totalCents</code> যোগ করা হয়েছে, আর storage ও write বাঁচাতে লম্বা <code>invoiceText</code> বাদ দেওয়া হয়েছে।</p>
+<h3>ধাপ 4.2: ব্যবহার করুন</h3>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send \
+  --key-condition-expression &quot;warehouse = :w&quot; \
+  --expression-attribute-values &#x27;{&quot;:w&quot;: {&quot;S&quot;: &quot;SYD&quot;}}&#x27; \
+  --query &quot;Items[].[openSince.S, orderId.S, totalCents.N]&quot; --output text
+aws dynamodb describe-table --table-name dva-lab-orders \
+  --query &quot;Table.[ItemCount, GlobalSecondaryIndexes[0].ItemCount]&quot;</code></pre>
+<p>Sydney-র নয়টি order দেখবেন, পুরোনোগুলো আগে, আর সবগুলোই খোলা। পাঠানো হয়ে যাওয়া order-এ <code>openSince</code> নেই, তাই সেগুলো index-এ আসেই না। একে <strong>sparse index</strong> বলে: ছোট, সস্তা এবং আগে থেকেই ছাঁকা। দ্বিতীয় command table ও index-এর item সংখ্যা তুলনা করে। DynamoDB এই সংখ্যা প্রায় ছয় ঘণ্টা পরপর হালনাগাদ করে, তাই আজ শূন্য দেখাতে পারে।</p>
+<h3>ধাপ 4.3: এর সীমা খুঁজুন</h3>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send --consistent-read \
+  --key-condition-expression &quot;warehouse = :w&quot; \
+  --expression-attribute-values &#x27;{&quot;:w&quot;: {&quot;S&quot;: &quot;SYD&quot;}}&#x27; --select COUNT</code></pre>
+<p>একটি <code>ValidationException</code>: GSI হালনাগাদ হয় table-এর একটু <strong>পরে</strong>, তাই এতে strongly consistent read সম্ভব নয়।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Global index (GSI)</th><th>Local index (LSI)</th></tr></thead><tbody><tr><td>Partition key</td><td>যেকোনোটি</td><td>Table-এর মতোই</td></tr><tr><td>কখন যোগ করা যায়</td><td>যেকোনো সময়</td><td>শুধু table তৈরির সময়</td></tr><tr><td>Strongly consistent read</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>Capacity</td><td>নিজস্ব</td><td>Table-এর সঙ্গে ভাগ করা</td></tr><tr><td>সীমা</td><td>প্রতি table-এ default 20টি</td><td>প্রতি table-এ 5টি, এবং প্রতিটি partition key মানের জন্য 10 GB</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox" data-key="The index shows only open orders"><span>Index শুধু খোলা order দেখাচ্ছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the one situation that needs an LSI"><span>যে একটি পরিস্থিতিতে LSI লাগে, সেটি বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> provisioned mode-এ GSI-র write capacity কম হলে <strong>table-এর write-ও throttle হয়</strong>। IAM index-কে আলাদা resource হিসেবে দেখে, যার ARN শেষ হয় <code>/index/to-send</code> দিয়ে।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: দুজন মানুষ, একটি order</h2><p><strong>লক্ষ্য:</strong> একজনের পরিবর্তন যেন চুপচাপ আরেকজনেরটি মুছে না দেয়।</p>
+<div class="flow"><div class="flow-row"><div>দুজন কর্মী একটি order পড়েন, <strong>version 1</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>প্রথমজন <code>version = 1</code> শর্তে সেটি পাঠান: কাজ হয়, order এখন version 2</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>দ্বিতীয়জন একই <code>version = 1</code> শর্তে চেষ্টা করেন: DynamoDB <strong>ফিরিয়ে দেয়</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Application দ্বিতীয়জনকে দেখায় কী বদলেছে</div></div></div>
+<p>একে <strong>optimistic locking</strong> বলে। আসলে কিছুই lock হয় না। Write শুধু যাচাই করে, item-টি এখনো আপনার পড়া অবস্থাতেই আছে কি না।</p>
+<h3>ধাপ 5.1: Function লিখুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>ship_order.py</code> নামে সেভ করুন:</p>
+<pre><code>import os
+
+import boto3
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;ORDERS_TABLE&quot;])
+
+
+def handler(event, context):
+    expected = event[&quot;version&quot;]
+    try:
+        table.update_item(
+            Key={&quot;customerId&quot;: event[&quot;customerId&quot;], &quot;orderId&quot;: event[&quot;orderId&quot;]},
+            UpdateExpression=&quot;SET #s = :shipped, version = :next REMOVE openSince&quot;,
+            ConditionExpression=&quot;version = :expected&quot;,
+            ExpressionAttributeNames={&quot;#s&quot;: &quot;status&quot;},
+            ExpressionAttributeValues={
+                &quot;:shipped&quot;: &quot;SHIPPED&quot;, &quot;:next&quot;: expected + 1, &quot;:expected&quot;: expected,
+            },
+            ReturnValuesOnConditionCheckFailure=&quot;ALL_OLD&quot;,
+        )
+    except table.meta.client.exceptions.ConditionalCheckFailedException as error:
+        current = error.response.get(&quot;Item&quot;)
+        if not current:
+            return {&quot;result&quot;: &quot;not found&quot;}
+        return {&quot;result&quot;: &quot;conflict&quot;, &quot;currentVersion&quot;: int(current[&quot;version&quot;][&quot;N&quot;])}
+    return {&quot;result&quot;: &quot;shipped&quot;, &quot;version&quot;: expected + 1}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এটি <code>ship_order.mjs</code> নামে সেভ করুন:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, UpdateCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+export const handler = async ({ customerId, orderId, version }) =&gt; {
+  try {
+    await client.send(new UpdateCommand({
+      TableName: process.env.ORDERS_TABLE,
+      Key: { customerId, orderId },
+      UpdateExpression: &quot;SET #s = :shipped, version = :next REMOVE openSince&quot;,
+      ConditionExpression: &quot;version = :expected&quot;,
+      ExpressionAttributeNames: { &quot;#s&quot;: &quot;status&quot; },
+      ExpressionAttributeValues: { &quot;:shipped&quot;: &quot;SHIPPED&quot;, &quot;:next&quot;: version + 1, &quot;:expected&quot;: version },
+      ReturnValuesOnConditionCheckFailure: &quot;ALL_OLD&quot;,
+    }));
+  } catch (error) {
+    if (error.name !== &quot;ConditionalCheckFailedException&quot;) throw error;
+    if (!error.Item) return { result: &quot;not found&quot; };
+    return { result: &quot;conflict&quot;, currentVersion: Number(error.Item.version.N ?? error.Item.version) };
+  }
+  return { result: &quot;shipped&quot;, version: version + 1 };
+};</code></pre>
+<p>Error-এর ভেতরের item-এ type-এর চিহ্ন থেকে যেতে পারে, তাই শেষের লাইনগুলো দুই রূপই মেনে নেয়।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>এটি <code>src/bin/ship_order.rs</code> নামে সেভ করুন:</p>
+<pre><code>use aws_sdk_dynamodb::{
+    Client, operation::update_item::UpdateItemError, types::ReturnValuesOnConditionCheckFailure,
+};
+use dva_dynamodb_lab::{client, explain, number, setting, text};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Request {
+    customer_id: String,
+    order_id: String,
+    version: u32,
+}
+
+async fn handler(client: &amp;Client, event: LambdaEvent&lt;Request&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let Request { customer_id, order_id, version } = event.payload;
+    let update = client
+        .update_item()
+        .table_name(setting(&quot;ORDERS_TABLE&quot;))
+        .key(&quot;customerId&quot;, text(customer_id))
+        .key(&quot;orderId&quot;, text(order_id))
+        .update_expression(&quot;SET #s = :shipped, version = :next REMOVE openSince&quot;)
+        .condition_expression(&quot;version = :expected&quot;)
+        .expression_attribute_names(&quot;#s&quot;, &quot;status&quot;)
+        .expression_attribute_values(&quot;:shipped&quot;, text(&quot;SHIPPED&quot;))
+        .expression_attribute_values(&quot;:next&quot;, number(version + 1))
+        .expression_attribute_values(&quot;:expected&quot;, number(version))
+        .return_values_on_condition_check_failure(ReturnValuesOnConditionCheckFailure::AllOld);
+    let Err(error) = update.send().await else {
+        return Ok(json!({ &quot;result&quot;: &quot;shipped&quot;, &quot;version&quot;: version + 1 }));
+    };
+    let Some(UpdateItemError::ConditionalCheckFailedException(failure)) = error.as_service_error() else {
+        return Err(explain(error));
+    };
+    let current = failure.item().and_then(|item| item.get(&quot;version&quot;)?.as_n().ok()?.parse::&lt;u32&gt;().ok());
+    Ok(match current {
+        Some(current) =&gt; json!({ &quot;result&quot;: &quot;conflict&quot;, &quot;currentVersion&quot;: current }),
+        None =&gt; json!({ &quot;result&quot;: &quot;not found&quot; }),
+    })
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = client().await;
+    run(service_fn(|event| handler(&amp;client, event))).await
+}</code></pre></div>
+<ul><li><code>REMOVE openSince</code> order-টিকে <code>to-send</code> index থেকেও সরিয়ে দেয়।</li><li><code>ReturnValuesOnConditionCheckFailure</code> item-এর বর্তমান অবস্থা ফেরত দেয়, তাই আরেকবার পড়তে হয় না।</li></ul>
+<pre><code>./build.sh
+./create-fn.sh ship_order dva-lab-shop-role
+./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-01#0000&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>একটি error পাবেন, যাতে থাকবে <code>is not authorized to perform: dynamodb:UpdateItem</code>। এই role শুধু query করতে পারে।</p>
+<h3>ধাপ 5.2: Update-এর অনুমতি দিন ও আবার চেষ্টা করুন</h3>
+<pre><code>sed &#x27;s/dynamodb:Query/dynamodb:UpdateItem/&#x27; read-policy.json &gt; update-policy.json
+aws iam put-role-policy --role-name dva-lab-shop-role \
+  --policy-name update-orders --policy-document file://update-policy.json
+sleep 15
+./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;
+./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;
+./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;no-such-order&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<pre class=output><code>{&quot;result&quot;: &quot;shipped&quot;, &quot;version&quot;: 2}
+{&quot;result&quot;: &quot;conflict&quot;, &quot;currentVersion&quot;: 2}
+{&quot;result&quot;: &quot;not found&quot;}</code></pre>
+<p>ফিরিয়ে দেওয়া write-ও write capacity খরচ করে। প্রথম call এখনো &quot;not authorized&quot; বললে এক মিনিট অপেক্ষা করুন, নতুন permission ছড়াতে সময় লাগে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The second call was refused, and nothing was overwritten"><span>দ্বিতীয় call ফিরিয়ে দেওয়া হয়েছে, আর কিছুই মুছে যায়নি</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> <code>ConditionalCheckFailedException</code> পেলে একই request আবার পাঠাবেন না, আবারও ব্যর্থ হবে। Item-টি পড়ুন, সিদ্ধান্ত নিন, তারপর নতুন version দিয়ে লিখুন। SDK throttling-এ নিজেই retry করে, এতে করে না।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: শেষ mug একবারই বিক্রি করুন</h2><p><strong>লক্ষ্য:</strong> order সেভ করা <strong>এবং</strong> stock কমানো, অথবা কোনোটিই না করা।</p>
+<p>আগে stock কমিয়ে দ্বিতীয় write ব্যর্থ হলে একটি mug হাওয়া হয়ে যেত। <strong>Transaction</strong> দুটি পরিবর্তনই করে, নয়তো একটিও করে না।</p>
+<h3>ধাপ 6.1: Function লিখুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>place_order.py</code> নামে সেভ করুন:</p>
+<pre><code>import os
+
+import boto3
+
+resource = boto3.resource(&quot;dynamodb&quot;)
+client = resource.meta.client
+ORDERS, PRODUCTS = os.environ[&quot;ORDERS_TABLE&quot;], os.environ[&quot;PRODUCTS_TABLE&quot;]
+
+
+def handler(event, context):
+    product = resource.Table(PRODUCTS).get_item(Key={&quot;productId&quot;: event[&quot;productId&quot;]})[&quot;Item&quot;]
+    order = {
+        &quot;customerId&quot;: event[&quot;customerId&quot;],
+        &quot;orderId&quot;: f&quot;{event[&#x27;date&#x27;]}#{event[&#x27;requestId&#x27;]}&quot;,
+        &quot;productId&quot;: event[&quot;productId&quot;],
+        &quot;warehouse&quot;: &quot;SYD&quot;,
+        &quot;status&quot;: &quot;OPEN&quot;,
+        &quot;openSince&quot;: event[&quot;date&quot;],
+        &quot;totalCents&quot;: product[&quot;priceCents&quot;] * event[&quot;quantity&quot;],
+        &quot;version&quot;: 1,
+    }
+    take_stock = {
+        &quot;TableName&quot;: PRODUCTS,
+        &quot;Key&quot;: {&quot;productId&quot;: event[&quot;productId&quot;]},
+        &quot;UpdateExpression&quot;: &quot;SET stock = stock - :quantity&quot;,
+        &quot;ConditionExpression&quot;: &quot;stock &gt;= :quantity&quot;,
+        &quot;ExpressionAttributeValues&quot;: {&quot;:quantity&quot;: event[&quot;quantity&quot;]},
+    }
+    save_order = {
+        &quot;TableName&quot;: ORDERS,
+        &quot;Item&quot;: order,
+        &quot;ConditionExpression&quot;: &quot;attribute_not_exists(orderId)&quot;,
+    }
+    try:
+        client.transact_write_items(
+            ClientRequestToken=event[&quot;requestId&quot;],
+            TransactItems=[{&quot;Update&quot;: take_stock}, {&quot;Put&quot;: save_order}],
+        )
+    except client.exceptions.TransactionCanceledException as error:
+        stock, saved = [reason[&quot;Code&quot;] for reason in error.response[&quot;CancellationReasons&quot;]]
+        if saved == &quot;ConditionalCheckFailed&quot;:
+            return {&quot;result&quot;: &quot;already placed&quot;, &quot;orderId&quot;: order[&quot;orderId&quot;]}
+        if stock == &quot;ConditionalCheckFailed&quot;:
+            return {&quot;result&quot;: &quot;out of stock&quot;}
+        raise
+    return {&quot;result&quot;: &quot;placed&quot;, &quot;orderId&quot;: order[&quot;orderId&quot;]}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এটি <code>place_order.mjs</code> নামে সেভ করুন:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const { ORDERS_TABLE, PRODUCTS_TABLE } = process.env;
+
+export const handler = async ({ customerId, productId, quantity, date, requestId }) =&gt; {
+  const { Item: product } = await client.send(new GetCommand({ TableName: PRODUCTS_TABLE, Key: { productId } }));
+  const orderId = `${date}#${requestId}`;
+  const takeStock = {
+    TableName: PRODUCTS_TABLE,
+    Key: { productId },
+    UpdateExpression: &quot;SET stock = stock - :quantity&quot;,
+    ConditionExpression: &quot;stock &gt;= :quantity&quot;,
+    ExpressionAttributeValues: { &quot;:quantity&quot;: quantity },
+  };
+  const saveOrder = {
+    TableName: ORDERS_TABLE,
+    Item: {
+      customerId, orderId, productId, warehouse: &quot;SYD&quot;, status: &quot;OPEN&quot;, openSince: date,
+      totalCents: product.priceCents * quantity, version: 1,
+    },
+    ConditionExpression: &quot;attribute_not_exists(orderId)&quot;,
+  };
+  try {
+    await client.send(new TransactWriteCommand({
+      ClientRequestToken: requestId,
+      TransactItems: [{ Update: takeStock }, { Put: saveOrder }],
+    }));
+  } catch (error) {
+    if (error.name !== &quot;TransactionCanceledException&quot;) throw error;
+    const [stock, saved] = error.CancellationReasons.map((reason) =&gt; reason.Code);
+    if (saved === &quot;ConditionalCheckFailed&quot;) return { result: &quot;already placed&quot;, orderId };
+    if (stock === &quot;ConditionalCheckFailed&quot;) return { result: &quot;out of stock&quot; };
+    throw error;
+  }
+  return { result: &quot;placed&quot;, orderId };
+};</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>এটি <code>src/bin/place_order.rs</code> নামে সেভ করুন:</p>
+<pre><code>use aws_sdk_dynamodb::{
+    Client,
+    operation::transact_write_items::TransactWriteItemsError,
+    types::{Put, TransactWriteItem, Update},
+};
+use dva_dynamodb_lab::{client, explain, number, setting, text};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Request {
+    customer_id: String,
+    product_id: String,
+    quantity: u64,
+    date: String,
+    request_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Product {
+    price_cents: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Order {
+    customer_id: String,
+    order_id: String,
+    product_id: String,
+    warehouse: &amp;&#x27;static str,
+    status: &amp;&#x27;static str,
+    open_since: String,
+    total_cents: u64,
+    version: u32,
+}
+
+async fn handler(client: &amp;Client, event: LambdaEvent&lt;Request&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let request = event.payload;
+    let (orders, products) = (setting(&quot;ORDERS_TABLE&quot;), setting(&quot;PRODUCTS_TABLE&quot;));
+    let found = client.get_item().table_name(&amp;products).key(&quot;productId&quot;, text(&amp;request.product_id));
+    let item = found.send().await.map_err(explain)?.item.ok_or(&quot;no such product&quot;)?;
+    let product: Product = serde_dynamo::from_item(item)?;
+
+    let order_id = format!(&quot;{}#{}&quot;, request.date, request.request_id);
+    let take_stock = Update::builder()
+        .table_name(products)
+        .key(&quot;productId&quot;, text(&amp;request.product_id))
+        .update_expression(&quot;SET stock = stock - :quantity&quot;)
+        .condition_expression(&quot;stock &gt;= :quantity&quot;)
+        .expression_attribute_values(&quot;:quantity&quot;, number(request.quantity))
+        .build()?;
+    let order = Order {
+        customer_id: request.customer_id,
+        order_id: order_id.clone(),
+        product_id: request.product_id,
+        warehouse: &quot;SYD&quot;,
+        status: &quot;OPEN&quot;,
+        open_since: request.date,
+        total_cents: product.price_cents * request.quantity,
+        version: 1,
+    };
+    let save_order = Put::builder()
+        .table_name(orders)
+        .set_item(Some(serde_dynamo::to_item(order)?))
+        .condition_expression(&quot;attribute_not_exists(orderId)&quot;)
+        .build()?;
+    let transaction = client
+        .transact_write_items()
+        .client_request_token(request.request_id)
+        .transact_items(TransactWriteItem::builder().update(take_stock).build())
+        .transact_items(TransactWriteItem::builder().put(save_order).build());
+
+    let Err(error) = transaction.send().await else {
+        return Ok(json!({ &quot;result&quot;: &quot;placed&quot;, &quot;orderId&quot;: order_id }));
+    };
+    let reasons = match error.as_service_error() {
+        Some(TransactWriteItemsError::TransactionCanceledException(canceled)) =&gt; canceled.cancellation_reasons(),
+        _ =&gt; &amp;[],
+    };
+    let refused = |at: usize| reasons.get(at).and_then(|r| r.code()) == Some(&quot;ConditionalCheckFailed&quot;);
+    if refused(1) {
+        return Ok(json!({ &quot;result&quot;: &quot;already placed&quot;, &quot;orderId&quot;: order_id }));
+    }
+    if refused(0) {
+        return Ok(json!({ &quot;result&quot;: &quot;out of stock&quot; }));
+    }
+    Err(explain(error))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = client().await;
+    run(service_fn(|event| handler(&amp;client, event))).await
+}</code></pre></div>
+<ul><li>Function দাম পড়ে table থেকে। Caller যে দাম পাঠায়, তা কখনো বিশ্বাস করবেন না।</li><li><code>CancellationReasons</code>-এ প্রতিটি action-এর জন্য একটি করে অংশ থাকে, একই ক্রমে, তাই কোন শর্ত ব্যর্থ হয়েছে বোঝা যায়।</li><li><code>ClientRequestToken</code> <strong>10 মিনিট</strong> পর্যন্ত একই request আবার এলে ক্ষতি হতে দেয় না। এর পরেও <code>attribute_not_exists</code> duplicate ঠেকায়, কারণ order ID তৈরি হয় request ID থেকে।</li></ul>
+<h3>ধাপ 6.2: অনুমতি দিন ও mug কিনুন</h3>
+<pre><code>cat &gt; place-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:UpdateItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-products&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:BatchWriteItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-orders&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-shop-role \
+  --policy-name place-orders --policy-document file://place-policy.json
+./build.sh
+sleep 15
+./create-fn.sh place_order dva-lab-shop-role</code></pre>
+<p><code>TransactWriteItems</code> নামে কোনো permission নেই। Transaction-এর ভেতরের action-গুলোর permission লাগে। Stock-এ পাঁচটি mug আছে, আর প্রত্যেক customer তিনটি চান:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;
+./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;
+./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-2&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-2&quot;}&#x27;
+aws dynamodb get-item --table-name dva-lab-products --consistent-read \
+  --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; --query Item.stock.N</code></pre>
+<p>প্রথম call order দেয়। দ্বিতীয়টি একই request আবার পাঠায়, যেমন অস্থির customer বা SDK-র retry করত, এবং সেটিও <code>placed</code> বলে, কিন্তু কিছুই বদলায় না। তৃতীয়টি <code>out of stock</code>। দুটি mug বাকি, মাইনাস একটি নয়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The repeated request didn&#x27;t take more stock"><span>একই request আবার পাঠালে আরও stock কমেনি</span></label></li><li class="task"><label><input type="checkbox" data-key="The refused order left no trace in either table"><span>ফিরিয়ে দেওয়া order কোনো table-এই চিহ্ন রাখেনি</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> একটি transaction-এ সর্বোচ্চ <strong>100</strong>টি action ও 4 MB থাকতে পারে, একই account ও Region-এ, আর সাধারণ write-এর <strong>দ্বিগুণ</strong> capacity লাগে। Error-এ <code>TransactionConflict</code> থাকলে বুঝবেন, একই সময়ে অন্য request একই item বদলাচ্ছিল। সেটি আবার চেষ্টা করা যায়।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: অনেক item লোড করুন</h2><p><strong>লক্ষ্য:</strong> একটি বড় batch লেখা, এবং DynamoDB যে অংশ করতে পারেনি তা সামলানো।</p>
+<p><code>BatchWriteItem</code> transaction নয়। এটি সফল হয়েও কিছু item <code>UnprocessedItems</code>-এ ফেরত দিতে পারে, সাধারণত throttling-এর কারণে। সেগুলো আবার পাঠানো আপনার কাজ।</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>load_orders.py</code> নামে সেভ করুন:</p>
+<pre><code>import os
+
+import boto3
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;ORDERS_TABLE&quot;])
+
+
+def handler(event, context):
+    with table.batch_writer() as batch:
+        for number in range(event[&quot;count&quot;]):
+            batch.put_item(Item={
+                &quot;customerId&quot;: event[&quot;customerId&quot;],
+                &quot;orderId&quot;: f&quot;2026-11-01#{number:04}&quot;,
+                &quot;warehouse&quot;: &quot;PER&quot;,
+                &quot;status&quot;: &quot;SHIPPED&quot;,
+                &quot;totalCents&quot;: 500,
+                &quot;version&quot;: 1,
+            })
+    return {&quot;loaded&quot;: event[&quot;count&quot;]}</code></pre>
+<p><code>batch_writer</code> 25টি করে দল বানায় এবং unprocessed item আবার পাঠায়। নিচের স্তরের <code>client</code> ব্যবহার করলে এই loop নিজেকেই লিখতে হতো।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এটি <code>load_orders.mjs</code> নামে সেভ করুন:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { BatchWriteCommand, DynamoDBDocumentClient } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const table = process.env.ORDERS_TABLE;
+
+async function write(requests) {
+  let waiting = { [table]: requests };
+  for (let attempt = 0; attempt &lt; 6; attempt++) {
+    const reply = await client.send(new BatchWriteCommand({ RequestItems: waiting }));
+    waiting = reply.UnprocessedItems ?? {};
+    if (!waiting[table]?.length) return;
+    await wait(Math.random() * 100 * 2 ** attempt);
+  }
+  throw new Error(`${waiting[table].length} items were not written`);
+}
+
+export const handler = async ({ customerId, count }) =&gt; {
+  const requests = Array.from({ length: count }, (_, number) =&gt; ({
+    PutRequest: {
+      Item: {
+        customerId,
+        orderId: `2026-11-01#${String(number).padStart(4, &quot;0&quot;)}`,
+        warehouse: &quot;PER&quot;,
+        status: &quot;SHIPPED&quot;,
+        totalCents: 500,
+        version: 1,
+      },
+    },
+  }));
+  for (let start = 0; start &lt; requests.length; start += 25) {
+    await write(requests.slice(start, start + 25));
+  }
+  return { loaded: count };
+};</code></pre>
+<p>অপেক্ষার সময় প্রতিবার দ্বিগুণ হয় এবং কিছুটা এলোমেলো থাকে। একে <strong>exponential backoff with jitter</strong> বলে।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>এটি <code>src/bin/load_orders.rs</code> নামে সেভ করুন:</p>
+<pre><code>use std::{collections::HashMap, time::Duration};
+
+use aws_sdk_dynamodb::{
+    Client,
+    types::{PutRequest, WriteRequest},
+};
+use dva_dynamodb_lab::{client, explain, number, setting, text};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(rename_all = &quot;camelCase&quot;)]
+struct Request {
+    customer_id: String,
+    count: u32,
+}
+
+async fn write(client: &amp;Client, table: &amp;str, requests: &amp;[WriteRequest]) -&gt; Result&lt;(), Error&gt; {
+    let mut waiting = HashMap::from([(table.to_string(), requests.to_vec())]);
+    for attempt in 0..6 {
+        let reply = client.batch_write_item().set_request_items(Some(waiting)).send().await.map_err(explain)?;
+        waiting = reply.unprocessed_items.unwrap_or_default();
+        if waiting.values().all(Vec::is_empty) {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(100 &lt;&lt; attempt)).await;
+    }
+    Err(&quot;some items were not written&quot;.into())
+}
+
+async fn handler(client: &amp;Client, event: LambdaEvent&lt;Request&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let Request { customer_id, count } = event.payload;
+    let order = |index: u32| -&gt; Result&lt;WriteRequest, Error&gt; {
+        let put = PutRequest::builder()
+            .item(&quot;customerId&quot;, text(&amp;customer_id))
+            .item(&quot;orderId&quot;, text(format!(&quot;2026-11-01#{index:04}&quot;)))
+            .item(&quot;warehouse&quot;, text(&quot;PER&quot;))
+            .item(&quot;status&quot;, text(&quot;SHIPPED&quot;))
+            .item(&quot;totalCents&quot;, number(500))
+            .item(&quot;version&quot;, number(1))
+            .build()?;
+        Ok(WriteRequest::builder().put_request(put).build())
+    };
+    let requests = (0..count).map(order).collect::&lt;Result&lt;Vec&lt;_&gt;, _&gt;&gt;()?;
+    let table = setting(&quot;ORDERS_TABLE&quot;);
+    for batch in requests.chunks(25) {
+        write(client, &amp;table, batch).await?;
+    }
+    Ok(json!({ &quot;loaded&quot;: count }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = client().await;
+    run(service_fn(|event| handler(&amp;client, event))).await
+}</code></pre>
+<p>অপেক্ষার সময় প্রতিবার দ্বিগুণ হয়, একে <strong>exponential backoff</strong> বলে। ব্যস্ত system-এ এর সঙ্গে এলোমেলো একটি অংশও যোগ করা হয়, যার নাম <strong>jitter</strong>।</p></div>
+<pre><code>./build.sh
+./create-fn.sh load_orders dva-lab-shop-role
+./call.sh load-orders &#x27;{&quot;customerId&quot;: &quot;c-9&quot;, &quot;count&quot;: 60}&#x27;
+aws dynamodb query --table-name dva-lab-orders --select COUNT \
+  --key-condition-expression &quot;customerId = :c&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-9&quot;}}&#x27; --query Count</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="All 60 orders arrived"><span>60টি order-ই পৌঁছেছে</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th></th><th><code>BatchWriteItem</code></th><th><code>TransactWriteItems</code></th></tr></thead><tbody><tr><td>সীমা</td><td>25টি put বা delete, 16 MB</td><td>100টি action, 4 MB</td></tr><tr><td>সব হবে অথবা কিছুই না</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>Condition ও update</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>Write capacity</td><td>স্বাভাবিক</td><td>দ্বিগুণ</td></tr></tbody></table></div></section><section id="s9" class="part"><h2>লেভেল 8: পরিবর্তনে সাড়া দিন</h2><p><strong>লক্ষ্য:</strong> প্রতিটি customer-এর মোট কেনাকাটার হিসাব রাখা, যা duplicate ও খারাপ data সামলাতে পারে।</p>
+<p><strong>Stream</strong> একটি table-এর প্রতিটি পরিবর্তন <strong>24 ঘণ্টা</strong> ধরে রাখে। Lambda সেটি পড়ে এবং আপনার function-কে record-এর batch দেয়। একই item-এর পরিবর্তন সব সময় ক্রম অনুযায়ী আসে।</p>
+<h3>ধাপ 8.1: Stream চালু করুন ও হিসাবের table তৈরি করুন</h3>
+<pre><code>aws dynamodb update-table --table-name dva-lab-orders \
+  --stream-specification StreamEnabled=true,StreamViewType=NEW_IMAGE \
+  --query TableDescription.TableStatus
+aws dynamodb create-table --table-name dva-lab-sales \
+  --attribute-definitions AttributeName=id,AttributeType=S \
+  --key-schema AttributeName=id,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+aws dynamodb wait table-exists --table-name dva-lab-sales
+STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
+  --query Table.LatestStreamArn --output text)
+DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)
+DLQ_ARN=&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed&quot;
+echo &quot;export STREAM_ARN=$STREAM_ARN DLQ_URL=$DLQ_URL DLQ_ARN=$DLQ_ARN&quot; &gt;&gt; lab.env</code></pre>
+<p><code>NEW_IMAGE</code> থাকলে প্রতিটি record-এ পরিবর্তনের পরের item থাকে। অন্য বিকল্পগুলো হলো <code>OLD_IMAGE</code>, <code>NEW_AND_OLD_IMAGES</code> ও <code>KEYS_ONLY</code>।</p>
+<h3>ধাপ 8.2: Consumer লিখুন</h3>
+<p>Lambda প্রতিটি record <strong>অন্তত একবার</strong> দেয়। Function শুধু মোটে যোগ করলে, একই record আবার এলে একই order দুবার গোনা হতো। তাই একটি transaction দুটি কাজ করে: record-এর <code>eventID</code> মনে রাখে, আর মোটে যোগ করে। আবার এলে প্রথম অংশ ব্যর্থ হয়, তাই কিছুই যোগ হয় না।</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>count_sales.py</code> নামে সেভ করুন:</p>
+<pre><code>import logging
+import os
+import time
+
+import boto3
+
+log = logging.getLogger()
+client = boto3.resource(&quot;dynamodb&quot;).meta.client
+TABLE = os.environ[&quot;SALES_TABLE&quot;]
+
+
+def count(record):
+    order = record[&quot;dynamodb&quot;][&quot;NewImage&quot;]
+    remember = {
+        &quot;TableName&quot;: TABLE,
+        &quot;Item&quot;: {&quot;id&quot;: f&quot;event#{record[&#x27;eventID&#x27;]}&quot;, &quot;expiresAt&quot;: int(time.time()) + 2 * 86400},
+        &quot;ConditionExpression&quot;: &quot;attribute_not_exists(id)&quot;,
+    }
+    add = {
+        &quot;TableName&quot;: TABLE,
+        &quot;Key&quot;: {&quot;id&quot;: f&quot;customer#{order[&#x27;customerId&#x27;][&#x27;S&#x27;]}&quot;},
+        &quot;UpdateExpression&quot;: &quot;ADD orders :one, spentCents :total&quot;,
+        &quot;ExpressionAttributeValues&quot;: {&quot;:one&quot;: 1, &quot;:total&quot;: int(order[&quot;totalCents&quot;][&quot;N&quot;])},
+    }
+    try:
+        client.transact_write_items(TransactItems=[{&quot;Put&quot;: remember}, {&quot;Update&quot;: add}])
+    except client.exceptions.TransactionCanceledException as error:
+        if error.response[&quot;CancellationReasons&quot;][0][&quot;Code&quot;] != &quot;ConditionalCheckFailed&quot;:
+            raise
+
+
+def handler(event, context):
+    for record in event[&quot;Records&quot;]:
+        try:
+            count(record)
+        except Exception:
+            log.exception(&quot;could not count %s&quot;, record[&quot;eventID&quot;])
+            return {&quot;batchItemFailures&quot;: [{&quot;itemIdentifier&quot;: record[&quot;dynamodb&quot;][&quot;SequenceNumber&quot;]}]}
+    return {&quot;batchItemFailures&quot;: []}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এটি <code>count_sales.mjs</code> নামে সেভ করুন:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, TransactWriteCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TableName = process.env.SALES_TABLE;
+
+async function count({ eventID, dynamodb: { NewImage: order } }) {
+  const remember = {
+    TableName,
+    Item: { id: `event#${eventID}`, expiresAt: Math.floor(Date.now() / 1000) + 2 * 86400 },
+    ConditionExpression: &quot;attribute_not_exists(id)&quot;,
+  };
+  const add = {
+    TableName,
+    Key: { id: `customer#${order.customerId.S}` },
+    UpdateExpression: &quot;ADD orders :one, spentCents :total&quot;,
+    ExpressionAttributeValues: { &quot;:one&quot;: 1, &quot;:total&quot;: Number(order.totalCents.N) },
+  };
+  try {
+    await client.send(new TransactWriteCommand({ TransactItems: [{ Put: remember }, { Update: add }] }));
+  } catch (error) {
+    if (error.CancellationReasons?.[0].Code !== &quot;ConditionalCheckFailed&quot;) throw error;
+  }
+}
+
+export const handler = async ({ Records }) =&gt; {
+  for (const record of Records) {
+    try {
+      await count(record);
+    } catch (error) {
+      console.error(&quot;could not count&quot;, record.eventID, error);
+      return { batchItemFailures: [{ itemIdentifier: record.dynamodb.SequenceNumber }] };
+    }
+  }
+  return { batchItemFailures: [] };
+};</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>এটি <code>src/bin/count_sales.rs</code> নামে সেভ করুন:</p>
+<pre><code>use std::time::{SystemTime, UNIX_EPOCH};
+
+use aws_sdk_dynamodb::{
+    Client,
+    operation::transact_write_items::TransactWriteItemsError,
+    types::{Put, TransactWriteItem, Update},
+};
+use dva_dynamodb_lab::{client, explain, number, setting, text};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+
+async fn count(client: &amp;Client, record: &amp;Value) -&gt; Result&lt;(), Error&gt; {
+    let order = &amp;record[&quot;dynamodb&quot;][&quot;NewImage&quot;];
+    let customer = order[&quot;customerId&quot;][&quot;S&quot;].as_str().ok_or(&quot;customerId is missing&quot;)?;
+    let total = order[&quot;totalCents&quot;][&quot;N&quot;].as_str().ok_or(&quot;totalCents is missing&quot;)?;
+    let event_id = record[&quot;eventID&quot;].as_str().ok_or(&quot;eventID is missing&quot;)?;
+    let expires_at = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() + 2 * 86_400;
+
+    let remember = Put::builder()
+        .table_name(setting(&quot;SALES_TABLE&quot;))
+        .item(&quot;id&quot;, text(format!(&quot;event#{event_id}&quot;)))
+        .item(&quot;expiresAt&quot;, number(expires_at))
+        .condition_expression(&quot;attribute_not_exists(id)&quot;)
+        .build()?;
+    let add = Update::builder()
+        .table_name(setting(&quot;SALES_TABLE&quot;))
+        .key(&quot;id&quot;, text(format!(&quot;customer#{customer}&quot;)))
+        .update_expression(&quot;ADD orders :one, spentCents :total&quot;)
+        .expression_attribute_values(&quot;:one&quot;, number(1))
+        .expression_attribute_values(&quot;:total&quot;, number(total))
+        .build()?;
+    let transaction = client
+        .transact_write_items()
+        .transact_items(TransactWriteItem::builder().put(remember).build())
+        .transact_items(TransactWriteItem::builder().update(add).build());
+    let Err(error) = transaction.send().await else { return Ok(()) };
+    let first_reason = match error.as_service_error() {
+        Some(TransactWriteItemsError::TransactionCanceledException(canceled)) =&gt; {
+            canceled.cancellation_reasons().first().and_then(|reason| reason.code())
+        }
+        _ =&gt; None,
+    };
+    if first_reason == Some(&quot;ConditionalCheckFailed&quot;) { Ok(()) } else { Err(explain(error)) }
+}
+
+async fn handler(client: &amp;Client, event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    for record in event.payload[&quot;Records&quot;].as_array().into_iter().flatten() {
+        if let Err(error) = count(client, record).await {
+            println!(&quot;could not count {}: {error}&quot;, record[&quot;eventID&quot;]);
+            let number = &amp;record[&quot;dynamodb&quot;][&quot;SequenceNumber&quot;];
+            return Ok(json!({ &quot;batchItemFailures&quot;: [{ &quot;itemIdentifier&quot;: number }] }));
+        }
+    }
+    Ok(json!({ &quot;batchItemFailures&quot;: [] }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = client().await;
+    run(service_fn(|event| handler(&amp;client, event))).await
+}</code></pre></div>
+<p>Error হলে function থেমে যায় এবং সেই record-টি জানায়। Lambda আগের record-গুলো সম্পন্ন ধরে নেয় এবং জানানো record থেকে আবার চেষ্টা করে। এই <strong>partial batch response</strong> না থাকলে একটি ব্যর্থতায় পুরো batch আবার চলত।</p>
+<h3>ধাপ 8.3: Stream-এর সঙ্গে যুক্ত করুন</h3>
+<pre><code>cat &gt; sales-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:DescribeStream&quot;, &quot;dynamodb:GetRecords&quot;, &quot;dynamodb:GetShardIterator&quot;],
+      &quot;Resource&quot;: &quot;${STREAM_ARN}&quot;
+    },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;dynamodb:ListStreams&quot;, &quot;Resource&quot;: &quot;*&quot; },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:UpdateItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-sales&quot;
+    },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;sqs:SendMessage&quot;, &quot;Resource&quot;: &quot;${DLQ_ARN}&quot; }
+  ]
+}
+EOF
+aws iam create-role --role-name dva-lab-sales-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn
+aws iam attach-role-policy --role-name dva-lab-sales-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+aws iam put-role-policy --role-name dva-lab-sales-role \
+  --policy-name count-sales --policy-document file://sales-policy.json
+./build.sh
+sleep 15
+./create-fn.sh count_sales dva-lab-sales-role</code></pre>
+<p>এটি <code>filter.json</code> নামে সেভ করুন:</p>
+<pre><code>{ &quot;Filters&quot;: [{ &quot;Pattern&quot;: &quot;{\&quot;eventName\&quot;: [\&quot;INSERT\&quot;]}&quot; }] }</code></pre>
+<pre><code>aws lambda create-event-source-mapping --function-name dva-lab-count-sales \
+  --event-source-arn &quot;$STREAM_ARN&quot; --starting-position TRIM_HORIZON \
+  --filter-criteria file://filter.json \
+  --function-response-types ReportBatchItemFailures \
+  --maximum-retry-attempts 2 --bisect-batch-on-function-error \
+  --destination-config &quot;{\&quot;OnFailure\&quot;: {\&quot;Destination\&quot;: \&quot;${DLQ_ARN}\&quot;}}&quot; --query State
+sleep 60</code></pre>
+<ul><li><strong>Filter</strong> শুধু নতুন order পাঠায়। Order পাঠানো একটি <code>MODIFY</code>, তাই তাতে function চলে না, খরচও হয় না।</li><li>Default-এ Lambda ব্যর্থ record <strong>মেয়াদ শেষ হওয়া পর্যন্ত</strong> retry করে, আর সেই shard-এ এর পেছনের সবকিছু আটকে থাকে। দুটি retry ও একটি failure queue তা ঠেকায়।</li><li><code>TRIM_HORIZON</code> stream-এর সবচেয়ে পুরোনো record থেকে শুরু করে। <code>LATEST</code> দিলে নতুনগুলো থেকে শুরু হতো।</li></ul>
+<h3>ধাপ 8.4: কিনুন, পাঠান, আর কিছু ভাঙুন</h3>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-3&quot;}&#x27;
+./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;orderId&quot;: &quot;2026-12-29#r-3&quot;, &quot;version&quot;: 1}&#x27;
+aws dynamodb put-item --table-name dva-lab-orders \
+  --item &#x27;{&quot;customerId&quot;: {&quot;S&quot;: &quot;c-3&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-29#broken&quot;}}&#x27;
+./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-4&quot;}&#x27;
+sleep 30
+aws dynamodb get-item --table-name dva-lab-sales --key &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;customer#c-3&quot;}}&#x27;
+aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 \
+  --query &quot;Messages[0].Body&quot; --output text</code></pre>
+<p>মোট হিসাবে <strong>দুটি</strong> order দেখায়, মূল্য 3600 সেন্ট। Order পাঠানোয় কিছু যোগ হয়নি, আর <code>totalCents</code> ছাড়া ভাঙা order-টি পরেরটিকে আটকায়নি। হিসাব বা message এখনো না এলে একটু অপেক্ষা করে শেষ দুটি command আবার চালান।</p>
+<p>Queue-র message ব্যর্থতার বর্ণনা দেয় এবং stream-এ অবস্থান জানায় (<code>DDBStreamBatchInfo</code>), <strong>item-টি নয়</strong>। এটি দিয়ে 24 ঘণ্টার মধ্যে record-টি খুঁজে নিন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The total counts each good order once"><span>প্রতিটি ভালো order একবারই গোনা হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The broken record ended up in the queue"><span>ভাঙা record-টি queue-তে পৌঁছেছে</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> &quot;react to every change in a table&quot; মানে Lambda-সহ DynamoDB Streams। <code>IteratorAge</code> metric বাড়তে থাকলে function তাল মেলাতে পারছে না। <code>ParallelizationFactor</code> বাড়ান, বা function দ্রুত করুন।</blockquote></section><section id="s10" class="part"><h2>লেভেল 9: পুরোনো item নিজে থেকেই মুছুক</h2><p><strong>লক্ষ্য:</strong> মনে রাখা event ID-গুলো নিজে থেকে ও বিনা খরচে মুছে ফেলা।</p>
+<p>প্রতিটি order-এর জন্য sales table-এ একটি <code>event#…</code> item যোগ হয়। Stream যতক্ষণ record আবার পাঠাতে পারে, ততক্ষণই এগুলো দরকার। তাই code প্রতিটিতে দুই দিন পরের একটি <code>expiresAt</code> দেয়। মোছার কাজ করে <strong>Time to Live</strong> (TTL):</p>
+<pre><code>aws dynamodb update-time-to-live --table-name dva-lab-sales \
+  --time-to-live-specification Enabled=true,AttributeName=expiresAt
+aws dynamodb describe-time-to-live --table-name dva-lab-sales
+aws dynamodb put-item --table-name dva-lab-sales \
+  --item &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;event#old&quot;}, &quot;expiresAt&quot;: {&quot;N&quot;: &quot;1700000000&quot;}}&#x27;
+aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</code></pre>
+<p><code>event#old</code>-এর মেয়াদ শেষ হয়েছে 2023 সালে, তবু সেটি সম্ভবত এখনো তালিকায় আছে। TTL সাধারণত <strong>কয়েক দিনের</strong> মধ্যে মোছে, ঠিক সেই মুহূর্তে নয়। গুরুত্বপূর্ণ হলে পড়ার সময় মেয়াদ শেষ হওয়া item ছেঁকে বাদ দিন:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-sales \
+  --filter-expression &quot;attribute_not_exists(expiresAt) OR expiresAt &gt; :now&quot; \
+  --expression-attribute-values &quot;{\&quot;:now\&quot;: {\&quot;N\&quot;: \&quot;$(date +%s)\&quot;}}&quot; \
+  --query &quot;Items[].id.S&quot;</code></pre>
+<ul><li>মানটি অবশ্যই <strong>Number</strong> হতে হবে, যাতে Unix time থাকবে <strong>সেকেন্ডে</strong>। মিলিসেকেন্ড বা text তারিখ দিলে item প্রত্যাশিত সময়ে কখনো মুছবে না।</li><li>TTL দিয়ে মুছলে write capacity লাগে না। তবে সেগুলো stream-এ দেখা যায়, যা archive করতে কাজে লাগে।</li></ul>
+<ul><li class="task"><label><input type="checkbox" data-key="The second list leaves out event#old"><span>দ্বিতীয় তালিকায় <code>event#old</code> নেই</span></label></li></ul></section><section id="s11" class="part"><h2>লেভেল 10: Capacity, backup ও alarm</h2><p><strong>লক্ষ্য:</strong> কাগজে-কলমে table-এর capacity হিসাব করা, ভুল থেকে সুরক্ষা দেওয়া, আর throttling হলে জানা।</p>
+<h3>ধাপ 10.1: Capacity হিসাব করুন</h3>
+<p>একটি <strong>read unit</strong> হলো সর্বোচ্চ 4 KB-র একটি strongly consistent read, বা দুটি eventually consistent read। একটি <strong>write unit</strong> হলো সর্বোচ্চ 1 KB-র একটি write। আগে <strong>প্রতিটি item</strong> ওপরের দিকে round করুন, তারপর গুণ করুন। উত্তর দেখার আগে নিজে চেষ্টা করুন:</p>
+<div class="scroll"><table><thead><tr><th>প্রতি সেকেন্ডে</th><th>হিসাব</th><th>Unit</th></tr></thead><tbody><tr><td>6 KB-র 40টি strongly consistent read</td><td>6 / 4 round হয়ে 2; 2 × 40</td><td>80 RCU</td></tr><tr><td>6 KB-র 40টি eventually consistent read</td><td>তার অর্ধেক</td><td>40 RCU</td></tr><tr><td>1.2 KB-র 25টি write</td><td>1.2 round হয়ে 2; 2 × 25</td><td>50 WCU</td></tr><tr><td>1.2 KB-র 25টি transactional write</td><td>দ্বিগুণ</td><td>100 WCU</td></tr></tbody></table></div>
+<p>লেভেল 2-এর Query-ও এই হিসাবে মেলে। Query তার সব item যোগ করে <strong>একবারই</strong> round করে: প্রায় 9 KB round হয়ে 4 KB-র 3টি block হয়, আর eventually consistent read-এর খরচ অর্ধেক, তাই 1.5।</p>
+<div class="scroll"><table><thead><tr><th></th><th>On-demand</th><th>Provisioned</th></tr></thead><tbody><tr><td>কীসের দাম দেন</td><td>Request</td><td>নির্ধারিত capacity, ব্যবহার হোক বা না হোক</td></tr><tr><td>কখন বেছে নেবেন</td><td>নতুন, অজানা বা হঠাৎ বাড়ে-কমে এমন traffic; AWS-এর default পরামর্শ</td><td>স্থির ও অনুমানযোগ্য traffic, auto scaling-সহ</td></tr></tbody></table></div>
+<h3>ধাপ 10.2: কেন throttle হচ্ছে জানুন</h3>
+<p>দুই mode-এই একটি partition প্রতি সেকেন্ডে সর্বোচ্চ <strong>3,000 read unit ও 1,000 write unit</strong> দেয়। কোনো key-র এর বেশি লাগলে সেটি <strong>hot key</strong>, আর table-এ অনেক capacity বাকি থাকলেও সেটি throttle হয়।</p>
+<div class="scroll"><table><thead><tr><th>লক্ষণ</th><th>সম্ভাব্য কারণ</th><th>কীসে কাজ হয়</th></tr></thead><tbody><tr><td>পুরো table-এ throttling</td><td>Provisioned capacity কম</td><td>Auto scaling, বা on-demand mode</td></tr><tr><td>শুধু একটি key-তে throttling</td><td>Hot key</td><td>বেশি বৈচিত্র্যের key, বা <code>SYD#1</code> থেকে <code>SYD#4</code>-এর মতো suffix</td></tr><tr><td>Write throttle হচ্ছে, কিন্তু table-এ capacity আছে</td><td>GSI-র capacity কম</td><td>Index-এর write capacity বাড়ানো</td></tr><tr><td>একই item বারবার পড়া হচ্ছে</td><td>Hot read</td><td>Cache, যেমন DynamoDB Accelerator (DAX)</td></tr></tbody></table></div>
+<p>আমাদের index-এ একটি warehouse-এর সব খোলা order একই key-তে থাকে। এই আকারের shop-এ তাতে সমস্যা নেই। প্রতি সেকেন্ডে হাজার হাজার order হলে suffix যোগ করতেন।</p>
+<h3>ধাপ 10.3: Backup চালু করুন ও alarm যোগ করুন</h3>
+<pre><code>aws dynamodb update-continuous-backups --table-name dva-lab-orders \
+  --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true \
+  --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus
+aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
+  --namespace AWS/DynamoDB --metric-name WriteThrottleEvents \
+  --dimensions Name=TableName,Value=dva-lab-orders \
+  --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 \
+  --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
+aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
+  --namespace AWS/Lambda --metric-name IteratorAge \
+  --dimensions Name=FunctionName,Value=dva-lab-count-sales \
+  --statistic Maximum --period 60 --evaluation-periods 5 --threshold 60000 \
+  --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
+  --query &quot;MetricAlarms[].[AlarmName, StateValue]&quot; --output text</code></pre>
+<p><strong>Point-in-time recovery</strong> দিয়ে গত 35 দিনের যেকোনো সেকেন্ডে ফেরা যায়, প্রায় পাঁচ মিনিট আগে পর্যন্ত। এটি সব সময় <strong>নতুন table</strong>-এ restore করে, তাই এরপর application-কে সেই table ব্যবহার করতে বলতে হয়। দ্বিতীয় alarm নজর রাখে, consumer এক মিনিটের বেশি পিছিয়ে পড়ল কি না।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You got all four calculations right"><span>চারটি হিসাবই ঠিক হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="Both alarms exist"><span>দুটি alarm-ই আছে</span></label></li></ul></section><section id="s12" class="part"><h2>লেভেল 11: AWS SAM দিয়ে আবার তৈরি করুন</h2><p><strong>লক্ষ্য:</strong> একটি file-এ table, function ও stream-এর বর্ণনা দেওয়া।</p>
+<p>এটি সব ভাষায় চলে, কারণ আপনি আগে থেকেই যে zip file বানাচ্ছেন এটি সেগুলোই ব্যবহার করে। এটি <code>template.yaml</code> নামে সেভ করুন:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - a small shop on DynamoDB
+
+Parameters:
+  Runtime:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: !Ref Runtime
+    Architectures: [arm64]
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        ORDERS_TABLE: !Ref OrdersTable
+        PRODUCTS_TABLE: !Ref ProductsTable
+        SALES_TABLE: !Ref SalesTable
+
+Resources:
+  ProductsTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      PrimaryKey:
+        Name: productId
+        Type: String
+
+  OrdersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: customerId, AttributeType: S }
+        - { AttributeName: orderId, AttributeType: S }
+        - { AttributeName: warehouse, AttributeType: S }
+        - { AttributeName: openSince, AttributeType: S }
+      KeySchema:
+        - { AttributeName: customerId, KeyType: HASH }
+        - { AttributeName: orderId, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: to-send
+          KeySchema:
+            - { AttributeName: warehouse, KeyType: HASH }
+            - { AttributeName: openSince, KeyType: RANGE }
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [totalCents]
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+
+  SalesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  PlaceOrder:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/place_order.zip
+      Handler: place_order.handler
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt ProductsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt OrdersTable.Arn
+
+  CountSales:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/count_sales.zip
+      Handler: count_sales.handler
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref SalesTable
+      Events:
+        NewOrders:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt OrdersTable.StreamArn
+            StartingPosition: TRIM_HORIZON
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            MaximumRetryAttempts: 2
+            BisectBatchOnFunctionError: true
+            FilterCriteria:
+              Filters:
+                - Pattern: &#x27;{&quot;eventName&quot;: [&quot;INSERT&quot;]}&#x27;
+            DestinationConfig:
+              OnFailure:
+                Type: SQS
+                Destination: !GetAtt FailedSales.Arn
+
+  FailedSales:
+    Type: AWS::SQS::Queue
+
+Outputs:
+  ProductsTable:
+    Value: !Ref ProductsTable
+  SalesTable:
+    Value: !Ref SalesTable
+  PlaceOrder:
+    Value: !Ref PlaceOrder</code></pre>
+<pre><code>source lab.env
+sam validate --lint --region &quot;$AWS_REGION&quot;
+sam deploy --stack-name dva-lab-shop --region &quot;$AWS_REGION&quot; --resolve-s3 \
+  --capabilities CAPABILITY_IAM --no-confirm-changeset \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;
+aws cloudformation describe-stacks --stack-name dva-lab-shop \
+  --query &quot;Stacks[0].Outputs[].[OutputKey, OutputValue]&quot; --output text</code></pre>
+<ul><li><code>AWS::Serverless::SimpleTable</code> হলো একটি partition key-র table বানানোর সংক্ষিপ্ত উপায়। এতে sort key, index বা stream রাখা যায় না, তাই orders table পূর্ণ <code>AWS::DynamoDB::Table</code> ব্যবহার করে।</li><li><code>DynamoDBWritePolicy</code> একটি <strong>SAM policy template</strong>: একটি table-এর জন্য তৈরি permission।</li><li><code>DynamoDB</code> event stream-এর permission ও mapping যোগ করে। <code>add-permission</code> লাগে না, কারণ Lambda নিজেই stream <strong>পড়ে</strong>।</li></ul>
+<p>চালিয়ে দেখতে নতুন products table-এ একটি product রাখুন, তারপর <code>call.sh</code>-এর মতো <code>aws lambda invoke</code> দিয়ে নতুন function-টি call করুন।</p>
+<blockquote><strong>Update-এ সাবধান:</strong> template-এ table-এর key বদলালে CloudFormation একটি <strong>নতুন, খালি table</strong> তৈরি করে। আসল system-এ গুরুত্বপূর্ণ data-র table-এ <code>DeletionPolicy: Retain</code> ও <code>UpdateReplacePolicy: Retain</code> দিন।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="The template passes validation, and the stack is created"><span>Template যাচাইয়ে পাস করেছে, আর stack তৈরি হয়েছে</span></label></li></ul></section><section id="s13" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>ResourceNotFoundException</code></td><td>Table-এর নাম বা Region ভুল, বা table প্রস্তুত নয়</td><td><code>source lab.env</code> চালান, তারপর <code>wait</code> command</td></tr><tr><td><code>ResourceInUseException</code></td><td>Table আগে থেকেই আছে, বা এখনো বদলাচ্ছে</td><td><code>ACTIVE</code> হওয়া পর্যন্ত অপেক্ষা করুন</td></tr><tr><td>Reserved keyword নিয়ে <code>ValidationException</code></td><td><code>name</code> বা <code>status</code>-এর মতো attribute</td><td><code>#n</code>-এর মতো বিকল্প নাম দিন</td></tr><tr><td><code>The provided key element does not match the schema</code></td><td>Key-র একটি অংশ নেই বা type ভুল</td><td>সঠিক type-সহ পুরো key দিন</td></tr><tr><td><code>AccessDeniedException</code></td><td>Role-এ action বা index-এর ARN নেই</td><td>Message-এর সঙ্গে policy মেলান</td></tr><tr><td><code>ConditionalCheckFailedException</code></td><td>Item বদলেছে, আগে থেকেই আছে বা নেই</td><td>আবার পড়ুন, তারপর সিদ্ধান্ত নিন</td></tr><tr><td><code>TransactionCanceledException</code></td><td>একটি শর্ত ব্যর্থ, বা অন্য request item-টি বদলাচ্ছিল</td><td><code>CancellationReasons</code> দেখুন</td></tr><tr><td><code>ProvisionedThroughputExceededException</code> বা <code>ThrottlingException</code></td><td>Table, index বা একটি key-তে বেশি traffic</td><td>অপেক্ষা করে আবার চেষ্টা করুন, তারপর hot key খুঁজুন</td></tr><tr><td><code>Decimal is not JSON serializable</code></td><td>Python DynamoDB-র সংখ্যা <code>Decimal</code> হিসেবে দেয়</td><td><code>int</code> বা <code>float</code> দিয়ে বদলান</td></tr><tr><td>Stream-এর function কখনো চলে না</td><td>Mapping নতুন, বন্ধ বা filter-এ আটকানো</td><td>এর <code>State</code> ও filter দেখুন</td></tr></tbody></table></div></section><section id="s14" class="part"><h2>পরিষ্কার করা</h2><p><code>~/dva-dynamodb-lab</code> folder থেকে এটি চালান। এতে শুধু ল্যাবে তৈরি জিনিসই মুছবে। কোনো লেভেল বাদ দিয়ে থাকলে সেটির &quot;not found&quot; message উপেক্ষা করুন।</p>
+<h3>ধাপ 1: SAM system মুছুন</h3>
+<pre><code>source lab.env
+sam delete --stack-name dva-lab-shop --region &quot;$AWS_REGION&quot; --no-prompts</code></pre>
+<h3>ধাপ 2: Function, queue ও alarm মুছুন</h3>
+<pre><code>for id in $(aws lambda list-event-source-mappings --function-name dva-lab-count-sales \
+  --query &quot;EventSourceMappings[].UUID&quot; --output text); do
+  aws lambda delete-event-source-mapping --uuid &quot;$id&quot; --query State
+done
+for name in list-orders ship-order place-order load-orders count-sales; do
+  aws lambda delete-function --function-name &quot;dva-lab-$name&quot;
+  aws logs delete-log-group --log-group-name &quot;/aws/lambda/dva-lab-$name&quot;
+done
+aws sqs delete-queue --queue-url &quot;$DLQ_URL&quot;
+aws cloudwatch delete-alarms --alarm-names dva-lab-orders-throttled dva-lab-sales-behind</code></pre>
+<h3>ধাপ 3: Table ও role মুছুন</h3>
+<pre><code>for name in products orders sales; do
+  aws dynamodb delete-table --table-name &quot;dva-lab-$name&quot; --query TableDescription.TableName
+done
+for role in dva-lab-shop-role dva-lab-sales-role; do
+  for policy in $(aws iam list-role-policies --role-name &quot;$role&quot; \
+    --query &quot;PolicyNames[]&quot; --output text); do
+    aws iam delete-role-policy --role-name &quot;$role&quot; --policy-name &quot;$policy&quot;
+  done
+  aws iam detach-role-policy --role-name &quot;$role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam delete-role --role-name &quot;$role&quot;
+done</code></pre>
+<p>Point-in-time recovery চালু আছে এমন table মুছলে DynamoDB বিনা খরচে 35 দিন একটি <strong>system backup</strong> রাখে। পরে সেটি নিজেই মুছে যায়।</p>
+<h3>ধাপ 4: কিছু বাকি আছে কি না দেখুন</h3>
+<pre><code>aws dynamodb list-tables --query &quot;TableNames[?starts_with(@, &#x27;dva-lab&#x27;)]&quot;
+aws lambda list-functions \
+  --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;</code></pre>
+<p>তিনটিই খালি আসার কথা, যদি না অন্য ল্যাবের কিছু থেকে থাকে। Table মুছতে এক মিনিট লাগতে পারে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="No lab tables, functions or roles are left"><span>ল্যাবের কোনো table, function বা role বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="You checked the billing page a day later"><span>একদিন পরে billing page দেখেছেন</span></label></li></ul></section><section id="s15" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>PutItem</code> ও <code>UpdateItem</code>-এর পার্থক্য কী?</span><span class="back"><code>PutItem</code> পুরো item বদলে দেয়। <code>UpdateItem</code> শুধু উল্লেখ করা attribute বদলায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Expression-এ <code>#s</code> কেন লিখবেন?</span><span class="back"><code>status</code>-এর মতো reserved word-এর জায়গায় বসাতে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Filter expression কি ব্যবহৃত capacity কমায়?</span><span class="back">না। এটি item পড়ার পরে চলে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Query-র আর page নেই কীভাবে বুঝবেন?</span><span class="back">Response-এ <code>LastEvaluatedKey</code> থাকে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Sparse index কী?</span><span class="back">যে index-এ শুধু তার key attribute থাকা item থাকে, যেমন খোলা order।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন index-এ strongly consistent read করা যায়?</span><span class="back">Local secondary index-এ, যা table-এর সঙ্গেই তৈরি করতে হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Optimistic locking কীভাবে কাজ করে?</span><span class="back">Version নম্বর আপনার পড়া মানের সমান থাকলেই কেবল write সফল হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>ClientRequestToken</code> কতক্ষণ একটি transaction-কে সুরক্ষা দেয়?</span><span class="back">10 মিনিট।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>UnprocessedItems</code> নিয়ে কী করতে হবে?</span><span class="back">Exponential backoff-সহ আবার পাঠাতে হবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Stream consumer কেন idempotent হতে হবে?</span><span class="back">Lambda প্রতিটি record অন্তত একবার দেয়, তাই একই record আবার আসতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Default-এ ব্যর্থ stream record-এর কী হয়?</span><span class="back">মেয়াদ শেষ হওয়া পর্যন্ত Lambda সেটি retry করে, আর shard-এ এর পেছনের record আটকে থাকে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">TTL attribute-এ কী থাকে?</span><span class="back">একটি Number, যাতে Unix time সেকেন্ডে থাকে। সাধারণত কয়েক দিনের মধ্যে item মুছে যায়।</span></button></div></section><section id="s16" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি table-এ 20 লাখ support ticket আছে, partition key <code>ticketId</code>। একজন agent-এর ticket দেখানোর page <code>agentId</code>-তে filter দিয়ে Scan চালায়। এটি ধীর এবং অনেক read capacity খরচ করে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Projection expression যোগ করা, যাতে কম attribute পড়া হয়</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. <code>agentId</code> partition key দিয়ে একটি global secondary index তৈরি করে সেটি query করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>agentId</code> sort key দিয়ে একটি local secondary index তৈরি করা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Scan-এ ছোট <code>Limit</code> দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>GSI-তে Query করলে শুধু ওই agent-এর ticket পড়া হয়, আর GSI আগের table-এও যোগ করা যায়। Projection কম data ফেরত দেয়, কিন্তু Scan তবু প্রতিটি item পড়ে এবং চার্জ করে। LSI table-এর সঙ্গেই তৈরি করতে হয় এবং table-এর partition key রাখে, তাই তখনো <code>ticketId</code> লাগত। ছোট limit একই কাজকে শুধু বেশি request-এ ভাগ করে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 2</h3><p>দুজন editor একই article খোলেন। দুজনই <code>PutItem</code> দিয়ে পরিবর্তন সেভ করেন, আর প্রথমজনের কাজ হারিয়ে যায়। Team চায় lock না রেখেই দ্বিতীয় save ফিরিয়ে দেওয়া হোক।</p>
+<p>কোন সমাধানে এই চাহিদা পূরণ হয়?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. প্রতিটি save-এর আগে strong consistency দিয়ে article পড়া</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. প্রতিটি save <code>BatchWriteItem</code> request-এ রাখা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. একটি version নম্বর রাখা, আর সেটি বদলায়নি এই শর্তে লেখা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. DynamoDB Streams চালু করে পরে দুটি পরিবর্তন মেলানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>এটি optimistic locking। দ্বিতীয় write পুরোনো version আশা করে, তাই এর শর্ত ব্যর্থ হয়। Strongly consistent read সেই মুহূর্তের সর্বশেষ version দেখায়, কিন্তু লেখার আগে আরেকটি save হতেই পারে। Batch-এ condition চলে না। Stream পরিবর্তন হয়ে যাওয়ার পরে জানায়, তাই ফিরিয়ে দিতে পারে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 3</h3><p>একটি function <code>TransactWriteItems</code> দিয়ে wallet থেকে টাকা কাটে এবং একটি payment তৈরি করে। Request পাঠানোর পরে কখনো কখনো network ব্যর্থ হয়, আর function কয়েক সেকেন্ড পরে আবার চেষ্টা করে। কিছু customer-এর টাকা দুবার কাটা যাচ্ছে।</p>
+<p>সবচেয়ে সহজ সমাধান কী?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. প্রতিটি চেষ্টায় একই <code>ClientRequestToken</code> পাঠানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. এর বদলে <code>BatchWriteItem</code> ব্যবহার করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. SDK-তে retry বন্ধ করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. প্রতিটি চেষ্টার পরে wallet আবার পড়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>একই token থাকলে 10 মিনিটের মধ্যে সফল request আবার এলে কিছুই বদলায় না। Batch সব-অথবা-কিছুই-না নিয়মে চলে না, আর তাতে condition বা update রাখা যায় না। Retry না থাকলে কিছু payment উল্টো হারিয়ে যেত। পরে পড়লে wallet বদলেছে দেখা যেতে পারে, কিন্তু কেন বদলেছে তা নিশ্চিত হয় না, অন্য payment-ও সেটি বদলাতে পারে।</p></div></section><section class="question" data-answer="B,D"><h3>প্রশ্ন 4</h3><p>একটি Lambda function default setting-এ একটি DynamoDB stream পড়ে। অপ্রত্যাশিত format-এর একটি item function-কে ব্যর্থ করে। তারপর থেকে একই shard-এর কোনো পরিবর্তন process হয়নি, আর <code>IteratorAge</code> বাড়ছেই।</p>
+<p>কোন দুটি পরিবর্তনে কাজ এগোবে এবং ব্যর্থতার তথ্যও থাকবে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. Function-এর memory বাড়ানো</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. Retry-র সংখ্যা সীমিত করা</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. Stream view type বদলে <code>KEYS_ONLY</code> করা</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Event source mapping-এ একটি on-failure destination দেওয়া</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. Point-in-time recovery চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Default-এ Lambda ব্যর্থ batch তার record-এর মেয়াদ শেষ হওয়া পর্যন্ত retry করে, আর shard অপেক্ষা করে। Retry-র সীমা থাকলে এটি এগিয়ে যায়, আর destination কী ব্যর্থ হয়েছে তার বিবরণ রাখে। বেশি memory খারাপ data ঠিক করে না। View type ঠিক করে record-এ কী থাকবে, ব্যর্থতা কীভাবে সামলানো হবে তা নয়। Point-in-time recovery table-এর data সুরক্ষিত রাখে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 5</h3><p>একটি application প্রতি সেকেন্ডে 80টি eventually consistent read করে। প্রতিটি item 7 KB। Table-এর কত read capacity unit লাগবে?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. 40</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. 80</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. 140</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. 160</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>7 KB round হয়ে 4 KB-র দুটি block হয়, তাই একটি strongly consistent read-এ 2 unit লাগে। Eventually consistent read-এ অর্ধেক, অর্থাৎ 1 unit, তাই 80টি read-এ 80 লাগে। 160 হলো strongly consistent read-এর উত্তর। 40-এ প্রতিটি item-কে একটি block ধরা হয়েছে, আর 140-তে round করার আগেই গুণ করা হয়েছে।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s17" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ReservedWords.html">Reserved words</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html">Read and write operations</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html">Query pagination</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html">Filter expressions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html">Global secondary indexes</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/LSI.html">Local secondary indexes</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html">Condition expressions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html">Transactions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html">DynamoDB Streams</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-ddb-params.html">Lambda parameters for DynamoDB streams</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-ddb-batchfailurereporting.html">Partial batch responses</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-dynamodb-errors.html">Failed stream records</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html">Time to Live</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html">Capacity modes</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html">Partition key design</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/PointInTimeRecovery_Howitworks.html">Point-in-time recovery</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html">Quotas</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>GSI-তে Query করলে শুধু ওই agent-এর ticket পড়া হয়, আর GSI আগের table-এও যোগ করা যায়। Projection কম data ফেরত দেয়, কিন্তু Scan তবু প্রতিটি item পড়ে এবং চার্জ করে। LSI table-এর সঙ্গেই তৈরি করতে হয় এবং table-এর partition key রাখে, তাই তখনো <code>ticketId</code> লাগত। ছোট limit একই কাজকে শুধু বেশি request-এ ভাগ করে।</p></div><div class="key"><h3>প্রশ্ন 2: C</h3><p>এটি optimistic locking। দ্বিতীয় write পুরোনো version আশা করে, তাই এর শর্ত ব্যর্থ হয়। Strongly consistent read সেই মুহূর্তের সর্বশেষ version দেখায়, কিন্তু লেখার আগে আরেকটি save হতেই পারে। Batch-এ condition চলে না। Stream পরিবর্তন হয়ে যাওয়ার পরে জানায়, তাই ফিরিয়ে দিতে পারে না।</p></div><div class="key"><h3>প্রশ্ন 3: A</h3><p>একই token থাকলে 10 মিনিটের মধ্যে সফল request আবার এলে কিছুই বদলায় না। Batch সব-অথবা-কিছুই-না নিয়মে চলে না, আর তাতে condition বা update রাখা যায় না। Retry না থাকলে কিছু payment উল্টো হারিয়ে যেত। পরে পড়লে wallet বদলেছে দেখা যেতে পারে, কিন্তু কেন বদলেছে তা নিশ্চিত হয় না, অন্য payment-ও সেটি বদলাতে পারে।</p></div><div class="key"><h3>প্রশ্ন 4: B, D</h3><p>Default-এ Lambda ব্যর্থ batch তার record-এর মেয়াদ শেষ হওয়া পর্যন্ত retry করে, আর shard অপেক্ষা করে। Retry-র সীমা থাকলে এটি এগিয়ে যায়, আর destination কী ব্যর্থ হয়েছে তার বিবরণ রাখে। বেশি memory খারাপ data ঠিক করে না। View type ঠিক করে record-এ কী থাকবে, ব্যর্থতা কীভাবে সামলানো হবে তা নয়। Point-in-time recovery table-এর data সুরক্ষিত রাখে।</p></div><div class="key"><h3>প্রশ্ন 5: B</h3><p>7 KB round হয়ে 4 KB-র দুটি block হয়, তাই একটি strongly consistent read-এ 2 unit লাগে। Eventually consistent read-এ অর্ধেক, অর্থাৎ 1 unit, তাই 80টি read-এ 80 লাগে। 160 হলো strongly consistent read-এর উত্তর। 40-এ প্রতিটি item-কে একটি block ধরা হয়েছে, আর 140-তে round করার আগেই গুণ করা হয়েছে।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

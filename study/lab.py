@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.13,<3.14"
-# dependencies = ["moto[server,all]>=5.2", "boto3", "jsonschema"]
+# dependencies = ["moto[server,all]>=5.2", "boto3", "jsonschema", "jsonata-python"]
 # ///
 """Run a lab's commands, in Python, Node.js and Rust, against a local AWS simulator.
 
@@ -12,6 +12,8 @@ Nothing reaches AWS: the credentials are fake, sam deploy is skipped, and curl r
 small API Gateway in lab_gateway.py.
 Needs the AWS CLI, Node.js and uv. Tools for the tests are kept in ~/.cache/dva-lab:
 - node/ holds the AWS SDK:  npm install @aws-sdk/client-dynamodb @aws-sdk/lib-dynamodb
+                            @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+                            @aws-sdk/client-kms @aws-sdk/client-secrets-manager
 - cargo/ and rustup/ hold Rust, installed by rustup-init with CARGO_HOME and RUSTUP_HOME set
   to those folders and the options --no-modify-path --profile minimal -t aarch64-unknown-linux-gnu
 """
@@ -21,6 +23,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -31,6 +34,8 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
+
+import lab_docker
 
 LABS = Path(__file__).resolve().parent / "labs"
 CACHE = Path.home() / ".cache" / "dva-lab"
@@ -125,10 +130,13 @@ def run_binary(program, event, env, folder, timeout):
 
 
 def serve(port):
+    os.environ["MOTO_DISABLE_GLOBAL_CORS"] = "true"   # buckets answer with their own CORS rules
+    import lab_iam
     import moto.awslambda.models as models
 
     def invoke(self, event=None):
         self.logs_backend.ensure_log_group(self.logs_group_name)
+        role = lab_iam.credentials_for(self.role, self.function_name)
         base = CACHE / "node" / "run"
         base.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as temp:
@@ -142,7 +150,8 @@ def serve(port):
                    "AWS_LAMBDA_FUNCTION_VERSION": str(self.version), "AWS_REGION": self.region, "AWS_DEFAULT_REGION": self.region,
                    "AWS_LAMBDA_LOG_GROUP_NAME": self.logs_group_name, "AWS_LAMBDA_LOG_STREAM_NAME": "lab",
                    "AWS_LAMBDA_LOG_FORMAT": "JSON", "AWS_LAMBDA_LOG_LEVEL": "INFO",
-                   "AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "x", "AWS_ENDPOINT_URL": f"http://localhost:{port}",
+                   "AWS_ACCESS_KEY_ID": role.access_key_id, "AWS_SECRET_ACCESS_KEY": role.secret_access_key,
+                   "AWS_SESSION_TOKEN": role.session_token, "AWS_ENDPOINT_URL": f"http://localhost:{port}",
                **self.environment_vars}
             limit = int(self.timeout)
             try:
@@ -168,9 +177,21 @@ def serve(port):
 
     models.LambdaFunction._invoke_lambda = invoke
     import moto.server
+    import lab_dynamodb
+    import lab_messaging
+    import lab_s3
+    import lab_cognito
+    import lab_containers
     from lab_gateway import Gateway
+    lab_dynamodb.install()
+    lab_s3.install()
+    lab_messaging.install()
+    lab_iam.install()
+    gateway = Gateway(port)
+    lab_cognito.install(gateway)
+    lab_containers.install(gateway, os.environ["LAB_HOME"])
     start = moto.server.run_simple
-    moto.server.run_simple = lambda host, number, app, **options: start(host, number, Gateway(port).wrap(app), **options)
+    moto.server.run_simple = lambda host, number, app, **options: start(host, number, gateway.wrap(lab_s3.wrap(app)), **options)
     from moto.server import main as moto_main
     moto_main(["-p", str(port)])
 
@@ -189,12 +210,13 @@ def script_for(text, code):
         if file := re.search(r"Save this as `([^`]+)`", before):
             out.append(f"mkdir -p \"$(dirname '{file[1]}')\"\ncat > '{file[1]}' <<'LAB_EOF'\n{found[3]}LAB_EOF")
         elif found[2] == "bash":
-            out.append(f"echo\necho {json.dumps('#### ' + title)}\n{found[3]}")
+            out.append(f"echo\necho {shlex.quote('#### ' + title)}\n{found[3]}")
     return "\n".join(out) + "\n"
 
 
 SHIMS = {
-    "sleep": "exit 0",
+    # Long waits aren't needed here, except a few seconds for queues. Short ones may be waiting for a link to expire.
+    "sleep": 'if [ "$1" -le 6 ]; then exec /bin/sleep "$1"; fi\nexec /bin/sleep "${LAB_WAIT:-0}"',
     # Requests to an API go to lab_gateway.py. The signature isn't checked, only whether there is one.
     "curl": f"""args=()
 for arg in "$@"; do
@@ -202,11 +224,18 @@ for arg in "$@"; do
     https://checkip.amazonaws.com*) echo 203.0.113.10; exit;;
     https://*.execute-api.*.amazonaws.com*) found=yes
       arg=$(printf %s "$arg" | sed -E "s|https://([a-z0-9]+)[.]execute-api[.][^/]+|$AWS_ENDPOINT_URL/_lab/\\1|");;
+    https://*.s3.*.amazonaws.com/*) found=yes
+      arg=$(printf %s "$arg" | sed -E "s|https://([a-z0-9-]+)[.]s3[.][^/]+|${{AWS_ENDPOINT_URL/localhost/\\1.localhost}}|");;
+    http://localhost:8080*|http://[0-9]*:8080*) found=yes; host=${{arg#http://}}; host=${{host%%:*}}
+      port=$(awk -v h="$host" '$1==h{{p=$2}}END{{print p+0}}' "$HOME/addresses"); arg="http://localhost:$port${{arg#http://$host:8080}}";;
+    http://*localhost:*) found=yes;;
   esac
   args+=("$arg")
 done
 [ -n "$found" ] || {{ echo "(web request skipped) API_URL=$API_URL"; exit; }}
 exec {shutil.which('curl')} "${{args[@]}}\"""",
+    # Containers run as ordinary programs, because Docker may not be here. See lab_docker.py.
+    "docker": f'LAB_CACHE="{CACHE}" exec "{sys.executable}" "{Path(__file__).with_name("lab_docker.py")}" "$@"',
     "sam": 'if [ "$1" = validate ]; then exec uvx -q --python 3.13 --from aws-sam-cli sam "$@"; fi\necho "(skipped) sam $*"',
     # The real build makes Linux programs. Tests need programs that run on this computer.
     "cargo": f"""set -e
@@ -235,10 +264,11 @@ def run(topic, code, shell, port):
     env = {"PATH": f"{shims}:{os.environ['PATH']}", "HOME": str(home), "AWS_ACCESS_KEY_ID": "testing",
            "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing", "AWS_MAX_ATTEMPTS": "1",
            "AWS_ENDPOINT_URL": f"http://localhost:{port}", "UV_CACHE_DIR": str(Path.home() / ".cache" / "uv"),
-           "UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/uv/python"), "SAM_CLI_TELEMETRY": "0"}
+           "UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/uv/python"), "SAM_CLI_TELEMETRY": "0",
+           "LAB_WAIT": "3" if topic in ("lambda", "messaging", "containers") else "0"}
     with open(home / "simulator.txt", "w") as log:
         server = subprocess.Popen([sys.executable, __file__, "--serve", str(port)], stdout=log, stderr=subprocess.STDOUT,
-                                  env={**os.environ, "MOTO_IAM_LOAD_MANAGED_POLICIES": "true"})
+                                  env={**os.environ, "MOTO_IAM_LOAD_MANAGED_POLICIES": "true", "LAB_HOME": str(home)})
         try:
             for _ in range(300):
                 try:
@@ -247,9 +277,10 @@ def run(topic, code, shell, port):
                 except OSError:
                     time.sleep(0.1)
             with open(output, "w") as out:
-                subprocess.run([shell, str(script)], cwd=home, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=540)
+                subprocess.run([shell, str(script)], cwd=home, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=300)
         finally:
             server.terminate()
+            lab_docker.stop_all(home)
     return output
 
 

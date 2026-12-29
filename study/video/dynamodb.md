@@ -1,6 +1,6 @@
 # DynamoDB: keys, indexes and capacity
 
-**Sources:** gemini/day-05-06.md, manus/day-05.md
+**Sources:** labs/dynamodb.md, gemini/day-05-06.md, manus/day-05.md
 
 ## Start with the questions you will ask
 

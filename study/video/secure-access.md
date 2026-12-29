@@ -1,6 +1,6 @@
 # Cognito and secure access: users, APIs and files
 
-**Sources:** manus/day-09.md, gemini/day-04.md
+**Sources:** labs/cognito.md, manus/day-09.md, gemini/day-04.md
 
 ## Letting the right people in
 

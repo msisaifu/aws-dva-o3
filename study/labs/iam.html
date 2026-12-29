@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IAM and STS lab: from zero to advanced</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="labs/iam">
+<header><a href="../index.html#labs">All lessons</a><a href="iam.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="iam.html" lang="en" data-lang="en" aria-current="true">English</a><a href="iam.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Level 0: Get ready</a></li><li><a href="#s2">Level 1: A role that can do nothing</a></li><li><a href="#s3">Level 2: Exactly enough</a></li><li><a href="#s4">Level 3: Deny, and test without trying</a></li><li><a href="#s5">Level 4: Narrow one session</a></li><li><a href="#s6">Level 5: One role for every team</a></li><li><a href="#s7">Level 6: Set a limit</a></li><li><a href="#s8">Level 7: Let your code switch roles</a></li><li><a href="#s9">Level 8: Outsiders and other accounts</a></li><li><a href="#s10">Level 9: Rebuild it with AWS SAM</a></li><li><a href="#s11">When something goes wrong</a></li><li><a href="#s12">Clean up</a></li><li><a href="#s13">Flashcards</a></li><li><a href="#s14">Practice questions</a></li><li><a href="#s15">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Hands-on lab</p><h1>IAM and STS lab: from zero to advanced</h1>
+<div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Security, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>In this lab two teams, red and blue, share one S3 bucket, and nobody may see the other team&#x27;s files. You start with a role that can do nothing, and give it exactly what it needs. Then you deny, narrow, tag and limit it, and finally let a Lambda function act for either team. You will meet <code>AccessDenied</code> many times, and learn to read what it says. The code comes in <strong>Python, Node.js and Rust</strong>: choose the one you like.</p>
+<div class="flow"><div class="flow-row"><div><strong>Levels 1 to 3:</strong> roles, least privilege, and explicit denies</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 4 to 6:</strong> narrow one session, use tags, and set a limit</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Level 7:</strong> a function that switches roles for each team</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 8 to 9:</strong> outside companies, other accounts, and AWS SAM</div></div></div>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain the two sides of a role, and assume one</span></label></li><li class="task"><label><input type="checkbox"><span>Write a least-privilege policy, and choose the right resource ARN</span></label></li><li class="task"><label><input type="checkbox"><span>Read an <code>AccessDenied</code> message and find the policy that caused it</span></label></li><li class="task"><label><input type="checkbox"><span>Test a policy without making the real request</span></label></li><li class="task"><label><input type="checkbox"><span>Use session policies, session tags and permissions boundaries</span></label></li><li class="task"><label><input type="checkbox"><span>Assume a role from code</span></label></li><li class="task"><label><input type="checkbox"><span>Protect a role with an external ID</span></label></li></ul></section><section id="s1" class="part"><h2>Level 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity with administrator access in that account, because this lab creates roles and policies. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>zip</code>, <code>openssl</code>, and a terminal running bash or zsh. On Windows, use WSL.</li><li>For Level 9 only, the <a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html">AWS SAM CLI</a></li></ul>
+<blockquote><strong>Choose your language</strong> with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.</blockquote>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Nothing else to install. The Lambda runtime already includes <code>boto3</code>, the AWS SDK for Python.</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Nothing else to install. The Lambda runtime already includes version 3 of the AWS SDK for JavaScript.</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Install <a href="https://www.rust-lang.org/tools/install">Rust</a> and <a href="https://www.cargo-lambda.info/guide/installation.html">Cargo Lambda</a>. Check both with <code>cargo lambda --version</code>.</p></div>
+<blockquote><strong>Cost:</strong> IAM and STS are free. The lab stores three tiny files in S3 and runs one function a few times, so it costs almost nothing.</blockquote>
+<h3>Step 0.1: Make a folder and a settings file</h3>
+<pre><code>mkdir -p ~/dva-iam-lab
+cd ~/dva-iam-lab</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=python3.13</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=nodejs24.x</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=provided.al2023</code></pre></div>
+<pre><code>echo &quot;export BUCKET=dva-lab-teams-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
+source lab.env
+aws sts get-caller-identity</code></pre>
+<p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
+<blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-iam-lab</code> and then <code>source lab.env</code>.</blockquote>
+<h3>Step 0.2: Create the bucket and three files</h3>
+<pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location
+echo &quot;red plan&quot; &gt; red-plan.txt
+echo &quot;red budget&quot; &gt; red-budget.txt
+echo &quot;blue plan&quot; &gt; blue-plan.txt
+aws s3 cp red-plan.txt &quot;s3://$BUCKET/red/plan.txt&quot; --quiet
+aws s3 cp red-budget.txt &quot;s3://$BUCKET/red/budget.txt&quot; --quiet
+aws s3 cp blue-plan.txt &quot;s3://$BUCKET/blue/plan.txt&quot; --quiet
+aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li><li class="task"><label><input type="checkbox"><span>The bucket has three files</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: A role that can do nothing</h2><p><strong>Goal:</strong> assume a role, and see that being trusted isn&#x27;t the same as being allowed.</p>
+<p>A role has two sides. The <strong>trust policy</strong> says who may use it. The <strong>permissions policies</strong> say what it may do. We write only the first one for now.</p>
+<h3>Step 1.1: Create the role</h3>
+<pre><code>cat &gt; trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:root&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+aws iam create-role --role-name dva-lab-reader \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p><code>:root</code> here doesn&#x27;t mean the root user. It means <strong>the whole account</strong>: any identity in it whose own policy allows <code>sts:AssumeRole</code> on this role. Yours does, because you are an administrator.</p>
+<h3>Step 1.2: Assume it</h3>
+<p><code>AssumeRole</code> returns three values: an access key, a secret key and a <strong>session token</strong>. The first two scripts keep them in a file and use them for a single command, so that your terminal stays signed in as you. The third reads one file from the bucket.</p>
+<p>Save this as <code>session.sh</code>:</p>
+<pre><code>#!/bin/bash
+umask 077
+rm -f session.env
+role=&quot;dva-lab-$1&quot;
+shift
+keys=$(aws sts assume-role --role-arn &quot;arn:aws:iam::${ACCOUNT_ID}:role/$role&quot; \
+  --role-session-name lab &quot;$@&quot; --output text \
+  --query &quot;Credentials.[AccessKeyId, SecretAccessKey, SessionToken]&quot;) || exit 1
+read -r key secret token &lt;&lt;&lt; &quot;$keys&quot;
+cat &gt; session.env &lt;&lt;EOF
+export AWS_ACCESS_KEY_ID=&quot;$key&quot;
+export AWS_SECRET_ACCESS_KEY=&quot;$secret&quot;
+export AWS_SESSION_TOKEN=&quot;$token&quot;
+EOF
+echo &quot;session ready: $role&quot;</code></pre>
+<p>Save this as <code>as.sh</code>:</p>
+<pre><code>#!/bin/bash
+unset AWS_PROFILE
+source session.env
+&quot;$@&quot;</code></pre>
+<p>Save this as <code>read.sh</code>:</p>
+<pre><code>#!/bin/bash
+aws s3api get-object --bucket &quot;$BUCKET&quot; --key &quot;$1&quot; file.txt &gt; /dev/null &amp;&amp; cat file.txt</code></pre>
+<pre><code>chmod +x session.sh as.sh read.sh
+sleep 10
+./session.sh reader
+./as.sh aws sts get-caller-identity
+./as.sh ./read.sh red/plan.txt</code></pre>
+<p>The ARN is now <code>assumed-role/dva-lab-reader/lab</code>: the role and the name of your session. That name appears in CloudTrail, so real sessions should say who is behind them.</p>
+<p>The file is refused. While you use a role, you have <strong>only</strong> its permissions, not your own as well. Nothing is allowed until a policy allows it. This is an <strong>implicit deny</strong>.</p>
+<blockquote><strong>In daily work</strong>, let the CLI do this for you. Add a profile with <code>role_arn</code> and <code>source_profile</code> to <code>~/.aws/config</code>, and use <code>--profile</code>. The CLI then assumes the role and renews the session by itself.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span><code>get-caller-identity</code> shows an assumed role</span></label></li><li class="task"><label><input type="checkbox"><span>You can name the two sides of a role</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> <code>get-caller-identity</code> answers &quot;which identity is this really?&quot;, and needs no permission. A session lasts 1 hour by default, from 15 minutes up to the role&#x27;s maximum of at most 12 hours.</blockquote></section><section id="s3" class="part"><h2>Level 2: Exactly enough</h2><p><strong>Goal:</strong> let the role list and read the red files, and nothing else.</p>
+<h3>Step 2.1: A policy with a common mistake</h3>
+<pre><code>cat &gt; reader-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:ListBucket&quot;, &quot;s3:GetObject&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/red/*&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-reader \
+  --policy-name read-red --policy-document file://reader-policy.json
+sleep 10
+./as.sh ./read.sh red/plan.txt
+./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Reading works, and you didn&#x27;t need a new session: AWS checks the role&#x27;s policies on <strong>every request</strong>. Listing fails, although <code>s3:ListBucket</code> is in the policy. Read the message:</p>
+<pre class=output><code>User: arn:aws:sts::…:assumed-role/dva-lab-reader/lab is not authorized to perform:
+s3:ListBucket on resource: &quot;arn:aws:s3:::dva-lab-teams-…&quot;
+because no identity-based policy allows the s3:ListBucket action</code></pre>
+<p>It names <strong>who</strong>, <strong>which action</strong>, <strong>which resource</strong> and <strong>which kind of policy</strong>. The resource is the bucket itself, without <code>/red/*</code>. Listing is an action on the bucket, and our policy never mentions the bucket.</p>
+<h3>Step 2.2: Correct it</h3>
+<pre><code>cat &gt; reader-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:ListBucket&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}&quot;,
+      &quot;Condition&quot;: { &quot;StringLike&quot;: { &quot;s3:prefix&quot;: &quot;red/*&quot; } }
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/red/*&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-reader \
+  --policy-name read-red --policy-document file://reader-policy.json
+sleep 10
+./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
+./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix blue/ --query &quot;Contents[].Key&quot;
+./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>The red files are listed. Both blue requests are refused. The <strong>condition</strong> limits which prefix may be listed, because the bucket&#x27;s ARN alone can&#x27;t say that.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Red works, and blue doesn&#x27;t</span></label></li><li class="task"><label><input type="checkbox"><span>You know which ARN <code>ListBucket</code> needs, and which one <code>GetObject</code> needs</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: Deny, and test without trying</h2><p><strong>Goal:</strong> block one file, and predict decisions before they happen.</p>
+<h3>Step 3.1: Add an explicit deny</h3>
+<pre><code>cat &gt; secret-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Deny&quot;,
+      &quot;Action&quot;: &quot;s3:*&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/red/budget.txt&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-reader \
+  --policy-name protect-budget --policy-document file://secret-policy.json</code></pre>
+<p>Now ask IAM what would happen, instead of trying:</p>
+<pre><code>sleep 10
+aws iam simulate-principal-policy \
+  --policy-source-arn &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-reader&quot; \
+  --action-names s3:GetObject \
+  --resource-arns &quot;arn:aws:s3:::${BUCKET}/red/plan.txt&quot; \
+    &quot;arn:aws:s3:::${BUCKET}/red/budget.txt&quot; &quot;arn:aws:s3:::${BUCKET}/blue/plan.txt&quot; \
+  --query &quot;EvaluationResults[].[EvalResourceName, EvalDecision]&quot; --output text
+./as.sh ./read.sh red/budget.txt</code></pre>
+<p>You see three different decisions: <code>allowed</code>, <code>explicitDeny</code> and <code>implicitDeny</code>. The real request agrees, and its message ends with <code>with an explicit deny in an identity-based policy</code>.</p>
+<div class="flow"><div class="flow-row"><div>Does any policy that applies say <strong>Deny</strong>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: denied, whatever else is allowed</div><div>No: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Do the boundary and session policy, if there are any, allow it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: denied</div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does a policy <strong>allow</strong> it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>allowed</strong></div><div>No: denied</div></div></div>
+<p>Adding another allow never fixes an explicit deny. You have to change or remove the deny.</p>
+<h3>Step 3.2: Let AWS review a policy</h3>
+<p>Save this as <code>risky-policy.json</code>:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;iam:PassRole&quot;, &quot;Resource&quot;: &quot;*&quot; }
+  ]
+}</code></pre>
+<pre><code>aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY \
+  --policy-document file://risky-policy.json --query &quot;findings[].[findingType, issueCode]&quot;</code></pre>
+<p>IAM Access Analyzer returns a security warning about passing any role. Anyone with <strong><code>iam:PassRole</code></strong> on <code>*</code> could create a function with a powerful role and act through it. Always name the roles that may be passed.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain the difference between the two kinds of deny</span></label></li><li class="task"><label><input type="checkbox"><span>You tested a decision without making the request</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> the policy simulator tells you what a policy <strong>would</strong> do. Access Analyzer <strong>checks</strong> a policy for mistakes, can <strong>write</strong> one from CloudTrail activity, and finds resources that are shared outside your account.</blockquote></section><section id="s5" class="part"><h2>Level 4: Narrow one session</h2><p><strong>Goal:</strong> give away less than the role allows, for a short time.</p>
+<p>A <strong>session policy</strong> is passed with <code>AssumeRole</code>. The session gets only what the role <strong>and</strong> the session policy both allow.</p>
+<pre><code>cat &gt; one-file.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: [
+        &quot;arn:aws:s3:::${BUCKET}/red/plan.txt&quot;,
+        &quot;arn:aws:s3:::${BUCKET}/blue/plan.txt&quot;
+      ]
+    }
+  ]
+}
+EOF
+./session.sh reader --policy file://one-file.json --duration-seconds 900
+./as.sh ./read.sh red/plan.txt
+./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
+./as.sh ./read.sh blue/plan.txt
+./session.sh reader --duration-seconds 7200</code></pre>
+<ul><li>The red plan works, because both sides allow it.</li><li>Listing fails, with <code>because no session policy allows the s3:ListBucket action</code>. The role allows it, but the session policy doesn&#x27;t.</li><li>The blue plan fails too. A session policy <strong>never adds</strong> a permission.</li><li>The last command is refused, because this role&#x27;s maximum session is 1 hour. You can raise it to 12 hours with <code>aws iam update-role --max-session-duration</code>.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain why the blue file failed</span></label></li></ul></section><section id="s6" class="part"><h2>Level 5: One role for every team</h2><p><strong>Goal:</strong> replace a role for each team with a single role that uses tags.</p>
+<p>With 50 teams, you don&#x27;t want 50 almost equal roles. Put the team&#x27;s name on the <strong>session</strong> as a tag, and let the policy compare. This is called <strong>attribute-based access control</strong> (ABAC).</p>
+<h3>Step 5.1: Trust, with tags</h3>
+<pre><code>cat &gt; team-trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:root&quot; },
+      &quot;Action&quot;: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;],
+      &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;aws:RequestTag/team&quot;: [&quot;red&quot;, &quot;blue&quot;] } }
+    }
+  ]
+}
+EOF
+cat &gt; team-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:ListBucket&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}&quot;,
+      &quot;Condition&quot;: { &quot;StringLike&quot;: { &quot;s3:prefix&quot;: &quot;\${aws:PrincipalTag/team}/*&quot; } }
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/\${aws:PrincipalTag/team}/*&quot;
+    }
+  ]
+}
+EOF
+grep PrincipalTag team-policy.json
+aws iam create-role --role-name dva-lab-team \
+  --assume-role-policy-document file://team-trust.json --query Role.Arn
+aws iam put-role-policy --role-name dva-lab-team \
+  --policy-name own-files --policy-document file://team-policy.json</code></pre>
+<p><code>${aws:PrincipalTag/team}</code> is a <strong>policy variable</strong>. AWS fills it in for each request. The backslash in the command only stops your shell from replacing it, and the <code>grep</code> shows that it is still there.</p>
+<h3>Step 5.2: Two sessions, two views</h3>
+<pre><code>sleep 10
+./session.sh team --tags Key=team,Value=red
+./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
+./as.sh ./read.sh blue/plan.txt
+./session.sh team --tags Key=team,Value=blue
+./as.sh ./read.sh blue/plan.txt
+./session.sh team --tags Key=team,Value=admin
+./session.sh team</code></pre>
+<p>The same role shows red files to one session and blue files to the other. The last two commands fail, because the trust policy demands a tag called <code>team</code> with one of two values. Without that condition, a caller could choose any value, and the whole idea would be unsafe.</p>
+<ul><li class="task"><label><input type="checkbox"><span>One policy served both teams</span></label></li><li class="task"><label><input type="checkbox"><span>You know why the trust policy must check the tag</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;many teams or projects, and new ones shouldn&#x27;t need new policies&quot; means ABAC, with <code>aws:PrincipalTag</code> compared to a path or to <code>aws:ResourceTag</code>.</blockquote></section><section id="s7" class="part"><h2>Level 6: Set a limit</h2><p><strong>Goal:</strong> cap what a role can ever do, whatever policies somebody adds.</p>
+<p>A <strong>permissions boundary</strong> is a managed policy that sets the maximum. It grants nothing by itself.</p>
+<pre><code>cat &gt; boundary.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:*&quot;, &quot;logs:*&quot;], &quot;Resource&quot;: &quot;*&quot; }
+  ]
+}
+EOF
+cat &gt; generous-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:ListAllMyBuckets&quot;, &quot;sqs:ListQueues&quot;], &quot;Resource&quot;: &quot;*&quot; }
+  ]
+}
+EOF
+aws iam create-policy --policy-name dva-lab-boundary \
+  --policy-document file://boundary.json --query Policy.Arn
+aws iam create-role --role-name dva-lab-limited \
+  --assume-role-policy-document file://trust.json \
+  --permissions-boundary &quot;arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary&quot; --query Role.Arn
+aws iam put-role-policy --role-name dva-lab-limited \
+  --policy-name generous --policy-document file://generous-policy.json
+sleep 10
+./session.sh limited
+./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;
+./as.sh aws sqs list-queues
+./as.sh ./read.sh red/plan.txt</code></pre>
+<div class="scroll"><table><thead><tr><th>Request</th><th>Role&#x27;s policy</th><th>Boundary</th><th>Result</th></tr></thead><tbody><tr><td>List buckets</td><td>Allows</td><td>Allows</td><td>Allowed</td></tr><tr><td>List queues</td><td>Allows</td><td>Doesn&#x27;t</td><td>Denied: <code>because no permissions boundary allows</code></td></tr><tr><td>Read a file</td><td>Doesn&#x27;t</td><td>Allows</td><td>Denied: <code>because no identity-based policy allows</code></td></tr></tbody></table></div>
+<p>Boundaries let you delegate safely. A developer may create roles, but only roles that carry your boundary. Save this as <code>delegate-policy.json</code>:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;iam:CreateRole&quot;,
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: {
+        &quot;ArnLike&quot;: { &quot;iam:PermissionsBoundary&quot;: &quot;arn:aws:iam::*:policy/dva-lab-boundary&quot; }
+      }
+    }
+  ]
+}</code></pre>
+<pre><code>sed -e &#x27;s/&quot;/\\&quot;/g&#x27; delegate-policy.json | tr -d &#x27;\n&#x27; \
+  | sed -e &#x27;s/^/[&quot;/&#x27; -e &#x27;s/$/&quot;]/&#x27; &gt; policy-list.json
+for boundary in dva-lab-boundary AdministratorAccess; do
+  aws iam simulate-custom-policy --policy-input-list file://policy-list.json \
+    --action-names iam:CreateRole --query &quot;EvaluationResults[0].EvalDecision&quot; --context-entries \
+    &quot;ContextKeyName=iam:PermissionsBoundary,ContextKeyType=string,ContextKeyValues=arn:aws:iam::${ACCOUNT_ID}:policy/$boundary&quot;
+done</code></pre>
+<p>The first is <code>allowed</code> and the second is <code>implicitDeny</code>. The <code>sed</code> lines only turn the policy into a list with one piece of text, which is what this command expects. A complete version also stops the developer from removing the boundary or changing its policy.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can predict each row of the table</span></label></li><li class="task"><label><input type="checkbox"><span>You can say how a boundary differs from a normal policy</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;developers must create roles, but never exceed certain permissions&quot; means a permissions boundary. The same limit for whole accounts is a <strong>service control policy</strong> in AWS Organizations.</blockquote></section><section id="s8" class="part"><h2>Level 7: Let your code switch roles</h2><p><strong>Goal:</strong> a function that serves both teams, and can&#x27;t mix them up.</p>
+<p>The function&#x27;s own role can&#x27;t read any files. For each request it assumes <code>dva-lab-team</code> with the right tag. If the code has a bug and asks for the wrong file, IAM still refuses.</p>
+<div class="flow"><div class="flow-row"><div>Request for the red team</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The function calls <code>AssumeRole</code> with the tag <code>team=red</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A new S3 client uses those <strong>temporary credentials</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A red file: allowed</div><div>A blue file: <strong>AccessDenied</strong></div></div></div>
+<h3>Step 7.1: Write the function</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>team_files.py</code>:</p>
+<pre><code>import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+BUCKET, ROLE_ARN = os.environ[&quot;BUCKET&quot;], os.environ[&quot;ROLE_ARN&quot;]
+sts = boto3.client(&quot;sts&quot;)
+
+
+def s3_for(team):
+    keys = sts.assume_role(
+        RoleArn=ROLE_ARN,
+        RoleSessionName=f&quot;team-{team}&quot;,
+        DurationSeconds=900,
+        Tags=[{&quot;Key&quot;: &quot;team&quot;, &quot;Value&quot;: team}],
+    )[&quot;Credentials&quot;]
+    return boto3.client(
+        &quot;s3&quot;,
+        aws_access_key_id=keys[&quot;AccessKeyId&quot;],
+        aws_secret_access_key=keys[&quot;SecretAccessKey&quot;],
+        aws_session_token=keys[&quot;SessionToken&quot;],
+    )
+
+
+def handler(event, context):
+    team, key = event[&quot;team&quot;], event.get(&quot;key&quot;)
+    try:
+        s3 = s3_for(team)
+        if key:
+            file = s3.get_object(Bucket=BUCKET, Key=key)
+            return {&quot;key&quot;: key, &quot;text&quot;: file[&quot;Body&quot;].read().decode().strip()}
+        page = s3.list_objects_v2(Bucket=BUCKET, Prefix=f&quot;{team}/&quot;)
+        return {&quot;team&quot;: team, &quot;files&quot;: [item[&quot;Key&quot;] for item in page.get(&quot;Contents&quot;, [])]}
+    except ClientError as error:
+        if error.response[&quot;Error&quot;][&quot;Code&quot;] != &quot;AccessDenied&quot;:
+            raise
+        print(error)
+        return {&quot;problem&quot;: &quot;access denied&quot;}</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+zip -q dist/team_files.zip *.py</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>team_files.mjs</code>:</p>
+<pre><code>import { GetObjectCommand, ListObjectsV2Command, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { AssumeRoleCommand, STSClient } from &quot;@aws-sdk/client-sts&quot;;
+
+const { BUCKET: Bucket, ROLE_ARN: RoleArn } = process.env;
+const sts = new STSClient();
+
+const s3For = async (team) =&gt; {
+  const { Credentials } = await sts.send(
+    new AssumeRoleCommand({
+      RoleArn,
+      RoleSessionName: `team-${team}`,
+      DurationSeconds: 900,
+      Tags: [{ Key: &quot;team&quot;, Value: team }],
+    }),
+  );
+  return new S3Client({
+    credentials: {
+      accessKeyId: Credentials.AccessKeyId,
+      secretAccessKey: Credentials.SecretAccessKey,
+      sessionToken: Credentials.SessionToken,
+    },
+  });
+};
+
+export const handler = async ({ team, key }) =&gt; {
+  try {
+    const s3 = await s3For(team);
+    if (key) {
+      const { Body } = await s3.send(new GetObjectCommand({ Bucket, Key: key }));
+      return { key, text: (await Body.transformToString()).trim() };
+    }
+    const { Contents = [] } = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: `${team}/` }));
+    return { team, files: Contents.map(({ Key }) =&gt; Key) };
+  } catch (error) {
+    if (error.name !== &quot;AccessDenied&quot;) throw error;
+    console.log(error.message);
+    return { problem: &quot;access denied&quot; };
+  }
+};</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+zip -q dist/team_files.zip *.mjs</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>Cargo.toml</code>:</p>
+<pre><code>[package]
+name = &quot;dva-iam-lab&quot;
+version = &quot;0.1.0&quot;
+edition = &quot;2024&quot;
+
+[dependencies]
+aws-config = &quot;1&quot;
+aws-sdk-s3 = &quot;1&quot;
+aws-sdk-sts = &quot;1&quot;
+lambda_runtime = &quot;1&quot;
+serde = { version = &quot;1&quot;, features = [&quot;derive&quot;] }
+serde_json = &quot;1&quot;
+tokio = { version = &quot;1&quot;, features = [&quot;macros&quot;] }</code></pre>
+<p>Save this as <code>src/bin/team_files.rs</code>:</p>
+<pre><code>use aws_config::{BehaviorVersion, SdkConfig};
+use aws_sdk_s3::config::Credentials;
+use aws_sdk_s3::error::{DisplayErrorContext, ProvideErrorMetadata};
+use aws_sdk_sts::types::Tag;
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+struct Request {
+    team: String,
+    key: Option&lt;String&gt;,
+}
+
+/// Separates a refusal, which is an answer, from a failure.
+enum Problem {
+    Denied(String),
+    Failed(Error),
+}
+
+fn sort&lt;E: std::error::Error + ProvideErrorMetadata&gt;(error: E) -&gt; Problem {
+    let text = DisplayErrorContext(&amp;error).to_string();
+    match error.code() {
+        Some(&quot;AccessDenied&quot;) =&gt; Problem::Denied(text),
+        _ =&gt; Problem::Failed(text.into()),
+    }
+}
+
+async fn s3_for(config: &amp;SdkConfig, team: &amp;str) -&gt; Result&lt;aws_sdk_s3::Client, Problem&gt; {
+    let role = std::env::var(&quot;ROLE_ARN&quot;).map_err(|e| Problem::Failed(e.into()))?;
+    let tag = Tag::builder().key(&quot;team&quot;).value(team).build().map_err(|e| Problem::Failed(e.into()))?;
+    let reply = aws_sdk_sts::Client::new(config)
+        .assume_role()
+        .role_arn(role)
+        .role_session_name(format!(&quot;team-{team}&quot;))
+        .duration_seconds(900)
+        .tags(tag)
+        .send()
+        .await
+        .map_err(sort)?;
+    let keys = reply.credentials().ok_or_else(|| Problem::Failed(&quot;STS sent no credentials&quot;.into()))?;
+    let credentials = Credentials::new(
+        keys.access_key_id(),
+        keys.secret_access_key(),
+        Some(keys.session_token().into()),
+        None,
+        &quot;team&quot;,
+    );
+    let settings = aws_sdk_s3::config::Builder::from(config).credentials_provider(credentials);
+    Ok(aws_sdk_s3::Client::from_conf(settings.build()))
+}
+
+async fn answer(config: &amp;SdkConfig, Request { team, key }: Request) -&gt; Result&lt;Value, Problem&gt; {
+    let bucket = std::env::var(&quot;BUCKET&quot;).map_err(|e| Problem::Failed(e.into()))?;
+    let s3 = s3_for(config, &amp;team).await?;
+    if let Some(key) = key {
+        let file = s3.get_object().bucket(bucket).key(&amp;key).send().await.map_err(sort)?;
+        let bytes = file.body.collect().await.map_err(|e| Problem::Failed(e.into()))?.into_bytes();
+        return Ok(json!({ &quot;key&quot;: key, &quot;text&quot;: String::from_utf8_lossy(&amp;bytes).trim() }));
+    }
+    let page = s3.list_objects_v2().bucket(bucket).prefix(format!(&quot;{team}/&quot;)).send().await.map_err(sort)?;
+    let files: Vec&lt;_&gt; = page.contents().iter().filter_map(|item| item.key()).collect();
+    Ok(json!({ &quot;team&quot;: team, &quot;files&quot;: files }))
+}
+
+async fn handler(config: &amp;SdkConfig, event: LambdaEvent&lt;Request&gt;) -&gt; Result&lt;Value, Error&gt; {
+    match answer(config, event.payload).await {
+        Ok(reply) =&gt; Ok(reply),
+        Err(Problem::Denied(text)) =&gt; {
+            println!(&quot;{text}&quot;);
+            Ok(json!({ &quot;problem&quot;: &quot;access denied&quot; }))
+        }
+        Err(Problem::Failed(error)) =&gt; Err(error),
+    }
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let config = aws_config::load_defaults(BehaviorVersion::latest()).await;
+    run(service_fn(|event| handler(&amp;config, event))).await
+}</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+cargo lambda build --release --arm64 --output-format zip
+rm -rf dist
+mkdir dist
+cp target/lambda/team_files/bootstrap.zip dist/team_files.zip</code></pre>
+<p>The first build takes a few minutes, and later ones are quick.</p></div>
+<p>The function takes the team from the request to keep the lab short. In a real system, take it from a <strong>verified token</strong>, never from something that the caller can type.</p>
+<h3>Step 7.2: Create it</h3>
+<pre><code>cat &gt; lambda-trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+aws iam create-role --role-name dva-lab-team-files-role \
+  --assume-role-policy-document file://lambda-trust.json --query Role.Arn
+aws iam attach-role-policy --role-name dva-lab-team-files-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+chmod +x build.sh
+./build.sh
+sleep 10
+aws lambda create-function --function-name dva-lab-team-files \
+  --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler team_files.handler \
+  --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team-files-role&quot; \
+  --zip-file fileb://dist/team_files.zip --timeout 30 --memory-size 256 \
+  --environment &quot;Variables={BUCKET=$BUCKET,ROLE_ARN=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team}&quot; \
+  --query FunctionName
+aws lambda wait function-active-v2 --function-name dva-lab-team-files</code></pre>
+<p>You passed a role to a service just now. That needs <code>iam:PassRole</code> as well as <code>lambda:CreateFunction</code>. An administrator has both, but a developer or a pipeline often misses the first.</p>
+<h3>Step 7.3: Allow the switch</h3>
+<p>Save this as <code>call.sh</code>:</p>
+<pre><code>#!/bin/bash
+aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<pre><code>chmod +x call.sh
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;
+cat &gt; switch-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-team-files-role \
+  --policy-name switch --policy-document file://switch-policy.json
+sleep 10
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;blue/plan.txt&quot;}&#x27;
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;red/plan.txt&quot;}&#x27;
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;green&quot;}&#x27;</code></pre>
+<ul><li>The first call is denied. The team role trusts the account, but the function&#x27;s role had no permission to assume it. With a trust in the whole account, <strong>both sides</strong> must say yes.</li><li>After the policy, the red list and the blue file work.</li><li>The blue team can&#x27;t read a red file, although the code never checks that.</li><li><code>green</code> is refused by the trust policy.</li></ul>
+<p>A role that assumes another role is called <strong>role chaining</strong>, and such a session lasts <strong>1 hour at most</strong>. Our code asks STS on every call. A busy function would keep each team&#x27;s credentials until shortly before they expire.</p>
+<ul><li class="task"><label><input type="checkbox"><span>The function read files that its own role can&#x27;t read</span></label></li><li class="task"><label><input type="checkbox"><span>You can name the two permissions that the switch needed</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> an SDK looks for credentials in a fixed order and stops at the first it finds: code, environment variables, then profiles and roles. Old keys in environment variables therefore win over a role on EC2. In your code, never write keys. Let the SDK find the role.</blockquote></section><section id="s9" class="part"><h2>Level 8: Outsiders and other accounts</h2><p><strong>Goal:</strong> let another company use a role, without letting it be tricked.</p>
+<h3>Step 8.1: Require an external ID</h3>
+<p>A monitoring company has many customers. Each customer creates a role that trusts the company. Another customer could give the company <strong>your</strong> role&#x27;s ARN and see your data. This is the <strong>confused deputy</strong> problem. The company therefore gives each customer a different external ID, and you demand yours:</p>
+<pre><code>cat &gt; partner-trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:root&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;,
+      &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;sts:ExternalId&quot;: &quot;customer-4711&quot; } }
+    }
+  ]
+}
+EOF
+aws iam create-role --role-name dva-lab-partner \
+  --assume-role-policy-document file://partner-trust.json --query Role.Arn
+sleep 10
+./session.sh partner
+./session.sh partner --external-id customer-9999
+./session.sh partner --external-id customer-4711</code></pre>
+<p>Only the last one works. We play both companies here, so the principal is your own account. In real life it is the company&#x27;s account ID. An external ID isn&#x27;t a password, and AWS doesn&#x27;t treat it as a secret.</p>
+<h3>Step 8.2: Compare the ways to share</h3>
+<div class="scroll"><table><thead><tr><th>You want</th><th>Use</th><th>Who must allow it</th></tr></thead><tbody><tr><td>Another account works in yours</td><td>A role that trusts that account</td><td>Your trust policy <strong>and</strong> the caller&#x27;s own policy</td></tr><tr><td>Another account reads one bucket, queue or key</td><td>A resource-based policy that names the account</td><td>That policy <strong>and</strong> the caller&#x27;s own policy</td></tr><tr><td>An AWS service reaches your resource</td><td>A resource-based policy with a <code>Service</code> principal</td><td>That policy, with <code>aws:SourceArn</code> or <code>aws:SourceAccount</code></td></tr><tr><td>GitHub or another system without AWS keys</td><td>A role with an OpenID Connect provider</td><td>The trust policy, limited to your repository</td></tr></tbody></table></div>
+<p>In the <strong>same</strong> account, one allow is usually enough: from the identity&#x27;s policy or from the resource&#x27;s. <strong>Across</strong> accounts, both are needed. KMS keys and role trust policies always have a say.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain the confused deputy in your own words</span></label></li><li class="task"><label><input type="checkbox"><span>You know when both sides must allow a request</span></label></li></ul></section><section id="s10" class="part"><h2>Level 9: Rebuild it with AWS SAM</h2><p><strong>Goal:</strong> describe the team role, the limit and the function in one file.</p>
+<p>Save this as <code>template.yaml</code>:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - one role for every team
+
+Parameters:
+  Runtime:
+    Type: String
+
+Resources:
+  Files:
+    Type: AWS::S3::Bucket
+
+  Limit:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Action: [&quot;logs:*&quot;, &quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+            Resource: &quot;*&quot;
+
+  TeamFiles:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: !Ref Runtime
+      Architectures: [arm64]
+      CodeUri: dist/team_files.zip
+      Handler: team_files.handler
+      Timeout: 30
+      MemorySize: 256
+      PermissionsBoundary: !Ref Limit
+      Environment:
+        Variables:
+          BUCKET: !Ref Files
+          ROLE_ARN: !GetAtt TeamRole.Arn
+
+  TeamRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub &quot;arn:aws:iam::${AWS::AccountId}:root&quot;
+            Action: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+            Condition:
+              StringEquals:
+                aws:RequestTag/team: [red, blue]
+      Policies:
+        - PolicyName: own-files
+          PolicyDocument:
+            Version: &quot;2012-10-17&quot;
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Files.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: &quot;${aws:PrincipalTag/team}/*&quot;
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub &quot;${Files.Arn}/${!aws:PrincipalTag/team}/*&quot;
+
+  Switch:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref TeamFilesRole
+      PolicyName: switch
+      PolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Action: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+            Resource: !GetAtt TeamRole.Arn
+
+Outputs:
+  TeamFiles:
+    Value: !Ref TeamFiles</code></pre>
+<pre><code>source lab.env
+sam validate --lint --region &quot;$AWS_REGION&quot;
+sam deploy --stack-name dva-lab-teams --region &quot;$AWS_REGION&quot; --resolve-s3 \
+  --capabilities CAPABILITY_IAM --no-confirm-changeset \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
+<ul><li>SAM creates the function&#x27;s role by itself and calls it <code>TeamFilesRole</code>: the function&#x27;s name plus <code>Role</code>.</li><li><code>${!aws:PrincipalTag/team}</code> has an exclamation mark because it is inside <code>!Sub</code>. It tells CloudFormation to leave the variable for IAM.</li><li><code>--capabilities CAPABILITY_IAM</code> is your confirmation that this template may create roles. If a template gives them fixed names, you need <code>CAPABILITY_NAMED_IAM</code>.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>The template passes validation, and the stack is created</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain the exclamation mark</span></label></li></ul></section><section id="s11" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>because no identity-based policy allows</code></td><td>The action or the resource ARN is missing</td><td>Compare the resource in the message with your policy</td></tr><tr><td><code>with an explicit deny in</code></td><td>A deny applies</td><td>Change the deny. Another allow won&#x27;t help.</td></tr><tr><td><code>because no session policy allows</code></td><td>The session was narrowed</td><td>Change the policy passed to <code>AssumeRole</code></td></tr><tr><td><code>because no permissions boundary allows</code></td><td>The boundary is too small</td><td>Extend the boundary, if you are allowed to</td></tr><tr><td><code>not authorized to perform: sts:AssumeRole</code></td><td>The trust policy, its conditions, or the caller&#x27;s policy</td><td>Check all three</td></tr><tr><td><code>not authorized to perform: sts:TagSession</code></td><td>The trust policy or the caller lacks this action</td><td>Add it next to <code>sts:AssumeRole</code></td></tr><tr><td><code>not authorized to perform: iam:PassRole</code></td><td>The caller may not give this role to a service</td><td>Allow it for that one role</td></tr><tr><td><code>DurationSeconds exceeds</code></td><td>It is above the role&#x27;s maximum, or above 1 hour in a role chain</td><td>Ask for less, or raise the maximum</td></tr><tr><td><code>ExpiredToken</code></td><td>The temporary credentials are too old</td><td>Assume the role again</td></tr><tr><td><code>InvalidClientTokenId</code> with temporary keys</td><td>The session token is missing</td><td>Set all three values</td></tr><tr><td>A change has no effect yet</td><td>IAM needs a few seconds to spread it</td><td>Wait and try again</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>Clean up</h2><p>Run this from the <code>~/dva-iam-lab</code> folder. It deletes only what the lab created. If you skipped a level, ignore the &quot;not found&quot; messages for it.</p>
+<h3>Step 1: Delete the SAM system, the function and the bucket</h3>
+<pre><code>source lab.env
+sam delete --stack-name dva-lab-teams --region &quot;$AWS_REGION&quot; --no-prompts
+aws lambda delete-function --function-name dva-lab-team-files
+aws logs delete-log-group --log-group-name /aws/lambda/dva-lab-team-files
+aws s3 rm &quot;s3://$BUCKET&quot; --recursive --quiet
+aws s3api delete-bucket --bucket &quot;$BUCKET&quot;</code></pre>
+<h3>Step 2: Delete the roles, the boundary and the session file</h3>
+<pre><code>aws iam detach-role-policy --role-name dva-lab-team-files-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+for role in reader team limited partner team-files-role; do
+  for policy in $(aws iam list-role-policies --role-name &quot;dva-lab-$role&quot; \
+    --query &quot;PolicyNames[]&quot; --output text); do
+    aws iam delete-role-policy --role-name &quot;dva-lab-$role&quot; --policy-name &quot;$policy&quot;
+  done
+  aws iam delete-role --role-name &quot;dva-lab-$role&quot;
+done
+aws iam delete-policy --policy-arn &quot;arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary&quot;
+rm -f session.env</code></pre>
+<h3>Step 3: Check that nothing is left</h3>
+<pre><code>aws s3api list-buckets --query &quot;Buckets[?starts_with(Name, &#x27;dva-lab&#x27;)].Name&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;
+aws iam list-policies --scope Local \
+  --query &quot;Policies[?starts_with(PolicyName, &#x27;dva-lab&#x27;)].PolicyName&quot;</code></pre>
+<p>All three should come back empty, unless you still have resources from another lab. SAM keeps its own bucket for deployments, called <code>aws-sam-cli-managed-default…</code>. Leave it if you use SAM elsewhere.</p>
+<ul><li class="task"><label><input type="checkbox"><span>No lab buckets, roles or policies are left</span></label></li></ul></section><section id="s13" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the two sides of a role?</span><span class="back">The trust policy says who may assume it. The permissions policies say what it may do.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which three values make up temporary credentials?</span><span class="back">The access key ID, the secret access key and the session token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which ARN does <code>s3:ListBucket</code> need?</span><span class="back">The bucket&#x27;s own ARN, without <code>/*</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is an implicit deny?</span><span class="back">Nothing allows the request, so it is refused.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What beats every allow?</span><span class="back">An explicit deny.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Can a session policy add permissions?</span><span class="back">No. The session gets only what the role and the session policy both allow.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a permissions boundary grant?</span><span class="back">Nothing. It sets the most that identity-based policies can allow.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which extra action do session tags need?</span><span class="back"><code>sts:TagSession</code>, in the trust policy and for the caller.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an external ID prevent?</span><span class="back">The confused deputy problem, where a third party is tricked into using your role for someone else.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long can a role chaining session last?</span><span class="back">1 hour at most.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which permission is needed to give a role to a service?</span><span class="back"><code>iam:PassRole</code> on that role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which side must allow a cross-account request?</span><span class="back">Both the caller&#x27;s policy and the resource&#x27;s policy or trust policy.</span></button></div></section><section id="s14" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A function&#x27;s role allows <code>s3:GetObject</code> and <code>s3:ListBucket</code> on <code>arn:aws:s3:::app-data/*</code>. The function can download objects, but <code>ListObjectsV2</code> returns <code>AccessDenied</code>.</p>
+<p>What should the developer change?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Add <code>s3:ListObjectsV2</code> to the policy</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Allow <code>s3:ListBucket</code> on <code>arn:aws:s3:::app-data</code></span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Turn off Block Public Access on the bucket</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Add an explicit allow to the role&#x27;s trust policy</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Listing is an action on the bucket, so the statement needs the bucket&#x27;s ARN without <code>/*</code>. There is no IAM action called <code>s3:ListObjectsV2</code>. Block Public Access concerns public access, not a role in the account. A trust policy says who may assume the role, not what it may do.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A platform team wants developers to create roles for their own functions. No such role may ever get access beyond Amazon S3 and Amazon CloudWatch Logs, even if a developer attaches <code>AdministratorAccess</code>.</p>
+<p>What meets the requirement?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Allow <code>iam:CreateRole</code> only when a specific permissions boundary is attached</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Give the developers a session policy that allows S3 and CloudWatch Logs</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Ask developers to use IAM Access Analyzer before each release</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Add the developers to a group with read-only access to IAM</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The boundary caps whatever policies are attached later, and the condition makes it compulsory. A session policy narrows one session of the developer, not the roles they create. Access Analyzer reports problems but doesn&#x27;t stop them. Read-only access to IAM means that developers can&#x27;t create roles at all.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>A company lets an external cost-reporting service read billing data through an IAM role. The service uses the same AWS account for all its customers. The company wants to make sure that other customers of the service can&#x27;t use it to reach the company&#x27;s data.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Create an IAM user for the service and rotate its keys every month</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Require MFA in the role&#x27;s trust policy</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Reduce the role&#x27;s maximum session duration to 1 hour</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Add a condition on <code>sts:ExternalId</code> to the role&#x27;s trust policy</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>An external ID that is unique for each customer stops the service from being tricked into using this role for somebody else. Long-term keys are less safe than a role. An automated service can&#x27;t enter an MFA code. A shorter session limits the time, not who is served.</p></div></section><section class="question" data-answer="B,D"><h3>Question 4</h3><p>A role has a policy that allows <code>dynamodb:*</code> on a table. Its permissions boundary allows <code>s3:*</code> and <code>dynamodb:Query</code>. The role calls <code>PutItem</code> on the table and is refused.</p>
+<p>Which TWO statements are correct? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. A second policy that allows <code>dynamodb:PutItem</code> on the role would solve the problem</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. The role can query the table</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. The role can use every S3 action, because the boundary allows it</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. The boundary has to allow <code>dynamodb:PutItem</code> before the role can use it</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. The refusal is an explicit deny</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The role gets the overlap of its policies and its boundary, which is <code>dynamodb:Query</code> only. More allows in the role&#x27;s policies don&#x27;t change the boundary. A boundary grants nothing, so S3 isn&#x27;t available either. Nothing says <code>Deny</code>, so the refusal is implicit.</p></div></section><section class="question" data-answer="C"><h3>Question 5</h3><p>A SaaS application stores each tenant&#x27;s files under a prefix with the tenant&#x27;s ID. New tenants join every day. One Lambda function serves all of them, and IAM must stop it from reading another tenant&#x27;s files.</p>
+<p>Which solution needs the least maintenance?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Create one role for each tenant when the tenant signs up</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Check the tenant&#x27;s ID in the function&#x27;s code before each request</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Let the function assume one role with a session tag, and use <code>${aws:PrincipalTag/tenant}</code> in the role&#x27;s policy</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Create one bucket and one function for each tenant</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The policy variable is filled in from the session&#x27;s tag, so one role and one policy serve every tenant. A role, bucket or function for each tenant means constant changes and runs into quotas. A check in code is useful, but it isn&#x27;t IAM, and a bug would remove the protection.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">How IAM evaluates policies</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_policy-eval-denyallow.html">Explicit and implicit denies</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html">Access denied messages</a></li><li><a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html">AssumeRole</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html">Session tags</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/tutorial_attribute-based-access-control.html">ABAC tutorial</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html">Permissions boundaries</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_testing-policies.html">The policy simulator</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-validation.html">Access Analyzer policy validation</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html">External IDs</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html">The confused deputy problem</a></li><li><a href="https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html">Credential providers in the SDKs</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>Listing is an action on the bucket, so the statement needs the bucket&#x27;s ARN without <code>/*</code>. There is no IAM action called <code>s3:ListObjectsV2</code>. Block Public Access concerns public access, not a role in the account. A trust policy says who may assume the role, not what it may do.</p></div><div class="key"><h3>Question 2: A</h3><p>The boundary caps whatever policies are attached later, and the condition makes it compulsory. A session policy narrows one session of the developer, not the roles they create. Access Analyzer reports problems but doesn&#x27;t stop them. Read-only access to IAM means that developers can&#x27;t create roles at all.</p></div><div class="key"><h3>Question 3: D</h3><p>An external ID that is unique for each customer stops the service from being tricked into using this role for somebody else. Long-term keys are less safe than a role. An automated service can&#x27;t enter an MFA code. A shorter session limits the time, not who is served.</p></div><div class="key"><h3>Question 4: B, D</h3><p>The role gets the overlap of its policies and its boundary, which is <code>dynamodb:Query</code> only. More allows in the role&#x27;s policies don&#x27;t change the boundary. A boundary grants nothing, so S3 isn&#x27;t available either. Nothing says <code>Deny</code>, so the refusal is implicit.</p></div><div class="key"><h3>Question 5: C</h3><p>The policy variable is filled in from the session&#x27;s tag, so one role and one policy serve every tenant. A role, bucket or function for each tenant means constant changes and runs into quotas. A check in code is useful, but it isn&#x27;t IAM, and a bug would remove the protection.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>
