@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 20: Foundation model train ও fine-tune করা</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-20">
+<header><a href="../index.html#aif">সব পাঠ</a><a href="day-20.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-20.html" lang="en" data-lang="en">English</a><a href="day-20.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>দিন 20: Foundation model train ও fine-tune করা</h1>
+<p><strong>Domain:</strong> Applications of Foundation Models (28%)</p>
+<p>এই পরীক্ষায় আপনাকে কোনো model train করতে হবে না। জানতে হবে কোন ধরনের training কী করে, কেমন ডেটা লাগে, আর ডেটা ভালো বা খারাপ হয় কীসে। দিন 17-এ RAG ও prompting-এর সঙ্গে এই পদ্ধতিগুলোর খরচের তুলনা আছে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Put pre-training, fine-tuning, continuous pre-training and distillation in their place"><span>Pre-training, fine-tuning, continuous pre-training ও distillation-এর কোনটি কোথায় লাগে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Match labelled and unlabelled data with a training method"><span>Labelled ও unlabelled ডেটার সঙ্গে training পদ্ধতি মেলানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain instruction tuning, domain adaptation and transfer learning"><span>Instruction tuning, domain adaptation ও transfer learning ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Name the qualities of a good training data set"><span>ভালো training data set-এর গুণগুলো বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Describe RLHF in four steps"><span>চার ধাপে RLHF বর্ণনা করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>Train করার চারটি উপায়</h3>
+<p>একজন নতুন ডাক্তারের কথা ভাবুন। School থেকে তিনি বিস্তৃত জ্ঞান পান। Medical journal একটি ক্ষেত্রের নতুন জ্ঞান যোগ করে। অভিজ্ঞ সহকর্মীর সঙ্গে অনুশীলন শেখায় একটি নির্দিষ্ট কাজ কীভাবে করতে হয়।</p>
+<div class="scroll"><table><thead><tr><th>পদ্ধতি</th><th>কী ঘটে</th><th>ডেটা</th><th>ফল</th></tr></thead><tbody><tr><td><strong>Pre-training</strong></td><td>Model শূন্য থেকে ভাষা ও সাধারণ pattern শেখে</td><td>বিপুল পরিমাণ <strong>unlabelled</strong> ডেটা</td><td>একটি নতুন foundation model</td></tr><tr><td><strong>Continuous pre-training</strong></td><td>আগের একটি model সাধারণ লেখা থেকে আরও শেখে</td><td>একটি ক্ষেত্রের অনেক <strong>unlabelled</strong> লেখা</td><td>Model ক্ষেত্রটি ও তার শব্দ আরও ভালো জানে</td></tr><tr><td><strong>Fine-tuning</strong></td><td>আগের একটি model একটি কাজ করতে শেখে</td><td>অল্প কিছু <strong>labelled</strong> উদাহরণ: prompt ও আদর্শ উত্তর</td><td>Model এই কাজটি আরও ভালো করে</td></tr><tr><td><strong>Distillation</strong></td><td>ছোট model বড় model-এর উত্তর থেকে শেখে</td><td><strong>Prompt</strong>; উত্তর লেখে বড় model</td><td>এই use case-এর জন্য ছোট, দ্রুত ও সস্তা model</td></tr></tbody></table></div>
+<ul><li>Pre-training-এর খরচ অন্যগুলোর চেয়ে অনেক বেশি। অল্প কিছু company এটি করে। বেশির ভাগই অন্যের pre-train করা model দিয়ে শুরু করে।</li><li>Distillation-এ বড় model হলো <strong>teacher</strong>, ছোটটি <strong>student</strong>। Student আপনার use case-এ ভালো হয়, সবকিছুতে নয়।</li><li>চারটিই model-এর <strong>weights</strong> বদলায়। Weights হলো ভেতরের সংখ্যা, যা শেখা জিনিস ধরে রাখে। Prompting ও RAG তা বদলায় না।</li></ul>
+<p><strong>Continuous</strong> pre-training-কে <strong>continued</strong> pre-training-ও বলা হয়। এখানে &quot;continuous&quot; মানে &quot;আরও চালিয়ে যাওয়া&quot;। Model প্রতিটি chat থেকে নিজে নিজে শেখে না।</p>
+<h3>Model কীভাবে দক্ষতা পায়</h3>
+<div class="flow"><div class="flow-row"><div><strong>Pre-training:</strong> unlabelled ডেটা থেকে বিস্তৃত জ্ঞান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ঐচ্ছিক: আপনার ক্ষেত্রের লেখা দিয়ে <strong>continuous pre-training</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>আপনার কাজের labelled উদাহরণ দিয়ে <strong>fine-tuning</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ঐচ্ছিক: মানুষের feedback (<strong>RLHF</strong>), যাতে উত্তর মানুষের পছন্দের সঙ্গে মেলে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>কেউ ব্যবহার করার আগে <strong>evaluation</strong></div></div></div>
+<h3>Fine-tuning-এর পদ্ধতি</h3>
+<p>Exam guide এই শব্দগুলো একসঙ্গে লেখে, আর এগুলোর অর্থ কিছুটা মিলে যায়। <strong>Transfer learning</strong> হলো মূল ধারণা। অন্যগুলো তা কাজে লাগানোর উপায়।</p>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th><th>উদাহরণ</th></tr></thead><tbody><tr><td><strong>Transfer learning</strong></td><td>এক কাজের জন্য শেখা জ্ঞান দিয়ে কাছাকাছি আরেকটি কাজ শুরু করা</td><td>কুকুর চেনে এমন model অল্প কিছু ছবি থেকে বিড়াল চিনতে শেখে</td></tr><tr><td><strong>Instruction tuning</strong></td><td>নির্দেশ ও ভালো উত্তরের labelled জোড়া দিয়ে train করা</td><td>&quot;Summarise this claim in two sentences&quot;, সঙ্গে একটি আদর্শ সারাংশ</td></tr><tr><td><strong>Domain adaptation</strong></td><td>Model-কে একটি ক্ষেত্রের ভাষার সঙ্গে মানিয়ে নেওয়া</td><td>আইনের model চুক্তির শব্দ শেখে</td></tr><tr><td><strong>Continuous pre-training</strong></td><td>নতুন unlabelled লেখা দিয়ে pre-training চালিয়ে যাওয়া</td><td>Model হাজার হাজার technical manual পড়ে</td></tr></tbody></table></div>
+<p>দ্রুত যাচাই: Model-কে কি <strong>একটি কাজ মেনে চলতে</strong> আরও ভালো হতে হবে? তাহলে instruction tuning ভাবুন। তাকে কি <strong>একটি ক্ষেত্রের ভাষা বুঝতে</strong> আরও ভালো হতে হবে? তাহলে domain adaptation বা continuous pre-training ভাবুন। Continuous pre-training-এর পরে কাজের উপযোগী হতে model-এর সাধারণত instruction tuning-ও লাগে।</p>
+<h3>AWS কী দেয়</h3>
+<ul><li><strong>Amazon Bedrock</strong>-এ server না সামলেই model customise করা যায়। এর বর্তমান পদ্ধতি হলো <strong>supervised fine-tuning</strong> (labelled জোড়া), <strong>reinforcement fine-tuning</strong> (একটি reward function উত্তরে score দেয়, তাই labelled জোড়া লাগে না) ও <strong>distillation</strong>।</li><li><strong>Amazon SageMaker AI</strong>-তে model, পদ্ধতি ও infrastructure বাছাইয়ের সুযোগ বেশি। SageMaker HyperPod-এ Amazon Nova model-এর continued pre-training AWS documentation-এ আছে।</li></ul>
+<p>পুরোনো course-এ continued pre-training-কে Bedrock-এর feature বলা হয়। Bedrock user guide-এর customisation পদ্ধতির বর্তমান তালিকায় এটি নেই। তবে exam guide এখনো এই <strong>পদ্ধতির</strong> নাম নেয়, তাই এটি কী তা শিখুন।</p>
+<h3>ডেটা প্রস্তুত করা</h3>
+<p>Model তার উদাহরণ নকল করে, ভালো হোক বা খারাপ। বেশি ডেটা ভুল ডেটা ঠিক করে না।</p>
+<div class="scroll"><table><thead><tr><th>গুণ</th><th>যে প্রশ্ন করবেন</th><th>উপেক্ষা করলে</th></tr></thead><tbody><tr><td><strong>Curation</strong></td><td>প্রাসঙ্গিক উদাহরণ বেছেছি? ভুল ও duplicate সরিয়েছি?</td><td>Model ভুল শেখে</td></tr><tr><td><strong>Governance</strong></td><td>এই ডেটা ব্যবহার করতে পারি? কে অনুমোদন দিল, উৎস কী, ব্যক্তিগত ডেটা সরানো হয়েছে?</td><td>গোপনীয়তা, copyright ও compliance-এর সমস্যা</td></tr><tr><td><strong>Size</strong></td><td>এই পদ্ধতির জন্য যথেষ্ট উদাহরণ আছে?</td><td>Model খুব কম শেখে, বা অল্প উদাহরণগুলো মুখস্থ করে</td></tr><tr><td><strong>Labelling</strong></td><td>প্রতিটি উত্তর কি সঠিক? সব labeller কি একই নিয়ম মানেন?</td><td>Model অসংগত উত্তর দেয়</td></tr><tr><td><strong>Representativeness</strong></td><td>ডেটা কি বাস্তব ব্যবহারের মতো, সব দল, ভাষা ও বিরল ঘটনাসহ?</td><td>যারা বাদ পড়েছে, তাদের জন্য model খারাপ কাজ করে</td></tr></tbody></table></div>
+<p>কিছু উদাহরণ training-এর বাইরে রাখুন, আর শুধু model পরীক্ষা করতে ব্যবহার করুন। না হলে আপনি তার স্মৃতি মাপবেন, দক্ষতা নয়।</p>
+<h3>Reinforcement learning from human feedback (RLHF)</h3>
+<p>&quot;সহায়ক&quot;, &quot;ভদ্র&quot; বা &quot;নিরাপদ&quot;-এর মতো গুণকে একটি সঠিক উত্তর হিসেবে লেখা কঠিন। কিন্তু দুটি উত্তরের কোনটি ভালো, মানুষ তা সহজেই বলতে পারে। <strong>RLHF</strong> এই পছন্দগুলো কাজে লাগায়।</p>
+<div class="flow"><div class="flow-row"><div>মানুষ prompt ও ভালো উত্তর লেখেন, আর তা দিয়ে model <strong>fine-tune</strong> করা হয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Model একটি prompt-এর কয়েকটি উত্তর লেখে, আর <strong>মানুষ সেগুলো ক্রমে সাজান</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>এই ক্রম দিয়ে একটি <strong>reward model</strong> train হয়, যা বলে মানুষ কোনটি পছন্দ করবে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Language model-কে <strong>বেশি reward</strong> পাওয়ার জন্য train করা হয়</div></div></div>
+<p>RLHF model-কে আরও সহায়ক, সৎ ও নিরাপদ করে। এতে সময় লাগে, কারণ মানুষকে অনেক উত্তর বিচার করতে হয়। সেই মানুষদের মধ্যেও বৈচিত্র্য থাকা উচিত, কারণ model <strong>তাঁদের</strong> পছন্দ শেখে।</p>
+<p><strong>Amazon SageMaker Ground Truth</strong> দিয়ে মানুষ ডেটা label করতে ও উত্তর ক্রমে সাজাতে পারেন। AWS এটি নতুন customer-দের জন্য বন্ধ করেছে। পুরোনো customer-রা এখনো ব্যবহার করতে পারেন।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Unlabelled data&quot;, &quot;from scratch&quot;</td><td>Pre-training</td></tr><tr><td>&quot;Unlabelled documents from our industry&quot;, &quot;keep teaching the model&quot;</td><td>Continuous pre-training</td></tr><tr><td>&quot;Labelled prompt and response pairs&quot;</td><td>Fine-tuning, instruction tuning</td></tr><tr><td>&quot;Smaller, cheaper model with similar quality for one use case&quot;</td><td>Distillation</td></tr><tr><td>&quot;Knowledge from one task helps with a related task&quot;</td><td>Transfer learning</td></tr><tr><td>&quot;Human preferences&quot;, &quot;rank the answers&quot;, &quot;reward model&quot;</td><td>RLHF</td></tr><tr><td>&quot;Works badly for one group of users&quot;</td><td>ডেটা representative নয়</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: fine-tuning-এ pre-training-এর সমান ডেটা লাগে।</strong> অনেক কম লাগে, তবে উদাহরণগুলো labelled হতে হবে।</li><li><strong>ফাঁদ: আজকের দাম শেখাতে model fine-tune করুন।</strong> যে তথ্য ঘন ঘন বদলায়, তার জায়গা RAG।</li><li><strong>ফাঁদ: distillation বড় model-কে সংকুচিত করে।</strong> এটি প্রথম model-এর উত্তর দিয়ে দ্বিতীয় একটি ছোট model train করে।</li><li><strong>ফাঁদ: বড় data set সব সময় ভালো।</strong> সঠিক, বৈচিত্র্যময় ও অনুমোদিত উদাহরণ আগে।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>এটি কাগজে করার অনুশীলন। কাজটি হলো: model একটি parcel company-কে লেখা customer-এর message পড়ে, আর একটি category (<code>late</code>, <code>damaged</code>, <code>address</code> বা <code>other</code>) ও একটি ভদ্র বাক্য ফেরত দেয়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Write six training examples. Each has a message and an ideal answer in the same format."><span>ছয়টি training উদাহরণ লিখুন। প্রতিটিতে একটি message ও একই format-এ একটি আদর্শ উত্তর থাকবে।</span></label></li><li class="task"><label><input type="checkbox" data-key="Check them: is every category there? Are there short messages, spelling mistakes and different kinds of customers?"><span>যাচাই করুন: সব category আছে? ছোট message, বানান ভুল ও নানা ধরনের customer আছে?</span></label></li><li class="task"><label><input type="checkbox" data-key="Mark anything that makes the set unfair or unusable."><span>যা এই set-কে অন্যায্য বা অব্যবহারযোগ্য করে, তা চিহ্নিত করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Decide who may approve the data, and how you remove personal data."><span>কে ডেটা অনুমোদন করবেন, আর ব্যক্তিগত ডেটা কীভাবে সরাবেন, তা ঠিক করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Compare with the model answer."><span>নমুনা উত্তরের সঙ্গে মিলিয়ে দেখুন।</span></label></li></ul>
+<p><strong>নমুনা উত্তর: ছয়টি উদাহরণ</strong></p>
+<div class="scroll"><table><thead><tr><th>Message</th><th>আদর্শ উত্তর</th></tr></thead><tbody><tr><td>&quot;My parcel should have come on Monday.&quot;</td><td><code>late</code>: I&#x27;m sorry about the delay, and I&#x27;ll check where your parcel is.</td></tr><tr><td>&quot;box broken, cup in pieces&quot;</td><td><code>damaged</code>: I&#x27;m sorry that your item arrived broken. Please send us a photo.</td></tr><tr><td>&quot;I moved. Can you send it to my new home?&quot;</td><td><code>address</code>: Of course. Please tell us the new address before delivery.</td></tr><tr><td>&quot;Do you deliver on public holidays?&quot;</td><td><code>other</code>: Thank you for asking. I&#x27;ll check the holiday times for you.</td></tr><tr><td>&quot;3rd time late!!! I want my money back&quot;</td><td><code>late</code>: I&#x27;m sorry that this happened again. I&#x27;ll pass your refund request to our team.</td></tr><tr><td>&quot;Hello, the parcel is wet and the book inside is ruined.&quot;</td><td><code>damaged</code>: I&#x27;m sorry about your book. Please send us a photo of it.</td></tr></tbody></table></div>
+<p><strong>নমুনা উত্তর: যেসব সমস্যা খুঁজবেন</strong></p>
+<div class="scroll"><table><thead><tr><th>সমস্যা</th><th>কেন গুরুত্বপূর্ণ</th><th>সমাধান</th></tr></thead><tbody><tr><td>আসল নাম, phone নম্বর বা ঠিকানা</td><td>গোপনীয়তা; model এগুলো আবার বলে ফেলতে পারে</td><td>সরান বা বদলে দিন</td></tr><tr><td>সব message নিখুঁত ইংরেজিতে</td><td>অন্য customer-দের জন্য খারাপ কাজ করে</td><td>অনুমতি নিয়ে বাস্তব ধরনের লেখা যোগ করুন</td></tr><tr><td>90% উদাহরণ <code>late</code></td><td>Model বড় বেশি <code>late</code> বাছে</td><td>Category-গুলোর ভারসাম্য আনুন</td></tr><tr><td>দুজন একই message-এ আলাদা label দেন</td><td>Model কোনো নিয়ম শিখতে পারে না</td><td>Label করার নিয়ম লিখুন, আর নমুনা যাচাই করুন</td></tr><tr><td>প্রতিযোগীর website থেকে নেওয়া message</td><td>ব্যবহারের অধিকার না-ও থাকতে পারে</td><td>নিজের অনুমোদিত ডেটা ব্যবহার করুন</td></tr></tbody></table></div>
+<p>ছয়টি উদাহরণ শুধু format দেখায়। Model fine-tune করতে এগুলো যথেষ্ট নয়। Amazon Nova 2 model-এর জন্য AWS 2,000 থেকে 10,000 নমুনার পরামর্শ দেয়, আর বলে যে পরিমাণের আগে মান।</p></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Pre-training-এ কোন ডেটা লাগে?</span><span class="back">বিপুল পরিমাণ unlabelled ডেটা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Fine-tuning-এ কোন ডেটা লাগে?</span><span class="back">তুলনায় ছোট একটি labelled set, যেমন prompt ও response-এর জোড়া।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Continuous pre-training কী করে?</span><span class="back">আগের একটি model-কে unlabelled লেখা দিয়ে আরও train করে, প্রায়ই একটি ক্ষেত্রের লেখা দিয়ে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Distillation কী?</span><span class="back">ছোট student model বড় teacher model-এর উত্তর থেকে শেখে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Transfer learning কী?</span><span class="back">এক কাজের জ্ঞান দিয়ে কাছাকাছি আরেকটি কাজ শুরু করা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Instruction tuning কী?</span><span class="back">নির্দেশ ও ভালো উত্তরের জোড়া দিয়ে fine-tuning।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Domain adaptation কী?</span><span class="back">Model-কে একটি ক্ষেত্রের ভাষা ও জ্ঞানের সঙ্গে মানিয়ে নেওয়া।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Representative ডেটা মানে কী?</span><span class="back">ডেটা বাস্তব ব্যবহারের মতো, সব দল ও বিরল ঘটনাসহ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">RLHF-এ reward model কী করে?</span><span class="back">একটি উত্তর মানুষের কতটা পছন্দ হবে, তা অনুমান করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Amazon Bedrock কোন তিনটি customisation পদ্ধতির কথা বলে?</span><span class="back">Supervised fine-tuning, reinforcement fine-tuning ও distillation।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Prompting ও RAG কি model-এর weights বদলায়?</span><span class="back">না। Training ও fine-tuning বদলায়।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি energy company-র কাছে unlabelled technical report-এর খুব বড় সংগ্রহ আছে। তারা চায় আগের একটি foundation model শিল্পটির ভাষা আরও ভালো বুঝুক। কেউ উদাহরণ হিসেবে প্রশ্ন ও উত্তর লেখেনি।</p>
+<p>এই ডেটার সঙ্গে কোন পদ্ধতি মানায়?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Instruction tuning</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Continuous pre-training</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Few-shot prompting</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. শূন্য থেকে pre-training</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Continuous pre-training একটি ক্ষেত্রের unlabelled লেখা দিয়ে আগের model-কে আরও শেখায়। Instruction tuning-এ labelled জোড়া লাগে, যা এখানে নেই। Few-shot prompting prompt-এ অল্প কিছু উদাহরণ দেয়, বড় সংগ্রহ থেকে model-কে শেখাতে পারে না। শূন্য থেকে train করলে অনেক বেশি খরচে নতুন model তৈরি হতো, অথচ চাওয়া হয়েছে আগের একটি model।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 2</h3><p>একটি team-এর কাছে এমন একটি model আছে, যা ছবিতে truck চেনে। এখন তাদের বাস চেনার model দরকার, আর বাসের label করা ছবি আছে মাত্র 400টি। Team truck-এর model-টিকে শুরু হিসেবে নিয়ে নতুন ছবি দিয়ে সেটিকে আরও train করে।</p>
+<p>Team কোন ধারণা ব্যবহার করছে?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Reinforcement learning from human feedback</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. শূন্য থেকে pre-training</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Transfer learning</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Model distillation</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Transfer learning একটি কাজে model যা শিখেছে, তা কাছাকাছি আরেকটি কাজের শুরু হিসেবে ব্যবহার করে। তাই নতুন উদাহরণ কম লাগে। Reinforcement learning from human feedback ব্যবহার করে উত্তর নিয়ে মানুষের সাজানো ক্রম। শূন্য থেকে pre-training করলে আগের model কাজে লাগত না, আর অনেক বেশি ডেটা লাগত। Distillation বড় model-এর উত্তর দিয়ে একটি ছোট model train করে।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি bank 5,000টি chat দিয়ে একটি model fine-tune করে। সবগুলোই একটি শহরের 25 থেকে 35 বছর বয়সী customer-দের। চালুর পরে বয়স্ক customer-রা খারাপ উত্তর পান।</p>
+<p>Training data-র কোন গুণটি ছিল না?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Encryption</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Versioning</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Compression</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Representativeness</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>যেসব customer model-টি ব্যবহার করেন, ডেটা তাঁদের সবাইকে তুলে ধরেনি। Encryption ডেটা রক্ষা করে, কিন্তু তার ভেতরে কী আছে তা বদলায় না। Versioning ডেটার পরিবর্তন লিখে রাখে। Compression storage-এর জায়গা বাঁচায়। কোনোটিই বাদ পড়া দলকে যোগ করে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 4</h3><p>একটি company চায় তার assistant এমন উত্তর দিক, যা মানুষের কাছে সহায়ক ও ভদ্র মনে হয়। কর্মীরা একই prompt-এর কয়েকটি উত্তর তুলনা করে ক্রমে সাজান। এই ক্রম model train করতে ব্যবহার হয়।</p>
+<p>এটি কোন technique?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Reinforcement learning from human feedback</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Unsupervised clustering</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Domain adaptation</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Prompt caching</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>RLHF মানুষের পছন্দকে reward-এ পরিণত করে, যা model-কে পথ দেখায়। Clustering কোনো feedback ছাড়াই একই রকম ডেটা দলে ভাগ করে। Domain adaptation একটি ক্ষেত্রের ভাষা শেখায়। Prompt caching সময় ও খরচ বাঁচাতে prompt-এর অংশ আবার ব্যবহার করে, কিছু train করে না।</p></div></section><section class="question" data-answer="A,E"><h3>প্রশ্ন 5</h3><p>একটি company নির্দিষ্ট format-এ পণ্যের বর্ণনা লেখার জন্য একটি model fine-tune করতে চায়। তারা কয়েকটি team থেকে উদাহরণ সংগ্রহ করেছে।</p>
+<p>কোন দুটি পদক্ষেপ training data উন্নত করে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. ভুল ও duplicate উদাহরণ সরানো</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. যাচাই না করে যত বেশি সম্ভব উদাহরণ যোগ করা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. ডেটা unlabelled করতে আদর্শ উত্তরগুলো মুছে ফেলা</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Training ও চূড়ান্ত পরীক্ষায় একই উদাহরণ ব্যবহার করা</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. সব labeller-কে একই লিখিত নিয়ম দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Curation এমন ভুল সরায়, যা model নকল করত। একই নিয়ম label-গুলোকে সংগত রাখে। যাচাই না করা উদাহরণ ভুল যোগ করতে পারে। কোনো কাজের জন্য fine-tuning-এ আদর্শ উত্তর লাগে। Training-এর উদাহরণ দিয়ে পরীক্ষা করলে model কী মনে রেখেছে তা দেখা যায়, নতুন পণ্য কীভাবে সামলায় তা নয়।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain3.html">Exam guide: Domain 3</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/custom-models.html">Bedrock model customization</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-distillation.html">Bedrock model distillation</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/reinforcement-fine-tuning.html">Bedrock reinforcement fine-tuning</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/nova-2-sft-data-prep.html">Prepare data to fine-tune Amazon Nova 2</a></li><li><a href="https://docs.aws.amazon.com/nova/latest/nova2-userguide/nova-cpt.html">Continued pre-training for Amazon Nova</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/customizing-models.html">SageMaker AI model customization</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/jumpstart-foundation-models-fine-tuning-instruction-based.html">Instruction-based fine-tuning</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/jumpstart-foundation-models-fine-tuning-domain-adaptation.html">Domain adaptation fine-tuning</a></li><li><a href="https://aws.amazon.com/what-is/transfer-learning/">What is transfer learning?</a></li><li><a href="https://aws.amazon.com/what-is/reinforcement-learning-from-human-feedback/">What is RLHF?</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/sms.html">SageMaker Ground Truth</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>Continuous pre-training একটি ক্ষেত্রের unlabelled লেখা দিয়ে আগের model-কে আরও শেখায়। Instruction tuning-এ labelled জোড়া লাগে, যা এখানে নেই। Few-shot prompting prompt-এ অল্প কিছু উদাহরণ দেয়, বড় সংগ্রহ থেকে model-কে শেখাতে পারে না। শূন্য থেকে train করলে অনেক বেশি খরচে নতুন model তৈরি হতো, অথচ চাওয়া হয়েছে আগের একটি model।</p></div><div class="key"><h3>প্রশ্ন 2: C</h3><p>Transfer learning একটি কাজে model যা শিখেছে, তা কাছাকাছি আরেকটি কাজের শুরু হিসেবে ব্যবহার করে। তাই নতুন উদাহরণ কম লাগে। Reinforcement learning from human feedback ব্যবহার করে উত্তর নিয়ে মানুষের সাজানো ক্রম। শূন্য থেকে pre-training করলে আগের model কাজে লাগত না, আর অনেক বেশি ডেটা লাগত। Distillation বড় model-এর উত্তর দিয়ে একটি ছোট model train করে।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>যেসব customer model-টি ব্যবহার করেন, ডেটা তাঁদের সবাইকে তুলে ধরেনি। Encryption ডেটা রক্ষা করে, কিন্তু তার ভেতরে কী আছে তা বদলায় না। Versioning ডেটার পরিবর্তন লিখে রাখে। Compression storage-এর জায়গা বাঁচায়। কোনোটিই বাদ পড়া দলকে যোগ করে না।</p></div><div class="key"><h3>প্রশ্ন 4: A</h3><p>RLHF মানুষের পছন্দকে reward-এ পরিণত করে, যা model-কে পথ দেখায়। Clustering কোনো feedback ছাড়াই একই রকম ডেটা দলে ভাগ করে। Domain adaptation একটি ক্ষেত্রের ভাষা শেখায়। Prompt caching সময় ও খরচ বাঁচাতে prompt-এর অংশ আবার ব্যবহার করে, কিছু train করে না।</p></div><div class="key"><h3>প্রশ্ন 5: A, E</h3><p>Curation এমন ভুল সরায়, যা model নকল করত। একই নিয়ম label-গুলোকে সংগত রাখে। যাচাই না করা উদাহরণ ভুল যোগ করতে পারে। কোনো কাজের জন্য fine-tuning-এ আদর্শ উত্তর লাগে। Training-এর উদাহরণ দিয়ে পরীক্ষা করলে model কী মনে রেখেছে তা দেখা যায়, নতুন পণ্য কীভাবে সামলায় তা নয়।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

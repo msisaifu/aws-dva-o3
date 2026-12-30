@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 21: Evaluating foundation models and their applications</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-21">
+<header><a href="../index.html#aif">All lessons</a><a href="day-21.pdf">PDF</a><a href="../labs/aif-evaluation.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-21.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-21.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 21: Evaluating foundation models and their applications</h1>
+<p><strong>Domain:</strong> Applications of Foundation Models (28%)</p>
+<p>A chatbot can sound excellent and still be wrong, slow or useless for the business. Today you learn who or what can judge a model, which text metric fits which task, and how to check a whole application.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between people, benchmark data sets and a judge model</span></label></li><li class="task"><label><input type="checkbox"><span>Match ROUGE, BLEU and BERTScore with a task</span></label></li><li class="task"><label><input type="checkbox"><span>Explain LLM-as-a-judge and its limits</span></label></li><li class="task"><label><input type="checkbox"><span>Say what to measure in a RAG application, an agent and a workflow</span></label></li><li class="task"><label><input type="checkbox"><span>Choose a metric that shows whether a business goal is met</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Three levels of evaluation</h3>
+<div class="flow"><div class="flow-row"><div><strong>Model:</strong> are the answers good?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Application:</strong> do search, tools, steps and answers work together?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Business:</strong> does it help the customers and the company?</div></div></div>
+<p>A good result at one level doesn&#x27;t prove the next one. Check all three.</p>
+<h3>Who judges?</h3>
+<div class="scroll"><table><thead><tr><th>Approach</th><th>How it works</th><th>Strong at</th><th>Weak at</th></tr></thead><tbody><tr><td><strong>Human-in-the-loop</strong></td><td>People read and rate the answers</td><td>Tone, usefulness, expert knowledge, sensitive topics</td><td>Slow and expensive; people disagree</td></tr><tr><td><strong>Benchmark data set</strong></td><td>The model answers a fixed set of questions, and a program calculates the score</td><td>Fast, repeatable comparison of models</td><td>May not look like your own use case</td></tr><tr><td><strong>LLM-as-a-judge</strong></td><td>A second LLM scores the answers by your criteria, and explains the score</td><td>Quality at scale, without a fixed correct answer</td><td>Can make mistakes and have biases</td></tr></tbody></table></div>
+<p>A public benchmark helps you make a short list. A data set with <strong>your own</strong> questions helps you make the decision.</p>
+<h3>Amazon Bedrock Model Evaluation</h3>
+<p>The feature is part of <strong>Amazon Bedrock Evaluations</strong>. It offers these types of job:</p>
+<div class="scroll"><table><thead><tr><th>Job</th><th>Choose it when</th></tr></thead><tbody><tr><td><strong>Automatic</strong> (programmatic)</td><td>You want calculated scores for accuracy, robustness or toxicity, with a built-in or your own data set</td></tr><tr><td><strong>Human workers</strong></td><td>Employees or experts must judge style, helpfulness or brand voice</td></tr><tr><td><strong>Judge model</strong></td><td>You want scores and explanations for many answers, without many reviewers</td></tr><tr><td><strong>RAG evaluation</strong></td><td>You want to test a knowledge base or another RAG source</td></tr></tbody></table></div>
+<p><strong>Robustness</strong> means that small changes, such as a typing mistake in the prompt, don&#x27;t change the quality much. <strong>Toxicity</strong> means offensive or harmful content.</p>
+<p>Jobs with a judge model can also score answers from models outside Amazon Bedrock, if you supply the answers.</p>
+<h3>Text metrics</h3>
+<p>ROUGE, BLEU and BERTScore compare the model&#x27;s text with a <strong>reference</strong>: a good answer that a person wrote. A higher score is better.</p>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>Main use</th><th>What it compares</th></tr></thead><tbody><tr><td><strong>ROUGE</strong></td><td><strong>Summarisation</strong></td><td>Shared words and phrases. How much of the <strong>reference</strong> appears in the model&#x27;s text? (recall)</td></tr><tr><td><strong>BLEU</strong></td><td><strong>Translation</strong></td><td>Shared words and phrases. How much of the <strong>model&#x27;s text</strong> appears in the reference? (precision) It lowers the score of texts that are too short.</td></tr><tr><td><strong>BERTScore</strong></td><td>Summaries and other text where the wording can vary</td><td><strong>Meaning</strong>, by comparing embeddings</td></tr></tbody></table></div>
+<p>A small example with single words:</p>
+<ul><li>Reference: &quot;The parcel arrives on Monday&quot; (5 words)</li><li>Model: &quot;The parcel arrives on Monday before noon&quot; (7 words)</li><li>ROUGE&#x27;s question: 5 of the 5 reference words are there, so recall is 100%.</li><li>BLEU&#x27;s question: 5 of the 7 words from the model are in the reference, so precision is about 71%.</li></ul>
+<p>The real metrics also compare longer phrases. You don&#x27;t have to calculate them in the exam.</p>
+<p>Now the model writes &quot;Your package will come at the start of the week&quot;. ROUGE and BLEU see almost no shared words. BERTScore notices that the meaning is close.</p>
+<blockquote>None of these metrics checks facts. &quot;The parcel arrives on <strong>Sunday</strong>&quot; shares most words with the reference, but it is wrong.</blockquote>
+<h3>LLM-as-a-judge</h3>
+<p>Many questions have no single correct answer. A judge model gets the question, the answer and clear criteria, such as &quot;helpful&quot; or &quot;complete&quot;. It returns a score and a reason.</p>
+<p>Use it with care:</p>
+<ul><li>Compare some of its scores with scores from people first.</li><li>Choose a judge from a different model family. A model may prefer answers that resemble its own.</li><li>Keep people in the loop for critical decisions, such as medical advice.</li></ul>
+<h3>Evaluating applications</h3>
+<p>An application can fail although the model is good. Find out <strong>which part</strong> fails.</p>
+<div class="scroll"><table><thead><tr><th>Application</th><th>What to check</th><th>Typical measures</th></tr></thead><tbody><tr><td><strong>RAG</strong></td><td>First the search, then the answer</td><td><strong>Context relevance</strong>: did we find suitable text? <strong>Faithfulness</strong>: does the answer follow from that text? <strong>Correctness</strong>: is the answer right?</td></tr><tr><td><strong>Agent</strong></td><td>Did it reach the goal, and by a sensible path?</td><td>Goal success rate, right tool, right tool input, number of steps</td></tr><tr><td><strong>Workflow</strong></td><td>Each step, and the whole chain</td><td>Success rate of each step, total time, total cost</td></tr></tbody></table></div>
+<ul><li><strong>RAG:</strong> if the search finds the wrong text, improve the documents or the search. A better model won&#x27;t help. If the text is right but the answer adds invented facts, the problem is faithfulness.</li><li><strong>Agents:</strong> <strong>Amazon Bedrock AgentCore Evaluations</strong> scores agents before and after deployment. Its built-in evaluators include goal success rate and tool selection accuracy.</li><li><strong>Workflows:</strong> small errors add up. If each of five steps works in 95% of cases and the steps are independent, all five work in only about 77%.</li></ul>
+<h3>Does it meet the business goal?</h3>
+<div class="scroll"><table><thead><tr><th>Goal</th><th>Metric</th><th>Example</th></tr></thead><tbody><tr><td>Productivity</td><td>Time saved, tasks per person</td><td>Replies take 4 minutes instead of 10</td></tr><tr><td>User engagement</td><td>Active users, return visits</td><td>60% of users come back within a week</td></tr><tr><td>Finished work</td><td><strong>Task completion rate</strong></td><td>82 of 100 customers change their booking without help</td></tr><tr><td>Happy users</td><td><strong>User satisfaction</strong>, such as a rating</td><td>4.4 of 5 stars</td></tr><tr><td>Reasonable cost</td><td><strong>Cost per interaction</strong></td><td>AU$0.03 for each chat</td></tr></tbody></table></div>
+<p>The exam guide also names <strong>task engineering</strong>, without defining it. A sensible reading is: how the work is divided into clear tasks for the model, and whether the model does those tasks well.</p>
+<p>Set the goal and measure the starting point <strong>before</strong> launch. Without the old number, nobody can prove an improvement. After launch, measure again, because users, data and models change.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Quality of a summary against a reference&quot;</td><td>ROUGE</td></tr><tr><td>&quot;Quality of a machine translation&quot;</td><td>BLEU</td></tr><tr><td>&quot;Same meaning, different words&quot;, &quot;semantic similarity&quot;</td><td>BERTScore</td></tr><tr><td>&quot;Score thousands of open answers without many reviewers&quot;</td><td>LLM-as-a-judge</td></tr><tr><td>&quot;Brand voice&quot;, &quot;expert opinion&quot;</td><td>Human evaluation</td></tr><tr><td>&quot;Compare models quickly on standard tasks&quot;</td><td>Benchmark data sets, automatic evaluation</td></tr><tr><td>&quot;The answer isn&#x27;t supported by the retrieved documents&quot;</td><td>Low faithfulness</td></tr><tr><td>&quot;Do users finish what they came for?&quot;</td><td>Task completion rate</td></tr></tbody></table></div>
+<ul><li><strong>Trap: accuracy, F1 score and ROUGE are interchangeable.</strong> Accuracy and F1 score suit classification. ROUGE and BLEU suit generated text.</li><li><strong>Trap: a high benchmark score proves business value.</strong> It shows ability on that benchmark only.</li><li><strong>Trap: a judge model replaces all people.</strong> It reduces their work. It can also be wrong or biased.</li><li><strong>Trap: a bad RAG answer always means a bad model.</strong> Check the search first.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Do Levels 5 to 8 of the lab <code>aif-evaluation</code>: <strong>text metrics</strong>, <strong>a model as a judge</strong>, evaluations in Amazon Bedrock, and business value.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Before you start, write a one-sentence reference summary of a short news story. Then write one version with the same words and a wrong fact, and one with different words and the right meaning.</span></label></li><li class="task"><label><input type="checkbox"><span>In Level 5, predict which version gets the higher score. Then compare.</span></label></li><li class="task"><label><input type="checkbox"><span>Look for a case where a high score hides a wrong fact.</span></label></li><li class="task"><label><input type="checkbox"><span>In Level 6, read the criteria that the judge gets. Rate a few answers yourself first, and compare your ratings with the judge&#x27;s.</span></label></li><li class="task"><label><input type="checkbox"><span>Where you disagree, decide whether the judge is wrong or the criteria are unclear.</span></label></li><li class="task"><label><input type="checkbox"><span>Choose one metric for each level (model, application, business) for a hotel chatbot.</span></label></li></ul>
+<blockquote>Model answer: model: correctness, scored by a judge and checked by people. Application: faithfulness to the hotel&#x27;s documents. Business: the share of guests who finish a booking change without help.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>Clean up as the lab describes.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does ROUGE mainly evaluate?</span><span class="back">Summaries, by the words they share with a reference text.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does BLEU mainly evaluate?</span><span class="back">Machine translation, by the words it shares with a reference translation.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does BERTScore compare?</span><span class="back">Meaning, by comparing embeddings.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What do ROUGE, BLEU and BERTScore all need?</span><span class="back">A reference text.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is LLM-as-a-judge?</span><span class="back">A second LLM scores a model&#x27;s answers by set criteria and explains the scores.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When is human evaluation the best choice?</span><span class="back">For tone, brand voice, expert knowledge and sensitive decisions.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a benchmark data set?</span><span class="back">A fixed set of tasks for comparing models in the same way.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does faithfulness measure in RAG?</span><span class="back">Whether the answer is supported by the retrieved text.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does context relevance measure?</span><span class="back">Whether the retrieved text suits the question.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does robustness mean?</span><span class="back">Small changes in the input don&#x27;t change the quality much.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the task completion rate?</span><span class="back">The share of users or tasks that reach their goal.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you calculate cost per interaction?</span><span class="back">Divide the total cost by the number of interactions.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A publisher uses a model to translate books. Editors have reference translations for 500 sentences. The publisher wants a standard automatic metric for translation quality.</p>
+<p>Which metric should it choose?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Recall of a classifier</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Mean squared error</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Cost per interaction</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. BLEU</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>BLEU compares a machine translation with reference translations. The recall of a classifier counts how many positive cases were found. Mean squared error measures wrong numbers in a prediction. Cost per interaction is a business metric and says nothing about the quality of a translation.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A company must rate 20,000 open answers from its assistant for helpfulness. There is no single correct answer for each question, and only two reviewers are available. The company also wants a reason for each score.</p>
+<p>Which approach fits BEST?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Let the two reviewers read all the answers</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Use an LLM as a judge, and let the reviewers check a sample</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Calculate the BLEU score of each answer</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Count the number of tokens in each answer</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A judge model scores many answers by set criteria and explains each score, and a human sample shows whether it can be trusted. Two people can&#x27;t read 20,000 answers in a reasonable time. BLEU needs reference texts, which don&#x27;t exist here. The number of tokens shows length, not helpfulness.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A RAG assistant finds the correct policy document for a question. Its answer still includes a rule that the document doesn&#x27;t contain.</p>
+<p>Which measure shows this problem?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Faithfulness</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Context relevance</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Response latency</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. User engagement</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Faithfulness measures whether the answer is supported by the retrieved text. Context relevance judges the search, which worked well here. Latency measures time. Engagement shows how often people use the assistant, not why an answer is wrong.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A telephone company launches an assistant so that customers can change their plan without calling an employee. The model has excellent benchmark scores. Management asks whether the assistant reaches its goal.</p>
+<p>Which metric answers this question MOST directly?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. The model&#x27;s score on a public benchmark</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. The number of parameters in the model</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. The task completion rate for plan changes</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. The average length of the answers</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The goal is that customers finish a plan change by themselves, and the task completion rate measures exactly that. A benchmark shows general ability. The number of parameters describes the model&#x27;s size. The length of an answer doesn&#x27;t show whether the customer succeeded.</p></div></section><section class="question" data-answer="A,B"><h3>Question 5</h3><p>A fashion company compares two models on Amazon Bedrock. It wants to know which one matches its brand voice, and which one keeps its quality when prompts contain typing mistakes.</p>
+<p>Which TWO evaluations should it run? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. A human evaluation by its brand team</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. An automatic evaluation of robustness</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. A comparison of the models&#x27; training costs</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. An evaluation of toxicity only</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. A count of the languages that each model supports</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>People who know the brand can judge its voice, and robustness shows how small changes such as typing mistakes affect quality. Training costs and supported languages say nothing about these two needs. Toxicity finds offensive content, not brand voice or sensitivity to mistakes.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain3.html">Exam guide: Domain 3</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation.html">Amazon Bedrock evaluations</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-evaluation-tasks.html">Automatic evaluation: task types</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-evaluation-report-programmatic.html">Automatic evaluation: report metrics</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation-judge.html">LLM as a judge</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation-kb.html">RAG evaluation</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-evaluation-metrics.html">RAG evaluation metrics</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/evaluations.html">AgentCore Evaluations</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/prompt-templates-builtin.html">AgentCore built-in evaluators</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/clarify-accuracy-evaluation.html">Accuracy metrics in SageMaker AI</a></li><li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/gen-ai-lifecycle-operational-excellence/dev-experimenting-quality.html">Evaluating quality in generated outputs</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>BLEU compares a machine translation with reference translations. The recall of a classifier counts how many positive cases were found. Mean squared error measures wrong numbers in a prediction. Cost per interaction is a business metric and says nothing about the quality of a translation.</p></div><div class="key"><h3>Question 2: B</h3><p>A judge model scores many answers by set criteria and explains each score, and a human sample shows whether it can be trusted. Two people can&#x27;t read 20,000 answers in a reasonable time. BLEU needs reference texts, which don&#x27;t exist here. The number of tokens shows length, not helpfulness.</p></div><div class="key"><h3>Question 3: A</h3><p>Faithfulness measures whether the answer is supported by the retrieved text. Context relevance judges the search, which worked well here. Latency measures time. Engagement shows how often people use the assistant, not why an answer is wrong.</p></div><div class="key"><h3>Question 4: C</h3><p>The goal is that customers finish a plan change by themselves, and the task completion rate measures exactly that. A benchmark shows general ability. The number of parameters describes the model&#x27;s size. The length of an answer doesn&#x27;t show whether the customer succeeded.</p></div><div class="key"><h3>Question 5: A, B</h3><p>People who know the brand can judge its voice, and robustness shows how small changes such as typing mistakes affect quality. Training costs and supported languages say nothing about these two needs. Toxicity finds offensive content, not brand voice or sensitivity to mistakes.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

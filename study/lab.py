@@ -187,6 +187,7 @@ def serve(port):
 
     models.LambdaFunction._invoke_lambda = invoke
     import moto.server
+    import lab_aiservices
     import lab_bedrock
     import lab_cfn
     import lab_dynamodb
@@ -211,7 +212,7 @@ def serve(port):
     lab_cognito.install(gateway)
     lab_containers.install(gateway, os.environ["LAB_HOME"])
     start = moto.server.run_simple
-    moto.server.run_simple = lambda host, number, app, **options: start(host, number, gateway.wrap(lab_bedrock.wrap(lab_s3.wrap(app))), **options)
+    moto.server.run_simple = lambda host, number, app, **options: start(host, number, gateway.wrap(lab_bedrock.wrap(lab_aiservices.wrap(lab_s3.wrap(app)))), **options)
     from moto.server import main as moto_main
     moto_main(["-p", str(port)])
 
@@ -299,7 +300,11 @@ def run(topic, code, shell):
         (shims / name).write_text(f"#!/bin/bash\n{body}\n")
         (shims / name).chmod(0o755)
     script, output = home / "lab.sh", home / "output.txt"
-    script.write_text(script_for((LABS / f"{topic}.md").read_text(encoding="utf-8"), code))
+    text = script_for((LABS / f"{topic}.md").read_text(encoding="utf-8"), code)
+    if topic.startswith("aif-"):  # These programs run outside Lambda. This client speaks HTTP/2 by default, which the simulator doesn't.
+        text = text.replace("import { BedrockRuntimeClient", 'import { NodeHttpHandler } from "@smithy/node-http-handler";\nimport { BedrockRuntimeClient').replace(
+            "new BedrockRuntimeClient({", "new BedrockRuntimeClient({ requestHandler: new NodeHttpHandler(),")
+    script.write_text(text)
     env = {"PATH": f"{shims}:{os.environ['PATH']}", "HOME": str(home), "AWS_ACCESS_KEY_ID": "testing",
            "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing", "AWS_MAX_ATTEMPTS": "1",
            "AWS_ENDPOINT_URL": f"http://localhost:{port}", "UV_CACHE_DIR": str(Path.home() / ".cache" / "uv"),
@@ -339,7 +344,7 @@ def summary(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("topic", nargs="?")
-    parser.add_argument("--code", choices=CODES, action="append", help="one language; the default is all three")
+    parser.add_argument("--code", choices=CODES, action="append", help="one language; the default is every language of the lab")
     parser.add_argument("--shell", choices=["zsh", "bash"], default="zsh")
     parser.add_argument("--serve", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -347,7 +352,8 @@ def main():
         return serve(args.serve)
     if not args.topic or not (LABS / f"{args.topic}.md").exists():
         parser.error("name a lab in study/labs, such as lambda")
-    codes, results, stopped = args.code or CODES, {}, []
+    text = (LABS / f"{args.topic}.md").read_text(encoding="utf-8")
+    codes, results, stopped = args.code or [code for code in CODES if f"::: {code}" in text], {}, []
 
     def work(code):
         try:

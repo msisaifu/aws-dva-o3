@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan and build study lessons for the manus and gemini tracks, and the hands-on labs."""
+"""Plan and build study lessons for the manus, gemini and aif tracks, and the hands-on labs."""
 import argparse
 import html
 import re
@@ -19,6 +19,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(PROJECT / "mock-exams"))
 from build import parse_question  # noqa: E402  Lessons and mock exams share one question format.
 
+# Tab names. manus and gemini prepare for DVA-C03, aif for AWS Certified AI Practitioner (AIF-C01).
+TRACKS = {"gemini": "DVA Gemini", "manus": "DVA Manus", "aif": "AI Practitioner"}
 REQUIRED = ["Objectives", "Exam traps and keywords", "Flashcards", "Sources"]
 REQUIRED_LAB = ["Objectives", "Clean up", "Flashcards", "Sources"]
 # Lessons that have a full lab get a link to it in the header.
@@ -34,15 +36,18 @@ LABS = {
     "manus/day-15": ["testing"], "gemini/day-20": ["testing"], "manus/day-16": ["iac"], "manus/day-17": ["ci-cd"], "manus/day-18": ["ci-cd"],
     "gemini/day-18-19": ["iac", "ci-cd"], "manus/day-20": ["eks"],
     "manus/day-21": ["iac", "ci-cd"], "manus/day-22": ["lambda"], "manus/day-23": ["lambda"], "manus/day-24": ["messaging", "dynamodb"], "gemini/day-22-24": ["lambda"],
+    "aif/day-05": ["aif-ai-services"], "aif/day-07": ["aif-evaluation"], "aif/day-08": ["aif-rag"], "aif/day-09": ["aif-prompts"], "aif/day-10": ["bedrock"],
+    "aif/day-15": ["aif-prompts"], "aif/day-16": ["aif-rag"], "aif/day-18": ["aif-prompts"], "aif/day-19": ["aif-prompts"], "aif/day-21": ["aif-evaluation"],
+    "aif/day-23": ["aif-guardrails"], "aif/day-24": ["aif-evaluation"], "aif/day-26": ["aif-guardrails"], "aif/day-27": ["aif-guardrails"],
 }
 LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption",
              "secrets": "Secrets", "iac": "Infrastructure as code", "ci-cd": "CI/CD"}   # shown when a lesson has more than one lab
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
-    "en": {"all": "All lessons", "lab": "Hands-on lab", "code": "Code", "ways": "Ways to do this lab", "console": "AWS console", "track": "track", "contents": "Contents", "question": "Question",
+    "en": {"all": "All lessons", "lab": "Hands-on lab", "code": "Code", "ways": "Ways to do this lab", "console": "AWS console", "track": "track", "roadmap": "AI Practitioner", "contents": "Contents", "question": "Question",
            "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
-    "bn": {"all": "সব পাঠ", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "track": "ট্র্যাক", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+    "bn": {"all": "সব পাঠ", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "track": "ট্র্যাক", "roadmap": "AI Practitioner", "contents": "সূচিপত্র", "question": "প্রশ্ন",
            "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
            "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
            "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
@@ -79,7 +84,7 @@ def topics(track):
     """Return [(days, source text)] for every topic in the track."""
     text = (PROJECT / f"{track.upper()}.md").read_text(encoding="utf-8")
     found = []
-    if track == "manus":
+    if track in ("manus", "aif"):
         for match in re.finditer(r"^### Day (\d+) .*?(?=^#{2,3} |\Z)", text, re.M | re.S):
             found.append(([int(match.group(1))], match.group(0).strip()))
     else:
@@ -357,7 +362,8 @@ def render(path, track, lesson, english=None):
                       f'{link(text["console"], f"{topic}-console")}</nav>') + picker
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
-    kind = text["lab"] if track == "labs" else f'{track.capitalize()} {text["track"]}'
+    kind = text["lab"] if track == "labs" else text["roadmap"] if track == "aif" else f'{track.capitalize()} {text["track"]}'
+    exam = "AIF-C01" if track == "aif" or base.startswith("aif-") else "DVA-C03"
     labs = LABS.get(f"{track}/{base}", [])
     lab_link = "".join(f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}{f": {LAB_NAMES[lab]}" if len(labs) > 1 else ""}</a>'
                        for lab in labs)
@@ -380,7 +386,7 @@ def render(path, track, lesson, english=None):
 <header><a href="../index.html#{track}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a>{lab_link}<span id="progress"></span>{switch}</header>
 <div class="layout">
 <nav aria-label="{text["contents"]}"><ol>{toc}</ol></nav>
-<main><p class="muted">DVA-C03 · {kind}</p><h1>{title}</h1>
+<main><p class="muted">{exam} · {kind}</p><h1>{title}</h1>
 {picker}{main}</main>
 </div>
 <script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script>{lab_script}<script src="../../offline.js"></script>
@@ -451,14 +457,19 @@ def write_index():
 
     english_only = ' <span class="muted">(ইংরেজি)</span>'
     tabs = []
-    for track in ("gemini", "manus"):  # Tab order. The first tab opens by default.
+    for track, tab in TRACKS.items():  # Tab order. The first tab opens by default.
         rows = []
         for page in sorted(p for p in (STUDY / track).glob("day-*.html") if not p.name.endswith(".bn.html")):
             bangla = page.with_suffix(".bn.html")
             rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
-        tabs.append((track, track.capitalize(), rows, f"<code>/{track} day-1</code>"))
-    labs = [f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>"
+        tabs.append((track, tab, rows, f"<code>/{track} day-1</code>"))
+    exam = lambda path: "AI Practitioner (AIF-C01)" if path.stem.startswith("aif-") else "Developer (DVA-C03)"
+    labs = [(exam(p), f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>")
             for p in sorted((STUDY / "labs").glob("*.html"), key=lambda p: p.stem) if not p.name.endswith(".bn.html")]
+    if len({name for name, _ in labs}) > 1:  # Labs for more than one exam: put them under headings.
+        labs = [f"<h2>{name}</h2><ul>{''.join(row for exam_name, row in labs if exam_name == name)}</ul>" for name in sorted({n for n, _ in labs}, reverse=True)]
+    else:
+        labs = [f"<ul>{''.join(row for _, row in labs)}</ul>"] if labs else []
     tabs.append(("labs", both("Labs", "ল্যাব"), labs, "<code>study.py build labs lambda</code>"))
     save = lambda p: f' <button type="button" class="save" data-save="study/video/{p.stem}.mp4" hidden></button>'
     videos = [f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]
@@ -466,14 +477,14 @@ def write_index():
     buttons = "".join(f'<button type="button" role="tab" id="tab-{key}" aria-controls="panel-{key}">{label}</button>'
                       for key, label, _, _ in tabs)
     panels = "".join(f'<section role="tabpanel" id="panel-{key}" aria-labelledby="tab-{key}">'
-                     + (f"<ul>{''.join(rows)}</ul>" if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
+                     + (("".join(rows) if key == "labs" else f"<ul>{''.join(rows)}</ul>") if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
                      + "</section>" for key, _, rows, command in tabs)
     read = lambda file: (STUDY / file).read_text(encoding="utf-8")
     (STUDY / "index.html").write_text(f"""<!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DVA-C03 study lessons</title><style>{read("lesson.css")}</style></head>
+<title>AWS study lessons</title><style>{read("lesson.css")}</style></head>
 <body><header><a href="../index.html">{both("Home", "হোম")}</a>{language_switch("#", "#", "en")}</header>
-<div class="layout single"><main><h1>{both("DVA-C03 study lessons", "DVA-C03 পাঠসমূহ")}</h1>
+<div class="layout single"><main><h1>{both("AWS study lessons", "AWS পাঠসমূহ")}</h1>
 <div role="tablist" aria-label="Lessons / পাঠ">{buttons}</div>
 {panels}</main></div><script>{read("lang.js")}</script><script>{read("tabs.js")}</script><script src="../offline.js"></script></body></html>
 """, encoding="utf-8")
@@ -534,7 +545,7 @@ def build(track, chosen, langs, open_after, pdf=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["plan", "build"])
-    parser.add_argument("track", choices=["manus", "gemini", "labs"])
+    parser.add_argument("track", choices=[*TRACKS, "labs"])
     parser.add_argument("days", nargs="+", help="for example day-1,2,3 or 4-6; for labs, a name such as lambda")
     parser.add_argument("--open", action="store_true", help="open the result in the browser")
     parser.add_argument("--lang", choices=["en", "bn"], help="build one language only")

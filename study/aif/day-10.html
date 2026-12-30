@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 10: Context engineering and agentic AI</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-10">
+<header><a href="../index.html#aif">All lessons</a><a href="day-10.pdf">PDF</a><a href="../labs/bedrock.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-10.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-10.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 10: Context engineering and agentic AI</h1>
+<p><strong>Domain:</strong> Fundamentals of GenAI (24%)</p>
+<p>A model knows only what it learned in training and what you send with the request. <strong>Context engineering</strong> decides what you send. <strong>Agentic AI</strong> goes one step further: the model can also choose actions and work towards a goal. Both topics are named in version 1.2 of the exam guide, and many older courses leave them out.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain what goes into a context window, and why more isn&#x27;t always better</span></label></li><li class="task"><label><input type="checkbox"><span>Say what an AI agent is, and how it differs from a chatbot and a fixed workflow</span></label></li><li class="task"><label><input type="checkbox"><span>Describe tool use, memory management and workflow orchestration</span></label></li><li class="task"><label><input type="checkbox"><span>Recognise the common multi-agent patterns and ways to communicate</span></label></li><li class="task"><label><input type="checkbox"><span>Explain what Model Context Protocol (MCP) is for</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Context engineering</h3>
+<p>The <strong>context window</strong> is everything that a model can take into account for one answer. Think of a desk: only the papers on the desk can be used, and the desk has a fixed size.</p>
+<p><strong>Context engineering</strong> means choosing the right information for that desk, at the right time.</p>
+<div class="scroll"><table><thead><tr><th>What goes in</th><th>Example for a travel assistant</th></tr></thead><tbody><tr><td><strong>Instructions</strong></td><td>&quot;You help staff book travel. Follow the travel policy.&quot;</td></tr><tr><td><strong>The user&#x27;s request</strong></td><td>&quot;I need to be in Perth on Tuesday.&quot;</td></tr><tr><td><strong>Conversation history</strong></td><td>The traveller has already chosen a morning flight</td></tr><tr><td><strong>Retrieved information</strong></td><td>The section of the policy about hotels</td></tr><tr><td><strong>Tool descriptions and results</strong></td><td>A flight search tool, and the flights that it found</td></tr><tr><td><strong>Memory</strong></td><td>This traveller prefers an aisle seat</td></tr></tbody></table></div>
+<p>Why not send everything?</p>
+<ul><li><strong>Quality:</strong> important facts can get lost among many unimportant ones. Old or conflicting text also misleads the model.</li><li><strong>Cost:</strong> every input token is paid for.</li><li><strong>Speed:</strong> more tokens take longer to process.</li><li><strong>Limit:</strong> the window has a maximum size.</li></ul>
+<p>Common techniques are to retrieve only the relevant sections, summarise old messages, remove what is out of date, and load a tool or a document only when it is needed.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Prompt engineering</th><th>Context engineering</th></tr></thead><tbody><tr><td>Question</td><td>How do I word the instruction?</td><td>What information should the model have now?</td></tr><tr><td>Covers</td><td>The prompt text</td><td>Prompt, history, documents, tools and memory</td></tr></tbody></table></div>
+<p>Prompt engineering is one part of context engineering. Day 18 covers prompt techniques.</p>
+<h3>What an agent is</h3>
+<p>An <strong>AI agent</strong> is software that receives a goal, decides which steps to take, uses tools, and checks the results. People set the goal, and the agent chooses the next action. <strong>Agentic AI</strong> is the general name for systems that work this way.</p>
+<div class="flow"><div class="flow-row"><div><strong>Goal</strong>: &quot;Book a trip to Perth under AU$900&quot;</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Reason</strong>: the model decides the next step</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Act</strong>: it asks for a tool, such as flight search</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Observe</strong>: it reads the tool&#x27;s result</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Not finished: go back to <strong>Reason</strong></div><div>Finished: give the <strong>answer</strong></div><div>Unsure or risky: <strong>ask a person</strong></div></div></div>
+<div class="scroll"><table><thead><tr><th></th><th>Chatbot</th><th>Fixed workflow</th><th>Agent</th></tr></thead><tbody><tr><td>Who chooses the steps?</td><td>There is usually one step: answer</td><td>The developer, in advance</td><td>The model, while it works</td></tr><tr><td>Good for</td><td>Questions and answers</td><td>The same process every time</td><td>Tasks where the steps change</td></tr><tr><td>Weak point</td><td>Can&#x27;t act by itself</td><td>Can&#x27;t handle surprises</td><td>Less predictable, more cost and risk</td></tr></tbody></table></div>
+<p>If the steps never change, a fixed workflow is cheaper and easier to test. Day 17 covers this choice in business.</p>
+<h3>Tools, memory and orchestration</h3>
+<p><strong>Tool use</strong> lets an agent do more than write text. A tool can search a database, call an API or run code. The model doesn&#x27;t run the tool itself. It <strong>asks</strong> for the tool with certain values, and the application runs it and returns the result. That is where you check permissions.</p>
+<p><strong>Memory management</strong> decides what the agent remembers. A model forgets everything between requests, unless the application sends it again.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Short-term memory</th><th>Long-term memory</th></tr></thead><tbody><tr><td>Lasts for</td><td>One session</td><td>Many sessions</td></tr><tr><td>Holds</td><td>The latest messages and results</td><td>Preferences, facts and summaries</td></tr><tr><td>Example</td><td>&quot;What about tomorrow?&quot; refers to the last question</td><td>&quot;Prefers an aisle seat&quot;</td></tr></tbody></table></div>
+<p><strong>Workflow orchestration</strong> coordinates the steps: their order, what runs in parallel, what happens after an error, and when a person must approve.</p>
+<h3>Several agents together</h3>
+<p>One agent with too many tools and instructions can become confused. A <strong>multi-agent system</strong> gives each agent one speciality and its own context.</p>
+<div class="scroll"><table><thead><tr><th>Pattern</th><th>How it works</th><th>Travel example</th></tr></thead><tbody><tr><td><strong>Supervisor</strong> (orchestrator)</td><td>One agent plans, gives work to specialists and combines the results</td><td>A lead agent uses a flight agent and a hotel agent</td></tr><tr><td><strong>Routing</strong></td><td>A first step sends the request to the right specialist</td><td>Visa question or booking question?</td></tr><tr><td><strong>Sequential</strong></td><td>Each agent works on the result of the one before it</td><td>Find, then check the policy, then write the itinerary</td></tr><tr><td><strong>Parallel</strong></td><td>Several agents work at the same time on independent parts</td><td>Flights and hotels are searched together</td></tr><tr><td><strong>Peer collaboration</strong></td><td>Equal agents exchange ideas without a central boss</td><td>Two agents criticise and improve a plan</td></tr></tbody></table></div>
+<p>Agents can communicate in several ways:</p>
+<ul><li><strong>Request and response</strong>: one agent asks another and gets an answer.</li><li><strong>Shared memory</strong>: agents read and write in one common place.</li><li><strong>Messages or events</strong>: agents send messages through a queue, and others react.</li></ul>
+<p>More agents bring more cost, more waiting and more places for errors. Start with one agent, and split it only for a clear reason.</p>
+<h3>Model Context Protocol (MCP)</h3>
+<p>Without a standard, each AI application needs special code for each system. <strong>Model Context Protocol (MCP)</strong> is an open standard for connecting AI applications and agents to external tools and data. Think of USB: one type of plug for many devices.</p>
+<ul><li>The <strong>MCP host</strong> is the AI application, for example an assistant.</li><li>An <strong>MCP client</strong> inside the host keeps the connection to one server.</li><li>An <strong>MCP server</strong> offers tools and data, for example from a calendar or a database.</li></ul>
+<p>MCP isn&#x27;t a model, and it doesn&#x27;t decide what the agent does. It also doesn&#x27;t make a server trustworthy: you still need permissions and approved servers.</p>
+<p><strong>Agent2Agent (A2A)</strong> is another open protocol, made for communication <strong>between agents</strong>. The simple rule is: MCP connects an agent to its tools and data, and A2A connects an agent to other agents. The border isn&#x27;t strict, because MCP can also carry messages between agents. The exam guide names MCP.</p>
+<h3>Where this runs on AWS</h3>
+<ul><li><strong>Amazon Bedrock AgentCore</strong> runs and manages agents. Its parts include Runtime, Memory, and Gateway, which turns APIs and Lambda functions into MCP-compatible tools.</li><li><strong>Strands Agents</strong> is an open-source SDK for building agents in code.</li><li><strong>Amazon Bedrock Agents</strong> is now called <strong>Amazon Bedrock Agents Classic</strong>, and it is closed to new customers. Older courses still teach it as the main choice.</li></ul>
+<p>Day 12 compares these services.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Decide what information the model receives&quot;</td><td>Context engineering</td></tr><tr><td>&quot;Plans steps and uses tools to reach a goal&quot;</td><td>AI agent</td></tr><tr><td>&quot;Standard way to connect agents to external systems&quot;</td><td>MCP</td></tr><tr><td>&quot;Remember the customer&#x27;s preferences next month&quot;</td><td>Long-term memory</td></tr><tr><td>&quot;Understand a follow-up question in the same chat&quot;</td><td>Short-term memory</td></tr><tr><td>&quot;One agent gives tasks to specialist agents&quot;</td><td>Supervisor pattern</td></tr><tr><td>&quot;Steps are always the same and must be predictable&quot;</td><td>Fixed workflow, not an agent</td></tr><tr><td>&quot;Must not pay or delete without approval&quot;</td><td>Human in the loop</td></tr></tbody></table></div>
+<ul><li><strong>Trap: a bigger context window solves everything.</strong> Irrelevant text still costs money and can lower quality.</li><li><strong>Trap: the model runs the tool.</strong> It asks, and the application runs it.</li><li><strong>Trap: long-term memory means the model was trained again.</strong> The memory is stored outside the model and added to the context.</li><li><strong>Trap: MCP is an AWS service or a model.</strong> It is an open protocol.</li><li><strong>Trap: more agents are always better.</strong> They add cost, delay and complexity.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Today is a paper exercise of about 25 minutes. Design an agent for a company&#x27;s travel desk. It helps staff plan and book work trips.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Write the <strong>goal</strong> in one sentence, with a measure of success.</span></label></li><li class="task"><label><input type="checkbox"><span>List three or four <strong>tools</strong>. For each one, write whether it only reads or also changes something.</span></label></li><li class="task"><label><input type="checkbox"><span>Decide what goes into <strong>short-term</strong> and <strong>long-term memory</strong>, and what must not be stored.</span></label></li><li class="task"><label><input type="checkbox"><span>Write three <strong>limits</strong>.</span></label></li><li class="task"><label><input type="checkbox"><span>Choose the step that needs a <strong>human</strong>, and say why.</span></label></li><li class="task"><label><input type="checkbox"><span>Decide: one agent or several? Give a reason.</span></label></li><li class="task"><label><input type="checkbox"><span>Compare your design with this model answer:</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th>Part</th><th>Model answer</th></tr></thead><tbody><tr><td>Goal</td><td>Plan a trip that follows the travel policy, and have it ready for approval within 10 minutes</td></tr><tr><td>Tools</td><td>Search flights (reads), search hotels (reads), look up the travel policy (reads), book a trip (changes)</td></tr><tr><td>Short-term memory</td><td>Dates, city, options found and choices made in this conversation</td></tr><tr><td>Long-term memory</td><td>Seat preference and home airport. Don&#x27;t store passport or card numbers.</td></tr><tr><td>Limits</td><td>A price limit for each trip, approved suppliers only, a maximum number of steps before it stops and asks</td></tr><tr><td>Human step</td><td>Approval before booking, because it spends money and may be hard to reverse</td></tr><tr><td>Number of agents</td><td>One. Four tools are easy to manage. Split it later if, for example, visa advice needs its own documents and rules.</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>Check your answer: could a wrong sentence from the model spend money? If yes, move the human step or tighten the limit.</span></label></li><li class="task"><label><input type="checkbox"><span>Optional extra: do the <code>bedrock</code> lab from the DVA-C03 track, which builds a small agent with tools. It is more technical than this exam needs.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is context engineering?</span><span class="back">Choosing which information the model receives for each step, and when.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Name four things that can be in a context window.</span><span class="back">For example instructions, conversation history, retrieved documents and tool results.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why is too much context a problem?</span><span class="back">It costs more, takes longer and can hide the important facts.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is an AI agent?</span><span class="back">Software that works towards a goal by choosing steps, using tools and checking results.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who runs a tool that the model asks for?</span><span class="back">The application, not the model.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is short-term memory?</span><span class="back">What the agent keeps during one session.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is long-term memory?</span><span class="back">Preferences, facts and summaries that are kept across sessions.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does workflow orchestration do?</span><span class="back">It coordinates the order of steps, parallel work, errors and approvals.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a supervisor agent do?</span><span class="back">It plans, gives tasks to specialist agents and combines their results.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is MCP?</span><span class="back">An open protocol that connects AI applications and agents to external tools and data.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the simple difference between MCP and A2A?</span><span class="back">MCP connects an agent to tools and data. A2A connects agents to each other.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When is a fixed workflow better than an agent?</span><span class="back">When the steps are always the same and the result must be predictable.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A company builds several AI agents with different frameworks. All of them must use the same calendar, ticket system and database. The company doesn&#x27;t want to write a separate connection for each pair of agent and system.</p>
+<p>What should it use?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. A diffusion model</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Model Context Protocol (MCP)</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. A larger context window</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Fine-tuning of each agent&#x27;s model</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>MCP is an open standard for connecting agents to external tools and data, so each system needs only one MCP server. A diffusion model creates images or video. A larger context window accepts more text but connects to nothing. Fine-tuning changes how a model behaves, and doesn&#x27;t give it access to live systems.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>An assistant receives the complete 500-page staff handbook with every question. The handbook fits in the context window, but answers are slow and expensive, and often miss the important rule.</p>
+<p>Which change is MOST likely to help?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Send only the handbook sections that relate to the question</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Send the handbook twice so that the model sees it better</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Raise the maximum length of the answer</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Raise the temperature so that the model looks further</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Fewer and more relevant tokens lower the cost, shorten the wait and make the important rule easier to use. Sending the handbook twice makes all three problems worse. A longer answer costs more and doesn&#x27;t improve the input. Temperature makes the output more varied, not more careful.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>A hotel&#x27;s booking agent works well within one conversation. When a guest returns a month later, the guest must explain the same room preferences again.</p>
+<p>What does the agent need?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A lower temperature</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. More output tokens</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Short-term memory</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Long-term memory</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Long-term memory keeps preferences and facts across sessions, so the agent can use them on the next visit. Temperature controls how varied the answers are. More output tokens only allow longer answers. Short-term memory covers one session, and that part already works.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A bank builds an assistant for loan questions. One agent receives each request, makes a plan, gives parts of the work to a credit agent and a document agent, and combines their results into one answer.</p>
+<p>Which pattern is this?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Peer collaboration without a central agent</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. A single agent with several tools</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. A supervisor with specialist agents</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. A fixed workflow without any agents</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A central agent that plans, delegates and combines results is a supervisor. In peer collaboration, equal agents work together and no agent is in charge. A single agent would do the work itself and wouldn&#x27;t delegate to other agents. A fixed workflow follows steps that a developer set in advance, but here an agent makes the plan.</p></div></section><section class="question" data-answer="B"><h3>Question 5</h3><p>A company processes every expense form in the same four steps. The steps never change, the rules are exact, and auditors want the same result for the same form each time.</p>
+<p>Which approach fits BEST?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. An agent that plans the steps for each form</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. A fixed workflow with the four steps</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Several agents that discuss each form</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. A chatbot that explains the expense rules</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>When steps and rules are fixed, a workflow gives predictable results and is easier to audit. An agent that plans each time adds cost and variation without a benefit. Several agents add even more. A chatbot can explain the rules, but it doesn&#x27;t process the forms.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain2.html">Exam guide: Fundamentals of GenAI</a></li><li><a href="https://aws.amazon.com/blogs/machine-learning/four-layers-of-context-engineering-for-production-ai-agents-how-deep-insight-applies-them-in-working-code/">Context engineering for AI agents</a></li><li><a href="https://aws.amazon.com/what-is/ai-agents/">What are AI agents?</a></li><li><a href="https://aws.amazon.com/what-is/agentic-ai/">What is agentic AI?</a></li><li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/agentic-ai-patterns/multi-agent-collaboration.html">Multi-agent collaboration</a></li><li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/agentic-ai-patterns/workflow-for-routing.html">Workflow for routing</a></li><li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/agentic-ai-frameworks/agent-to-agent-protocols.html">Agent-to-agent protocols</a></li><li><a href="https://modelcontextprotocol.io/docs/learn/architecture">MCP architecture</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html">What is Amazon Bedrock AgentCore?</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory.html">AgentCore Memory</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/agents-how.html">Amazon Bedrock Agents Classic</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>MCP is an open standard for connecting agents to external tools and data, so each system needs only one MCP server. A diffusion model creates images or video. A larger context window accepts more text but connects to nothing. Fine-tuning changes how a model behaves, and doesn&#x27;t give it access to live systems.</p></div><div class="key"><h3>Question 2: A</h3><p>Fewer and more relevant tokens lower the cost, shorten the wait and make the important rule easier to use. Sending the handbook twice makes all three problems worse. A longer answer costs more and doesn&#x27;t improve the input. Temperature makes the output more varied, not more careful.</p></div><div class="key"><h3>Question 3: D</h3><p>Long-term memory keeps preferences and facts across sessions, so the agent can use them on the next visit. Temperature controls how varied the answers are. More output tokens only allow longer answers. Short-term memory covers one session, and that part already works.</p></div><div class="key"><h3>Question 4: C</h3><p>A central agent that plans, delegates and combines results is a supervisor. In peer collaboration, equal agents work together and no agent is in charge. A single agent would do the work itself and wouldn&#x27;t delegate to other agents. A fixed workflow follows steps that a developer set in advance, but here an agent makes the plan.</p></div><div class="key"><h3>Question 5: B</h3><p>When steps and rules are fixed, a workflow gives predictable results and is easier to audit. An agent that plans each time adds cost and variation without a benefit. Several agents add even more. A chatbot can explain the rules, but it doesn&#x27;t process the forms.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 8: How generative AI works</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-08">
+<header><a href="../index.html#aif">All lessons</a><a href="day-08.pdf">PDF</a><a href="../labs/aif-rag.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-08.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-08.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 8: How generative AI works</h1>
+<p><strong>Domain:</strong> Fundamentals of GenAI (24%)</p>
+<p>Generative AI makes new content: text, images, audio, video or code. Today you learn the words that describe how it does this. The exam doesn&#x27;t ask for the mathematics. It asks whether you know what each part is for.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain tokens, chunking, embeddings and vectors with an everyday example</span></label></li><li class="task"><label><input type="checkbox"><span>Describe what a transformer does, and why it suits language</span></label></li><li class="task"><label><input type="checkbox"><span>Tell foundation models, LLMs, multi-modal models and diffusion models apart</span></label></li><li class="task"><label><input type="checkbox"><span>Explain why the same prompt can give different answers</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Tokens: the pieces a model reads</h3>
+<p>A language model doesn&#x27;t read whole sentences. Text is first split into <strong>tokens</strong>. A token can be a word, part of a word or a punctuation mark. &quot;Unbelievable!&quot; might become <code>un</code>, <code>believ</code>, <code>able</code> and <code>!</code>.</p>
+<ul><li>Each model splits text in its own way, so the same text can have different token counts in two models.</li><li>As a rough guide for English, AWS gives an average of 4.7 characters per token for the Amazon Titan Text Embeddings V2 model. Other languages can need more tokens for the same meaning.</li><li>The <strong>context window</strong> is the largest number of tokens that a model can handle at one time.</li><li>Models also charge by the token. Day 9 covers the cost.</li></ul>
+<h3>Embeddings and vectors: meaning as numbers</h3>
+<p>A computer can&#x27;t compare meanings directly, so we turn meaning into numbers.</p>
+<ul><li>A <strong>vector</strong> is a list of numbers, such as <code>[0.12, -0.48, 0.90]</code>.</li><li>An <strong>embedding</strong> is a vector that represents the meaning of a piece of text, an image or another item. An <strong>embedding model</strong> creates it.</li></ul>
+<p>Think of a city map. Two cafés in the same street have similar coordinates. In the same way, items with similar meanings have embeddings that are close together. &quot;How do I get my money back?&quot; is close to &quot;refund policy&quot;, although the two share no words. A search that uses this closeness is called <strong>semantic search</strong>.</p>
+<p>Amazon Titan Text Embeddings V2 returns 1,024 numbers by default. You can also ask for 512 or 256. The model only makes the vector. A <strong>vector store</strong> keeps the vectors and finds the closest ones.</p>
+<h3>Chunking: cutting documents into useful pieces</h3>
+<p><strong>Chunking</strong> splits a long document into smaller parts before each part gets its own embedding. One vector for a 200-page manual would be too vague to find anything. A vector for each section can point to the right one.</p>
+<div class="scroll"><table><thead><tr><th>Chunk size</th><th>Good</th><th>Bad</th></tr></thead><tbody><tr><td>Small</td><td>Precise matches</td><td>Can lose the surrounding meaning</td></tr><tr><td>Large</td><td>Keeps more context</td><td>Less precise, and uses more tokens later</td></tr></tbody></table></div>
+<p>Chunks often <strong>overlap</strong> a little, so that an idea at the border isn&#x27;t cut in two. Chunking, embeddings and vector stores come together in Retrieval Augmented Generation (RAG), which Day 16 covers.</p>
+<div class="scroll"><table><thead><tr><th>Term</th><th>What it is</th><th>Easy way to remember it</th></tr></thead><tbody><tr><td>Token</td><td>A small unit of text that a model reads or writes</td><td>A piece of a word</td></tr><tr><td>Chunk</td><td>A section of a document, often hundreds of tokens</td><td>A paragraph cut from a book</td></tr><tr><td>Vector</td><td>A list of numbers</td><td>Coordinates</td></tr><tr><td>Embedding</td><td>A vector that stands for meaning</td><td>The place of an idea on a map</td></tr></tbody></table></div>
+<h3>Transformers and LLMs</h3>
+<p>A <strong>transformer</strong> is a type of neural network. Its key idea is <strong>self-attention</strong>: for each token, the model works out which other tokens matter most.</p>
+<p>Take the sentence &quot;The trophy didn&#x27;t fit in the bag because it was too big.&quot; What does &quot;it&quot; mean? Self-attention lets the model connect &quot;it&quot; with &quot;trophy&quot;. Older networks read words one after another and could lose the link over a long text. A transformer processes a whole sequence in parallel, so it handles long text better and trains faster.</p>
+<p>A <strong>large language model (LLM)</strong> is a very large model for language, trained on huge amounts of text. Most are transformers. An LLM writes by predicting <strong>one token at a time</strong>:</p>
+<div class="flow"><div class="flow-row"><div>Your prompt is split into <strong>tokens</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Each token becomes an <strong>embedding</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Self-attention</strong> links the tokens to each other</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The model gives each possible next token a <strong>probability</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>One token is chosen and added to the text</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Repeat until the answer is complete</div></div></div>
+<p>So an LLM doesn&#x27;t look up a stored answer. It produces likely text, and likely text can be wrong. Day 11 covers this limit, which is called hallucination.</p>
+<h3>Foundation models and their types</h3>
+<p>A <strong>foundation model (FM)</strong> is a large model, pre-trained on broad and varied data, that you can use for many tasks. A traditional ML model usually does one task. Building an FM from scratch is very expensive, so most companies start from an existing one.</p>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Input and output</th><th>Example of use</th></tr></thead><tbody><tr><td><strong>LLM</strong></td><td>Text in, text out</td><td>Summarise a contract</td></tr><tr><td><strong>Multi-modal model</strong></td><td>More than one type of data, such as text with images, audio or video</td><td>Ask a question about a photo of a broken part</td></tr><tr><td><strong>Diffusion model</strong></td><td>Usually a text prompt in, an image or video out</td><td>Create a picture for an advertisement</td></tr><tr><td><strong>Embedding model</strong></td><td>Text or other content in, a vector out</td><td>Semantic search and recommendations</td></tr></tbody></table></div>
+<p>These groups overlap. An LLM is a type of foundation model, and many current models that began as LLMs also accept images.</p>
+<p>A <strong>diffusion model</strong> learns by adding random noise to images and then learning to remove it. To create a new image, it starts with noise and removes a little at each step, guided by your prompt. Picture a statue that slowly appears from a rough block of stone. Stable Diffusion is a well-known example.</p>
+<h3>Why the same prompt gives different answers</h3>
+<p>At each step, the model has several possible next tokens with different probabilities. Suppose the text so far is &quot;I hear the hoof beats of&quot;. The model might give *horses* 70%, *zebras* 20% and *unicorns* 10%. The model <strong>samples</strong> from these choices. It usually takes *horses*, but not always. One different token changes everything that follows.</p>
+<p>This behaviour is called <strong>nondeterminism</strong>. It helps with creative work and is a problem when you need exactly the same result each time. Settings such as <strong>temperature</strong> change how adventurous the choice is: a lower value makes answers more predictable. Lower doesn&#x27;t mean more truthful. Day 15 covers these settings.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Smallest unit of text that the model processes&quot;</td><td>Token</td></tr><tr><td>&quot;Numerical representation of meaning&quot;</td><td>Embedding</td></tr><tr><td>&quot;Find documents with similar meaning, not the same words&quot;</td><td>Embeddings and semantic search</td></tr><tr><td>&quot;Split long documents before indexing&quot;</td><td>Chunking</td></tr><tr><td>&quot;Weighs the importance of each word in a sequence&quot;</td><td>Self-attention in a transformer</td></tr><tr><td>&quot;Create an image by removing noise&quot;</td><td>Diffusion model</td></tr><tr><td>&quot;Accepts both images and text&quot;</td><td>Multi-modal model</td></tr><tr><td>&quot;Different answers to the same prompt&quot;</td><td>Nondeterminism, from sampling</td></tr></tbody></table></div>
+<ul><li><strong>Trap: a token is always a word.</strong> It can be part of a word or a punctuation mark.</li><li><strong>Trap: chunking and tokenisation are the same.</strong> Tokenisation prepares text for a model. Chunking divides a document into sections for retrieval.</li><li><strong>Trap: an embedding model writes answers.</strong> It returns vectors. A text model writes the answer.</li><li><strong>Trap: a low temperature makes an answer correct.</strong> It makes it more predictable, but a wrong answer can be repeated reliably.</li><li><strong>Trap: every foundation model is an LLM.</strong> An image generation model can be a foundation model too.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Today&#x27;s lab is <code>aif-rag</code>. Do only Levels 1 to 3: tokens, embeddings and similarity. Levels 4 to 7 belong to Day 16.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Before you start, write down your guess: which two of these are closest in meaning? &quot;My parcel is late&quot;, &quot;The delivery hasn&#x27;t arrived&quot;, &quot;I want to change my password&quot;.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 1, on tokens. Compare a short English sentence with a Bangla sentence of the same meaning. Look at which one needs more tokens.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 2, on embeddings. Check how many numbers one vector has, and notice that a longer sentence doesn&#x27;t give a longer vector.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 3, on similarity. Look for a high score between two sentences that share almost no words.</span></label></li><li class="task"><label><input type="checkbox"><span>Compare the result with your guess, and explain it aloud with the map example.</span></label></li><li class="task"><label><input type="checkbox"><span>Follow the clean-up at the end of the lab if you stop here.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a token?</span><span class="back">A small unit of text that a model reads or writes: a word, part of a word or a punctuation mark.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is an embedding?</span><span class="back">A vector that represents the meaning of text, an image or another item.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a vector?</span><span class="back">A list of numbers.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does it mean when two embeddings are close together?</span><span class="back">The items have similar meanings.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why do we chunk documents?</span><span class="back">So that a search can find the right section, instead of comparing against one vague vector for the whole document.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does self-attention do?</span><span class="back">It works out which other tokens matter most for each token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How does an LLM write an answer?</span><span class="back">It predicts one token at a time, from probabilities.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a foundation model?</span><span class="back">A large model, pre-trained on broad data, that can be used for many tasks.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a multi-modal model?</span><span class="back">A model that works with more than one type of data, such as text and images.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How does a diffusion model create an image?</span><span class="back">It starts with random noise and removes it step by step, guided by the prompt.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why can the same prompt give different answers?</span><span class="back">The model samples each next token from several likely choices.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>An online shop wants its search to find &quot;waterproof jacket&quot; when a customer types &quot;coat for rainy days&quot;. The current search only matches exact words.</p>
+<p>Which GenAI concept makes the new search possible?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Diffusion, which builds the result from noise</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Embeddings, which represent meaning as vectors</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Tokenisation, which splits text into small units</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Temperature, which changes how varied the output is</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Embeddings place texts with similar meanings close together, so the two phrases match although they share no important words. Diffusion is a way to generate images or video. Tokenisation only splits the text and doesn&#x27;t compare meanings. Temperature affects how a model chooses its next token, not how search finds a product.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>A marketing team sends the same prompt to an LLM three times and receives three different slogans. Nobody changed the prompt, the model or the settings.</p>
+<p>What is the MOST likely reason?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The model retrains itself after each request</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The prompt was longer than the context window</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The model returns a different stored answer each time</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. The model samples each next token from several likely ones</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>An LLM gives each possible next token a probability and samples from them, so the wording can change between runs. Inference doesn&#x27;t retrain the model. A prompt that is too long causes an error or lost text, not three valid slogans. LLMs generate text and don&#x27;t pick from a list of stored answers.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>An insurance company wants one model that reads a customer&#x27;s written description together with photos of the damaged car, and then writes a short claim summary.</p>
+<p>Which type of model fits this need?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A multi-modal model</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A text embedding model</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. A text-only language model</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. A text-to-image diffusion model</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The input combines text and images, which a multi-modal model can process together before it writes the summary. A text embedding model returns vectors, not a summary. A text-only model can&#x27;t read the photos. A text-to-image diffusion model creates pictures, but here the company needs to understand them.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A team created one embedding for each of its 300-page manuals. Searches find the right manual, but never the section that answers the question.</p>
+<p>What should the team do first?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Raise the temperature of the text model</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Convert each page of the manuals into an image</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Split the manuals into chunks and embed each chunk</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Train a new foundation model on the manuals</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With one embedding for each chunk, the search can point to the section that matches the question. Temperature changes how text is generated, not what is found. Images of the pages don&#x27;t make the search more precise by themselves. Training a foundation model is very expensive and doesn&#x27;t solve a retrieval problem.</p></div></section><section class="question" data-answer="B"><h3>Question 5</h3><p>A manager asks why transformer-based models handle long text better than older neural networks that read one word after another.</p>
+<p>Which explanation is correct?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. They store every training document and search it for each prompt</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. They use self-attention to relate all parts of the text to each other</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. They follow grammar rules that language experts wrote by hand</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. They remove noise from the text in many small steps</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Self-attention lets the model weigh how much each token matters to the others, even when they are far apart. A transformer learns patterns and doesn&#x27;t search its training documents. Its language skill comes from training, not from handwritten rules. Removing noise step by step describes a diffusion model.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain2.html">Exam guide: Fundamentals of GenAI</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/key-definitions.html">Amazon Bedrock key terminology</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html">Amazon Titan Text Embeddings models</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-chunking.html">How content chunking works</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-parameters.html">Inference parameters</a></li><li><a href="https://aws.amazon.com/what-is/transformers-in-artificial-intelligence/">What are transformers?</a></li><li><a href="https://aws.amazon.com/what-is/embeddings-in-machine-learning/">What are embeddings?</a></li><li><a href="https://aws.amazon.com/what-is/foundation-models/">What are foundation models?</a></li><li><a href="https://aws.amazon.com/what-is/stable-diffusion/">What is Stable Diffusion?</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>Embeddings place texts with similar meanings close together, so the two phrases match although they share no important words. Diffusion is a way to generate images or video. Tokenisation only splits the text and doesn&#x27;t compare meanings. Temperature affects how a model chooses its next token, not how search finds a product.</p></div><div class="key"><h3>Question 2: D</h3><p>An LLM gives each possible next token a probability and samples from them, so the wording can change between runs. Inference doesn&#x27;t retrain the model. A prompt that is too long causes an error or lost text, not three valid slogans. LLMs generate text and don&#x27;t pick from a list of stored answers.</p></div><div class="key"><h3>Question 3: A</h3><p>The input combines text and images, which a multi-modal model can process together before it writes the summary. A text embedding model returns vectors, not a summary. A text-only model can&#x27;t read the photos. A text-to-image diffusion model creates pictures, but here the company needs to understand them.</p></div><div class="key"><h3>Question 4: C</h3><p>With one embedding for each chunk, the search can point to the section that matches the question. Temperature changes how text is generated, not what is found. Images of the pages don&#x27;t make the search more precise by themselves. Training a foundation model is very expensive and doesn&#x27;t solve a retrieval problem.</p></div><div class="key"><h3>Question 5: B</h3><p>Self-attention lets the model weigh how much each token matters to the others, even when they are far apart. A transformer learns patterns and doesn&#x27;t search its training documents. Its language skill comes from training, not from handwritten rules. Removing noise step by step describes a diffusion model.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

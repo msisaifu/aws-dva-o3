@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 26: Securing AI systems on AWS</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-26">
+<header><a href="../index.html#aif">All lessons</a><a href="day-26.pdf">PDF</a><a href="../labs/aif-guardrails.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-26.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-26.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 26: Securing AI systems on AWS</h1>
+<p><strong>Domain:</strong> Security, Compliance, and Governance for AI Solutions (14%)</p>
+<p>An AI application is still an application. Most of its security comes from the same AWS services that protect everything else: IAM, encryption, private networks and logs. Agents add a new question, because software now acts for a person. Today you learn which service answers which security need.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Divide the security work between AWS and the customer</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between IAM, AWS KMS, Amazon Macie, AWS PrivateLink and AWS Secrets Manager</span></label></li><li class="task"><label><input type="checkbox"><span>Explain what AgentCore Identity and Policy in AgentCore do for agents</span></label></li><li class="task"><label><input type="checkbox"><span>Say what a guardrail protects, and what it doesn&#x27;t</span></label></li><li class="task"><label><input type="checkbox"><span>Choose the right log for an AI interaction</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Who is responsible for what?</h3>
+<p>The <strong>shared responsibility model</strong> also applies to AI. AWS is responsible for security <strong>of</strong> the cloud, and you are responsible for security <strong>in</strong> the cloud.</p>
+<div class="scroll"><table><thead><tr><th>AWS</th><th>You</th></tr></thead><tbody><tr><td>Data centres, hardware and network</td><td>Who may use a model, data or tool</td></tr><tr><td>Running and protecting the managed service</td><td>Which data you send, and whether you may use it</td></tr><tr><td>Keeping your Bedrock prompts away from model providers</td><td>Prompts, guardrails and how you use the answers</td></tr><tr><td>Offering encryption, logs and private connections</td><td>Setting these up to fit your needs</td></tr></tbody></table></div>
+<p>The more a service manages, the less you do. With Amazon Bedrock, AWS runs the servers and the models. If you host a model yourself on Amazon EC2, you also patch the operating system and protect the model. But <strong>your data and your access rules are always yours</strong>.</p>
+<p>Amazon Bedrock doesn&#x27;t use your prompts and answers to improve the base models, and doesn&#x27;t share them with model providers. Some models do require AWS to keep content for a limited time to detect abuse. You control this with the data retention setting.</p>
+<h3>One service for each need</h3>
+<div class="scroll"><table><thead><tr><th>Need</th><th>Service</th><th>Everyday picture</th></tr></thead><tbody><tr><td>Decide who may do what</td><td><strong>IAM</strong></td><td>A key card that opens only some doors</td></tr><tr><td>Manage the keys that encrypt data</td><td><strong>AWS KMS</strong></td><td>A safe for keys</td></tr><tr><td>Find personal data in Amazon S3</td><td><strong>Amazon Macie</strong></td><td>An inspector who looks through the archive</td></tr><tr><td>Connect privately, without the internet</td><td><strong>AWS PrivateLink</strong></td><td>A private tunnel to the building</td></tr><tr><td>Store and rotate passwords and API keys</td><td><strong>AWS Secrets Manager</strong></td><td>A locked drawer, with a lock that changes</td></tr><tr><td>Check prompts and answers</td><td><strong>Amazon Bedrock Guardrails</strong></td><td>A person who checks what is said</td></tr></tbody></table></div>
+<p><strong>IAM: users, roles and policies.</strong> A <strong>policy</strong> lists permissions. A <strong>role</strong> is an identity that an application or person uses for a limited time, without a permanent password. Give an AI application its own role with <strong>least privilege</strong>: only the models and data that it needs. For example, a summary tool may call one model and read one S3 folder, and nothing else.</p>
+<p><strong>Encryption at rest and in transit.</strong> <strong>At rest</strong> means stored data, such as training files, documents and logs. <strong>In transit</strong> means data that moves over a network, protected with TLS. Amazon Bedrock encrypts data in both cases. With your own key in AWS KMS, you also control who may use the key, and you can see its use in the logs.</p>
+<p><strong>Amazon Macie</strong> finds sensitive data in <strong>S3</strong>. Use it before you train a model or fill a knowledge base, so that no customer data slips in. Macie doesn&#x27;t check live chats.</p>
+<p><strong>Infrastructure protection.</strong> With PrivateLink, an application in your private network (VPC) reaches Amazon Bedrock without an internet gateway or public IP addresses.</p>
+<p><strong>AWS Secrets Manager</strong> keeps credentials, for example for an outside database, out of code and prompts. For access to AWS services, use a role instead.</p>
+<h3>Agents: identity and policy</h3>
+<p>A chatbot answers. An <strong>agent</strong> acts: it reads calendars, opens tickets and pays invoices. So two more questions appear. Amazon Bedrock AgentCore has a feature for each.</p>
+<ul><li><strong>Amazon Bedrock AgentCore Identity</strong> answers: <strong>&quot;Who is this agent, and for whom is it acting?&quot;</strong> It gives agents their own identity, and stores the tokens and API keys that they need for AWS and outside services. An agent can act for a user without knowing the user&#x27;s password.</li><li><strong>Policy in AgentCore</strong> answers: <strong>&quot;May it make this tool call now?&quot;</strong> It checks each tool call that passes through AgentCore Gateway against your rules, <strong>before</strong> the tool runs. The rules are outside the agent&#x27;s code, so a clever prompt can&#x27;t talk its way around them. You can write them in plain English, which is turned into Cedar, a policy language.</li></ul>
+<p>An example rule: &quot;The agent may issue refunds only up to AU$100.&quot;</p>
+<div class="flow"><div class="flow-row"><div>A user signs in and asks the agent for a refund</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>AgentCore Identity</strong>: which agent, acting for which user?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The agent decides to use the refund tool</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Policy in AgentCore</strong>: is this call allowed?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Allowed: the tool runs</div><div>Denied: the tool doesn&#x27;t run</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The decision is logged</div></div></div>
+<p><strong>Amazon Bedrock Guardrails</strong> has a different job. It checks <strong>content</strong>: harmful text, blocked topics and personal data. Policy checks <strong>actions</strong>. IAM checks <strong>access to AWS</strong>. A secure agent uses all three.</p>
+<h3>Audit trails and logs</h3>
+<div class="scroll"><table><thead><tr><th>Question</th><th>Tool</th><th>Default</th></tr></thead><tbody><tr><td>Who called which API, when and from where?</td><td><strong>AWS CloudTrail</strong></td><td>Recent events are recorded in Event history. Create a trail to keep them.</td></tr><tr><td>What did the prompt and the answer say?</td><td><strong>Amazon Bedrock model invocation logging</strong>, to CloudWatch Logs or S3</td><td><strong>Off</strong></td></tr><tr><td>How many calls, errors and tokens?</td><td><strong>Amazon CloudWatch</strong> metrics</td><td>On</td></tr></tbody></table></div>
+<p>Invocation logs can contain personal data in plain text, <strong>even text that a guardrail blocked</strong>. Encrypt them, let few people read them, and delete them when you no longer need them. Day 28 covers retention and compliance services.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Only this application may call the model&quot;</td><td>IAM role and policy, least privilege</td></tr><tr><td>&quot;Find personal data in S3 before training&quot;</td><td>Amazon Macie</td></tr><tr><td>&quot;Without going over the public internet&quot;</td><td>AWS PrivateLink</td></tr><tr><td>&quot;Control the encryption keys&quot;</td><td>AWS KMS</td></tr><tr><td>&quot;Rotate a database password&quot;</td><td>AWS Secrets Manager</td></tr><tr><td>&quot;Agent acts for a user in outside services&quot;</td><td>AgentCore Identity</td></tr><tr><td>&quot;Limit what an agent&#x27;s tool calls may do&quot;</td><td>Policy in AgentCore</td></tr><tr><td>&quot;Filter harmful content&quot;</td><td>Amazon Bedrock Guardrails</td></tr><tr><td>&quot;Who called the API?&quot;</td><td>AWS CloudTrail</td></tr><tr><td>&quot;Record full prompts and answers&quot;</td><td>Model invocation logging</td></tr></tbody></table></div>
+<ul><li><strong>Trap: Macie protects prompts.</strong> It scans S3. A guardrail masks personal data in a conversation.</li><li><strong>Trap: CloudTrail shows the text of a prompt.</strong> It shows who called what, and when. The text is in the invocation logs, if you turn them on.</li><li><strong>Trap: encryption decides who may use a model.</strong> Encryption protects data. IAM controls access.</li><li><strong>Trap: a managed service makes AWS responsible for everything.</strong> Your data, permissions and settings stay your job.</li><li><strong>Trap: a good system prompt is enough to limit an agent.</strong> Only controls outside the model enforce a limit.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Do Levels 3, 5 and 6 of the lab <code>aif-guardrails</code>: personal data, permissions and logs. You need the guardrail from Day 23. Level 5 uses <strong>version 1</strong> of it, which you create at the end of Level 3. Level 4 comes tomorrow, so don&#x27;t clean up yet.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Before you start, write in one sentence what the application must be able to do. That is your least privilege.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 3, and check that version <code>1</code> exists.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 5, on permissions. Read the policy, and find the action and the resource that it allows.</span></label></li><li class="task"><label><input type="checkbox"><span>Test something that the role must not do. Look for <code>AccessDenied</code> in the answer, and explain why it is a good result.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 6, on logs. Find who made a call and when, and check whether the text of the prompt is there.</span></label></li><li class="task"><label><input type="checkbox"><span>Decide for a medical assistant: would you turn on model invocation logging, who may read the logs, and for how long do you keep them?</span></label></li><li class="task"><label><input type="checkbox"><span>Do the clean-up at the end of the lab.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is AWS responsible for in the shared responsibility model?</span><span class="back">Security of the cloud: data centres, hardware, network and running the managed service.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What always stays the customer&#x27;s responsibility?</span><span class="back">Your data, access rules and settings.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which service finds personal data in S3?</span><span class="back">Amazon Macie.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which service gives private access to Bedrock without the internet?</span><span class="back">AWS PrivateLink.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the difference between AWS KMS and AWS Secrets Manager?</span><span class="back">KMS manages encryption keys. Secrets Manager stores and rotates passwords and API keys.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does AgentCore Identity do?</span><span class="back">It gives agents an identity and manages the credentials that they need to act for users.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does Policy in AgentCore do?</span><span class="back">It checks each tool call through AgentCore Gateway against rules before the tool runs.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a guardrail check?</span><span class="back">The content of prompts and answers, not access or permissions.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which log shows who called the Bedrock API?</span><span class="back">AWS CloudTrail.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Is model invocation logging on by default?</span><span class="back">No. When you turn it on, it can record full prompts and answers.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the difference between encryption at rest and in transit?</span><span class="back">At rest protects stored data. In transit protects data that moves over a network.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>A company wants to fine-tune a model with thousands of documents in Amazon S3. First, it must find out which documents contain personal data.</p>
+<p>Which AWS service meets this requirement?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. AWS Secrets Manager</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. AWS PrivateLink</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Amazon Macie</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. AWS CloudTrail</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Macie uses machine learning and pattern matching to find sensitive data in S3. Secrets Manager stores credentials that you give it and doesn&#x27;t search documents. PrivateLink provides a private network connection. CloudTrail records API activity, not the contents of documents.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>An application in a VPC sends confidential contracts to Amazon Bedrock. The company&#x27;s rules say that this traffic must not cross the public internet.</p>
+<p>Which AWS service or feature should the company use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. AWS PrivateLink</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. AWS KMS</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Amazon Bedrock Guardrails</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. AWS Budgets</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>PrivateLink creates a private connection between the VPC and Bedrock, so no internet gateway is needed. KMS manages encryption keys but doesn&#x27;t change the network path. Guardrails check the content of prompts and answers. Budgets watch costs.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>A company builds an agent with Amazon Bedrock AgentCore. The agent calls a refund tool through AgentCore Gateway. Refunds above AU$100 must be blocked before the tool runs, whatever a user writes.</p>
+<p>Which feature should enforce this rule?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. AgentCore Identity</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A longer system prompt</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Amazon Macie</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Policy in AgentCore</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Policy in AgentCore checks each tool call at the gateway, including its input values, and works outside the agent&#x27;s code. AgentCore Identity establishes who the agent is and manages its credentials, but doesn&#x27;t set a limit on an amount. A system prompt can be talked around. Macie looks for sensitive data in S3.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>A company uses a foundation model through Amazon Bedrock.</p>
+<p>Which task is the company&#x27;s responsibility?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Patching the servers that run the model</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Deciding which employees and applications may call the model</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Protecting the data centres where the model runs</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Replacing failed hardware under the service</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Access rules are security in the cloud, and the customer sets them with IAM. Bedrock is a managed service, so AWS patches the servers, protects the data centres and replaces the hardware. Those are security of the cloud.</p></div></section><section class="question" data-answer="A,B"><h3>Question 5</h3><p>An insurer uses the <code>Converse</code> API of Amazon Bedrock. An auditor must be able to see who called the model and when, and also read the full prompts and answers.</p>
+<p>Which TWO features should the insurer use? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. AWS CloudTrail</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Amazon Bedrock model invocation logging</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. AWS Secrets Manager</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Amazon Bedrock Evaluations</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. AWS Cost Explorer</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CloudTrail records who made each API call and when. Model invocation logging stores the prompts and answers, once it is turned on. Secrets Manager stores credentials. Evaluations tests the quality of models. Cost Explorer shows spending.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain5.html">Exam guide: domain 5</a></li><li><a href="https://aws.amazon.com/compliance/shared-responsibility-model/">Shared responsibility model</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html">Amazon Bedrock data protection</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html">Amazon Bedrock data retention</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/data-encryption.html">Amazon Bedrock data encryption</a></li><li><a href="https://aws.amazon.com/bedrock/security-compliance/">Amazon Bedrock security and compliance</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/vpc-interface-endpoints.html">Amazon Bedrock and AWS PrivateLink</a></li><li><a href="https://docs.aws.amazon.com/macie/latest/user/what-is-macie.html">Amazon Macie</a></li><li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html">AWS Secrets Manager</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/identity.html">AgentCore Identity</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy.html">Policy in AgentCore</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-components.html">Guardrail filters</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html">Bedrock and CloudTrail</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html">Model invocation logging</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>Macie uses machine learning and pattern matching to find sensitive data in S3. Secrets Manager stores credentials that you give it and doesn&#x27;t search documents. PrivateLink provides a private network connection. CloudTrail records API activity, not the contents of documents.</p></div><div class="key"><h3>Question 2: A</h3><p>PrivateLink creates a private connection between the VPC and Bedrock, so no internet gateway is needed. KMS manages encryption keys but doesn&#x27;t change the network path. Guardrails check the content of prompts and answers. Budgets watch costs.</p></div><div class="key"><h3>Question 3: D</h3><p>Policy in AgentCore checks each tool call at the gateway, including its input values, and works outside the agent&#x27;s code. AgentCore Identity establishes who the agent is and manages its credentials, but doesn&#x27;t set a limit on an amount. A system prompt can be talked around. Macie looks for sensitive data in S3.</p></div><div class="key"><h3>Question 4: B</h3><p>Access rules are security in the cloud, and the customer sets them with IAM. Bedrock is a managed service, so AWS patches the servers, protects the data centres and replaces the hardware. Those are security of the cloud.</p></div><div class="key"><h3>Question 5: A, B</h3><p>CloudTrail records who made each API call and when. Model invocation logging stores the prompts and answers, once it is turned on. Secrets Manager stores credentials. Evaluations tests the quality of models. Cost Explorer shows spending.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 16: Retrieval Augmented Generation (RAG) and vector stores</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-16">
+<header><a href="../index.html#aif">All lessons</a><a href="day-16.pdf">PDF</a><a href="../labs/aif-rag.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-16.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-16.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 16: Retrieval Augmented Generation (RAG) and vector stores</h1>
+<p><strong>Domain:</strong> Applications of Foundation Models (28%)</p>
+<p>A foundation model knows what was in its training data. It doesn&#x27;t know your leave policy, yesterday&#x27;s prices or a customer&#x27;s contract. <strong>Retrieval Augmented Generation (RAG)</strong> solves this: find the right text first, then let the model answer with it.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain RAG in two sentences, and the problem that it solves</span></label></li><li class="task"><label><input type="checkbox"><span>Put the steps from document to answer in order</span></label></li><li class="task"><label><input type="checkbox"><span>Recognise business cases for RAG</span></label></li><li class="task"><label><input type="checkbox"><span>Explain what Amazon Bedrock Knowledge Bases does for you</span></label></li><li class="task"><label><input type="checkbox"><span>Match a vector store to a need</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>What RAG is</h3>
+<p>Compare two exams. In a closed-book exam, a student answers from memory and sometimes guesses. In an <strong>open-book exam</strong>, the student looks up the right page and answers from it. RAG turns a closed-book model into an open-book one.</p>
+<p>The name lists the three steps:</p>
+<ul><li><strong>Retrieval</strong>: search your documents for passages that fit the question.</li><li><strong>Augmented</strong>: add these passages to the prompt.</li><li><strong>Generation</strong>: the model writes the answer from them.</li></ul>
+<p>RAG <strong>doesn&#x27;t change the model</strong>. It changes what the model gets to read for each question.</p>
+<h3>From document to answer</h3>
+<p>RAG has two phases. The first prepares the documents. It runs once, and again when the documents change. This is called <strong>ingestion</strong>.</p>
+<div class="flow"><div class="flow-row"><div><strong>Documents</strong> in a data source, such as an Amazon S3 bucket</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Split the text into <strong>chunks</strong>: short passages</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>An <strong>embedding model</strong> turns each chunk into a <strong>vector</strong>: numbers that stand for its meaning</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Save the vectors in a <strong>vector store</strong>, with a link to the original text</div></div></div>
+<p>The second phase runs for every question:</p>
+<div class="flow"><div class="flow-row"><div>The user asks a <strong>question</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The <strong>same embedding model</strong> turns the question into a vector</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Search</strong> the vector store for the chunks with the most similar meaning</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Add these chunks to the <strong>prompt</strong>, beside the question</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The foundation model writes an <strong>answer</strong>, with its sources</div></div></div>
+<p>The search compares meaning, not letters. The question &quot;Can I work from home?&quot; finds a passage about &quot;remote work arrangements&quot;, although they share almost no words. This is <strong>semantic search</strong>. Day 8 explains embeddings and similarity.</p>
+<p>The <strong>chunk size</strong> matters. Large chunks bring in text that has nothing to do with the question. Very small chunks lose the context. An <strong>overlap</strong> between chunks keeps a sentence from being cut off from its neighbour.</p>
+<h3>Why companies use RAG</h3>
+<div class="scroll"><table><thead><tr><th>Business need</th><th>How RAG helps</th></tr></thead><tbody><tr><td>Staff ask about internal rules</td><td>Answers come from the company&#x27;s own documents</td></tr><tr><td>Prices or rules change every week</td><td>Update the document and sync it. No training is needed.</td></tr><tr><td>Users must be able to check an answer</td><td>The answer can <strong>cite its sources</strong></td></tr><tr><td>The assistant makes things up</td><td>The facts are in the prompt, so <strong>hallucinations</strong> are less likely</td></tr><tr><td>A new product needs support quickly</td><td>Add its manual to the data source</td></tr></tbody></table></div>
+<p>RAG reduces hallucinations, but it doesn&#x27;t rule them out. If the search finds the wrong passage, or the document is wrong or old, the answer is wrong too. So quality depends on the documents and on the search.</p>
+<p>RAG isn&#x27;t the answer to every problem. It adds <strong>knowledge</strong>. If the model should learn a special <strong>style or behaviour</strong>, look at prompts and fine-tuning. Day 17 compares them.</p>
+<h3>Amazon Bedrock Knowledge Bases</h3>
+<p>You could build all of these steps yourself. <strong>Amazon Bedrock Knowledge Bases</strong> is the managed way. It reads the data source, splits the text, creates the embeddings, saves them, searches, and adds the results to the prompt. It can return only the passages it finds, or a finished answer with citations.</p>
+<p>There are two types:</p>
+<div class="scroll"><table><thead><tr><th></th><th>Managed knowledge base</th><th>Customer-managed knowledge base</th></tr></thead><tbody><tr><td>Vector store</td><td>Amazon Bedrock runs it for you</td><td>You choose, set up and pay for it</td></tr><tr><td>Control</td><td>Less, but simpler</td><td>Full control of storage and settings</td></tr><tr><td>Choose it when</td><td>You want to start quickly with little operation</td><td>You already have a vector store, or need special settings</td></tr></tbody></table></div>
+<p>AWS now recommends the managed type for most cases. Older material describes only the customer-managed type, where you always choose a vector store.</p>
+<ul><li>A managed knowledge base can read <strong>Amazon S3</strong>, websites, Confluence, Microsoft SharePoint and more. A customer-managed one reads Amazon S3 or a custom source.</li><li>When documents change, you <strong>sync</strong> the data source. Until then, answers use the old version.</li><li>A knowledge base can also ask questions of <strong>structured data</strong>, such as tables in Amazon Redshift. It turns the question into SQL, so it needs no embeddings.</li></ul>
+<h3>Where vectors can be stored</h3>
+<p>A <strong>vector store</strong>, or vector database, saves embeddings and finds the most similar ones quickly. You usually choose the one that fits the data and skills that you already have.</p>
+<div class="scroll"><table><thead><tr><th>Service</th><th>What it is</th><th>Choose it when</th></tr></thead><tbody><tr><td><strong>Amazon OpenSearch Service</strong></td><td>A search and analytics engine with vector search</td><td>You need fast search at large scale, or keyword and semantic search together</td></tr><tr><td><strong>Amazon Aurora</strong> (PostgreSQL)</td><td>A relational database, with the extension <code>pgvector</code></td><td>Your data is already in Aurora, and you want SQL and vectors together</td></tr><tr><td><strong>Amazon RDS for PostgreSQL</strong></td><td>A managed PostgreSQL database, with <code>pgvector</code></td><td>You already use PostgreSQL on RDS</td></tr><tr><td><strong>Amazon Neptune</strong> (Neptune Analytics)</td><td>A graph database</td><td><strong>Relationships</strong> matter: who is connected to what</td></tr></tbody></table></div>
+<ul><li><strong><code>pgvector</code></strong> is an extension that lets PostgreSQL store and search vectors.</li><li><strong>GraphRAG</strong> combines vector search with a graph of connected facts. It helps when the answer lies across several documents. Knowledge Bases supports it with Neptune Analytics.</li><li><strong>Amazon S3 Vectors</strong> isn&#x27;t in the exam guide&#x27;s examples, but the documentation recommends it for very many vectors at low cost, when searches are less frequent.</li><li>A customer-managed knowledge base works with OpenSearch, Aurora, Neptune Analytics, S3 Vectors and some products from other companies. The list doesn&#x27;t name RDS for PostgreSQL. There, you build the RAG application yourself.</li></ul>
+<p>Vectors aren&#x27;t a replacement for the documents. The store keeps a link to the original, so the application can show the source.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Answer questions from company documents&quot;</td><td>RAG</td></tr><tr><td>&quot;Up-to-date information without retraining&quot;</td><td>RAG</td></tr><tr><td>&quot;Show the source of each answer&quot;</td><td>RAG with citations</td></tr><tr><td>&quot;Managed RAG&quot;, &quot;least operational effort&quot;</td><td>Amazon Bedrock Knowledge Bases</td></tr><tr><td>&quot;Store and search embeddings&quot;</td><td>Vector store</td></tr><tr><td>&quot;Keyword and semantic search&quot;, &quot;search engine&quot;</td><td>Amazon OpenSearch Service</td></tr><tr><td>&quot;Already uses PostgreSQL&quot;</td><td>Aurora or RDS for PostgreSQL with <code>pgvector</code></td></tr><tr><td>&quot;Relationships between entities&quot;, &quot;graph&quot;</td><td>Amazon Neptune</td></tr><tr><td>&quot;Documents changed, but answers are old&quot;</td><td>Sync the data source</td></tr></tbody></table></div>
+<ul><li><strong>Trap: RAG trains the model.</strong> The model stays the same. Only the prompt gets more context.</li><li><strong>Trap: RAG removes all hallucinations.</strong> It makes them less likely.</li><li><strong>Trap: the vector store writes the answer.</strong> It only finds passages. The foundation model writes.</li><li><strong>Trap: any database is a vector store.</strong> Look for vector search, such as <code>pgvector</code>. The usual exam distractor is Amazon S3 as plain file storage: a normal bucket holds the documents, but doesn&#x27;t search by meaning.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Use the lab <code>aif-rag</code>. You did Levels 1 to 3 on Day 8. Continue with Levels 4 to 7: <strong>chunks, search, grounded answers</strong>, and the same at scale.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Before you start, draw both phases of RAG from memory.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 4, which splits a document into chunks. Look for a chunk that is cut in a bad place, and see what the overlap changes.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 5, the search. Ask a question that uses different words from the document, and check that the right chunk still comes first.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 6, which builds a grounded answer. Look at the full prompt: find the instruction, the retrieved chunks and the question.</span></label></li><li class="task"><label><input type="checkbox"><span>Ask something that isn&#x27;t in the documents. A good application says that it doesn&#x27;t know.</span></label></li><li class="task"><label><input type="checkbox"><span>If you use a simulator, the model&#x27;s text and vectors may be made up. Then look at the order of the steps and at the prompt.</span></label></li><li class="task"><label><input type="checkbox"><span>Do the clean-up at the end of the lab.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does RAG do?</span><span class="back">It finds relevant passages in your data and adds them to the prompt before the model answers.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does RAG change the foundation model?</span><span class="back">No. It changes only the context in the prompt.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the steps of ingestion?</span><span class="back">Split into chunks, create embeddings, save them in a vector store.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why must the question use the same embedding model as the documents?</span><span class="back">Only vectors from the same model can be compared.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is semantic search?</span><span class="back">Search by meaning instead of by matching words.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which AWS feature gives you managed RAG?</span><span class="back">Amazon Bedrock Knowledge Bases.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What must you do when documents in a knowledge base change?</span><span class="back">Sync the data source.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is <code>pgvector</code>?</span><span class="back">A PostgreSQL extension that stores and searches vectors.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which vector store fits data with many relationships?</span><span class="back">Amazon Neptune (Neptune Analytics).</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which vector store fits keyword and semantic search at large scale?</span><span class="back">Amazon OpenSearch Service.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why does RAG help users to trust an answer?</span><span class="back">It can cite the source passages.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A company&#x27;s HR assistant uses a foundation model. It must answer from the current leave policy, which changes several times a year, and name the document that it used. The company doesn&#x27;t want to train a model.</p>
+<p>Which approach meets these requirements?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Pre-train a new model on the policy</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Fine-tune the model after each change</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Raise the model&#x27;s temperature</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Use Retrieval Augmented Generation</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>RAG looks up the current policy for each question, adds it to the prompt and can cite it, all without training. Pre-training and fine-tuning are both training, and the model can&#x27;t name the document that a fact came from. A higher temperature only makes answers more varied.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A small team wants an assistant that answers from product manuals in Amazon S3. It doesn&#x27;t want to write code for chunking, embeddings and search.</p>
+<p>Which AWS feature should the team use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Amazon Bedrock Guardrails</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Amazon Bedrock Knowledge Bases</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Amazon Bedrock Model Evaluation</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Amazon Bedrock Prompt Management</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Knowledge Bases connects to the bucket and handles splitting, embedding, storing and searching. Guardrails filters unwanted content. Model Evaluation compares the quality of models. Prompt Management stores and versions prompts. None of these three searches documents.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A bank wants a RAG application that finds hidden connections between people, companies and accounts. The relationships are as important as the text.</p>
+<p>Which service should store the embeddings?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Amazon Neptune</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Amazon RDS for PostgreSQL</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Amazon S3 Glacier Deep Archive</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Amazon Polly</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Neptune is a graph service, and Neptune Analytics combines vector search with following relationships. RDS for PostgreSQL can store vectors, but it is a relational database and isn&#x27;t built for following connections. S3 Glacier Deep Archive keeps rarely used files and has no vector search. Polly turns text into speech.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>In a RAG application, a user types a question. The documents have already been split, embedded and stored.</p>
+<p>What happens NEXT?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. The foundation model is trained on the question</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. All documents are embedded again</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. The question is converted into an embedding</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. The vector store writes the answer</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The question must become a vector before it can be compared with the stored vectors. RAG doesn&#x27;t train the model. The documents are embedded again only when they change. The vector store returns matching passages, and the foundation model writes the answer later.</p></div></section><section class="question" data-answer="A,D"><h3>Question 5</h3><p>A company adds RAG to its customer assistant.</p>
+<p>Which TWO benefits can the company expect? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. New information is available without retraining the model</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. The foundation model becomes smaller</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Hallucinations can no longer occur</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Answers can refer to their source documents</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. The prompts contain fewer input tokens</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>RAG reads the current documents at the time of the question, and it knows which passages it used, so it can cite them. The model stays the same size. Hallucinations become less likely, but they still occur. The added passages make prompts longer, not shorter.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain3.html">Exam guide: domain 3</a></li><li><a href="https://aws.amazon.com/what-is/retrieval-augmented-generation/">What is RAG?</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html">Amazon Bedrock Knowledge Bases</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-how-it-works.html">How knowledge bases work</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-how-data.html">Data sources and vector stores</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html">Managed knowledge bases</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-chunking.html">Chunking</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html">GraphRAG with Neptune Analytics</a></li><li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/choosing-an-aws-vector-database-for-rag-use-cases/vector-db-options.html">Vector database options</a></li><li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html">Vector search in OpenSearch Service</a></li><li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.VectorDB.html">Aurora PostgreSQL as a knowledge base</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>RAG looks up the current policy for each question, adds it to the prompt and can cite it, all without training. Pre-training and fine-tuning are both training, and the model can&#x27;t name the document that a fact came from. A higher temperature only makes answers more varied.</p></div><div class="key"><h3>Question 2: B</h3><p>Knowledge Bases connects to the bucket and handles splitting, embedding, storing and searching. Guardrails filters unwanted content. Model Evaluation compares the quality of models. Prompt Management stores and versions prompts. None of these three searches documents.</p></div><div class="key"><h3>Question 3: A</h3><p>Neptune is a graph service, and Neptune Analytics combines vector search with following relationships. RDS for PostgreSQL can store vectors, but it is a relational database and isn&#x27;t built for following connections. S3 Glacier Deep Archive keeps rarely used files and has no vector search. Polly turns text into speech.</p></div><div class="key"><h3>Question 4: C</h3><p>The question must become a vector before it can be compared with the stored vectors. RAG doesn&#x27;t train the model. The documents are embedded again only when they change. The vector store returns matching passages, and the foundation model writes the answer later.</p></div><div class="key"><h3>Question 5: A, D</h3><p>RAG reads the current documents at the time of the question, and it knows which passages it used, so it can cite them. The model stays the same size. Hallucinations become less likely, but they still occur. The added passages make prompts longer, not shorter.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

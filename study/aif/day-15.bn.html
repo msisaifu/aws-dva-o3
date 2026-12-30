@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 15: Foundation model বাছাই ও inference parameter</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-15">
+<header><a href="../index.html#aif">সব পাঠ</a><a href="day-15.bn.pdf">PDF</a><a href="../labs/aif-prompts.bn.html">হাতে-কলমে ল্যাব</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-15.html" lang="en" data-lang="en">English</a><a href="day-15.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>দিন 15: Foundation model বাছাই ও inference parameter</h1>
+<p><strong>Domain:</strong> Applications of Foundation Models (28%)</p>
+<p>আজ সবচেয়ে বড় domain শুরু হচ্ছে। <strong>Foundation model</strong> (FM) হলো একটি বড় model, যা আগে থেকেই নানা ধরনের বিপুল ডেটায় train করা, আর অনেক রকম কাজ পারে। Amazon Bedrock-এ অনেক company-র model আছে। তাই প্রতিটি project-এ দুটি প্রশ্ন আসে: কোন model, আর কোন setting?</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Name the criteria for choosing a foundation model, and the question behind each"><span>Foundation model বাছাইয়ের মানদণ্ডগুলো বলা, আর প্রতিটির পেছনের প্রশ্নটি জানা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose the smallest model that is good enough"><span>কাজ চলে এমন সবচেয়ে ছোট model বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain when prompt caching saves money and time"><span>Prompt caching কখন টাকা ও সময় বাঁচায় তা ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain temperature, top P, top K, maximum length and stop sequences"><span>Temperature, top P, top K, maximum length ও stop sequence ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose settings for a factual task and for a creative task"><span>তথ্যভিত্তিক কাজ ও সৃজনশীল কাজের জন্য setting বেছে নেওয়া</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>বাছাইয়ের মানদণ্ড</h3>
+<p>চাকরিতে লোক নেওয়ার কথা ভাবুন। চিঠি বাছাইয়ের জন্য কেউ professor নেয় না, আবার চিঠি বাছাইয়ের কর্মীকে সেতুর নকশা করতেও বলে না। Model বাছাইও একই রকম: আগে কাজটি দেখুন।</p>
+<div class="scroll"><table><thead><tr><th>মানদণ্ড</th><th>যে প্রশ্ন করবেন</th><th>উদাহরণ</th></tr></thead><tbody><tr><td><strong>Modality</strong></td><td>কোন ধরনের ডেটা ঢুকবে ও বের হবে: text, image, audio, video?</td><td>ছবি নিয়ে প্রশ্ন করতে হলে image নেয় এমন model লাগে</td></tr><tr><td><strong>Cost</strong></td><td>আপনার পরিমাণে input ও output token-এর খরচ কত?</td><td>লাখ লাখ ছোট message: ছোট, সস্তা model</td></tr><tr><td><strong>Latency</strong></td><td>User উত্তরের জন্য কতক্ষণ অপেক্ষা করতে পারে?</td><td>Live chat-এ দ্রুত model লাগে</td></tr><tr><td><strong>Multilingual support</strong></td><td>আপনার user-দের ভাষায় এটি ভালো কাজ করে?</td><td>শুধু ইংরেজিতে নয়, বাংলাতেও পরীক্ষা করুন</td></tr><tr><td><strong>Model size ও complexity</strong></td><td>যুক্তি কতটা কঠিন?</td><td>Email বাছাই সহজ, চুক্তি তুলনা করা কঠিন</td></tr><tr><td><strong>Customisation</strong></td><td>দরকার হলে এই model কি fine-tune করা যায়?</td><td>শুধু কিছু model-এ এটি করা যায়</td></tr><tr><td><strong>Input ও output length</strong></td><td>সবচেয়ে লম্বা document কি আঁটে, আর উত্তর কি যথেষ্ট লম্বা হয়?</td><td>300 পৃষ্ঠার report-এ বড় context window লাগে</td></tr><tr><td><strong>Prompt caching</strong></td><td>অনেক request-এ কি একই লম্বা লেখা থাকে, আর model কি caching support করে?</td><td>একটি manual নিয়ে অনেক প্রশ্ন</td></tr></tbody></table></div>
+<ul><li><strong>Context window</strong> হলো একটি model একবারে সর্বোচ্চ যতটা লেখা নিয়ে কাজ করতে পারে, token-এ মাপা। <strong>Maximum output</strong> আলাদা একটি সীমা, সাধারণত আরও ছোট।</li><li><strong>বড় model</strong> সাধারণত ভালো যুক্তি দেয়, তবে সাধারণত খরচ বেশি আর উত্তরও আসে ধীরে।</li><li>কিছু মানদণ্ড <strong>অবশ্যই পূরণ করতে হয়</strong>। কাজে image লাগলে শুধু-text model বাদ, যত সস্তাই হোক। আগে এগুলো দেখুন, তারপর বাকিগুলো তুলনা করুন।</li></ul>
+<p>Amazon Bedrock-এর documentation-এ প্রতিটি model-এর একটি <strong>model card</strong> আছে। সেখানে modality, context window, maximum output, Region ও কোন feature চলে তা লেখা থাকে।</p>
+<h3>কীভাবে বাছাই করবেন</h3>
+<div class="flow"><div class="flow-row"><div><strong>কাজটি</strong> আর ন্যূনতম কতটা মান দরকার তা লিখুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>যে model কোনো <strong>অবশ্য-প্রয়োজন</strong> পূরণ করে না তা বাদ দিন: modality, ভাষা, length, Region</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>নিজের উদাহরণ দিয়ে আগে একটি <strong>ছোট</strong> model পরীক্ষা করুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>যথেষ্ট ভালো: এটিই ব্যবহার করুন</div><div>যথেষ্ট ভালো নয়: পরের বড় model দেখুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>নতুন model এলে বা প্রয়োজন বদলালে আবার যাচাই করুন</div></div></div>
+<p>AWS এই ক্রমটিই পরামর্শ দেয়: সবচেয়ে ছোট model দিয়ে শুরু করুন, মান যথেষ্ট না হলে তবেই ওপরে যান। প্রকাশ্য ranking বলে একটি model সাধারণভাবে কেমন। আপনার নিজের উদাহরণ বলে এটি আপনার কাজ কেমন করে। দিন 21-এ evaluation আছে।</p>
+<p>একটি application দুটি model-ও ব্যবহার করতে পারে: সহজ request-এর জন্য ছোটটি, কঠিনের জন্য বড়টি। Amazon Bedrock-এর <strong>Intelligent prompt routing</strong> একই পরিবারের model-গুলোর মধ্যে এই কাজ করে।</p>
+<h3>Prompt caching</h3>
+<p>ধরুন 500 জন কর্মী একই লম্বা manual নিয়ে প্রশ্ন করছেন। Caching ছাড়া model পুরো manual 500 বার process করে। <strong>Prompt caching</strong> থাকলে Bedrock prompt-এর process করা শুরুর অংশটি অল্প সময় রেখে দেয় এবং আবার ব্যবহার করে।</p>
+<ul><li>এতে <strong>latency</strong> ও <strong>input token-এর খরচ</strong> কমে। Output সস্তা হয় না।</li><li>এটি বারবার আসা <strong>শুরুর অংশে</strong> কাজ করে। স্থির লেখা আগে দিন (নির্দেশ, manual), বদলানো প্রশ্নটি শেষে।</li><li>Cache-এর মেয়াদ আছে। অনেক model-এ 5 মিনিট ব্যবহার না হলে এটি মুছে যায়, আর প্রতিবার ব্যবহারে সময় নতুন করে শুরু হয়।</li><li>Cache-এ লেখার খরচ সাধারণ input-এর চেয়ে বেশি হতে পারে। তাই একই লেখা বারবার এলে লাভ হয়, প্রতিটি prompt আলাদা হলে নয়।</li><li>শুধু কিছু model এটি support করে, আর পুনরায় ব্যবহার হবেই এমন নিশ্চয়তা নেই।</li></ul>
+<p>Caching তৈরি উত্তর জমা রাখে না। Model প্রতিবার নতুন উত্তরই লেখে।</p>
+<h3>Inference parameter</h3>
+<p><strong>Inference</strong> মানে train করা model ব্যবহার করা। <strong>Inference parameter</strong> হলো একটি setting, যা আপনি request-এর সঙ্গে পাঠান। এটি শুধু এই একটি উত্তর বদলায়। এটি model-কে train করে না, বদলায়ও না।</p>
+<p>Model একবারে একটি token লেখে। প্রতিটি token-এর জন্য তার কাছে সম্ভাব্য শব্দের একটি তালিকা থাকে, সঙ্গে প্রতিটির সম্ভাবনা। উদাহরণটি আপনি দিন 8-এ দেখেছেন। এই বাক্যটি নিন: &quot;I hear the hoof beats of…&quot;:</p>
+<div class="scroll"><table><thead><tr><th>সম্ভাব্য শব্দ</th><th>সম্ভাবনা</th></tr></thead><tbody><tr><td>horses</td><td>70%</td></tr><tr><td>zebras</td><td>20%</td></tr><tr><td>unicorns</td><td>10%</td></tr></tbody></table></div>
+<p>নিচের প্রথম তিনটি parameter ঠিক করে model এই তালিকা থেকে কীভাবে বাছবে। শেষ দুটি ঠিক করে কখন থামবে।</p>
+<div class="scroll"><table><thead><tr><th>Parameter</th><th>কী করে</th><th>কম মান</th><th>বেশি মান</th></tr></thead><tbody><tr><td><strong>Temperature</strong></td><td>কম সম্ভাবনার token-এর সুযোগ কমায় বা বাড়ায়</td><td>স্থির, প্রায় একই উত্তর: প্রায় সবসময় &quot;horses&quot;</td><td>বৈচিত্র্যময়, সৃজনশীল: &quot;unicorns&quot;-ও সত্যিকারের সুযোগ পায়</td></tr><tr><td><strong>Top K</strong></td><td>শুধু সবচেয়ে সম্ভাব্য K-টি শব্দ রাখে</td><td>K = 2 হলে থাকে &quot;horses&quot; ও &quot;zebras&quot;</td><td>আরও বেশি শব্দ থাকে</td></tr><tr><td><strong>Top P</strong></td><td>সবচেয়ে সম্ভাব্য শব্দগুলো রাখে, যেগুলো মিলে P-তে পৌঁছায়</td><td>P = 0.7 হলে থাকে শুধু &quot;horses&quot;</td><td>P = 0.9 হলে থাকে &quot;horses&quot; ও &quot;zebras&quot;</td></tr><tr><td><strong>Maximum output length</strong></td><td>উত্তরের token সীমিত করে</td><td>ছোট ও সস্তা, তবে উত্তর কেটে যেতে পারে</td><td>লম্বা উত্তরের জায়গা থাকে</td></tr><tr><td><strong>Stop sequences</strong></td><td>Model নির্দিষ্ট একটি লেখা লিখলে উত্তর শেষ করে</td><td>—</td><td>—</td></tr></tbody></table></div>
+<ul><li>Top K গোনে <strong>কয়টি শব্দ</strong>। Top P যোগ করে <strong>সম্ভাবনা</strong>।</li><li>Maximum length একটি <strong>সীমা, লক্ষ্য নয়</strong>। Model এটি মাথায় রেখে লেখে না, তাই উত্তর বাক্যের মাঝখানে শেষ হতে পারে। ছোট উত্তর চাইলে সেটিও বলুন: &quot;Answer in two sentences.&quot;</li><li>Output token-এর দাম সাধারণত input token-এর চেয়ে বেশি, তাই length-এর সীমা আপনার বাজেট রক্ষা করে।</li><li>নির্দিষ্ট format-এ stop sequence কাজে লাগে। যেমন <code>END</code> বা পরের <code>Question:</code>-এ থামা।</li></ul>
+<h3>কোন কাজে কোন setting</h3>
+<div class="scroll"><table><thead><tr><th>কাজ</th><th>Temperature ও top P</th><th>Length</th></tr></thead><tbody><tr><td>ডেটা বের করা, classify করা, document থেকে উত্তর দেওয়া</td><td>কম</td><td>ছোট</td></tr><tr><td>বিজ্ঞাপনের আইডিয়া, গল্প, নাম লেখা</td><td>বেশি</td><td>যতটা দরকার</td></tr><tr><td>Report-এর সারাংশ করা</td><td>কম</td><td>মাঝারি, আর কত লম্বা হবে তা prompt-এ বলুন</td></tr></tbody></table></div>
+<p>কম temperature উত্তরকে বেশি <strong>একরকম</strong> করে, বেশি <strong>সত্য</strong> করে না। Model ভুল কিছু শিখে থাকলে শান্তভাবে সেটিই বারবার বলে। আপনার নিজের ডেটা নিয়ে সত্য উত্তর চাইলে model-কে সেই ডেটা দিন। দিন 16-এ এটি আছে।</p>
+<p>Temperature বা top P-র একটি বদলান, দুটি একসঙ্গে নয়। নইলে কোনটির প্রভাব পড়ল তা বোঝা যাবে না।</p>
+<blockquote>সব model সব parameter নেয় না। সাম্প্রতিক কিছু model-এর ক্ষেত্রে Bedrock documentation বলে temperature ও top P default-এ রাখতে, আর top K সেখানে চলে না। পরীক্ষার জন্য table-এর প্রভাবগুলো শিখুন। বাস্তব project-এ model card পড়ুন।</blockquote></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Consistent&quot;, &quot;repeatable&quot;, &quot;less random&quot;</td><td>Temperature কমান</td></tr><tr><td>&quot;More creative&quot;, &quot;more varied ideas&quot;</td><td>Temperature বা top P বাড়ান</td></tr><tr><td>&quot;Answers are cut off&quot;</td><td>Maximum output length বাড়ান</td></tr><tr><td>&quot;Answers are too long and too expensive&quot;</td><td>Output length সীমিত করুন, আর ছোট উত্তর চান</td></tr><tr><td>&quot;Consider only the 10 most likely tokens&quot;</td><td>Top K</td></tr><tr><td>&quot;Stop when the model writes a certain word&quot;</td><td>Stop sequence</td></tr><tr><td>&quot;The same long document in every request&quot;</td><td>Prompt caching</td></tr><tr><td>&quot;Images and text in one request&quot;</td><td>Multi-modal model</td></tr><tr><td>&quot;Simple task, high volume, lowest cost&quot;</td><td>ছোট model</td></tr><tr><td>&quot;Doesn&#x27;t fit into the prompt&quot;</td><td>আরও বড় context window</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: সবচেয়ে বড় model-ই সেরা পছন্দ।</strong> সেরা model হলো প্রয়োজন মেটায় এমন সবচেয়ে ছোটটি।</li><li><strong>ফাঁদ: temperature 0 দিলে hallucination বন্ধ হয়।</strong> এটি এলোমেলো ভাব কমায়, ভুল কমায় না।</li><li><strong>ফাঁদ: inference parameter model-কে train করে।</strong> এগুলো শুধু বর্তমান request-এ প্রভাব ফেলে।</li><li><strong>ফাঁদ: maximum length input নিয়ন্ত্রণ করে।</strong> এটি উত্তর সীমিত করে। কতটা ঢুকবে তা সীমিত করে context window।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p><code>aif-prompts</code> lab ব্যবহার করুন। Level 2 করুন, <strong>inference parameter</strong> নিয়ে। Level 3 ও 4 আসবে দিন 18-এ, আর Level 5 ও 6 দিন 19-এ।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Before you start, write down what you expect to happen at a low and at a high temperature."><span>শুরু করার আগে লিখুন, কম ও বেশি temperature-এ কী হবে বলে মনে করেন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Do Level 2 in one language: Python or Node.js."><span>Level 2 একটি ভাষায় করুন: Python বা Node.js।</span></label></li><li class="task"><label><input type="checkbox" data-key="Change one parameter at a time, and repeat the same prompt several times. Look at how much the answers differ, not only at whether they are good."><span>একবারে একটি parameter বদলান, আর একই prompt কয়েকবার চালান। উত্তর ভালো কি না শুধু তা নয়, উত্তরগুলো কতটা আলাদা তা দেখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Set a very small output limit. Look for the answer that ends too early, and for the stop reason in the response."><span>খুব ছোট output limit দিন। আগেভাগে শেষ হওয়া উত্তর আর response-এর stop reason খুঁজুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add a stop sequence, and check where the answer ends."><span>একটি stop sequence যোগ করুন, আর উত্তর কোথায় শেষ হয় দেখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Compare the results with your expectation. If you use a simulator, the texts are made up, so look at the request and the response fields instead."><span>ফলাফল আপনার ধারণার সঙ্গে মিলিয়ে দেখুন। Simulator ব্যবহার করলে লেখাগুলো বানানো, তাই request ও response-এর field দেখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="On paper, choose a model type and settings for these three tasks, and then compare with the model answer."><span>কাগজে এই তিনটি কাজের জন্য model-এর ধরন ও setting বেছে নিন, তারপর নমুনা উত্তরের সঙ্গে মেলান।</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th>কাজ</th><th>নমুনা উত্তর</th></tr></thead><tbody><tr><td>মাসে 20 লাখ support email পাঁচটি দলে ভাগ করা</td><td>ছোট text model, কম temperature, খুব ছোট output</td></tr><tr><td>নতুন café-র জন্য 20টি নাম প্রস্তাব করা</td><td>ছোট বা মাঝারি text model, বেশি temperature</td></tr><tr><td>ক্ষতিগ্রস্ত parcel-এর ছবি নিয়ে প্রশ্নের উত্তর দেওয়া</td><td>Image input নেয় এমন multi-modal model, কম temperature</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox" data-key="Do the clean-up at the end of the lab."><span>Lab-এর শেষের clean-up করুন।</span></label></li></ul></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">কম temperature কী করে?</span><span class="back">Model সবচেয়ে সম্ভাব্য token বেছে নেয়, তাই উত্তর বেশি একরকম হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Top K ও top P-র পার্থক্য কী?</span><span class="back">Top K নির্দিষ্ট সংখ্যক শব্দ রাখে। Top P সেই শব্দগুলো রাখে, যেগুলো মিলে সম্ভাবনার একটি অংশে পৌঁছায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">উত্তর maximum output length-এ পৌঁছালে কী হয়?</span><span class="back">উত্তর কেটে যায়, এমনকি বাক্যের মাঝখানেও।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Stop sequence কী?</span><span class="back">একটি লেখা, model যেটি লিখলেই উত্তর শেষ হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Inference parameter কি model বদলায়?</span><span class="back">না। শুধু বর্তমান request-এ প্রভাব ফেলে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Prompt caching কী কমায়?</span><span class="back">Latency আর বারবার আসা input token-এর খরচ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Prompt caching-এর জন্য স্থির লেখা কোথায় থাকে?</span><span class="back">Prompt-এর শুরুতে, আর বদলানো অংশ শেষে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Context window কী?</span><span class="back">Model একবারে সর্বোচ্চ যতটা লেখা নিয়ে কাজ করতে পারে, token-এ মাপা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন আকারের model আগে পরীক্ষা করবেন?</span><span class="back">প্রয়োজন মেটাতে পারে এমন সবচেয়ে ছোটটি।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Modality মানে কী?</span><span class="back">Model যে ধরনের ডেটা নেয় বা দেয়, যেমন text, image, audio বা video।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Temperature 0 কি hallucination ঠেকায়?</span><span class="back">না। উত্তর বেশি একরকম হয়, বেশি সঠিক হয় না।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি insurance company চিঠি থেকে claim number ও তারিখ বের করতে একটি foundation model ব্যবহার করে। একই চিঠিতে কখনো কখনো ভিন্ন ভাষায় লেখা ফলাফল আসে। Company চায় ফলাফল যতটা সম্ভব একরকম হোক।</p>
+<p>Company-র কোন পরিবর্তনটি করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Top K-র মান বাড়ানো</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Maximum output length বাড়ানো</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Temperature কমানো</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Prompt caching চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>কম temperature-এ model সবচেয়ে সম্ভাব্য token বেছে নেয়, তাই বারবার request করলেও ফলাফল কাছাকাছি থাকে। Top K বাড়ালে আরও কম সম্ভাব্য token ঢোকে, ফলে বৈচিত্র্য বাড়ে। বড় output limit শুধু লম্বা উত্তরের জায়গা দেয়। Prompt caching সময় ও input-এর খরচ বাঁচায়, কিন্তু model প্রতিটি উত্তর নতুন করেই লেখে।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি foundation model একটি training company-র জন্য quiz-এর প্রশ্ন লেখে। প্রতিটি প্রশ্নের পরে এটি <code>END</code> লেখে, তারপর এমন কিছু নোট যোগ করে যা কারও দরকার নেই। Application-এর শুধু <code>END</code>-এর আগের লেখাটুকু পাওয়া উচিত।</p>
+<p>Company-র কোন setting বদলানো উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Stop sequence হিসেবে <code>END</code> যোগ করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Temperature বাড়ানো</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Top K-এর মান কমানো</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Maximum output length বাড়ানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Model নির্দিষ্ট লেখাটি লিখলেই stop sequence উত্তর শেষ করে দেয়। বেশি temperature লেখায় বৈচিত্র্য আনে। কম top K-তে প্রতিটি token-এর জন্য কম সম্ভাব্য শব্দ থাকে, কিন্তু নির্দিষ্ট শব্দে উত্তর শেষ হয় না। Maximum length বাড়ালে নোট লেখার জায়গা আরও বাড়ে।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>Amazon Bedrock-এ একটি assistant 200 পৃষ্ঠার একটি safety manual নিয়ে প্রশ্নের উত্তর দেয়। প্রতিটি প্রশ্নের সঙ্গে পুরো manual পাঠানো হয়, আর ঘণ্টায় শত শত প্রশ্ন আসে। Company model বা prompt-এর বিষয়বস্তু না বদলে input-এর খরচ ও অপেক্ষার সময় কমাতে চায়।</p>
+<p>Company-র কী ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. বেশি temperature</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. একটি stop sequence</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Top P-র কম মান</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Prompt caching</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>প্রতিটি request একই লম্বা লেখা দিয়ে শুরু হয়, তাই তার process করা রূপ আবার ব্যবহার করা যায়। এতে latency ও input token-এর খরচ কমে। Temperature ও top P পরের token বাছাই বদলায়, কতটা input process হয় তা নয়। Stop sequence output ছোট করতে পারে, কিন্তু manual প্রতিবার পুরোটাই process হতো।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি travel company ভ্রমণের বর্ণনা লিখতে একটি foundation model ব্যবহার করে। অনেক বর্ণনা বাক্যের মাঝখানে শেষ হয়ে যায়। লেখার ধরন ও তথ্য ঠিক আছে।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) কারণ কোনটি?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Temperature খুব কম</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Maximum output length খুব ছোট</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Model image support করে না</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Top K-র মান খুব বেশি</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>উত্তর output token-এর সর্বোচ্চ সংখ্যায় পৌঁছালে লেখা সঙ্গে সঙ্গে থেমে যায়, এমনকি বাক্যের ভেতরেও। Temperature ও top K কোন শব্দ আসবে তাতে প্রভাব ফেলে, লেখা কোথায় কাটবে তাতে নয়। শুধু text-এর কাজে image support-এর কোনো ভূমিকা নেই।</p></div></section><section class="question" data-answer="B,D"><h3>প্রশ্ন 5</h3><p>একটি company জাপান, ব্রাজিল ও জার্মানির customer-দের জন্য live chat চালু করতে চায়। Customer-রা নিজের ভাষায় ছোট text প্রশ্ন লেখেন, আর দুই সেকেন্ডের মধ্যে উত্তর আশা করেন।</p>
+<p>Model বাছাইয়ের জন্য কোন দুটি মানদণ্ড সবচেয়ে গুরুত্বপূর্ণ (MOST)? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Video output-এর support</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Multilingual support</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. খুব লম্বা document-এর support</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. কম latency</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Image style-এর সংখ্যা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Customer-রা তিনটি ভাষায় লেখেন এবং দ্রুত উত্তর চান, তাই ভাষার support ও latency-ই আসল। Text chat-এ video output ও image style-এর কোনো ভূমিকা নেই। প্রশ্নগুলো ছোট, তাই খুব লম্বা document-এর support বাড়তি কিছু দেয় না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain3.html">Exam guide: domain 3</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-parameters.html">Inference parameters</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InferenceConfiguration.html">InferenceConfiguration</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">Prompt caching</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html">Models at a glance</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html">Model card with limited sampling parameters</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/custom-model-supported.html">Supported models for fine-tuning</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-routing.html">Intelligent prompt routing</a></li><li><a href="https://docs.aws.amazon.com/wellarchitected/latest/generative-ai-lens/gencost01-bp01.html">Generative AI Lens: right-size the model</a></li><li><a href="https://aws.amazon.com/bedrock/pricing/">Amazon Bedrock pricing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>কম temperature-এ model সবচেয়ে সম্ভাব্য token বেছে নেয়, তাই বারবার request করলেও ফলাফল কাছাকাছি থাকে। Top K বাড়ালে আরও কম সম্ভাব্য token ঢোকে, ফলে বৈচিত্র্য বাড়ে। বড় output limit শুধু লম্বা উত্তরের জায়গা দেয়। Prompt caching সময় ও input-এর খরচ বাঁচায়, কিন্তু model প্রতিটি উত্তর নতুন করেই লেখে।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Model নির্দিষ্ট লেখাটি লিখলেই stop sequence উত্তর শেষ করে দেয়। বেশি temperature লেখায় বৈচিত্র্য আনে। কম top K-তে প্রতিটি token-এর জন্য কম সম্ভাব্য শব্দ থাকে, কিন্তু নির্দিষ্ট শব্দে উত্তর শেষ হয় না। Maximum length বাড়ালে নোট লেখার জায়গা আরও বাড়ে।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>প্রতিটি request একই লম্বা লেখা দিয়ে শুরু হয়, তাই তার process করা রূপ আবার ব্যবহার করা যায়। এতে latency ও input token-এর খরচ কমে। Temperature ও top P পরের token বাছাই বদলায়, কতটা input process হয় তা নয়। Stop sequence output ছোট করতে পারে, কিন্তু manual প্রতিবার পুরোটাই process হতো।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>উত্তর output token-এর সর্বোচ্চ সংখ্যায় পৌঁছালে লেখা সঙ্গে সঙ্গে থেমে যায়, এমনকি বাক্যের ভেতরেও। Temperature ও top K কোন শব্দ আসবে তাতে প্রভাব ফেলে, লেখা কোথায় কাটবে তাতে নয়। শুধু text-এর কাজে image support-এর কোনো ভূমিকা নেই।</p></div><div class="key"><h3>প্রশ্ন 5: B, D</h3><p>Customer-রা তিনটি ভাষায় লেখেন এবং দ্রুত উত্তর চান, তাই ভাষার support ও latency-ই আসল। Text chat-এ video output ও image style-এর কোনো ভূমিকা নেই। প্রশ্নগুলো ছোট, তাই খুব লম্বা document-এর support বাড়তি কিছু দেয় না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # How to create study material
 
-Shared instructions for the `/manus` and `/gemini` skills. Run commands from the project root.
+Shared instructions for the `/manus`, `/gemini` and `/aif` skills. Run commands from the project root.
 
 ## Steps
 
@@ -23,6 +23,18 @@ For several days, finish and build one lesson before starting the next, so that 
 - Use Australian English, but keep AWS product names and exam domain names as AWS spells them.
 
 **Review, mini-project and exam days** (such as Manus days 7, 14, 21 and 27–30) need a different shape: a project brief or checklist, a recall sheet for that week, and flashcards. Point to `/mock-exam` for the full practice tests instead of writing one here.
+
+## AI Practitioner lessons
+
+Lessons in `study/aif/` prepare for AIF-C01, a foundational exam for people who use AI but don't have to build it. The rules above apply, with these differences:
+
+- **Level.** Explain what something is, what it is for, and when to choose it, in plain words with an everyday example. Explain each AI term the first time. No formulas beyond the simple metrics, no model code, and nothing from the exam's out-of-scope list except to say what it is.
+- **Length.** 900 to 1,600 words, plus questions. The reader has 60 to 90 minutes a day.
+- **Domains.** The first line is `**Domain:** Fundamentals of GenAI (24%)` or another AIF-C01 domain, and each question uses one of these names exactly: `Fundamentals of AI and ML`, `Fundamentals of GenAI`, `Applications of Foundation Models`, `Guidelines for Responsible AI`, `Security, Compliance, and Governance for AI Solutions`.
+- **Exercise.** On days without a CLI lab, `## Hands-on lab` holds a paper exercise with a model answer. On lab days it names the lab and its levels, and says what to look for. Don't copy the lab's commands.
+- **Names and status.** AI services change quickly. Check in the AWS documentation that each service or feature still exists, is open to new customers and has this name. Say so when a feature is closed to new customers, but still teach it if the exam guide names it.
+- **Review days** (14, 22, 29 and 30) have a recall sheet, comparison tables, flashcards and 5 mixed questions. There is no mock exam for this exam yet, so don't point to one: use the official AWS practice question set.
+- Questions are short scenarios at foundational level: "Which AWS service meets this requirement?"
 
 ## Lesson format
 

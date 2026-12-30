@@ -17,6 +17,14 @@ DOMAINS = {
     "Testing and Deployment",
     "Troubleshooting and Optimization",
 }
+# The domains of AWS Certified AI Practitioner (AIF-C01), used by the lessons in study/aif.
+AIF_DOMAINS = {
+    "Fundamentals of AI and ML",
+    "Fundamentals of GenAI",
+    "Applications of Foundation Models",
+    "Guidelines for Responsible AI",
+    "Security, Compliance, and Governance for AI Solutions",
+}
 COUNTS = {"TWO": 2, "THREE": 3}
 DAY_QUESTIONS = 30
 
@@ -38,7 +46,7 @@ def parse_question(number, block):
     domain = field("Domain", body)
     letters = [letter for letter, _ in options]
 
-    if domain not in DOMAINS:
+    if domain not in DOMAINS | AIF_DOMAINS:
         errors.append(f"unknown domain '{domain}'")
     if not stem:
         errors.append("missing question text")

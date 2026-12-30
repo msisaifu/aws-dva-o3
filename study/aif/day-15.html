@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 15: Choosing a foundation model and inference parameters</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-15">
+<header><a href="../index.html#aif">All lessons</a><a href="day-15.pdf">PDF</a><a href="../labs/aif-prompts.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-15.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-15.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 15: Choosing a foundation model and inference parameters</h1>
+<p><strong>Domain:</strong> Applications of Foundation Models (28%)</p>
+<p>Today starts the largest domain. A <strong>foundation model</strong> (FM) is a large model, already trained on broad data, that can do many tasks. Amazon Bedrock offers models from many companies, so two questions come up in every project: which model, and with which settings?</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Name the criteria for choosing a foundation model, and the question behind each</span></label></li><li class="task"><label><input type="checkbox"><span>Choose the smallest model that is good enough</span></label></li><li class="task"><label><input type="checkbox"><span>Explain when prompt caching saves money and time</span></label></li><li class="task"><label><input type="checkbox"><span>Explain temperature, top P, top K, maximum length and stop sequences</span></label></li><li class="task"><label><input type="checkbox"><span>Choose settings for a factual task and for a creative task</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Selection criteria</h3>
+<p>Think of hiring for a job. You don&#x27;t hire a professor to sort the post, and you don&#x27;t ask the mail clerk to design a bridge. A model is chosen in the same way: start from the job.</p>
+<div class="scroll"><table><thead><tr><th>Criterion</th><th>Question to ask</th><th>Example</th></tr></thead><tbody><tr><td><strong>Modality</strong></td><td>Which kinds of data go in and come out: text, image, audio, video?</td><td>Questions about photos need a model that accepts images</td></tr><tr><td><strong>Cost</strong></td><td>What do the input and output tokens cost at your volume?</td><td>Millions of short messages: a small, cheap model</td></tr><tr><td><strong>Latency</strong></td><td>How long may a user wait for the answer?</td><td>Live chat needs a fast model</td></tr><tr><td><strong>Multilingual support</strong></td><td>Does it work well in your users&#x27; languages?</td><td>Test it in Bangla, not only in English</td></tr><tr><td><strong>Model size and complexity</strong></td><td>How difficult is the reasoning?</td><td>Sorting emails is easy, comparing contracts is hard</td></tr><tr><td><strong>Customisation</strong></td><td>Can this model be fine-tuned, if you need that?</td><td>Only some models support it</td></tr><tr><td><strong>Input and output length</strong></td><td>Does the longest document fit, and is the answer long enough?</td><td>A 300-page report needs a large context window</td></tr><tr><td><strong>Prompt caching</strong></td><td>Do many requests repeat the same long text, and does the model support caching?</td><td>Many questions about one manual</td></tr></tbody></table></div>
+<ul><li>The <strong>context window</strong> is the most text, in tokens, that a model can work with at once. The <strong>maximum output</strong> is a separate, usually smaller limit.</li><li><strong>Larger models</strong> usually reason better, but they usually cost more and answer more slowly.</li><li>Some criteria are <strong>hard requirements</strong>. If the task needs images, a text-only model is out, however cheap it is. Check these first, then compare the rest.</li></ul>
+<p>In Amazon Bedrock, each model has a <strong>model card</strong> in the documentation. It lists the modalities, context window, maximum output, Regions and supported features.</p>
+<h3>How to choose</h3>
+<div class="flow"><div class="flow-row"><div>Write down the <strong>task</strong> and the minimum quality that you need</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Remove models that miss a <strong>hard requirement</strong>: modality, language, length, Region</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Test a <strong>small</strong> model first, with your own examples</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Good enough: use it</div><div>Not good enough: try the next larger model</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Check again when new models appear or your needs change</div></div></div>
+<p>AWS recommends this order: start with the smallest model, and move up only when the quality isn&#x27;t sufficient. A public ranking tells you how a model does in general. Your own examples tell you how it does your job. Day 21 covers evaluation.</p>
+<p>One application can also use two models: a small one for easy requests and a large one for hard ones. <strong>Intelligent prompt routing</strong> in Amazon Bedrock does this between models of the same family.</p>
+<h3>Prompt caching</h3>
+<p>Imagine that 500 employees ask questions about the same long manual. Without caching, the model processes the whole manual 500 times. With <strong>prompt caching</strong>, Bedrock keeps the processed beginning of the prompt for a short time and reuses it.</p>
+<ul><li>It lowers <strong>latency</strong> and the <strong>cost of input tokens</strong>. It doesn&#x27;t make the output cheaper.</li><li>It works on a repeated <strong>beginning</strong>. Put the fixed text first (instructions, manual) and the changing question last.</li><li>The cache expires. For many models, this happens after 5 minutes without use, and each use restarts the clock.</li><li>Writing to the cache can cost more than normal input. So it pays off when the same text comes back often, not when every prompt is different.</li><li>Only some models support it, and a reuse isn&#x27;t guaranteed.</li></ul>
+<p>Caching doesn&#x27;t store finished answers. The model still writes a new answer each time.</p>
+<h3>Inference parameters</h3>
+<p><strong>Inference</strong> means using a trained model. An <strong>inference parameter</strong> is a setting that you send with a request. It changes this one answer. It doesn&#x27;t train or change the model.</p>
+<p>A model writes one token at a time. For each token, it has a list of candidates with probabilities. You saw this example on Day 8. Take the sentence &quot;I hear the hoof beats of…&quot;:</p>
+<div class="scroll"><table><thead><tr><th>Candidate</th><th>Probability</th></tr></thead><tbody><tr><td>horses</td><td>70%</td></tr><tr><td>zebras</td><td>20%</td></tr><tr><td>unicorns</td><td>10%</td></tr></tbody></table></div>
+<p>The first three parameters below decide how it picks from this list. The last two decide when it stops.</p>
+<div class="scroll"><table><thead><tr><th>Parameter</th><th>What it does</th><th>Low value</th><th>High value</th></tr></thead><tbody><tr><td><strong>Temperature</strong></td><td>Makes unlikely tokens less or more likely</td><td>Focused, repeatable: nearly always &quot;horses&quot;</td><td>Varied, creative: &quot;unicorns&quot; gets a real chance</td></tr><tr><td><strong>Top K</strong></td><td>Keeps only the K most likely candidates</td><td>K = 2 leaves &quot;horses&quot; and &quot;zebras&quot;</td><td>More candidates stay</td></tr><tr><td><strong>Top P</strong></td><td>Keeps the most likely candidates that together reach P</td><td>P = 0.7 leaves only &quot;horses&quot;</td><td>P = 0.9 leaves &quot;horses&quot; and &quot;zebras&quot;</td></tr><tr><td><strong>Maximum output length</strong></td><td>Limits the tokens in the answer</td><td>Short and cheap, but it may be cut off</td><td>Room for long answers</td></tr><tr><td><strong>Stop sequences</strong></td><td>Ends the answer when the model writes a certain text</td><td>—</td><td>—</td></tr></tbody></table></div>
+<ul><li>Top K counts <strong>candidates</strong>. Top P adds up <strong>probability</strong>.</li><li>The maximum length is a <strong>limit, not a target</strong>. The model doesn&#x27;t plan for it, so an answer can end in the middle of a sentence. To get a short answer, also ask for one: &quot;Answer in two sentences.&quot;</li><li>Output tokens usually cost more than input tokens, so a length limit protects your budget.</li><li>A stop sequence is useful in a fixed format. For example, stop at <code>END</code> or at the next <code>Question:</code>.</li></ul>
+<h3>Which settings for which task</h3>
+<div class="scroll"><table><thead><tr><th>Task</th><th>Temperature and top P</th><th>Length</th></tr></thead><tbody><tr><td>Extract data, classify, answer from a document</td><td>Low</td><td>Short</td></tr><tr><td>Write advertising ideas, stories, names</td><td>Higher</td><td>As needed</td></tr><tr><td>Summarise a report</td><td>Low</td><td>Medium, and say how long in the prompt</td></tr></tbody></table></div>
+<p>A low temperature makes answers more <strong>consistent</strong>, not more <strong>true</strong>. If the model has learned something wrong, it repeats it calmly. For true answers about your own data, give the model the data. Day 16 covers this.</p>
+<p>Change temperature or top P, not both at once. Otherwise you can&#x27;t tell which one had the effect.</p>
+<blockquote>Not every model accepts every parameter. For some recent models, the Bedrock documentation says to leave temperature and top P at their defaults, and top K isn&#x27;t supported. For the exam, learn the effects in the table. For a real project, read the model card.</blockquote></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Consistent&quot;, &quot;repeatable&quot;, &quot;less random&quot;</td><td>Lower the temperature</td></tr><tr><td>&quot;More creative&quot;, &quot;more varied ideas&quot;</td><td>Raise the temperature or top P</td></tr><tr><td>&quot;Answers are cut off&quot;</td><td>Raise the maximum output length</td></tr><tr><td>&quot;Answers are too long and too expensive&quot;</td><td>Limit the output length, and ask for a short answer</td></tr><tr><td>&quot;Consider only the 10 most likely tokens&quot;</td><td>Top K</td></tr><tr><td>&quot;Stop when the model writes a certain word&quot;</td><td>Stop sequence</td></tr><tr><td>&quot;The same long document in every request&quot;</td><td>Prompt caching</td></tr><tr><td>&quot;Images and text in one request&quot;</td><td>Multi-modal model</td></tr><tr><td>&quot;Simple task, high volume, lowest cost&quot;</td><td>Small model</td></tr><tr><td>&quot;Doesn&#x27;t fit into the prompt&quot;</td><td>Larger context window</td></tr></tbody></table></div>
+<ul><li><strong>Trap: the largest model is the best choice.</strong> The best model is the smallest one that meets the need.</li><li><strong>Trap: temperature 0 stops hallucinations.</strong> It reduces randomness, not mistakes.</li><li><strong>Trap: inference parameters train the model.</strong> They only affect the current request.</li><li><strong>Trap: maximum length controls the input.</strong> It limits the answer. The context window limits what fits in.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Use the lab <code>aif-prompts</code>. Do Level 2, on <strong>inference parameters</strong>. Levels 3 and 4 come on Day 18, and Levels 5 and 6 on Day 19.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Before you start, write down what you expect to happen at a low and at a high temperature.</span></label></li><li class="task"><label><input type="checkbox"><span>Do Level 2 in one language: Python or Node.js.</span></label></li><li class="task"><label><input type="checkbox"><span>Change one parameter at a time, and repeat the same prompt several times. Look at how much the answers differ, not only at whether they are good.</span></label></li><li class="task"><label><input type="checkbox"><span>Set a very small output limit. Look for the answer that ends too early, and for the stop reason in the response.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a stop sequence, and check where the answer ends.</span></label></li><li class="task"><label><input type="checkbox"><span>Compare the results with your expectation. If you use a simulator, the texts are made up, so look at the request and the response fields instead.</span></label></li><li class="task"><label><input type="checkbox"><span>On paper, choose a model type and settings for these three tasks, and then compare with the model answer.</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th>Task</th><th>Model answer</th></tr></thead><tbody><tr><td>Sort 2 million support emails a month into five groups</td><td>Small text model, low temperature, very short output</td></tr><tr><td>Suggest 20 names for a new café</td><td>Small or medium text model, higher temperature</td></tr><tr><td>Answer questions about photos of damaged parcels</td><td>Multi-modal model with image input, low temperature</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>Do the clean-up at the end of the lab.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a low temperature do?</span><span class="back">It makes the model prefer the most likely tokens, so answers are more consistent.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the difference between top K and top P?</span><span class="back">Top K keeps a fixed number of candidates. Top P keeps the candidates that together reach a share of the probability.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What happens when the answer reaches the maximum output length?</span><span class="back">It is cut off, even in the middle of a sentence.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a stop sequence?</span><span class="back">A text that ends the answer when the model writes it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Do inference parameters change the model?</span><span class="back">No. They affect only the current request.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does prompt caching reduce?</span><span class="back">Latency and the cost of repeated input tokens.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where does the fixed text go for prompt caching?</span><span class="back">At the beginning of the prompt, with the changing part at the end.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a context window?</span><span class="back">The most text, in tokens, that a model can work with at once.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which model size should you test first?</span><span class="back">The smallest one that could meet the need.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does modality mean?</span><span class="back">The kind of data that a model takes in or gives back, such as text, image, audio or video.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does temperature 0 prevent hallucinations?</span><span class="back">No. It makes answers more consistent, not more correct.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>An insurance company uses a foundation model to extract the claim number and date from letters. The same letter sometimes gives differently worded results. The company wants results that are as consistent as possible.</p>
+<p>Which change should the company make?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Raise the top K value</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Raise the maximum output length</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Lower the temperature</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Turn on prompt caching</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A lower temperature makes the model prefer the most likely tokens, so repeated requests give more similar results. A higher top K lets in more unlikely tokens and adds variation. A larger output limit only gives room for longer answers. Prompt caching saves time and input cost, but the model still generates each answer anew.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A foundation model writes quiz questions for a training company. After each question it writes <code>END</code>, and then it adds notes that nobody needs. The application should receive only the text before <code>END</code>.</p>
+<p>Which setting should the company change?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Add <code>END</code> as a stop sequence</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Raise the temperature</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Lower the value of top K</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Raise the maximum output length</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A stop sequence ends the answer when the model writes the chosen text. A higher temperature makes the text more varied. A lower top K leaves fewer candidates for each token, but doesn&#x27;t end the answer at a certain word. A higher maximum length leaves even more room for the notes.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>An assistant on Amazon Bedrock answers questions about one 200-page safety manual. The full manual is sent with every question, and hundreds of questions arrive each hour. The company wants to reduce the input cost and the waiting time without changing the model or the content of the prompt.</p>
+<p>What should the company use?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A higher temperature</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A stop sequence</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. A lower top P value</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Prompt caching</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The same long text starts every request, so its processed form can be reused, which lowers latency and the cost of input tokens. Temperature and top P change how the next token is chosen, not how much input is processed. A stop sequence can shorten the output, but the manual would still be processed in full each time.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>A travel company uses a foundation model to write trip descriptions. Many descriptions end in the middle of a sentence. The style and the facts are fine.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. The temperature is too low</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. The maximum output length is too small</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. The model doesn&#x27;t support images</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. The top K value is too high</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>When an answer reaches the maximum number of output tokens, generation stops at once, even inside a sentence. Temperature and top K influence which words are chosen, not where the text is cut. Image support doesn&#x27;t matter for a text-only task.</p></div></section><section class="question" data-answer="B,D"><h3>Question 5</h3><p>A company plans a live chat for customers in Japan, Brazil and Germany. Customers type short text questions in their own language and expect an answer within two seconds.</p>
+<p>Which TWO criteria are the MOST important for choosing the model? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Support for video output</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Multilingual support</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Support for very long documents</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Low latency</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Number of image styles</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The customers write in three languages and expect a quick reply, so language support and latency decide. Video output and image styles don&#x27;t matter in a text chat. The questions are short, so support for very long documents adds nothing.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain3.html">Exam guide: domain 3</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-parameters.html">Inference parameters</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InferenceConfiguration.html">InferenceConfiguration</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">Prompt caching</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html">Models at a glance</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html">Model card with limited sampling parameters</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/custom-model-supported.html">Supported models for fine-tuning</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-routing.html">Intelligent prompt routing</a></li><li><a href="https://docs.aws.amazon.com/wellarchitected/latest/generative-ai-lens/gencost01-bp01.html">Generative AI Lens: right-size the model</a></li><li><a href="https://aws.amazon.com/bedrock/pricing/">Amazon Bedrock pricing</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>A lower temperature makes the model prefer the most likely tokens, so repeated requests give more similar results. A higher top K lets in more unlikely tokens and adds variation. A larger output limit only gives room for longer answers. Prompt caching saves time and input cost, but the model still generates each answer anew.</p></div><div class="key"><h3>Question 2: A</h3><p>A stop sequence ends the answer when the model writes the chosen text. A higher temperature makes the text more varied. A lower top K leaves fewer candidates for each token, but doesn&#x27;t end the answer at a certain word. A higher maximum length leaves even more room for the notes.</p></div><div class="key"><h3>Question 3: D</h3><p>The same long text starts every request, so its processed form can be reused, which lowers latency and the cost of input tokens. Temperature and top P change how the next token is chosen, not how much input is processed. A stop sequence can shorten the output, but the manual would still be processed in full each time.</p></div><div class="key"><h3>Question 4: B</h3><p>When an answer reaches the maximum number of output tokens, generation stops at once, even inside a sentence. Temperature and top K influence which words are chosen, not where the text is cut. Image support doesn&#x27;t matter for a text-only task.</p></div><div class="key"><h3>Question 5: B, D</h3><p>The customers write in three languages and expect a quick reply, so language support and latency decide. Video output and image styles don&#x27;t matter in a text chat. The questions are short, so support for very long documents adds nothing.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

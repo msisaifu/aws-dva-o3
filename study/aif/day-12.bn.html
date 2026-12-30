@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 12: Generative AI-এর জন্য AWS service</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-12">
+<header><a href="../index.html#aif">সব পাঠ</a><a href="day-12.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-12.html" lang="en" data-lang="en">English</a><a href="day-12.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>দিন 12: Generative AI-এর জন্য AWS service</h1>
+<p><strong>Domain:</strong> Fundamentals of GenAI (24%)</p>
+<p>AWS-এর অনেক generative AI service আছে, আর সেগুলোর নাম প্রায়ই বদলায়। পরীক্ষার প্রশ্নটি সহজ: এই প্রয়োজনে কোনটি মানায়? আজ আপনি একটি ধারণা দিয়ে এগুলো সাজাতে শিখবেন, আর তা হলো আপনি নিজে কতটা তৈরি ও পরিচালনা করতে চান।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Say in one sentence what each generative AI service in the exam guide is for"><span>Exam guide-এর প্রতিটি generative AI service কীসের জন্য, তা এক বাক্যে বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between a ready-made assistant, Amazon Bedrock and Amazon SageMaker AI"><span>তৈরি assistant, Amazon Bedrock ও Amazon SageMaker AI-এর মধ্যে বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Tell Strands Agents and Amazon Bedrock AgentCore apart"><span>Strands Agents ও Amazon Bedrock AgentCore আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Recognise old and new service names"><span>Service-এর পুরোনো ও নতুন নাম চেনা</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain six advantages of AWS generative AI services"><span>AWS generative AI service-এর ছয়টি সুবিধা ব্যাখ্যা করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>নিয়ন্ত্রণের তিনটি স্তর</h3>
+<p>রাতের খাবারের কথা ভাবুন। আপনি restaurant-এ যেতে পারেন, আধা-প্রস্তুত উপকরণ এনে রান্না করতে পারেন, কিংবা নিজেই সবজি ফলাতে পারেন। প্রতি ধাপে নিয়ন্ত্রণ বাড়ে, কাজও বাড়ে।</p>
+<div class="flow"><div class="flow-row"><div>আপনার কী দরকার?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>তৈরি assistant <strong>ব্যবহার করুন</strong>: Amazon Quick, Kiro, AWS Transform</div><div>তৈরি model-এর ওপর app বা agent <strong>বানান</strong>: Amazon Bedrock, AgentCore</div><div>Model ও তার hosting <strong>নিয়ন্ত্রণ করুন</strong>: Amazon SageMaker AI, JumpStart</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>প্রয়োজন মেটায় এমন সবচেয়ে managed option বেছে নিন</div></div></div>
+<h3>তৈরি assistant: বানাতে হয় না, ব্যবহার করুন</h3>
+<div class="scroll"><table><thead><tr><th>Service</th><th>কে ব্যবহার করেন</th><th>কী করে</th></tr></thead><tbody><tr><td><strong>Amazon Quick</strong></td><td>ব্যবসার কর্মীরা</td><td>Company-র ডেটা থেকে উত্তর দেয়, dashboard বানায়, গবেষণা করে, আর নিয়মিত কাজ স্বয়ংক্রিয় করে</td></tr><tr><td><strong>Kiro</strong></td><td>Software developer</td><td>AI agent দিয়ে code-এর পরিকল্পনা, লেখা, test ও review করে</td></tr><tr><td><strong>AWS Transform</strong></td><td>যেসব team পুরোনো system আধুনিক করে</td><td>Mainframe, VMware ও অন্য server, আর .NET application migrate ও আধুনিক করতে সাহায্য করে</td></tr></tbody></table></div>
+<p><strong>Amazon Quick</strong> এসেছে Amazon QuickSight থেকে। Dashboard-এর অংশটির নাম এখন Quick Sight, আর এটি Quick-এর ভেতরের একটি feature। অন্যগুলো হলো automation-এর জন্য Quick Flows ও Quick Automate, company-র জ্ঞানের জন্য Quick Index, আর উৎসসহ report-এর জন্য Quick Research।</p>
+<p><strong>Kiro</strong> editor-এ, command line-এ ও browser-এ চলে। এর একটি পরিচিত feature হলো <strong>spec</strong>: Kiro আগে requirements, design ও task-এর তালিকা লেখে, তারপর code লেখে।</p>
+<p><strong>AWS Transform</strong> বড় প্রকল্পে AI agent ব্যবহার করে: পুরোনো system বোঝে, স্থানান্তরের পরিকল্পনা করে, আর তা করতে সাহায্য করে। গুরুত্বপূর্ণ ধাপগুলো মানুষ অনুমোদন করেন।</p>
+<blockquote><strong>নাম।</strong> Exam guide-এ লেখা *Amazon Quick*। বর্তমান user guide-এ লেখা *AWS Quick*, আর AWS-এর কিছু page-এ এখনো *Amazon Quick Suite* লেখা। তিনটি একই service।</blockquote>
+<h3>Amazon Bedrock: তৈরি model-এর ওপর বানান</h3>
+<p><strong>Amazon Bedrock</strong> একটি fully managed, serverless service। এই একটি service-ই Amazon ও অন্য company-র foundation model দেয়। আপনাকে server সামলাতে হয় না। On-demand ব্যবহারে যত token ব্যবহার করেন তার দাম দেন, আর application বসে থাকলে কোনো খরচ নেই।</p>
+<div class="scroll"><table><thead><tr><th>Bedrock-এর feature</th><th>কাজ</th><th>বিস্তারিত</th></tr></thead><tbody><tr><td><strong>Knowledge Bases</strong></td><td>নিজের document থেকে উত্তর দেওয়া (RAG)</td><td>দিন 16</td></tr><tr><td><strong>Guardrails</strong></td><td>ক্ষতিকর content, বিষয় ও ব্যক্তিগত ডেটা filter করা</td><td>দিন 23</td></tr><tr><td><strong>Model evaluation</strong></td><td>নিজের উদাহরণে model তুলনা করা</td><td>দিন 21</td></tr><tr><td><strong>Prompt management</strong></td><td>Prompt সংরক্ষণ, version ও পুনর্ব্যবহার</td><td>দিন 19</td></tr><tr><td><strong>Model customisation</strong></td><td>নিজের ডেটা দিয়ে model fine-tune করা, বা distil করা: ছোট একটি model-কে বড় model-এর মতো উত্তর দিতে শেখানো</td><td>দিন 20</td></tr><tr><td><strong>Flows</strong></td><td>Prompt, model ও service চোখে দেখে যুক্ত করা</td><td></td></tr></tbody></table></div>
+<p><strong>Amazon Nova</strong> হলো Amazon-এর নিজের foundation model-এর পরিবার, আর Bedrock-এ তা পাওয়া যায়। একেক Nova model একেক কাজ করে: text, ছবি ও video পড়ে, কথায় কথোপকথন চালায়, বা embeddings বানায়। যেসব model ছবি ও video বানাত (Nova Canvas ও Nova Reel), সেগুলো 30 সেপ্টেম্বর 2026-এ বন্ধ হয়েছে। পার্থক্যটি মনে রাখুন: <strong>Nova একটি model পরিবার, আর Bedrock সেই service</strong> যার মাধ্যমে আপনি model call করেন। 2026 সালের ডিসেম্বরে Amazon coding ও agent-এর জন্য Amazon Ergo নামে আরেকটি model যোগ করেছে। বর্তমান exam guide-এ এর নাম নেই।</p>
+<h3>Agent: Strands Agents ও AgentCore</h3>
+<p>Agent কী, তা দিন 10-এ আছে। Agent বানাতে দুটি জিনিস সাহায্য করে:</p>
+<div class="scroll"><table><thead><tr><th></th><th>Strands Agents</th><th>Amazon Bedrock AgentCore</th></tr></thead><tbody><tr><td>এটি কী?</td><td>একটি <strong>open-source SDK</strong>, অর্থাৎ code library</td><td>একটি <strong>managed AWS platform</strong></td></tr><tr><td>কীসের জন্য?</td><td>Agent-এর logic লেখা: model, prompt ও tool</td><td>Agent বড় পরিসরে নিরাপদে চালানো ও monitor করা</td></tr><tr><td>কোথায় চলে?</td><td>আপনার code যেখানে চলে</td><td>AWS-এ</td></tr><tr><td>অন্যটি কি লাগে?</td><td>না</td><td>না। যেকোনো framework ও যেকোনো model-এর সঙ্গে কাজ করে।</td></tr></tbody></table></div>
+<p>দুটি একসঙ্গে ভালো মানায়: Strands দিয়ে agent লিখুন, আর AgentCore-এ চালান।</p>
+<p>AgentCore-এর আলাদা আলাদা অংশ আছে, যেগুলো একা বা একসঙ্গে ব্যবহার করা যায়: <strong>Runtime</strong> agent চালায়, <strong>Memory</strong> মনে রাখে, <strong>Gateway</strong> API-কে agent-এর tool বানায়, <strong>Identity</strong> access নিয়ন্ত্রণ করে, <strong>Policy</strong> নিয়মের সঙ্গে tool call মিলিয়ে দেখে, আর <strong>Observability</strong> দেখায় agent কী করেছে।</p>
+<blockquote><strong>পুরোনো course</strong>-এ *Agents for Amazon Bedrock* শেখানো হয়। Feature-টির নাম এখন Amazon Bedrock Agents Classic, আর 30 জুলাই 2026 থেকে এটি নতুন গ্রাহকের জন্য বন্ধ। নতুন agent-এর জন্য AWS AgentCore ব্যবহারের পরামর্শ দেয়।</blockquote>
+<h3>SageMaker AI ও JumpStart: model নিয়ন্ত্রণ করুন</h3>
+<p><strong>Amazon SageMaker AI</strong> সেসব team-এর জন্য, যারা নিজেরা model তৈরি, train, customise ও host করে। Instance আপনি বাছেন, নিয়ন্ত্রণ অনেক বেশি, কাজও বেশি।</p>
+<p><strong>SageMaker JumpStart</strong> হলো SageMaker AI-এর ভেতরের একটি hub। এতে pre-trained model থাকে, যা কয়েক ধাপে evaluate, fine-tune ও deploy করা যায়। এরপর model আপনার নিজের account-এর endpoint-এ চলে। তাই সাধারণত instance যতক্ষণ চলে ততক্ষণের দাম দিতে হয়, request না এলেও।</p>
+<h3>Bedrock নাকি SageMaker AI?</h3>
+<div class="scroll"><table><thead><tr><th>প্রশ্ন</th><th>Bedrock</th><th>SageMaker AI ও JumpStart</th></tr></thead><tbody><tr><td>Infrastructure কে সামলায়?</td><td>AWS</td><td>আপনার বাছা instance AWS চালায়</td></tr><tr><td>সাধারণত কীসের দাম</td><td>Token</td><td>Instance-এর সময়</td></tr><tr><td>Hosting-এর ওপর নিয়ন্ত্রণ</td><td>কম</td><td>বেশি</td></tr><tr><td>সবচেয়ে মানায়</td><td>Application-এ দ্রুত generative AI যোগ করতে</td><td>Bedrock-এ নেই এমন model, বা গভীর customisation</td></tr><tr><td>Team-এর দক্ষতা</td><td>Application development</td><td>Machine learning</td></tr></tbody></table></div>
+<h3>এ কাজে AWS service কেন?</h3>
+<div class="scroll"><table><thead><tr><th>সুবিধা</th><th>অর্থ</th></tr></thead><tbody><tr><td><strong>Accessibility</strong></td><td>API দিয়ে অনেক model পাওয়া যায়, প্রতিটি company-র সঙ্গে আলাদা চুক্তি লাগে না</td></tr><tr><td><strong>Lower barrier to entry</strong></td><td>Machine learning বিশেষজ্ঞ ছাড়াই team শুরু করতে পারে</td></tr><tr><td><strong>Efficiency</strong></td><td>AWS infrastructure চালায়, তাই আপনার team পণ্য নিয়ে কাজ করে</td></tr><tr><td><strong>Cost-effectiveness</strong></td><td>যতটুকু ব্যবহার ততটুকু দাম, hardware কিনতে হয় না</td></tr><tr><td><strong>Speed to market</strong></td><td>কয়েক দিন বা সপ্তাহে প্রথম version, কারণ model আগে থেকেই আছে</td></tr><tr><td><strong>Meeting business objectives</strong></td><td>লক্ষ্য অনুযায়ী model ও feature বাছা বা বদলানো যায়</td></tr></tbody></table></div>
+<p>এসব সুবিধা থাকলেই প্রতিটি প্রকল্প সস্তা বা ভালো হয় না। পরিষ্কার লক্ষ্য, উপযুক্ত ডেটা ও খরচের সীমা তবু লাগে।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Several foundation models through an API, no servers&quot;</td><td>Amazon Bedrock</td></tr><tr><td>&quot;Pre-trained models in a hub, deploy to our own endpoint&quot;</td><td>SageMaker JumpStart</td></tr><tr><td>&quot;Train and host our own model with full control&quot;</td><td>Amazon SageMaker AI</td></tr><tr><td>&quot;Business users, dashboards, company data, no code&quot;</td><td>Amazon Quick</td></tr><tr><td>&quot;Developers, code, specs, IDE&quot;</td><td>Kiro</td></tr><tr><td>&quot;Modernise mainframe, VMware or .NET&quot;</td><td>AWS Transform</td></tr><tr><td>&quot;Open-source SDK for building agents&quot;</td><td>Strands Agents</td></tr><tr><td>&quot;Run agents securely at scale, any framework&quot;</td><td>Amazon Bedrock AgentCore</td></tr><tr><td>&quot;Amazon&#x27;s own foundation models&quot;</td><td>Amazon Nova</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: উত্তরে Amazon Q।</strong> পুরোনো উপকরণে Amazon Q Business ও Amazon Q Developer আছে। Q Business নতুন গ্রাহকের জন্য বন্ধ, আর AWS Quick দেখায়। Q Developer-এ নতুন sign-up বন্ধ, এর IDE plugin শেষ হবে 30 এপ্রিল 2027-এ, আর AWS Kiro দেখায়।</li><li><strong>ফাঁদ: AgentCore শুধু Strands বা Bedrock model-এর সঙ্গে চলে।</strong> এটি যেকোনো framework ও যেকোনো model-এর সঙ্গে চলে।</li><li><strong>ফাঁদ: Kiro ও Transform একই।</strong> Kiro দৈনন্দিন development-এ সাহায্য করে। Transform বড় পুরোনো system সরায় ও আধুনিক করে।</li><li><strong>ফাঁদ: JumpStart আলাদা একটি model provider।</strong> এটি SageMaker AI-এর একটি feature।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>এটি প্রায় 25 মিনিটের কাগজ-কলমের অনুশীলন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Cover the model answer below."><span>নিচের নমুনা উত্তর ঢেকে রাখুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Write one service or feature beside each of these twelve needs:"><span>এই বারোটি প্রয়োজনের প্রতিটির পাশে একটি service বা feature লিখুন:</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th>নং</th><th>প্রয়োজন</th></tr></thead><tbody><tr><td>1</td><td>একটি web app কয়েকটি company-র foundation model call করে, আর কেউ server সামলাতে চায় না</td></tr><tr><td>2</td><td>একজন sales manager company-র ডেটা নিয়ে প্রশ্ন করেন ও একটি dashboard পান</td></tr><tr><td>3</td><td>একজন developer চান AI agent requirements থেকে পরিকল্পনা ও code বানাক</td></tr><tr><td>4</td><td>একটি bank তার mainframe application আধুনিক করতে চায়</td></tr><tr><td>5</td><td>একজন developer Python-এ agent লেখার জন্য open-source library চান</td></tr><tr><td>6</td><td>একটি agent তৈরি আছে, এখন memory ও monitoring-সহ হাজারো user-এর জন্য নিরাপদে চালাতে হবে</td></tr><tr><td>7</td><td>Data scientist-রা নিজেদের model train করতে ও তার hosting নিয়ন্ত্রণ করতে চান</td></tr><tr><td>8</td><td>একটি team pre-trained model ঘেঁটে দেখে একটি নিজের endpoint-এ deploy করতে চায়</td></tr><tr><td>9</td><td>একটি app-এর Amazon-এর নিজের multi-modal model দরকার</td></tr><tr><td>10</td><td>একটি chat assistant-কে company-র নিজের document থেকে উত্তর দিতে হবে</td></tr><tr><td>11</td><td>একটি chat assistant যেন বিনিয়োগের পরামর্শ নিয়ে কথা না বলে</td></tr><tr><td>12</td><td>একটি team বাছাইয়ের আগে নিজের উদাহরণে দুটি model তুলনা করতে চায়</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox" data-key="Compare your answers. Mark the ones you got wrong, and also the ones you hesitated over."><span>উত্তর মিলিয়ে দেখুন। যেগুলো ভুল হয়েছে চিহ্নিত করুন, যেগুলোতে দ্বিধা হয়েছে সেগুলোও।</span></label></li><li class="task"><label><input type="checkbox" data-key="For each marked one, write a sentence of this form: &quot;It is ___ and not ___, because ___.&quot;"><span>প্রতিটি চিহ্নিত উত্তরের জন্য এই ধাঁচে একটি বাক্য লিখুন: &quot;এটি ___, ___ নয়, কারণ ___।&quot;</span></label></li><li class="task"><label><input type="checkbox" data-key="Add the marked services to your error log."><span>চিহ্নিত service-গুলো আপনার error log-এ যোগ করুন।</span></label></li></ul>
+<p><strong>নমুনা উত্তর</strong></p>
+<div class="scroll"><table><thead><tr><th>নং</th><th>Service</th><th>যে শব্দে সিদ্ধান্ত হয়</th></tr></thead><tbody><tr><td>1</td><td>Amazon Bedrock</td><td>কয়েকটি company-র model, server নেই</td></tr><tr><td>2</td><td>Amazon Quick</td><td>ব্যবসার user, company-র ডেটা, dashboard</td></tr><tr><td>3</td><td>Kiro</td><td>Developer, পরিকল্পনা ও code</td></tr><tr><td>4</td><td>AWS Transform</td><td>আধুনিক করা, mainframe</td></tr><tr><td>5</td><td>Strands Agents</td><td>Open-source library</td></tr><tr><td>6</td><td>Amazon Bedrock AgentCore</td><td>চালানো, নিরাপত্তা, বড় পরিসর, memory, monitoring</td></tr><tr><td>7</td><td>Amazon SageMaker AI</td><td>Train, hosting নিয়ন্ত্রণ</td></tr><tr><td>8</td><td>SageMaker JumpStart</td><td>Pre-trained model ঘাঁটা, নিজের endpoint</td></tr><tr><td>9</td><td>Amazon Nova, Bedrock-এর মাধ্যমে</td><td>Amazon-এর নিজের model</td></tr><tr><td>10</td><td>Bedrock Knowledge Bases</td><td>নিজের document</td></tr><tr><td>11</td><td>Bedrock Guardrails</td><td>একটি বিষয়ে কথা বলা যাবে না</td></tr><tr><td>12</td><td>Bedrock model evaluation</td><td>নিজের উদাহরণে তুলনা</td></tr></tbody></table></div>
+<p>বাক্যটির একটি ভালো উদাহরণ: &quot;6 নম্বরটি AgentCore, Strands Agents নয়, কারণ agent আগেই লেখা আছে, দরকার এটি চালানো।&quot;</p></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Amazon Bedrock কী?</span><span class="back">একটি fully managed, serverless service, যা অনেক company-র foundation model ও তার ওপর বানানোর tool দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Amazon Nova কী?</span><span class="back">Amazon-এর নিজের foundation model-এর পরিবার, যা Bedrock-এ পাওয়া যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SageMaker JumpStart কী?</span><span class="back">SageMaker AI-এর একটি hub, যেখানে pre-trained model evaluate, fine-tune ও deploy করা যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কখন Bedrock-এর বদলে SageMaker AI বাছবেন?</span><span class="back">যখন model train করতে হবে, বা model ও তার hosting-এ গভীর নিয়ন্ত্রণ লাগবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Amazon Quick কীসের জন্য?</span><span class="back">ব্যবসার user-দের জন্য: company-র ডেটা থেকে উত্তর, dashboard, গবেষণা ও automation।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Kiro কীসের জন্য?</span><span class="back">Developer-দের জন্য: AI agent দিয়ে code-এর পরিকল্পনা, লেখা, test ও review।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">AWS Transform কীসের জন্য?</span><span class="back">Mainframe, VMware ও .NET-এর মতো পুরোনো system migrate ও আধুনিক করা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Strands Agents কী?</span><span class="back">Agent লেখার একটি open-source SDK।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Amazon Bedrock AgentCore কী?</span><span class="back">যেকোনো framework ও model-এর agent deploy, চালানো ও monitor করার managed platform।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">নতুন গ্রাহক Bedrock Agents Classic-এর বদলে কী ব্যবহার করবেন?</span><span class="back">Amazon Bedrock AgentCore।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">&quot;Lower barrier to entry&quot; মানে কী?</span><span class="back">Machine learning বিশেষজ্ঞ বা নিজের hardware ছাড়াই team শুরু করতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Bedrock কেন speed to market বাড়ায়?</span><span class="back">Model আগে থেকেই call করার জন্য তৈরি, তাই আগে train বা host করতে হয় না।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি ছোট company তার web application-এ text-এর সারাংশ যোগ করতে চায়। কয়েকটি company-র foundation model পরখ করে দেখতে চায়। তাদের কোনো machine learning engineer নেই, আর তারা server সামলাতে চায় না।</p>
+<p>কোন AWS service এই শর্তগুলো পূরণ করে?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Amazon SageMaker AI</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Amazon EC2</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Amazon Bedrock</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. AWS Transform</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Bedrock serverless, আর অনেক company-র foundation model দেয়। SageMaker AI-তে নিয়ন্ত্রণ বেশি, কিন্তু team-কেই model endpoint বাছতে, deploy করতে ও চালাতে হতো। EC2-তে company-কে server ও model-এর software সামলাতে হতো। AWS Transform পুরোনো system আধুনিক করে, application-কে বাছার মতো model দেয় না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি team open-source framework দিয়ে একটি agent লিখেছে। এখন তাদের এমন একটি managed AWS service দরকার, যা হাজারো user-এর জন্য agent-টি নিরাপদে চালাবে, session আলাদা রাখবে, আর agent কী করেছে তা দেখাবে।</p>
+<p>Team-এর কোন service ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Amazon Bedrock AgentCore</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Strands Agents</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Amazon Nova</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Kiro</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>AgentCore হলো agent চালানো ও monitor করার managed platform, আর এটি যেকোনো framework নেয়। Strands Agents হলো agent লেখার library, অথচ এই agent আগেই লেখা। Nova একটি model পরিবার। Kiro developer-দের software লিখতে সাহায্য করে, company-র agent তার user-দের জন্য host করে না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি finance বিভাগের কর্মীরা সাধারণ ভাষায় company-র ডেটা নিয়ে প্রশ্ন করতে, ফল dashboard-এ দেখতে, আর একটি সাপ্তাহিক report স্বয়ংক্রিয় করতে চান। তাঁরা code লেখেন না।</p>
+<p>কোন service সবচেয়ে ভালো (BEST) মানায়?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Kiro</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Amazon SageMaker JumpStart</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Strands Agents</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Amazon Quick</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Quick ব্যবসার user-দের জন্য তৈরি assistant, যাতে dashboard, company-র ডেটা থেকে উত্তর ও automation আছে। Kiro software developer-দের জন্য। JumpStart যে model দেয়, কাউকে তা deploy করে তার ওপর বানাতে হয়। Strands Agents একটি code library, আর এই user-রা code লেখেন না।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি data science team একটি catalogue থেকে pre-trained open-source model বাছতে, সেটি fine-tune করতে, আর নিজেদের বাছা instance type-এর endpoint-এ deploy করতে চায়।</p>
+<p>AWS-এর কোনটি এই শর্তগুলো পূরণ করে?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Amazon Quick</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Amazon SageMaker JumpStart</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Amazon Bedrock Guardrails</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. AWS Transform</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>JumpStart হলো SageMaker AI-এর model hub, যেখানে team একটি pre-trained model fine-tune করে নিজের নিয়ন্ত্রণের endpoint-এ deploy করতে পারে। Quick ব্যবসার user-দের assistant। Guardrails prompt ও উত্তর filter করে। Transform পুরোনো system migrate ও আধুনিক করার জন্য।</p></div></section><section class="question" data-answer="C,E"><h3>প্রশ্ন 5</h3><p>চারজন application developer-এর একটি start-up প্রতিযোগীদের আগে একটি লেখার assistant চালু করতে চায়। শুরুতে টাকা কম, আর কত user আসবেন তা জানা নেই। Start-up on-demand দামে Amazon Bedrock বেছে নেয়।</p>
+<p>এই পছন্দে start-up কোন দুটি (TWO) সুবিধা পায়? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Model-এর প্রতিটি উত্তর সঠিক হওয়ার নিশ্চয়তা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. প্রতিটি model-এর training data-র মালিকানা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. তৈরি model-এর কারণে বাজারে আসার সময় কমে</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Model যে server-এ চলে তার ওপর পূর্ণ নিয়ন্ত্রণ</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. আগে hardware না কিনে যতটুকু ব্যবহার ততটুকুর দাম</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Model আগে থেকেই call করার জন্য তৈরি, তাই team তাড়াতাড়ি চালু করতে পারে, আর on-demand দাম আসল ব্যবহারের সঙ্গে চলে। কোনো service সঠিক উত্তরের নিশ্চয়তা দেয় না। Model ব্যবহার করলে তার training data-র মালিকানা পাওয়া যায় না। Bedrock-এ hosting AWS সামলায়, তাই server-এর ওপর নিয়ন্ত্রণ ঠিক সেই জিনিস যা start-up পায় না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain2.html">Exam guide: Fundamentals of GenAI</a></li><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/aif-01-in-scope-services.html">Exam guide: in-scope services</a></li><li><a href="https://docs.aws.amazon.com/decision-guides/latest/generative-ai-on-aws-how-to-choose/guide.html">Choosing a generative AI service</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html">What is Amazon Bedrock?</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-amazon.html">Amazon models in Bedrock</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html">Bedrock Agents Classic maintenance mode</a></li><li><a href="https://docs.aws.amazon.com/nova/latest/nova2-userguide/what-is-nova-2.html">What is Amazon Nova 2?</a></li><li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html">What is Amazon Bedrock AgentCore?</a></li><li><a href="https://strandsagents.com/docs/">Strands Agents documentation</a></li><li><a href="https://docs.aws.amazon.com/quick/latest/userguide/what-is.html">What is AWS Quick?</a></li><li><a href="https://kiro.dev/docs/">Kiro documentation</a></li><li><a href="https://docs.aws.amazon.com/transform/latest/userguide/what-is-service.html">What is AWS Transform?</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/studio-jumpstart.html">SageMaker JumpStart</a></li><li><a href="https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/q-developer-ide-end-of-support.html">Amazon Q Developer IDE plugins: end of support</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>Bedrock serverless, আর অনেক company-র foundation model দেয়। SageMaker AI-তে নিয়ন্ত্রণ বেশি, কিন্তু team-কেই model endpoint বাছতে, deploy করতে ও চালাতে হতো। EC2-তে company-কে server ও model-এর software সামলাতে হতো। AWS Transform পুরোনো system আধুনিক করে, application-কে বাছার মতো model দেয় না।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>AgentCore হলো agent চালানো ও monitor করার managed platform, আর এটি যেকোনো framework নেয়। Strands Agents হলো agent লেখার library, অথচ এই agent আগেই লেখা। Nova একটি model পরিবার। Kiro developer-দের software লিখতে সাহায্য করে, company-র agent তার user-দের জন্য host করে না।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Quick ব্যবসার user-দের জন্য তৈরি assistant, যাতে dashboard, company-র ডেটা থেকে উত্তর ও automation আছে। Kiro software developer-দের জন্য। JumpStart যে model দেয়, কাউকে তা deploy করে তার ওপর বানাতে হয়। Strands Agents একটি code library, আর এই user-রা code লেখেন না।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>JumpStart হলো SageMaker AI-এর model hub, যেখানে team একটি pre-trained model fine-tune করে নিজের নিয়ন্ত্রণের endpoint-এ deploy করতে পারে। Quick ব্যবসার user-দের assistant। Guardrails prompt ও উত্তর filter করে। Transform পুরোনো system migrate ও আধুনিক করার জন্য।</p></div><div class="key"><h3>প্রশ্ন 5: C, E</h3><p>Model আগে থেকেই call করার জন্য তৈরি, তাই team তাড়াতাড়ি চালু করতে পারে, আর on-demand দাম আসল ব্যবহারের সঙ্গে চলে। কোনো service সঠিক উত্তরের নিশ্চয়তা দেয় না। Model ব্যবহার করলে তার training data-র মালিকানা পাওয়া যায় না। Bedrock-এ hosting AWS সামলায়, তাই server-এর ওপর নিয়ন্ত্রণ ঠিক সেই জিনিস যা start-up পায় না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

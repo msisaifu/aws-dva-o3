@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 25: Transparent and explainable models</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="aif/day-25">
+<header><a href="../index.html#aif">All lessons</a><a href="day-25.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-25.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-25.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">AIF-C01 · AI Practitioner</p><h1>Day 25: Transparent and explainable models</h1>
+<p><strong>Domain:</strong> Guidelines for Responsible AI (14%)</p>
+<p>A customer asks, &quot;Why was my loan refused?&quot; If nobody in the bank can answer, there is a problem, even if the decision was right. Today you learn how open a model can be, which tools document and test it, and what you give up to get a clearer explanation.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Tell transparency, interpretability and explainability apart</span></label></li><li class="task"><label><input type="checkbox"><span>Compare an explainable model with an opaque one</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between SageMaker Model Cards, AWS AI Service Cards and Amazon Bedrock Model Evaluation</span></label></li><li class="task"><label><input type="checkbox"><span>Explain the trade-offs with performance and with safety</span></label></li><li class="task"><label><input type="checkbox"><span>Apply human-centred design to an AI decision</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Three words that sound alike</h3>
+<div class="scroll"><table><thead><tr><th>Term</th><th>Question it answers</th><th>Example</th></tr></thead><tbody><tr><td><strong>Transparency</strong></td><td>What is this system, and how was it made?</td><td>A bank says that it uses AI, on which data, and with which limits</td></tr><tr><td><strong>Interpretability</strong></td><td>Can a person follow how the model works inside?</td><td>A short decision tree on one page</td></tr><tr><td><strong>Explainability</strong></td><td>Why did it give this result, in words that people understand?</td><td>&quot;Refused mainly because of two missed payments&quot;</td></tr></tbody></table></div>
+<p>An interpretable model explains itself. For a complex model, you add an explanation from outside, after the decision. A common method is <strong>feature attribution</strong>: it estimates how much each input pushed the result up or down. <strong>SHAP</strong> is a well-known tool for this. Amazon SageMaker Clarify uses it too, but Clarify is closed to new customers (Day 24).</p>
+<h3>Explainable and opaque models</h3>
+<p>An <strong>opaque</strong> model is often called a black box: you see the input and output, but not a reason that you can follow.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Transparent and explainable</th><th>Opaque</th></tr></thead><tbody><tr><td>Typical examples</td><td>Linear regression, small decision tree</td><td>Deep neural network, large language model</td></tr><tr><td>How it decides</td><td>A person can follow the steps</td><td>Millions or billions of values work together</td></tr><tr><td>Strength</td><td>Easy to check, correct and defend</td><td>Handles images, language and complex patterns</td></tr><tr><td>Weakness</td><td>May miss complex patterns</td><td>Hard to find the reason for a mistake</td></tr><tr><td>Good fit</td><td>Loans, insurance, medicine, regulated decisions</td><td>Translation, image search, drafting text</td></tr></tbody></table></div>
+<p>When a decision strongly affects a person, or a regulator asks for reasons, prefer the simplest model that meets the goal.</p>
+<p>Be careful with an LLM that explains itself. Its explanation is also generated text. It sounds reasonable, but it isn&#x27;t proof of how the answer came about.</p>
+<h3>Tools for transparency</h3>
+<div class="scroll"><table><thead><tr><th>Tool or source</th><th>What it tells you</th></tr></thead><tbody><tr><td><strong>Amazon SageMaker Model Cards</strong></td><td>Your own record of a model: intended use, risk rating, training details, evaluation results and considerations</td></tr><tr><td><strong>AWS AI Service Cards</strong></td><td>AWS&#x27;s documents about its own AI services: intended use, limitations and design choices</td></tr><tr><td><strong>Amazon Bedrock Model Evaluation</strong></td><td>How a model performs on your task, measured with metrics, a judge model or people</td></tr><tr><td><strong>Open-source models</strong></td><td>The model can be inspected and tested. How much is published differs.</td></tr><tr><td><strong>Data information</strong></td><td>Where the training data came from, and what is missing</td></tr><tr><td><strong>Licence</strong></td><td>What you may do with the model: commercial use, changes, sharing</td></tr></tbody></table></div>
+<p>Details worth remembering about <strong>SageMaker Model Cards</strong>:</p>
+<ul><li>You can rate the risk as unknown, low, medium or high.</li><li>Each edit creates a new version, except a change of the approval status. So there is a history for auditors.</li><li>You can export a card as a PDF.</li><li>A model card <strong>documents</strong>. It doesn&#x27;t test the model, remove bias or block anything.</li></ul>
+<p><strong>Open source doesn&#x27;t mean fully transparent.</strong> Some models publish only their weights, not the training data. Even with everything published, a huge model stays hard to interpret. And &quot;open&quot; doesn&#x27;t mean &quot;free for any use&quot;: read the licence.</p>
+<h3>Trade-offs</h3>
+<p><strong>Interpretability and performance.</strong> Simple models are easier to follow, but complex ones often achieve better results on complex problems. This isn&#x27;t a law. On a simple problem with table data, a simple model may be just as good. So start simple, measure, and accept more complexity only if the gain is worth it:</p>
+<div class="flow"><div class="flow-row"><div>Test a <strong>simple, interpretable</strong> model first</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does it meet the goal?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: use it</div><div>No: test a more complex model</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>For the complex model: add explanations, more testing and human review</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Document</strong> the choice and its limits in a model card</div></div></div>
+<p><strong>Safety and transparency.</strong> Openness builds trust, and outside experts can find faults. But too much detail helps attackers: exact filter rules show how to get around them, and details of the training data may expose private information. A good middle way is to publish the purpose, limits, test results and a contact, while keeping security details and personal data private.</p>
+<p>You can measure both sides. Measure performance with metrics such as accuracy. For interpretability, test whether people can predict or correctly retell what the model does.</p>
+<h3>Human-centred design for explainable AI</h3>
+<p>Human-centred design starts with the person who receives the decision, not with the model.</p>
+<ul><li><strong>Say that AI is involved</strong>, and show when content is generated.</li><li><strong>Explain the decision for the reader.</strong> A customer needs the main reasons and the next step. An auditor needs data, versions and metrics.</li><li><strong>Show uncertainty.</strong> &quot;Low confidence, please check&quot; is more honest than one firm answer.</li><li><strong>Collect feedback.</strong> A thumbs-up button, a correction or a complaint form shows where the system fails. Somebody must read it and act.</li><li><strong>Offer a way out.</strong> People can question a decision and reach a person who can change it.</li></ul>
+<p>Compare: &quot;Application refused. Code 14.&quot; and &quot;Refused by an automated check, mainly because two payments were late this year. You can ask for a review by a person.&quot;</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Document the intended use and risk rating&quot;</td><td>SageMaker Model Cards</td></tr><tr><td>&quot;Limits of an AWS AI service, described by AWS&quot;</td><td>AWS AI Service Cards</td></tr><tr><td>&quot;Compare models before choosing&quot;</td><td>Amazon Bedrock Model Evaluation</td></tr><tr><td>&quot;A regulator wants the reason for each decision&quot;</td><td>Explainable model</td></tr><tr><td>&quot;Black box&quot;</td><td>Opaque model, such as a deep neural network</td></tr><tr><td>&quot;Which inputs influenced the prediction&quot;</td><td>Feature attribution, SHAP</td></tr><tr><td>&quot;Users can report wrong answers&quot;</td><td>User-feedback mechanism, human-centred design</td></tr><tr><td>&quot;May we use this model commercially?&quot;</td><td>Licence</td></tr></tbody></table></div>
+<ul><li><strong>Trap: a model card makes a model explainable.</strong> It makes the project transparent. The model stays as opaque as before.</li><li><strong>Trap: Model Cards and AI Service Cards are the same.</strong> You write the first about your models. AWS writes the second about its services.</li><li><strong>Trap: the most accurate model is always best.</strong> In a regulated decision, the need for an explanation can decide.</li><li><strong>Trap: more transparency is always safer.</strong> Some details help attackers.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>This is an exercise on paper. An imaginary bank, Riverbank, has a model that recommends whether to approve personal loans up to AU$20,000. A bank employee makes the final decision. In tests, the model was 91% accurate for applicants over 25, and 78% accurate for applicants under 25.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Copy this model card and fill it in before you read the model answer: purpose, not intended for, risk rating, data, results, known limits, human control, feedback and next review.</span></label></li><li class="task"><label><input type="checkbox"><span>Decide which model type you would choose for this bank, and write the reason in one sentence.</span></label></li><li class="task"><label><input type="checkbox"><span>Write a refusal message for a customer in no more than three sentences.</span></label></li><li class="task"><label><input type="checkbox"><span>Mark which parts of the card you would publish, and which you would keep internal.</span></label></li><li class="task"><label><input type="checkbox"><span>Compare your card with this model answer:</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Model answer</th></tr></thead><tbody><tr><td>Purpose</td><td>Recommend approval or refusal of personal loans up to AU$20,000</td></tr><tr><td>Not intended for</td><td>Business loans, home loans, or decisions without an employee</td></tr><tr><td>Risk rating</td><td>High, because the decision strongly affects people</td></tr><tr><td>Data</td><td>The bank&#x27;s own past loans. Few applicants under 25.</td></tr><tr><td>Results</td><td>Accuracy of 91% over 25, and 78% under 25</td></tr><tr><td>Known limits</td><td>Less reliable for young applicants. An employee must check all of these cases.</td></tr><tr><td>Human control</td><td>An employee decides, sees the main reasons and can overrule the model</td></tr><tr><td>Feedback</td><td>Customers can request a review. The team reads the results each month.</td></tr><tr><td>Next review</td><td>In three months, or earlier if the results change</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>Check your other answers. A simple, interpretable model fits, because customers and regulators will ask for reasons. Purpose, limits and the right to a review can be published. Customer data and fraud rules stay internal.</span></label></li></ul></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is transparency?</span><span class="back">Openness about what a system is, how it was made, and its limits.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is explainability?</span><span class="back">Being able to give an understandable reason for a result.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Name a model type that is easy to interpret.</span><span class="back">Linear regression or a small decision tree.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Name a model type that is opaque.</span><span class="back">A deep neural network, such as a large language model.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a SageMaker Model Card record?</span><span class="back">Intended use, risk rating, training details, evaluation results and considerations.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who writes AWS AI Service Cards, and about what?</span><span class="back">AWS, about its own AI services.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which tool compares foundation models on your task?</span><span class="back">Amazon Bedrock Model Evaluation.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the trade-off between interpretability and performance?</span><span class="back">Simple models are easier to follow, but complex ones often do better on complex problems.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why can too much transparency reduce safety?</span><span class="back">Details of filters or data can help attackers or expose private information.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Name three principles of human-centred design for AI.</span><span class="back">Say that AI is involved, explain decisions for the reader, and collect feedback.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does open source mean that a model is easy to interpret?</span><span class="back">No. A large open model is still hard to follow, and its data may be unpublished.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A company builds its own models with Amazon SageMaker AI. Auditors ask for one place that records the intended use, risk rating and evaluation results of each model.</p>
+<p>Which feature meets this requirement?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. AWS AI Service Cards</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Amazon Bedrock Guardrails</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Amazon SageMaker JumpStart</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Amazon SageMaker Model Cards</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SageMaker Model Cards record intended use, risk rating and evaluation results, and keep versions for audits. AI Service Cards are written by AWS about AWS services, not about the company&#x27;s models. Guardrails filter content at runtime. JumpStart offers existing models to deploy.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A lender must tell each applicant the exact factors behind a decision. Tests show that a small decision tree and a deep neural network both meet the accuracy target.</p>
+<p>Which model should the lender choose?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The neural network, because it has more parameters</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The decision tree, because a person can follow its steps</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The neural network, because its decisions can&#x27;t be questioned</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Either one, because a model card explains each decision</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Both models are accurate enough, so the need for a clear reason decides, and a small decision tree can be read step by step. More parameters make a model harder to follow. A decision that can&#x27;t be questioned is the opposite of what is required. A model card describes a model as a whole, not each decision.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A company wants to be open about its public chatbot. It plans a web page about the system.</p>
+<p>Which information should the company keep internal to protect safety?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The exact filter rules and the phrases that get past them</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The purpose of the chatbot</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The fact that answers are generated by AI</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The known limits of the chatbot</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Exact filter rules and their gaps would show attackers how to get around the protection. The purpose, the use of AI and the known limits help users to decide how far to trust the chatbot, and they give an attacker little help.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>An employee portal uses AI to suggest training courses. Staff say that they don&#x27;t know why a course is suggested, and that they can&#x27;t tell anyone when a suggestion is wrong.</p>
+<p>Which change follows human-centred design for explainable AI?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Replace the model with a larger one</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Hide suggestions that have low confidence, without a notice</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Show a short reason beside each suggestion and add a feedback button</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Publish the source code of the portal to all staff</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A short reason makes the decision understandable, and a feedback button lets users report mistakes. Those are the two missing parts. A larger model gives neither. Hiding suggestions silently makes the system less transparent. Source code doesn&#x27;t explain a suggestion to most employees.</p></div></section><section class="question" data-answer="B,D"><h3>Question 5</h3><p>A team wants to use an open-source language model in a commercial product. It wants to understand the model&#x27;s origin and its suitability.</p>
+<p>Which TWO steps help the team? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Assume that open source permits any use</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Read the licence and the published information about the training data</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Ask the model whether it is safe</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Evaluate the model on examples from the team&#x27;s own task</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Choose the model with the most downloads</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The licence says whether commercial use is allowed, and the data information shows the model&#x27;s origin. An evaluation on the team&#x27;s own examples shows suitability. Open licences can restrict use. A model&#x27;s statement about itself is only generated text. The number of downloads says little about origin or fit.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/aws-certification/latest/ai-practitioner-01/ai-practitioner-01-domain4.html">Exam guide: domain 4</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-cards.html">SageMaker Model Cards</a></li><li><a href="https://aws.amazon.com/ai/responsible-ai/">Responsible AI at AWS, with AI Service Cards</a></li><li><a href="https://docs.aws.amazon.com/ai/responsible-ai/bedrock-guardrails/overview.html">Example of an AI Service Card</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation.html">Amazon Bedrock Evaluations</a></li><li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/clarify-model-explainability.html">Model explainability</a></li><li><a href="https://docs.aws.amazon.com/whitepapers/latest/model-explainability-aws-ai-ml/interpretability-versus-explainability.html">Interpretability versus explainability (archived whitepaper)</a></li><li><a href="https://docs.aws.amazon.com/wellarchitected/latest/responsible-ai-lens/responsible-ai-lens.html">Responsible AI Lens</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>SageMaker Model Cards record intended use, risk rating and evaluation results, and keep versions for audits. AI Service Cards are written by AWS about AWS services, not about the company&#x27;s models. Guardrails filter content at runtime. JumpStart offers existing models to deploy.</p></div><div class="key"><h3>Question 2: B</h3><p>Both models are accurate enough, so the need for a clear reason decides, and a small decision tree can be read step by step. More parameters make a model harder to follow. A decision that can&#x27;t be questioned is the opposite of what is required. A model card describes a model as a whole, not each decision.</p></div><div class="key"><h3>Question 3: A</h3><p>Exact filter rules and their gaps would show attackers how to get around the protection. The purpose, the use of AI and the known limits help users to decide how far to trust the chatbot, and they give an attacker little help.</p></div><div class="key"><h3>Question 4: C</h3><p>A short reason makes the decision understandable, and a feedback button lets users report mistakes. Those are the two missing parts. A larger model gives neither. Hiding suggestions silently makes the system less transparent. Source code doesn&#x27;t explain a suggestion to most employees.</p></div><div class="key"><h3>Question 5: B, D</h3><p>The licence says whether commercial use is allowed, and the data information shows the model&#x27;s origin. An evaluation on the team&#x27;s own examples shows suitability. Open licences can restrict use. A model&#x27;s statement about itself is only generated text. The number of downloads says little about origin or fit.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

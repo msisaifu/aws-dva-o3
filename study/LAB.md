@@ -40,6 +40,16 @@ Save this as `app.py`:
 - Say what is different where it matters for the exam: Python and Node.js have managed runtimes that include an AWS SDK, while Rust is compiled for the OS-only runtime `provided.al2023`.
 - Explain a language's own surprises beside its code, such as Node.js modules in a layer, or Rust's error text.
 
+## AI Practitioner labs
+
+Labs called `aif-<topic>` belong to AIF-C01 (see `AIF.md`). The rules on this page apply, with these differences:
+
+- **Python and Node.js only**, with as many steps as possible in plain AWS CLI. The reader uses AI and may not be a programmer: keep each program under about 60 lines, and explain what it shows, not how to design software.
+- 5 to 8 levels, 60 to 90 minutes in total. No Lambda functions or SAM template unless the topic needs them.
+- Name everything `aif-lab-…`. Domains are the AIF-C01 domains.
+- Test with `uv run study/lab.py aif-<topic>`. Ready-made AI services are simulated in `study/lab_aiservices.py`, Bedrock in `study/lab_bedrock.py`. The simulator has no model, so mark sample answers as examples, and say on the page that wording and scores will differ on real AWS.
+- Pay-per-use services only, nothing billed by the hour, and nothing that needs an agreement to be accepted.
+
 ## Commands
 
 - They must work when pasted into **both bash and zsh**. Don't put `#` comments in command blocks. Write `${NAME}` with braces, because zsh reads `$NAME:t` differently.
