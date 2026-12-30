@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Days 22–24: Observability, tracing and performance optimization</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="gemini/day-22-24">
+<header><a href="../index.html#gemini">All lessons</a><a href="day-22-24.pdf">PDF</a><a href="../labs/lambda.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-22-24.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-22-24.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini track</p><h1>Days 22–24: Observability, tracing and performance optimization</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>A slow application has one real cause, and many suspects. This lesson follows the path from the first signal to the repair: metrics say <strong>that</strong> something is wrong, traces say <strong>where</strong>, and logs say <strong>why</strong>. Then comes the most common repair of all: don&#x27;t ask for the same thing twice.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Turn log lines into a metric and an alarm</span></label></li><li class="task"><label><input type="checkbox"><span>Write Logs Insights queries for the usual questions</span></label></li><li class="task"><label><input type="checkbox"><span>Read a trace, and tell annotations from metadata</span></label></li><li class="task"><label><input type="checkbox"><span>Explain sampling, and where its rules apply</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between DAX, Valkey or Redis OSS, Memcached and an API cache</span></label></li><li class="task"><label><input type="checkbox"><span>Use a cache without showing old data for too long</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>From signal to cause</h3>
+<div class="flow"><div class="flow-row"><div><strong>Alarm</strong> on a metric: errors or latency are too high</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Trace:</strong> which service takes the time, or fails?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Logs</strong> with the trace ID: what exactly happened?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Repair</strong>, then measure the same metric again</div></div></div>
+<h3>CloudWatch: from log to alarm</h3>
+<div class="scroll"><table><thead><tr><th>Building block</th><th>Does</th></tr></thead><tbody><tr><td><strong>Metric filter</strong></td><td>Counts matching log lines as a metric. Works only for <strong>new</strong> lines, not backwards</td></tr><tr><td><strong>Custom metric</strong></td><td>Your own number, with <code>PutMetricData</code> or as a log line in the <strong>embedded metric format</strong></td></tr><tr><td><strong>Dimension</strong></td><td>Divides a metric, for example by path. Each combination is a metric of its own, and costs money</td></tr><tr><td><strong>Alarm</strong></td><td>Compares a metric with a limit: <code>OK</code>, <code>ALARM</code> or <code>INSUFFICIENT_DATA</code></td></tr><tr><td><strong>Composite alarm</strong></td><td>Combines alarms, so that ten alarms become one message</td></tr></tbody></table></div>
+<ul><li>Don&#x27;t use a user ID as a dimension. That creates thousands of metrics. It belongs in the log.</li><li>Decide what missing data means. No errors often means <strong>no data</strong>, so choose <code>notBreaching</code>.</li></ul>
+<h3>CloudWatch Logs Insights: queries to know</h3>
+<p>The latest errors:</p>
+<pre><code>fields @timestamp, @message
+| filter level = &quot;ERROR&quot;
+| sort @timestamp desc
+| limit 20</code></pre>
+<p>Requests and slowest 5% for each path:</p>
+<pre><code>stats count(*) as requests, pct(ms, 95) as p95 by path
+| sort p95 desc</code></pre>
+<p>Errors in five-minute steps:</p>
+<pre><code>filter @message like /Exception/
+| stats count(*) as errors by bin(5m)</code></pre>
+<p>Cold starts of a Lambda function:</p>
+<pre><code>filter @type = &quot;REPORT&quot;
+| stats count(*) as calls, count(@initDuration) as coldStarts, max(@initDuration) as slowest</code></pre>
+<p>Read a value from plain text:</p>
+<pre><code>parse @message &quot;user=* took=*ms&quot; as user, took
+| stats avg(took) by user</code></pre>
+<ul><li>Logs in JSON are divided into fields automatically. Plain text needs <code>parse</code>.</li><li>A query costs money for the <strong>data scanned</strong>. A shorter time range and fewer log groups make it cheaper. <code>limit</code> doesn&#x27;t.</li></ul>
+<h3>AWS X-Ray: read a trace</h3>
+<div class="scroll"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Trace</strong></td><td>The whole path of one request</td></tr><tr><td><strong>Segment</strong></td><td>The work of <strong>one service</strong> in it</td></tr><tr><td><strong>Subsegment</strong></td><td>A part of that work: a call to DynamoDB, an HTTP request, your own block of code</td></tr><tr><td><strong>Trace map</strong></td><td>All services and their connections, with errors and latency</td></tr><tr><td><strong>Tracing header</strong></td><td><code>X-Amzn-Trace-Id</code> carries the trace ID from service to service</td></tr></tbody></table></div>
+<h3>Annotations and metadata</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Annotations</th><th>Metadata</th></tr></thead><tbody><tr><td><strong>Indexed</strong></td><td><strong>Yes</strong></td><td>No</td></tr><tr><td><strong>Searchable</strong> with a filter expression</td><td><strong>Yes</strong></td><td>No</td></tr><tr><td><strong>Values</strong></td><td>Text, number, true or false</td><td>Any, including objects and lists</td></tr><tr><td><strong>Limit</strong></td><td>50 for each trace</td><td>Only the size of the segment, 64 KB</td></tr><tr><td><strong>Good for</strong></td><td>Order ID, customer type, version</td><td>The full response, debugging details</td></tr><tr><td><strong>Example</strong></td><td><code>annotation[customer_type] = &quot;gold&quot;</code></td><td>Visible when you open the trace</td></tr></tbody></table></div>
+<blockquote><strong>Rule:</strong> do you want to <strong>find</strong> traces with it? Then an annotation. Only read it? Then metadata.</blockquote>
+<h3>Sampling</h3>
+<p>X-Ray doesn&#x27;t record every request. The default is the <strong>first request each second</strong>, plus <strong>5% of the others</strong>:</p>
+<div class="scroll"><table><thead><tr><th>Part of a rule</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Reservoir</strong></td><td>A fixed number of requests per second, here 1</td></tr><tr><td><strong>Rate</strong></td><td>The share of the requests above it, here 5%</td></tr><tr><td><strong>Conditions</strong></td><td>Service, path, method, host and others</td></tr><tr><td><strong>Priority</strong></td><td>The lowest number is checked first</td></tr></tbody></table></div>
+<p>With 100 requests per second, that gives about 1 + 5% of 99, so <strong>six traces per second</strong>.</p>
+<ul><li>Rules in the X-Ray console apply <strong>without a new deployment</strong>.</li><li>The decision is made <strong>once, by the first service</strong>. The others follow it. A rule for service B has no effect when service A has already decided.</li></ul>
+<h3>SDK, daemon and OpenTelemetry</h3>
+<div class="flow"><div class="flow-row"><div>Your code <strong>records</strong> segments</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The <strong>daemon</strong> receives them on UDP port 2000 and collects them</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The daemon <strong>sends</strong> them to X-Ray in batches</div></div></div>
+<div class="scroll"><table><thead><tr><th>Where</th><th>What you set up</th></tr></thead><tbody><tr><td><strong>Lambda</strong></td><td>Turn on active tracing. The daemon runs already</td></tr><tr><td><strong>ECS</strong></td><td>Daemon as a sidecar container in the task</td></tr><tr><td><strong>EC2</strong></td><td>Install the daemon, or use the CloudWatch agent</td></tr><tr><td><strong>Everywhere</strong></td><td>Permission to send: <code>xray:PutTraceSegments</code> and <code>xray:PutTelemetryRecords</code></td></tr></tbody></table></div>
+<blockquote><strong>Current state:</strong> the X-Ray SDKs and the daemon have been in <strong>maintenance mode</strong> since February 2026. For new applications, AWS recommends <strong>OpenTelemetry</strong>. X-Ray itself remains. The exam may ask about both.</blockquote>
+<h3>Caching: which cache?</h3>
+<div class="scroll"><table><thead><tr><th>Cache</th><th>In front of</th><th>Choose it when</th></tr></thead><tbody><tr><td><strong>CloudFront</strong></td><td>Content for the whole world</td><td>Files and answers that are equal for many</td></tr><tr><td><strong>API Gateway cache</strong></td><td>Your integration</td><td>Many equal <code>GET</code> requests to a REST API</td></tr><tr><td><strong>DAX</strong></td><td>DynamoDB only</td><td>Microseconds, and almost no code change</td></tr><tr><td><strong>ElastiCache</strong></td><td>Anything</td><td>Results of a database, sessions, rankings, computed values</td></tr><tr><td><strong>Memory of the function</strong></td><td>One environment</td><td>Configuration that seldom changes</td></tr></tbody></table></div>
+<h3>DAX</h3>
+<ul><li>The API is compatible with DynamoDB. You change the client, not the logic.</li><li><strong>Item cache</strong> for <code>GetItem</code>, <strong>query cache</strong> for <code>Query</code> and <code>Scan</code>. Items stay for 5 minutes by default.</li><li><strong>Write-through:</strong> a write through DAX goes to DynamoDB and to the item cache. It doesn&#x27;t refresh the query cache.</li><li>A <strong>strongly consistent read</strong> goes through to DynamoDB, and its result isn&#x27;t cached.</li><li>DAX runs in a VPC. It doesn&#x27;t help when an application mostly writes.</li></ul>
+<h3>Valkey or Redis OSS, or Memcached?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Valkey or Redis OSS</th><th>Memcached</th></tr></thead><tbody><tr><td><strong>Data types</strong></td><td>Strings, lists, sets, <strong>sorted sets</strong>, hashes</td><td>Simple key and value</td></tr><tr><td><strong>Replication and failover</strong></td><td><strong>Yes</strong></td><td>No</td></tr><tr><td><strong>Backup</strong></td><td><strong>Yes</strong></td><td>No</td></tr><tr><td><strong>Publish and subscribe</strong></td><td><strong>Yes</strong></td><td>No</td></tr><tr><td><strong>Several threads for commands</strong></td><td>No, or limited</td><td><strong>Yes</strong></td></tr><tr><td><strong>Choose it for</strong></td><td>Sessions, rankings, high availability</td><td>A simple cache that uses many cores</td></tr></tbody></table></div>
+<blockquote><strong>Valkey</strong> is the open-source successor to Redis OSS and understands the same commands. ElastiCache offers all three engines.</blockquote>
+<h3>Caching strategies</h3>
+<div class="scroll"><table><thead><tr><th>Strategy</th><th>How it works</th><th>Weakness</th></tr></thead><tbody><tr><td><strong>Lazy loading</strong></td><td>On a miss, read the database and fill the cache</td><td>The first read is slow, and data can be <strong>old</strong></td></tr><tr><td><strong>Write-through</strong></td><td>Each write also updates the cache</td><td>Writes take longer, and data that nobody reads fills the cache</td></tr><tr><td><strong>TTL</strong></td><td>Each entry expires after a time</td><td>Until then, the data can be old</td></tr></tbody></table></div>
+<p>In practice, you combine them: lazy loading with a TTL, and <strong>delete the key when the data changes</strong>.</p>
+<h3>API Gateway cache</h3>
+<ul><li>For <strong>REST APIs</strong>, for each stage. TTL is 300 seconds by default and 3,600 at most. By default, it caches only <code>GET</code>.</li><li>It costs money <strong>per hour</strong>, even without requests.</li><li>If the answer depends on the user, that value must be part of the <strong>cache key</strong>. Otherwise, one user sees another user&#x27;s data.</li></ul>
+<h3>Connection pooling</h3>
+<p>Opening a connection takes time, and a database allows only a limited number.</p>
+<ul><li>Create clients <strong>outside</strong> the handler, so that each environment reuses its connection.</li><li>Many Lambda environments and a relational database: put <strong>Amazon RDS Proxy</strong> between them.</li><li>A pool in the function itself needs only <strong>one</strong> connection, because an environment handles one request at a time.</li></ul>
+<h3>AI tools for bottlenecks</h3>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>Helps with</th></tr></thead><tbody><tr><td><strong>CloudWatch investigations</strong>, <strong>AWS Ops Agent</strong></td><td>Possible causes from metrics, logs, traces and changes</td></tr><tr><td><strong>Logs Insights</strong> with natural language</td><td>A query from a sentence</td></tr><tr><td><strong>CloudWatch anomaly detection</strong></td><td>An alarm without a fixed limit</td></tr><tr><td><strong>CodeGuru Profiler</strong></td><td>Expensive lines in Java and Python</td></tr><tr><td><strong>Compute Optimizer</strong></td><td>Memory and instance size</td></tr></tbody></table></div>
+<p>The answer is a suggestion. Check it with a trace, change one thing, and measure again.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Search traces by customer ID&quot;</td><td>Annotation</td></tr><tr><td>&quot;Store the response for debugging in the trace&quot;</td><td>Metadata</td></tr><tr><td>&quot;Alarm when a word appears in the log&quot;</td><td>Metric filter and alarm</td></tr><tr><td>&quot;Microsecond reads from DynamoDB&quot;</td><td>DAX</td></tr><tr><td>&quot;Leaderboard&quot;, &quot;sorted&quot;</td><td>Valkey or Redis OSS with sorted sets</td></tr><tr><td>&quot;Simple cache, multithreaded&quot;</td><td>Memcached</td></tr><tr><td>&quot;Cache must survive the failure of a node&quot;</td><td>Valkey or Redis OSS with replicas</td></tr><tr><td>&quot;Too many connections from Lambda to RDS&quot;</td><td>RDS Proxy</td></tr><tr><td>&quot;Record more traces of only one path&quot;</td><td>Sampling rule</td></tr></tbody></table></div>
+<ul><li><strong>Trap: DAX with strongly consistent reads.</strong> They bypass the cache.</li><li><strong>Trap: DAX for a relational database.</strong> It works only with DynamoDB. Take ElastiCache.</li><li><strong>Trap: a metric filter for last week&#x27;s logs.</strong> It doesn&#x27;t count backwards. Use Logs Insights.</li><li><strong>Trap: an X-Ray trace as an audit log.</strong> Sampling leaves out most requests. Take CloudTrail.</li><li><strong>Trap: average latency.</strong> It hides the slow requests. Look at p95 or p99.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>Part 1 runs on your computer. Part 2 uses CloudWatch in your training account, and with these few lines it costs next to nothing.</p>
+<h3>Part 1: see a cache work</h3>
+<ul><li class="task"><label><input type="checkbox"><span>Start Valkey, and install the client:</span></label></li></ul>
+<pre><code>docker run -d --rm --name dva-cache -p 6379:6379 valkey/valkey:8
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install redis boto3</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>cache.py</code>:</span></label></li></ul>
+<pre><code>import json
+import time
+
+import redis
+
+cache = redis.Redis(port=6379, decode_responses=True)
+database = {&quot;P-1&quot;: {&quot;name&quot;: &quot;Lamp&quot;, &quot;price&quot;: 4900}}
+
+
+def read_database(product_id):
+    time.sleep(0.3)  # A slow query.
+    return database[product_id]
+
+
+def get_product(product_id):
+    key = f&quot;product:{product_id}&quot;
+    if saved := cache.get(key):
+        return json.loads(saved), &quot;hit&quot;
+    product = read_database(product_id)
+    cache.set(key, json.dumps(product), ex=5)  # TTL: 5 seconds.
+    return product, &quot;miss&quot;
+
+
+def show(label):
+    start = time.perf_counter()
+    product, result = get_product(&quot;P-1&quot;)
+    ms = (time.perf_counter() - start) * 1000
+    print(f&quot;{label:&lt;22} {result:&lt;4} {ms:6.1f} ms  price {product[&#x27;price&#x27;]}&quot;)
+
+
+cache.delete(&quot;product:P-1&quot;)
+show(&quot;first read&quot;)
+show(&quot;second read&quot;)
+database[&quot;P-1&quot;][&quot;price&quot;] = 3900
+show(&quot;after a price change&quot;)
+time.sleep(5.1)
+show(&quot;after the TTL&quot;)
+database[&quot;P-1&quot;][&quot;price&quot;] = 2900
+cache.delete(&quot;product:P-1&quot;)
+show(&quot;change and delete key&quot;)</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Before you run it, write down for each of the five lines: hit or miss, and which price?</span></label></li><li class="task"><label><input type="checkbox"><span>Run <code>python cache.py</code>. It looks like this:</span></label></li></ul>
+<pre class=output><code>first read             miss  301.3 ms  price 4900
+second read            hit     0.3 ms  price 4900
+after a price change   hit     0.2 ms  price 4900
+after the TTL          miss  305.7 ms  price 3900
+change and delete key  miss  305.6 ms  price 2900</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>The third line shows the <strong>old price</strong>. Explain why, and name two ways to prevent it.</span></label></li><li class="task"><label><input type="checkbox"><span>Stop the cache: <code>docker stop dva-cache</code>.</span></label></li></ul>
+<h3>Part 2: from log to alarm</h3>
+<ul><li class="task"><label><input type="checkbox"><span>Your user needs only <code>logs:*</code> on this log group, and <code>cloudwatch:PutMetricAlarm</code>, <code>DescribeAlarms</code> and <code>DeleteAlarms</code>.</span></label></li><li class="task"><label><input type="checkbox"><span>Create the log group, the metric filter and the alarm. The filter comes <strong>before</strong> the log lines, because it doesn&#x27;t count backwards:</span></label></li></ul>
+<pre><code>GROUP=/dva/day22
+
+aws logs create-log-group --log-group-name $GROUP
+aws logs put-retention-policy --log-group-name $GROUP --retention-in-days 1
+aws logs create-log-stream --log-group-name $GROUP --log-stream-name lab
+aws logs put-metric-filter --log-group-name $GROUP --filter-name errors \
+  --filter-pattern &#x27;{ $.level = &quot;ERROR&quot; }&#x27; \
+  --metric-transformations metricName=OrderErrors,metricNamespace=DvaLab,metricValue=1,defaultValue=0
+aws cloudwatch put-metric-alarm --alarm-name dva-order-errors \
+  --namespace DvaLab --metric-name OrderErrors --statistic Sum --period 60 \
+  --evaluation-periods 1 --threshold 3 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>send.py</code>, and run it:</span></label></li></ul>
+<pre><code>import json
+import time
+
+import boto3
+
+logs = boto3.client(&quot;logs&quot;)
+now = int(time.time() * 1000)
+rows = [(&quot;INFO&quot;, &quot;/orders&quot;, 120), (&quot;INFO&quot;, &quot;/orders&quot;, 180), (&quot;ERROR&quot;, &quot;/orders&quot;, 2900),
+        (&quot;INFO&quot;, &quot;/products&quot;, 40), (&quot;ERROR&quot;, &quot;/orders&quot;, 3100), (&quot;INFO&quot;, &quot;/products&quot;, 55),
+        (&quot;ERROR&quot;, &quot;/orders&quot;, 3000), (&quot;INFO&quot;, &quot;/orders&quot;, 150)]
+events = [{&quot;timestamp&quot;: now + i, &quot;message&quot;: json.dumps(
+    {&quot;level&quot;: level, &quot;path&quot;: path, &quot;ms&quot;: ms, &quot;requestId&quot;: f&quot;r-{i}&quot;})}
+    for i, (level, path, ms) in enumerate(rows)]
+logs.put_log_events(logGroupName=&quot;/dva/day22&quot;, logStreamName=&quot;lab&quot;, logEvents=events)
+print(f&quot;sent {len(events)} events&quot;)</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>After about two minutes, look at the alarm:</span></label></li></ul>
+<pre><code>aws cloudwatch describe-alarms --alarm-names dva-order-errors \
+  --query &#x27;MetricAlarms[0].[StateValue,StateReason]&#x27; --output text</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Ask which path is slow:</span></label></li></ul>
+<pre><code>ID=$(aws logs start-query --log-group-name $GROUP \
+  --start-time $(($(date +%s) - 3600)) --end-time $(date +%s) \
+  --query-string &#x27;stats count(*) as requests, pct(ms, 95) as p95 by path | sort p95 desc&#x27; \
+  --query queryId --output text)
+sleep 5
+aws logs get-query-results --query-id $ID --output table</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span><code>/orders</code> is slow, and <code>/products</code> is fast. Now write your own query that shows only the errors, with <code>requestId</code> and <code>ms</code>.</span></label></li><li class="task"><label><input type="checkbox"><span><strong>Clean up:</strong></span></label></li></ul>
+<pre><code>aws cloudwatch delete-alarms --alarm-names dva-order-errors
+aws logs delete-log-group --log-group-name $GROUP</code></pre></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a metric filter do with old log lines?</span><span class="back">Nothing. It counts only new ones.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which field finds traces in X-Ray?</span><span class="back">An annotation, because it is indexed.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a segment, and what is a subsegment?</span><span class="back">The work of one service, and a part of that work.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does X-Ray record by default?</span><span class="back">The first request each second, and 5% of the others.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who decides on sampling?</span><span class="back">The first service in the request. The others follow.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which port does the X-Ray daemon use?</span><span class="back">UDP 2000</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does DAX do with strongly consistent reads?</span><span class="back">It passes them to DynamoDB and doesn&#x27;t cache the result.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which engine has sorted sets and replication?</span><span class="back">Valkey or Redis OSS.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When is Memcached right?</span><span class="back">For a simple cache that uses several threads.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the weakness of lazy loading?</span><span class="back">Old data, and a slow first read.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the default TTL of the API Gateway cache?</span><span class="back">300 seconds, with 3,600 as the maximum.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What makes a Logs Insights query cheaper?</span><span class="back">A shorter time range and fewer log groups.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>An API calls a payment service. A developer creates an X-Ray sampling rule that records 100% of the requests for the payment service. But only a few of its traces appear.</p>
+<p>What is the reason?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Sampling rules apply only after a new deployment</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. The API makes the sampling decision first, and the payment service follows it</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. X-Ray records at most 5% of all requests</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. The payment service needs annotations</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The first service decides for the whole trace. The rule must match there, at the API. Rules in the X-Ray console work without a deployment. 5% is only the default value. Annotations help with searching and have no influence on sampling.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>A game reads player profiles from DynamoDB with <code>GetItem</code>. The reads can be eventually consistent, but must take less than one millisecond. The team wants to change as little code as possible.</p>
+<p>Which solution fits BEST?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. A global secondary index with all attributes</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. ElastiCache for Memcached with lazy loading</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Strongly consistent reads</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. DynamoDB Accelerator (DAX)</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>DAX answers from memory in microseconds and uses the same API as DynamoDB. With Memcached, the team would have to write the caching logic. A GSI is as fast as a table, not faster. Strongly consistent reads don&#x27;t shorten the time.</p></div></section><section class="question" data-answer="C"><h3>Question 3</h3><p>An application writes <code>&quot;level&quot;: &quot;ERROR&quot;</code> as JSON to CloudWatch Logs. The team wants a notification when more than ten errors occur within five minutes. The application&#x27;s code must not change.</p>
+<p>Which solution needs the LEAST effort?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A Lambda function that reads the log every five minutes</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. An export of the logs to Amazon S3 and a query with Athena</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. A metric filter on the log group, with an alarm and an SNS topic</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. An X-Ray group with a filter expression</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A metric filter counts matching lines, and an alarm on it notifies through SNS, all without code. Your own function would have to be operated. An export is too slow. X-Ray looks at traces, only at a sample of them, and not at log lines.</p></div></section><section class="question" data-answer="A"><h3>Question 4</h3><p>A shop uses lazy loading with ElastiCache and a TTL of one hour. After a price change, customers sometimes see the old price for up to an hour. The database must not get much more load.</p>
+<p>Which change is BEST?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Delete or update the key in the cache with each price change</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Remove the TTL</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Switch from Valkey to Memcached</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Add replicas to the cache</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>When the change also deletes the key, the next read brings the new price, and everything else stays cached. Without a TTL, the old price would stay even longer. The engine and the replicas don&#x27;t change how old the data is.</p></div></section><section class="question" data-answer="B,D"><h3>Question 5</h3><p>A REST API with Lambda and Amazon RDS slows down at peak times. Traces show that most time goes to equal <code>GET</code> requests for a public product list, and to opening database connections.</p>
+<p>Which TWO changes help MOST? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Make the X-Ray sampling rate 100%</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Turn on the API Gateway cache for the product list</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Open a new database connection in the handler for each request</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Put Amazon RDS Proxy between the functions and the database</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Put DAX in front of the database</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The API cache answers equal requests without Lambda or the database. RDS Proxy shares and reuses connections. More traces make nothing faster. New connections for each request are the problem itself. DAX works only with DynamoDB.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html">Metric filters</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html">Logs Insights query syntax</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-examples.html">Logs Insights sample queries</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html">X-Ray concepts</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-console-sampling.html">X-Ray sampling rules</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html">X-Ray SDK and daemon support timeline</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html">DynamoDB Accelerator</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html">DAX and consistency</a></li><li><a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SelectEngine.html">Choose an ElastiCache engine</a></li><li><a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html">Caching strategies</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html">API Gateway caching</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>The first service decides for the whole trace. The rule must match there, at the API. Rules in the X-Ray console work without a deployment. 5% is only the default value. Annotations help with searching and have no influence on sampling.</p></div><div class="key"><h3>Question 2: D</h3><p>DAX answers from memory in microseconds and uses the same API as DynamoDB. With Memcached, the team would have to write the caching logic. A GSI is as fast as a table, not faster. Strongly consistent reads don&#x27;t shorten the time.</p></div><div class="key"><h3>Question 3: C</h3><p>A metric filter counts matching lines, and an alarm on it notifies through SNS, all without code. Your own function would have to be operated. An export is too slow. X-Ray looks at traces, only at a sample of them, and not at log lines.</p></div><div class="key"><h3>Question 4: A</h3><p>When the change also deletes the key, the next read brings the new price, and everything else stays cached. Without a TTL, the old price would stay even longer. The engine and the replicas don&#x27;t change how old the data is.</p></div><div class="key"><h3>Question 5: B, D</h3><p>The API cache answers equal requests without Lambda or the database. RDS Proxy shares and reuses connections. More traces make nothing faster. New connections for each request are the problem itself. DAX works only with DynamoDB.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

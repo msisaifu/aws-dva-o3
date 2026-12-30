@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 22–24: Observability, tracing ও performance optimization</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="gemini/day-22-24">
+<header><a href="../index.html#gemini">সব পাঠ</a><a href="day-22-24.bn.pdf">PDF</a><a href="../labs/lambda.bn.html">হাতে-কলমে ল্যাব</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-22-24.html" lang="en" data-lang="en">English</a><a href="day-22-24.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Gemini ট্র্যাক</p><h1>দিন 22–24: Observability, tracing ও performance optimization</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>একটি ধীর application-এর আসল কারণ একটি, কিন্তু সন্দেহভাজন অনেক। এই পাঠ প্রথম সংকেত থেকে মেরামত পর্যন্ত পথটি অনুসরণ করে: metric বলে <strong>যে</strong> কিছু ঠিক নেই, trace বলে <strong>কোথায়</strong>, আর log বলে <strong>কেন</strong>। তারপর আসে সবচেয়ে প্রচলিত মেরামত: একই জিনিস দুবার চাইবেন না।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Turn log lines into a metric and an alarm"><span>Log-এর line থেকে একটি metric ও একটি alarm বানানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Write Logs Insights queries for the usual questions"><span>সাধারণ প্রশ্নগুলোর জন্য Logs Insights query লেখা</span></label></li><li class="task"><label><input type="checkbox" data-key="Read a trace, and tell annotations from metadata"><span>একটি trace পড়া, আর annotation ও metadata আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain sampling, and where its rules apply"><span>Sampling ও তার নিয়ম কোথায় খাটে ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between DAX, Valkey or Redis OSS, Memcached and an API cache"><span>DAX, Valkey বা Redis OSS, Memcached ও API cache-এর মধ্যে বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Use a cache without showing old data for too long"><span>বেশিক্ষণ পুরোনো ডেটা না দেখিয়ে cache ব্যবহার করা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>সংকেত থেকে কারণ</h3>
+<div class="flow"><div class="flow-row"><div>Metric-এ <strong>alarm:</strong> error বা latency বেশি</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Trace:</strong> কোন service সময় নেয়, বা ব্যর্থ হয়?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Trace ID-সহ <strong>log:</strong> ঠিক কী ঘটেছে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>মেরামত</strong>, তারপর একই metric আবার মাপা</div></div></div>
+<h3>CloudWatch: log থেকে alarm</h3>
+<div class="scroll"><table><thead><tr><th>অংশ</th><th>যা করে</th></tr></thead><tbody><tr><td><strong>Metric filter</strong></td><td>মিলে যাওয়া log line গুনে metric বানায়। শুধু <strong>নতুন</strong> line-এ কাজ করে, পেছনের দিকে নয়</td></tr><tr><td><strong>Custom metric</strong></td><td>আপনার নিজের সংখ্যা, <code>PutMetricData</code> দিয়ে বা <strong>embedded metric format</strong>-এর log line হিসেবে</td></tr><tr><td><strong>Dimension</strong></td><td>একটি metric ভাগ করে, যেমন path অনুযায়ী। প্রতিটি সমন্বয় আলাদা metric, আর তার খরচ আছে</td></tr><tr><td><strong>Alarm</strong></td><td>একটি metric-কে সীমার সঙ্গে তুলনা করে: <code>OK</code>, <code>ALARM</code> বা <code>INSUFFICIENT_DATA</code></td></tr><tr><td><strong>Composite alarm</strong></td><td>কয়েকটি alarm একত্র করে, যাতে দশটি alarm একটি message হয়</td></tr></tbody></table></div>
+<ul><li>User ID-কে dimension করবেন না। তাতে হাজার হাজার metric তৈরি হয়। এটি log-এ থাকবে।</li><li>ডেটা না থাকার অর্থ ঠিক করুন। কোনো error না থাকা মানে প্রায়ই <strong>কোনো ডেটা নেই</strong>, তাই <code>notBreaching</code> বেছে নিন।</li></ul>
+<h3>CloudWatch Logs Insights: যে query-গুলো জানা দরকার</h3>
+<p>সর্বশেষ error:</p>
+<pre><code>fields @timestamp, @message
+| filter level = &quot;ERROR&quot;
+| sort @timestamp desc
+| limit 20</code></pre>
+<p>প্রতিটি path-এর request ও সবচেয়ে ধীর 5%:</p>
+<pre><code>stats count(*) as requests, pct(ms, 95) as p95 by path
+| sort p95 desc</code></pre>
+<p>পাঁচ মিনিটের ধাপে error:</p>
+<pre><code>filter @message like /Exception/
+| stats count(*) as errors by bin(5m)</code></pre>
+<p>একটি Lambda function-এর cold start:</p>
+<pre><code>filter @type = &quot;REPORT&quot;
+| stats count(*) as calls, count(@initDuration) as coldStarts, max(@initDuration) as slowest</code></pre>
+<p>সাধারণ লেখা থেকে একটি মান পড়া:</p>
+<pre><code>parse @message &quot;user=* took=*ms&quot; as user, took
+| stats avg(took) by user</code></pre>
+<ul><li>JSON log নিজে থেকেই field-এ ভাগ হয়। সাধারণ লেখায় <code>parse</code> লাগে।</li><li>Query-র খরচ <strong>scan করা ডেটার</strong> ওপর। ছোট সময়সীমা ও কম log group খরচ কমায়। <code>limit</code> কমায় না।</li></ul>
+<h3>AWS X-Ray: trace পড়া</h3>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th></tr></thead><tbody><tr><td><strong>Trace</strong></td><td>একটি request-এর পুরো পথ</td></tr><tr><td><strong>Segment</strong></td><td>তার মধ্যে <strong>একটি service</strong>-এর কাজ</td></tr><tr><td><strong>Subsegment</strong></td><td>সেই কাজের একটি অংশ: DynamoDB-তে call, HTTP request, আপনার code-এর একটি block</td></tr><tr><td><strong>Trace map</strong></td><td>সব service ও তাদের সংযোগ, error ও latency-সহ</td></tr><tr><td><strong>Tracing header</strong></td><td><code>X-Amzn-Trace-Id</code> এক service থেকে অন্য service-এ trace ID নিয়ে যায়</td></tr></tbody></table></div>
+<h3>Annotation ও metadata</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Annotation</th><th>Metadata</th></tr></thead><tbody><tr><td><strong>Index করা</strong></td><td><strong>হ্যাঁ</strong></td><td>না</td></tr><tr><td>Filter expression দিয়ে <strong>খোঁজা যায়</strong></td><td><strong>হ্যাঁ</strong></td><td>না</td></tr><tr><td><strong>মান</strong></td><td>লেখা, সংখ্যা, true বা false</td><td>যেকোনো, object ও list-সহ</td></tr><tr><td><strong>সীমা</strong></td><td>প্রতি trace-এ 50টি</td><td>শুধু segment-এর মাপ, 64 KB</td></tr><tr><td><strong>যার জন্য ভালো</strong></td><td>Order ID, customer-এর ধরন, version</td><td>পুরো response, debugging-এর বিস্তারিত</td></tr><tr><td><strong>উদাহরণ</strong></td><td><code>annotation[customer_type] = &quot;gold&quot;</code></td><td>Trace খুললে দেখা যায়</td></tr></tbody></table></div>
+<blockquote><strong>নিয়ম:</strong> এটি দিয়ে কি trace <strong>খুঁজতে</strong> চান? তাহলে annotation। শুধু পড়তে চান? তাহলে metadata।</blockquote>
+<h3>Sampling</h3>
+<p>X-Ray প্রতিটি request রেকর্ড করে না। Default হলো <strong>প্রতি সেকেন্ডের প্রথম request</strong>, আর <strong>বাকিগুলোর 5%</strong>:</p>
+<div class="scroll"><table><thead><tr><th>নিয়মের অংশ</th><th>অর্থ</th></tr></thead><tbody><tr><td><strong>Reservoir</strong></td><td>সেকেন্ডে নির্দিষ্ট সংখ্যক request, এখানে 1</td></tr><tr><td><strong>Rate</strong></td><td>তার ওপরের request-এর অংশ, এখানে 5%</td></tr><tr><td><strong>শর্ত</strong></td><td>Service, path, method, host ও অন্যান্য</td></tr><tr><td><strong>Priority</strong></td><td>সবচেয়ে ছোট সংখ্যা আগে দেখা হয়</td></tr></tbody></table></div>
+<p>সেকেন্ডে 100টি request হলে তা প্রায় 1 + 99-এর 5%, মানে <strong>সেকেন্ডে ছয়টি trace</strong>।</p>
+<ul><li>X-Ray console-এর নিয়ম <strong>নতুন deployment ছাড়াই</strong> কার্যকর হয়।</li><li>সিদ্ধান্ত হয় <strong>একবার, প্রথম service-এ</strong>। বাকিরা তা মেনে চলে। Service A আগেই সিদ্ধান্ত নিলে service B-র নিয়মের কোনো প্রভাব নেই।</li></ul>
+<h3>SDK, daemon ও OpenTelemetry</h3>
+<div class="flow"><div class="flow-row"><div>আপনার code segment <strong>রেকর্ড করে</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Daemon</strong> UDP port 2000-এ সেগুলো নিয়ে জমা করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Daemon সেগুলো দলে দলে X-Ray-এ <strong>পাঠায়</strong></div></div></div>
+<div class="scroll"><table><thead><tr><th>কোথায়</th><th>কী ঠিক করবেন</th></tr></thead><tbody><tr><td><strong>Lambda</strong></td><td>Active tracing চালু করুন। Daemon আগে থেকেই চলে</td></tr><tr><td><strong>ECS</strong></td><td>Task-এ sidecar container হিসেবে daemon</td></tr><tr><td><strong>EC2</strong></td><td>Daemon install করুন, বা CloudWatch agent ব্যবহার করুন</td></tr><tr><td><strong>সবখানে</strong></td><td>পাঠানোর permission: <code>xray:PutTraceSegments</code> ও <code>xray:PutTelemetryRecords</code></td></tr></tbody></table></div>
+<blockquote><strong>বর্তমান অবস্থা:</strong> ফেব্রুয়ারি 2026 থেকে X-Ray SDK ও daemon <strong>maintenance mode</strong>-এ আছে। নতুন application-এর জন্য AWS <strong>OpenTelemetry</strong> ব্যবহারের পরামর্শ দেয়। X-Ray নিজে থাকছে। Exam দুটি নিয়েই প্রশ্ন করতে পারে।</blockquote>
+<h3>Caching: কোন cache?</h3>
+<div class="scroll"><table><thead><tr><th>Cache</th><th>কার সামনে</th><th>কখন বেছে নেবেন</th></tr></thead><tbody><tr><td><strong>CloudFront</strong></td><td>সারা বিশ্বের জন্য content</td><td>অনেকের জন্য একই ফাইল ও উত্তর</td></tr><tr><td><strong>API Gateway cache</strong></td><td>আপনার integration</td><td>REST API-তে অনেক একই <code>GET</code> request</td></tr><tr><td><strong>DAX</strong></td><td>শুধু DynamoDB</td><td>Microsecond, আর প্রায় কোনো code বদল নয়</td></tr><tr><td><strong>ElastiCache</strong></td><td>যেকোনো কিছু</td><td>Database-এর ফল, session, ranking, হিসাব করা মান</td></tr><tr><td><strong>Function-এর memory</strong></td><td>একটি environment</td><td>কদাচিৎ বদলায় এমন configuration</td></tr></tbody></table></div>
+<h3>DAX</h3>
+<ul><li>API DynamoDB-র সঙ্গে মেলে। Logic নয়, শুধু client বদলান।</li><li><code>GetItem</code>-এর জন্য <strong>item cache</strong>, <code>Query</code> ও <code>Scan</code>-এর জন্য <strong>query cache</strong>। Item default 5 মিনিট থাকে।</li><li><strong>Write-through:</strong> DAX দিয়ে লিখলে তা DynamoDB ও item cache দুটিতেই যায়। Query cache নতুন হয় না।</li><li><strong>Strongly consistent read</strong> সরাসরি DynamoDB-তে যায়, আর তার ফল cache হয় না।</li><li>DAX একটি VPC-তে চলে। Application বেশির ভাগ সময় লিখলে এটি কাজে আসে না।</li></ul>
+<h3>Valkey বা Redis OSS, না Memcached?</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Valkey বা Redis OSS</th><th>Memcached</th></tr></thead><tbody><tr><td><strong>ডেটার ধরন</strong></td><td>String, list, set, <strong>sorted set</strong>, hash</td><td>সহজ key ও value</td></tr><tr><td><strong>Replication ও failover</strong></td><td><strong>হ্যাঁ</strong></td><td>না</td></tr><tr><td><strong>Backup</strong></td><td><strong>হ্যাঁ</strong></td><td>না</td></tr><tr><td><strong>Publish ও subscribe</strong></td><td><strong>হ্যাঁ</strong></td><td>না</td></tr><tr><td><strong>Command-এর জন্য একাধিক thread</strong></td><td>না, বা সীমিত</td><td><strong>হ্যাঁ</strong></td></tr><tr><td><strong>যার জন্য নেবেন</strong></td><td>Session, ranking, high availability</td><td>অনেক core ব্যবহার করে এমন সহজ cache</td></tr></tbody></table></div>
+<blockquote><strong>Valkey</strong> হলো Redis OSS-এর open-source উত্তরসূরি, আর একই command বোঝে। ElastiCache তিনটি engine-ই দেয়।</blockquote>
+<h3>Caching-এর কৌশল</h3>
+<div class="scroll"><table><thead><tr><th>কৌশল</th><th>যেভাবে কাজ করে</th><th>দুর্বলতা</th></tr></thead><tbody><tr><td><strong>Lazy loading</strong></td><td>Miss হলে database পড়ে cache ভরা</td><td>প্রথম read ধীর, আর ডেটা <strong>পুরোনো</strong> হতে পারে</td></tr><tr><td><strong>Write-through</strong></td><td>প্রতিটি write cache-ও হালনাগাদ করে</td><td>Write-এ বেশি সময়, আর কেউ পড়ে না এমন ডেটায় cache ভরে</td></tr><tr><td><strong>TTL</strong></td><td>প্রতিটি entry কিছু সময় পরে শেষ হয়</td><td>তার আগে পর্যন্ত ডেটা পুরোনো হতে পারে</td></tr></tbody></table></div>
+<p>বাস্তবে এগুলো মিলিয়ে ব্যবহার করুন: TTL-সহ lazy loading, আর <strong>ডেটা বদলালে key মুছে দিন</strong>।</p>
+<h3>API Gateway cache</h3>
+<ul><li><strong>REST API</strong>-র জন্য, প্রতিটি stage-এ। TTL default 300 সেকেন্ড, সর্বোচ্চ 3,600। Default হিসেবে শুধু <code>GET</code> cache করে।</li><li>Request না থাকলেও <strong>ঘণ্টা হিসেবে</strong> খরচ হয়।</li><li>উত্তর user-এর ওপর নির্ভর করলে সেই মানটি <strong>cache key</strong>-র অংশ হতে হবে। না হলে এক user অন্যের ডেটা দেখে।</li></ul>
+<h3>Connection pooling</h3>
+<p>Connection খুলতে সময় লাগে, আর একটি database সীমিত সংখ্যক connection নেয়।</p>
+<ul><li>Handler-এর <strong>বাইরে</strong> client তৈরি করুন, যাতে প্রতিটি environment তার connection আবার ব্যবহার করে।</li><li>অনেক Lambda environment ও একটি relational database: মাঝখানে <strong>Amazon RDS Proxy</strong> রাখুন।</li><li>Function-এর নিজের pool-এ <strong>একটি</strong> connection-ই যথেষ্ট, কারণ একটি environment একবারে একটি request সামলায়।</li></ul>
+<h3>Bottleneck খুঁজতে AI tool</h3>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>যাতে সাহায্য করে</th></tr></thead><tbody><tr><td><strong>CloudWatch investigations</strong>, <strong>AWS Ops Agent</strong></td><td>Metric, log, trace ও পরিবর্তন থেকে সম্ভাব্য কারণ</td></tr><tr><td>স্বাভাবিক ভাষা-সহ <strong>Logs Insights</strong></td><td>একটি বাক্য থেকে query</td></tr><tr><td><strong>CloudWatch anomaly detection</strong></td><td>নির্দিষ্ট সীমা ছাড়া alarm</td></tr><tr><td><strong>CodeGuru Profiler</strong></td><td>Java ও Python-এ ব্যয়বহুল line</td></tr><tr><td><strong>Compute Optimizer</strong></td><td>Memory ও instance-এর মাপ</td></tr></tbody></table></div>
+<p>উত্তরটি একটি পরামর্শ। Trace দিয়ে যাচাই করুন, একটি জিনিস বদলান, আর আবার মাপুন।</p></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Search traces by customer ID&quot;</td><td>Annotation</td></tr><tr><td>&quot;Store the response for debugging in the trace&quot;</td><td>Metadata</td></tr><tr><td>&quot;Alarm when a word appears in the log&quot;</td><td>Metric filter ও alarm</td></tr><tr><td>&quot;Microsecond reads from DynamoDB&quot;</td><td>DAX</td></tr><tr><td>&quot;Leaderboard&quot;, &quot;sorted&quot;</td><td>Sorted set-সহ Valkey বা Redis OSS</td></tr><tr><td>&quot;Simple cache, multithreaded&quot;</td><td>Memcached</td></tr><tr><td>&quot;Cache must survive the failure of a node&quot;</td><td>Replica-সহ Valkey বা Redis OSS</td></tr><tr><td>&quot;Too many connections from Lambda to RDS&quot;</td><td>RDS Proxy</td></tr><tr><td>&quot;Record more traces of only one path&quot;</td><td>Sampling rule</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: strongly consistent read-এর সঙ্গে DAX।</strong> সেগুলো cache এড়িয়ে যায়।</li><li><strong>ফাঁদ: relational database-এর জন্য DAX।</strong> এটি শুধু DynamoDB-র সঙ্গে চলে। ElastiCache নিন।</li><li><strong>ফাঁদ: গত সপ্তাহের log-এর জন্য metric filter।</strong> এটি পেছনের দিকে গোনে না। Logs Insights ব্যবহার করুন।</li><li><strong>ফাঁদ: audit log হিসেবে X-Ray trace।</strong> Sampling বেশির ভাগ request বাদ দেয়। CloudTrail নিন।</li><li><strong>ফাঁদ: গড় latency।</strong> এটি ধীর request লুকায়। p95 বা p99 দেখুন।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>প্রথম অংশ আপনার computer-এ চলে। দ্বিতীয় অংশ training account-এর CloudWatch ব্যবহার করে, আর এই কয়েকটি line-এ খরচ প্রায় নেই।</p>
+<h3>অংশ 1: cache-এর কাজ দেখুন</h3>
+<ul><li class="task"><label><input type="checkbox" data-key="Start Valkey, and install the client:"><span>Valkey চালু করুন, আর client install করুন:</span></label></li></ul>
+<pre><code>docker run -d --rm --name dva-cache -p 6379:6379 valkey/valkey:8
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install redis boto3</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as cache.py:"><span>এটি <code>cache.py</code> নামে save করুন:</span></label></li></ul>
+<pre><code>import json
+import time
+
+import redis
+
+cache = redis.Redis(port=6379, decode_responses=True)
+database = {&quot;P-1&quot;: {&quot;name&quot;: &quot;Lamp&quot;, &quot;price&quot;: 4900}}
+
+
+def read_database(product_id):
+    time.sleep(0.3)  # A slow query.
+    return database[product_id]
+
+
+def get_product(product_id):
+    key = f&quot;product:{product_id}&quot;
+    if saved := cache.get(key):
+        return json.loads(saved), &quot;hit&quot;
+    product = read_database(product_id)
+    cache.set(key, json.dumps(product), ex=5)  # TTL: 5 seconds.
+    return product, &quot;miss&quot;
+
+
+def show(label):
+    start = time.perf_counter()
+    product, result = get_product(&quot;P-1&quot;)
+    ms = (time.perf_counter() - start) * 1000
+    print(f&quot;{label:&lt;22} {result:&lt;4} {ms:6.1f} ms  price {product[&#x27;price&#x27;]}&quot;)
+
+
+cache.delete(&quot;product:P-1&quot;)
+show(&quot;first read&quot;)
+show(&quot;second read&quot;)
+database[&quot;P-1&quot;][&quot;price&quot;] = 3900
+show(&quot;after a price change&quot;)
+time.sleep(5.1)
+show(&quot;after the TTL&quot;)
+database[&quot;P-1&quot;][&quot;price&quot;] = 2900
+cache.delete(&quot;product:P-1&quot;)
+show(&quot;change and delete key&quot;)</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Before you run it, write down for each of the five lines: hit or miss, and which price?"><span>চালানোর আগে পাঁচটি line-এর প্রতিটির জন্য লিখুন: hit না miss, আর কোন দাম?</span></label></li><li class="task"><label><input type="checkbox" data-key="Run python cache.py. It looks like this:"><span><code>python cache.py</code> চালান। দেখতে এমন হবে:</span></label></li></ul>
+<pre class=output><code>first read             miss  301.3 ms  price 4900
+second read            hit     0.3 ms  price 4900
+after a price change   hit     0.2 ms  price 4900
+after the TTL          miss  305.7 ms  price 3900
+change and delete key  miss  305.6 ms  price 2900</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="The third line shows the old price. Explain why, and name two ways to prevent it."><span>তৃতীয় line <strong>পুরোনো দাম</strong> দেখায়। কেন ব্যাখ্যা করুন, আর তা ঠেকানোর দুটি উপায় বলুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Stop the cache: docker stop dva-cache."><span>Cache বন্ধ করুন: <code>docker stop dva-cache</code>।</span></label></li></ul>
+<h3>অংশ 2: log থেকে alarm</h3>
+<ul><li class="task"><label><input type="checkbox" data-key="Your user needs only logs:* on this log group, and cloudwatch:PutMetricAlarm, DescribeAlarms and DeleteAlarms."><span>আপনার user-এর লাগবে শুধু এই log group-এ <code>logs:*</code>, আর <code>cloudwatch:PutMetricAlarm</code>, <code>DescribeAlarms</code> ও <code>DeleteAlarms</code>।</span></label></li><li class="task"><label><input type="checkbox" data-key="Create the log group, the metric filter and the alarm. The filter comes before the log lines, because it doesn&#x27;t count backwards:"><span>Log group, metric filter ও alarm তৈরি করুন। Filter আসবে log line-এর <strong>আগে</strong>, কারণ এটি পেছনের দিকে গোনে না:</span></label></li></ul>
+<pre><code>GROUP=/dva/day22
+
+aws logs create-log-group --log-group-name $GROUP
+aws logs put-retention-policy --log-group-name $GROUP --retention-in-days 1
+aws logs create-log-stream --log-group-name $GROUP --log-stream-name lab
+aws logs put-metric-filter --log-group-name $GROUP --filter-name errors \
+  --filter-pattern &#x27;{ $.level = &quot;ERROR&quot; }&#x27; \
+  --metric-transformations metricName=OrderErrors,metricNamespace=DvaLab,metricValue=1,defaultValue=0
+aws cloudwatch put-metric-alarm --alarm-name dva-order-errors \
+  --namespace DvaLab --metric-name OrderErrors --statistic Sum --period 60 \
+  --evaluation-periods 1 --threshold 3 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as send.py, and run it:"><span>এটি <code>send.py</code> নামে save করে চালান:</span></label></li></ul>
+<pre><code>import json
+import time
+
+import boto3
+
+logs = boto3.client(&quot;logs&quot;)
+now = int(time.time() * 1000)
+rows = [(&quot;INFO&quot;, &quot;/orders&quot;, 120), (&quot;INFO&quot;, &quot;/orders&quot;, 180), (&quot;ERROR&quot;, &quot;/orders&quot;, 2900),
+        (&quot;INFO&quot;, &quot;/products&quot;, 40), (&quot;ERROR&quot;, &quot;/orders&quot;, 3100), (&quot;INFO&quot;, &quot;/products&quot;, 55),
+        (&quot;ERROR&quot;, &quot;/orders&quot;, 3000), (&quot;INFO&quot;, &quot;/orders&quot;, 150)]
+events = [{&quot;timestamp&quot;: now + i, &quot;message&quot;: json.dumps(
+    {&quot;level&quot;: level, &quot;path&quot;: path, &quot;ms&quot;: ms, &quot;requestId&quot;: f&quot;r-{i}&quot;})}
+    for i, (level, path, ms) in enumerate(rows)]
+logs.put_log_events(logGroupName=&quot;/dva/day22&quot;, logStreamName=&quot;lab&quot;, logEvents=events)
+print(f&quot;sent {len(events)} events&quot;)</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="After about two minutes, look at the alarm:"><span>প্রায় দুই মিনিট পরে alarm দেখুন:</span></label></li></ul>
+<pre><code>aws cloudwatch describe-alarms --alarm-names dva-order-errors \
+  --query &#x27;MetricAlarms[0].[StateValue,StateReason]&#x27; --output text</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Ask which path is slow:"><span>কোন path ধীর, জিজ্ঞেস করুন:</span></label></li></ul>
+<pre><code>ID=$(aws logs start-query --log-group-name $GROUP \
+  --start-time $(($(date +%s) - 3600)) --end-time $(date +%s) \
+  --query-string &#x27;stats count(*) as requests, pct(ms, 95) as p95 by path | sort p95 desc&#x27; \
+  --query queryId --output text)
+sleep 5
+aws logs get-query-results --query-id $ID --output table</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="/orders is slow, and /products is fast. Now write your own query that shows only the errors, with requestId and ms."><span><code>/orders</code> ধীর, আর <code>/products</code> দ্রুত। এবার নিজে একটি query লিখুন, যা <code>requestId</code> ও <code>ms</code>-সহ শুধু error দেখায়।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up:"><span><strong>পরিষ্কার করুন:</strong></span></label></li></ul>
+<pre><code>aws cloudwatch delete-alarms --alarm-names dva-order-errors
+aws logs delete-log-group --log-group-name $GROUP</code></pre></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Metric filter পুরোনো log line নিয়ে কী করে?</span><span class="back">কিছুই না। শুধু নতুনগুলো গোনে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">X-Ray-এ কোন field দিয়ে trace খোঁজা যায়?</span><span class="back">Annotation, কারণ এটি index করা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Segment কী, আর subsegment কী?</span><span class="back">একটি service-এর কাজ, আর সেই কাজের একটি অংশ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">X-Ray default হিসেবে কী রেকর্ড করে?</span><span class="back">প্রতি সেকেন্ডের প্রথম request, আর বাকিগুলোর 5%।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Sampling-এর সিদ্ধান্ত কে নেয়?</span><span class="back">Request-এর প্রথম service। বাকিরা মেনে চলে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">X-Ray daemon কোন port ব্যবহার করে?</span><span class="back">UDP 2000</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Strongly consistent read নিয়ে DAX কী করে?</span><span class="back">DynamoDB-তে পাঠায়, আর ফল cache করে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন engine-এ sorted set ও replication আছে?</span><span class="back">Valkey বা Redis OSS।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Memcached কখন ঠিক?</span><span class="back">একাধিক thread ব্যবহার করে এমন সহজ cache-এর জন্য।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lazy loading-এর দুর্বলতা কী?</span><span class="back">পুরোনো ডেটা, আর ধীর প্রথম read।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">API Gateway cache-এর default TTL কত?</span><span class="back">300 সেকেন্ড, সর্বোচ্চ 3,600।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Logs Insights query কীসে সস্তা হয়?</span><span class="back">ছোট সময়সীমা ও কম log group-এ।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি API একটি payment service call করে। একজন developer payment service-এর 100% request রেকর্ড করার X-Ray sampling rule তৈরি করেন। কিন্তু তার অল্প কয়েকটি trace দেখা যায়।</p>
+<p>কারণ কী?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Sampling rule শুধু নতুন deployment-এর পরে কার্যকর হয়</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. API আগে sampling-এর সিদ্ধান্ত নেয়, আর payment service তা মেনে চলে</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. X-Ray সব request-এর সর্বোচ্চ 5% রেকর্ড করে</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Payment service-এ annotation দরকার</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>প্রথম service পুরো trace-এর সিদ্ধান্ত নেয়। Rule-টি সেখানেই, মানে API-তে মিলতে হবে। X-Ray console-এর rule deployment ছাড়াই কাজ করে। 5% শুধু default মান। Annotation খোঁজায় সাহায্য করে, sampling-এ কোনো প্রভাব ফেলে না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 2</h3><p>একটি game <code>GetItem</code> দিয়ে DynamoDB থেকে player profile পড়ে। Read eventually consistent হতে পারে, কিন্তু এক millisecond-এর কম লাগতে হবে। Team যত কম সম্ভব code বদলাতে চায়।</p>
+<p>কোন সমাধান সবচেয়ে ভালো (BEST) মানায়?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. সব attribute-সহ একটি global secondary index</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Lazy loading-সহ ElastiCache for Memcached</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Strongly consistent read</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. DynamoDB Accelerator (DAX)</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>DAX memory থেকে microsecond-এ উত্তর দেয়, আর DynamoDB-র একই API ব্যবহার করে। Memcached হলে team-কে caching logic লিখতে হতো। GSI একটি table-এর মতোই দ্রুত, তার বেশি নয়। Strongly consistent read সময় কমায় না।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 3</h3><p>একটি application CloudWatch Logs-এ JSON হিসেবে <code>&quot;level&quot;: &quot;ERROR&quot;</code> লেখে। পাঁচ মিনিটে দশটির বেশি error হলে team একটি notification চায়। Application-এর code বদলানো যাবে না।</p>
+<p>কোন সমাধানে সবচেয়ে কম (LEAST) কাজ লাগে?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. প্রতি পাঁচ মিনিটে log পড়ে এমন একটি Lambda function</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Log Amazon S3-তে export করা ও Athena দিয়ে query</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Log group-এ একটি metric filter, সঙ্গে একটি alarm ও একটি SNS topic</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Filter expression-সহ একটি X-Ray group</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Metric filter মিলে যাওয়া line গোনে, আর তার ওপরের alarm SNS দিয়ে জানায়, সবই code ছাড়া। নিজের function চালাতে ও দেখভাল করতে হতো। Export অনেক ধীর। X-Ray দেখে trace, তাও শুধু একটি নমুনা, log line নয়।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 4</h3><p>একটি shop এক ঘণ্টার TTL-সহ ElastiCache দিয়ে lazy loading ব্যবহার করে। দাম বদলানোর পরে customer-রা কখনো কখনো এক ঘণ্টা পর্যন্ত পুরোনো দাম দেখেন। Database-এর চাপ খুব বেশি বাড়ানো যাবে না।</p>
+<p>কোন পরিবর্তন সবচেয়ে ভালো (BEST)?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. প্রতিটি দাম বদলের সঙ্গে cache-এর key মোছা বা হালনাগাদ করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. TTL সরিয়ে দেওয়া</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Valkey থেকে Memcached-এ যাওয়া</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Cache-এ replica যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>দাম বদলের সঙ্গে key মুছলে পরের read নতুন দাম আনে, আর বাকি সব cache-এ থাকে। TTL না থাকলে পুরোনো দাম আরও বেশি সময় থাকত। Engine ও replica ডেটা কত পুরোনো তা বদলায় না।</p></div></section><section class="question" data-answer="B,D"><h3>প্রশ্ন 5</h3><p>Lambda ও Amazon RDS-সহ একটি REST API ব্যস্ত সময়ে ধীর হয়। Trace দেখায়, বেশির ভাগ সময় যায় একটি public product list-এর একই <code>GET</code> request-এ, আর database connection খুলতে।</p>
+<p>কোন দুটি পরিবর্তন সবচেয়ে বেশি (MOST) সাহায্য করে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. X-Ray sampling rate 100% করা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Product list-এর জন্য API Gateway cache চালু করা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. প্রতিটি request-এ handler-এর ভেতরে নতুন database connection খোলা</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Function ও database-এর মাঝে Amazon RDS Proxy রাখা</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Database-এর সামনে DAX রাখা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API cache Lambda বা database ছাড়াই একই request-এর উত্তর দেয়। RDS Proxy connection ভাগ করে ও আবার ব্যবহার করে। বেশি trace কিছুই দ্রুত করে না। প্রতিটি request-এ নতুন connection-ই তো সমস্যা। DAX শুধু DynamoDB-র সঙ্গে চলে।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html">Metric filters</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html">Logs Insights query syntax</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-examples.html">Logs Insights sample queries</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html">X-Ray concepts</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-console-sampling.html">X-Ray sampling rules</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html">X-Ray SDK and daemon support timeline</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html">DynamoDB Accelerator</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html">DAX and consistency</a></li><li><a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SelectEngine.html">Choose an ElastiCache engine</a></li><li><a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html">Caching strategies</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html">API Gateway caching</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>প্রথম service পুরো trace-এর সিদ্ধান্ত নেয়। Rule-টি সেখানেই, মানে API-তে মিলতে হবে। X-Ray console-এর rule deployment ছাড়াই কাজ করে। 5% শুধু default মান। Annotation খোঁজায় সাহায্য করে, sampling-এ কোনো প্রভাব ফেলে না।</p></div><div class="key"><h3>প্রশ্ন 2: D</h3><p>DAX memory থেকে microsecond-এ উত্তর দেয়, আর DynamoDB-র একই API ব্যবহার করে। Memcached হলে team-কে caching logic লিখতে হতো। GSI একটি table-এর মতোই দ্রুত, তার বেশি নয়। Strongly consistent read সময় কমায় না।</p></div><div class="key"><h3>প্রশ্ন 3: C</h3><p>Metric filter মিলে যাওয়া line গোনে, আর তার ওপরের alarm SNS দিয়ে জানায়, সবই code ছাড়া। নিজের function চালাতে ও দেখভাল করতে হতো। Export অনেক ধীর। X-Ray দেখে trace, তাও শুধু একটি নমুনা, log line নয়।</p></div><div class="key"><h3>প্রশ্ন 4: A</h3><p>দাম বদলের সঙ্গে key মুছলে পরের read নতুন দাম আনে, আর বাকি সব cache-এ থাকে। TTL না থাকলে পুরোনো দাম আরও বেশি সময় থাকত। Engine ও replica ডেটা কত পুরোনো তা বদলায় না।</p></div><div class="key"><h3>প্রশ্ন 5: B, D</h3><p>API cache Lambda বা database ছাড়াই একই request-এর উত্তর দেয়। RDS Proxy connection ভাগ করে ও আবার ব্যবহার করে। বেশি trace কিছুই দ্রুত করে না। প্রতিটি request-এ নতুন connection-ই তো সমস্যা। DAX শুধু DynamoDB-র সঙ্গে চলে।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

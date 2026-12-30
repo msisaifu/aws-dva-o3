@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 22: Observability and distributed tracing</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="manus/day-22">
+<header><a href="../index.html#manus">All lessons</a><a href="day-22.pdf">PDF</a><a href="../labs/lambda.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-22.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-22.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 22: Observability and distributed tracing</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>Monitoring tells you <strong>that</strong> something is wrong. Observability helps you find out <strong>why</strong>, even for a problem that nobody expected. It rests on three signals: metrics, logs and traces. Today you learn which one answers which question.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Choose between a metric, a log and a trace for a question</span></label></li><li class="task"><label><input type="checkbox"><span>Write structured logs with a correlation ID</span></label></li><li class="task"><label><input type="checkbox"><span>Create a custom metric in three ways, and set an alarm that doesn&#x27;t cry wolf</span></label></li><li class="task"><label><input type="checkbox"><span>Find failed requests with CloudWatch Logs Insights</span></label></li><li class="task"><label><input type="checkbox"><span>Explain segments, subsegments, annotations, metadata and sampling in AWS X-Ray</span></label></li><li class="task"><label><input type="checkbox"><span>Name the most useful metrics for API Gateway, Lambda, Amazon ECS and databases</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Three signals</h3>
+<div class="scroll"><table><thead><tr><th>Signal</th><th>Answers</th><th>AWS service</th></tr></thead><tbody><tr><td><strong>Metric</strong></td><td>How many? How fast? Since when?</td><td>CloudWatch metrics and alarms</td></tr><tr><td><strong>Log</strong></td><td>What exactly happened in this request?</td><td>CloudWatch Logs, Logs Insights</td></tr><tr><td><strong>Trace</strong></td><td>Where in the chain was the time lost, or the error made?</td><td>AWS X-Ray</td></tr></tbody></table></div>
+<p>In an incident, you normally use them in this order:</p>
+<div class="flow"><div class="flow-row"><div>An <strong>alarm</strong> on a metric tells you that something is wrong</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A <strong>dashboard</strong> shows which component, and since when</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A <strong>trace</strong> shows the slow or failing call in one request</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The <strong>logs</strong> with that request&#x27;s ID show the cause</div></div></div>
+<h3>Metrics</h3>
+<p>A metric has a <strong>namespace</strong> (<code>AWS/Lambda</code>), a <strong>name</strong> (<code>Duration</code>) and up to 30 <strong>dimensions</strong> (<code>FunctionName=orders</code>). Each different combination of dimensions is a separate metric, and is charged as one. Never use a user ID or an order ID as a dimension.</p>
+<div class="scroll"><table><thead><tr><th>Fact</th><th>Value</th></tr></thead><tbody><tr><td>Standard resolution</td><td>1 minute</td></tr><tr><td>High resolution (custom metrics)</td><td>Down to 1 second. Data finer than 1 minute is kept for 3 hours</td></tr><tr><td>Longest retention</td><td>15 months, with 1-hour resolution</td></tr></tbody></table></div>
+<p><strong>Use percentiles for latency.</strong> An average of 200 ms can hide that one user in a hundred waits 5 seconds. The statistic <code>p99</code> shows it.</p>
+<p>There are three ways to create your own metric:</p>
+<div class="scroll"><table><thead><tr><th>Way</th><th>Choose it when</th></tr></thead><tbody><tr><td><code>PutMetricData</code></td><td>Any code can call an API. The call takes time in each request</td></tr><tr><td><strong>Embedded metric format (EMF)</strong></td><td>Lambda and other short-lived code. You write a JSON log line, and CloudWatch makes the metric from it. No API call</td></tr><tr><td><strong>Metric filter</strong> on a log group</td><td>You can&#x27;t change the code. It counts only events that arrive <strong>after</strong> you create it</td></tr></tbody></table></div>
+<p>For most new workloads, AWS now recommends OpenTelemetry metrics. EMF is still a good fit for Lambda, and exam questions may mention either.</p>
+<h3>Alarms</h3>
+<p>An alarm has three states: <code>OK</code>, <code>ALARM</code> and <code>INSUFFICIENT_DATA</code>. It acts when the state <strong>changes</strong>, for example by sending a message to an SNS topic.</p>
+<ul><li><strong>M out of N</strong> data points: &quot;3 of 5 minutes over the limit&quot; ignores a single peak.</li><li><strong>Missing data:</strong> the default is <code>missing</code>, which can lead to <code>INSUFFICIENT_DATA</code>. For an error count that exists only when there are errors, choose <code>notBreaching</code>. For a heartbeat that must always arrive, choose <code>breaching</code>.</li><li>A <strong>composite alarm</strong> combines others, such as &quot;errors high <strong>and</strong> traffic normal&quot;. That means fewer false calls at night.</li><li>An <strong>anomaly detection</strong> alarm learns the normal range, which helps when traffic follows the time of day.</li></ul>
+<h3>Structured logs and correlation IDs</h3>
+<p>A structured log line is JSON, so tools can filter by field:</p>
+<pre><code>{&quot;level&quot;: &quot;INFO&quot;, &quot;message&quot;: &quot;order handled&quot;, &quot;correlationId&quot;: &quot;test-42&quot;, &quot;status&quot;: 400, &quot;durationMs&quot;: 3.1}</code></pre>
+<p>A <strong>correlation ID</strong> is one value that travels with a request through every component. Take it from the incoming header, or create it. Then write it in every log line, and pass it on: as a header, an SQS message attribute, or a field in the event&#x27;s detail.</p>
+<ul><li>In Lambda, set the log format to <strong>JSON</strong>. Then you can also set the log level without changing the code. The default format is plain text.</li><li><strong>Powertools for AWS Lambda</strong> gives you a logger, metrics (EMF) and tracing with little code.</li><li>Log groups keep data <strong>for ever</strong> by default. Set a retention period.</li><li>Never log passwords, tokens or personal data (Day 11).</li></ul>
+<h3>CloudWatch Logs Insights</h3>
+<p>Logs Insights searches log groups with a small query language. You pay for the data that it scans, so choose a short time range.</p>
+<div class="scroll"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>fields</code></td><td>Chooses fields</td></tr><tr><td><code>filter</code></td><td>Keeps matching events</td></tr><tr><td><code>parse</code></td><td>Takes a value out of plain text</td></tr><tr><td><code>stats ... by</code></td><td>Counts or calculates, in groups</td></tr><tr><td><code>sort</code>, <code>limit</code></td><td>Orders and shortens the result</td></tr></tbody></table></div>
+<p>Failed requests, grouped by status and minute:</p>
+<pre class=output><code>filter status &gt;= 400
+| stats count(*) as failures by status, bin(1m)
+| sort failures desc</code></pre>
+<h3>AWS X-Ray</h3>
+<p>X-Ray follows one request through several services. All parts share a <strong>trace ID</strong>, which travels in the header <code>X-Amzn-Trace-Id</code>.</p>
+<div class="scroll"><table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Trace</strong></td><td>Everything that belongs to one request</td></tr><tr><td><strong>Segment</strong></td><td>The work of one service, such as the function</td></tr><tr><td><strong>Subsegment</strong></td><td>A part of that work, such as one DynamoDB call</td></tr><tr><td><strong>Annotation</strong></td><td>A key and simple value that is <strong>indexed</strong>. You can search for it</td></tr><tr><td><strong>Metadata</strong></td><td>Any data, <strong>not indexed</strong>. You can only read it</td></tr><tr><td><strong>Sampling</strong></td><td>Records only some requests. By default the first one each second, and 5% of the rest</td></tr><tr><td><strong>Trace map</strong></td><td>A drawing of the services, with errors and latency</td></tr></tbody></table></div>
+<ul><li><strong>Turn it on:</strong> <code>Tracing: Active</code> for a Lambda function, and tracing on the stage of a <strong>REST API</strong>. HTTP APIs don&#x27;t support X-Ray.</li><li><strong>Permission:</strong> the role needs <code>xray:PutTraceSegments</code> and <code>xray:PutTelemetryRecords</code>.</li><li><strong>Your own calls</strong> appear only when you instrument the AWS SDK in your code.</li><li><strong>On ECS</strong>, a collector runs beside your container as a <strong>sidecar</strong>. The older X-Ray daemon listens on UDP port 2000.</li><li>Traces are kept for 30 days.</li></ul>
+<blockquote>The X-Ray SDKs and daemon have been in maintenance mode since February 2026. AWS recommends <strong>OpenTelemetry</strong>, for example with the AWS Distro for OpenTelemetry (ADOT). The X-Ray service itself stays. In OpenTelemetry, a segment is called a span, and attributes become <strong>metadata</strong> unless you list them as annotations.</blockquote>
+<h3>What to watch for each service</h3>
+<div class="scroll"><table><thead><tr><th>Service</th><th>Metrics</th><th>They tell you</th></tr></thead><tbody><tr><td>API Gateway</td><td><code>Latency</code> and <code>IntegrationLatency</code></td><td>The difference is the time that API Gateway itself needs</td></tr><tr><td>API Gateway</td><td><code>4XXError</code>, <code>5XXError</code></td><td>A problem with the client, or with the server</td></tr><tr><td>Lambda</td><td><code>Errors</code>, <code>Throttles</code>, <code>Duration</code>, <code>ConcurrentExecutions</code></td><td>Failures, missing concurrency, slowness, load</td></tr><tr><td>Lambda with streams</td><td><code>IteratorAge</code></td><td>How far the function is behind</td></tr><tr><td>SQS</td><td><code>ApproximateAgeOfOldestMessage</code></td><td>Whether the consumers keep up</td></tr><tr><td>ECS</td><td><code>CPUUtilization</code>, <code>MemoryUtilization</code></td><td>Whether to scale. <strong>Container Insights</strong> shows more detail</td></tr><tr><td>DynamoDB</td><td>Throttled requests, consumed capacity</td><td>Too little capacity, or a hot key</td></tr><tr><td>Amazon RDS</td><td><code>DatabaseConnections</code>, CPU</td><td>Too many connections, slow queries</td></tr></tbody></table></div>
+<p>In Lambda, a throttled request counts neither as an invocation nor as an error. Look at <code>Throttles</code>.</p></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Filter traces by customer type&quot;</td><td>Annotation</td></tr><tr><td>&quot;Store the full response in the trace, no search needed&quot;</td><td>Metadata</td></tr><tr><td>&quot;Find the slowest service in a request&quot;</td><td>X-Ray</td></tr><tr><td>&quot;Count a word in existing application logs, without code changes&quot;</td><td>Metric filter</td></tr><tr><td>&quot;Custom metric from Lambda without added latency&quot;</td><td>Embedded metric format</td></tr><tr><td>&quot;Trace every payment, but few health checks&quot;</td><td>Sampling rules</td></tr><tr><td>&quot;Follow one request through all logs&quot;</td><td>Correlation ID</td></tr><tr><td>&quot;Too many alarms for one problem&quot;</td><td>Composite alarm</td></tr></tbody></table></div>
+<ul><li><strong>Trap: <code>Errors</code> is zero, so the function is healthy.</strong> If your code catches the exception and returns 500, Lambda counts a <strong>success</strong>. Watch <code>5XXError</code> in API Gateway or your own metric too.</li><li><strong>Trap: a metric filter counts yesterday&#x27;s logs.</strong> It starts when you create it. For the past, use Logs Insights.</li><li><strong>Trap: X-Ray records every request.</strong> It samples. For complete records, use logs.</li><li><strong>Trap: CloudTrail for application errors.</strong> CloudTrail records AWS API calls: who did what. Your code&#x27;s messages are in CloudWatch Logs.</li><li><strong>Trap: an average for a latency target.</strong> Use a percentile.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You deploy a small API that logs, counts and traces its own requests, then you look for the failed ones.</p>
+<blockquote><strong>Cost:</strong> close to nothing for a few requests. A dashboard and a custom metric are billed per month beyond the free allowance, so delete the stack at the end.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>In a new folder, save this as <code>src/app.py</code>:</span></label></li></ul>
+<pre><code>import json
+import logging
+import time
+
+logger = logging.getLogger()
+
+
+def handler(event, context):
+    headers = {k.lower(): v for k, v in (event.get(&quot;headers&quot;) or {}).items()}
+    correlation_id = headers.get(&quot;x-correlation-id&quot;) or event[&quot;requestContext&quot;][&quot;requestId&quot;]
+    started = time.perf_counter()
+    status = 500
+    try:
+        order = json.loads(event.get(&quot;body&quot;) or &quot;{}&quot;)
+        status = 201 if order.get(&quot;quantity&quot;, 0) &gt; 0 else 400
+    except Exception:
+        logger.exception(&quot;order crashed&quot;, extra={&quot;correlationId&quot;: correlation_id})
+    logger.info(&quot;order handled&quot;, extra={
+        &quot;correlationId&quot;: correlation_id,
+        &quot;status&quot;: status,
+        &quot;durationMs&quot;: round((time.perf_counter() - started) * 1000, 1),
+    })
+    print(json.dumps({
+        &quot;_aws&quot;: {
+            &quot;Timestamp&quot;: int(time.time() * 1000),
+            &quot;CloudWatchMetrics&quot;: [{
+                &quot;Namespace&quot;: &quot;DvaLab&quot;,
+                &quot;Dimensions&quot;: [[&quot;Service&quot;]],
+                &quot;Metrics&quot;: [{&quot;Name&quot;: &quot;FailedOrders&quot;, &quot;Unit&quot;: &quot;Count&quot;}],
+            }],
+        },
+        &quot;Service&quot;: &quot;orders&quot;,
+        &quot;FailedOrders&quot;: int(status != 201),
+        &quot;correlationId&quot;: correlation_id,
+    }))
+    return {
+        &quot;statusCode&quot;: status,
+        &quot;headers&quot;: {&quot;x-correlation-id&quot;: correlation_id},
+        &quot;body&quot;: json.dumps({&quot;correlationId&quot;: correlation_id}),
+    }</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>template.yaml</code>. The resource policy lets in only your own address:</span></label></li></ul>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  MyIp:
+    Type: String
+    Description: Your internet address with /32, for example 203.0.113.10/32
+Resources:
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: dev
+      TracingEnabled: true
+      Auth:
+        ResourcePolicy:
+          IpRangeWhitelist: [!Ref MyIp]
+  Orders:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.13
+      Tracing: Active
+      LoggingConfig:
+        LogGroup: !Ref Logs
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+      Events:
+        Create:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /orders
+            Method: post
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /dva/observe
+      RetentionInDays: 1
+  FailedOrdersAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: DvaLab
+      MetricName: FailedOrders
+      Dimensions: [{Name: Service, Value: orders}]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: dva-observe
+      DashboardBody: !Sub |
+        {&quot;widgets&quot;: [
+          {&quot;type&quot;: &quot;metric&quot;, &quot;width&quot;: 12, &quot;properties&quot;: {
+            &quot;title&quot;: &quot;Latency p50 and p99&quot;, &quot;region&quot;: &quot;${AWS::Region}&quot;, &quot;period&quot;: 60,
+            &quot;metrics&quot;: [
+              [&quot;AWS/Lambda&quot;, &quot;Duration&quot;, &quot;FunctionName&quot;, &quot;${Orders}&quot;, {&quot;stat&quot;: &quot;p50&quot;}],
+              [&quot;AWS/Lambda&quot;, &quot;Duration&quot;, &quot;FunctionName&quot;, &quot;${Orders}&quot;, {&quot;stat&quot;: &quot;p99&quot;}]]}},
+          {&quot;type&quot;: &quot;metric&quot;, &quot;width&quot;: 12, &quot;properties&quot;: {
+            &quot;title&quot;: &quot;Invocations, errors, throttles&quot;, &quot;region&quot;: &quot;${AWS::Region}&quot;, &quot;period&quot;: 60, &quot;stat&quot;: &quot;Sum&quot;,
+            &quot;metrics&quot;: [
+              [&quot;AWS/Lambda&quot;, &quot;Invocations&quot;, &quot;FunctionName&quot;, &quot;${Orders}&quot;],
+              [&quot;AWS/Lambda&quot;, &quot;Errors&quot;, &quot;FunctionName&quot;, &quot;${Orders}&quot;],
+              [&quot;AWS/Lambda&quot;, &quot;Throttles&quot;, &quot;FunctionName&quot;, &quot;${Orders}&quot;],
+              [&quot;DvaLab&quot;, &quot;FailedOrders&quot;, &quot;Service&quot;, &quot;orders&quot;]]}}]}
+Outputs:
+  Url:
+    Value: !Sub &quot;https://${Api}.execute-api.${AWS::Region}.amazonaws.com/dev/orders&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Find your address, then deploy:</span></label></li></ul>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
+sam build
+sam deploy --stack-name dva-observe --resolve-s3 --capabilities CAPABILITY_IAM \
+  --parameter-overrides MyIp=${MY_IP}/32</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Send good, wrong and broken requests. Replace the address with the stack&#x27;s output <code>Url</code>:</span></label></li></ul>
+<pre><code>URL=https://YOUR-API-ID.execute-api.YOUR-REGION.amazonaws.com/dev/orders
+for i in 1 2 3 4 5; do curl -s -X POST &quot;$URL&quot; -d &#x27;{&quot;quantity&quot;: 2}&#x27;; echo; done
+for i in 1 2 3; do curl -s -X POST &quot;$URL&quot; -d &#x27;{&quot;quantity&quot;: 0}&#x27;; echo; done
+curl -i -X POST &quot;$URL&quot; -H &quot;x-correlation-id: test-42&quot; -d &#x27;{&quot;quantity&quot;: &quot;two&quot;}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>In <strong>Logs Insights</strong>, choose the log group <code>/dva/observe</code> and the last 15 minutes. Run the failed-request query from above.</span></label></li><li class="task"><label><input type="checkbox"><span>Follow the one request that crashed. You should see the error with its stack trace, the summary line and the metric line:</span></label></li></ul>
+<pre class=output><code>filter correlationId = &quot;test-42&quot;
+| sort @timestamp asc</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Open the dashboard <code>dva-observe</code>. <code>FailedOrders</code> is 4. Why is Lambda&#x27;s <code>Errors</code> still <strong>0</strong>? (The code caught the exception.)</span></label></li><li class="task"><label><input type="checkbox"><span>Look at the alarm. It goes to <code>ALARM</code> if at least three failures fell in the same minute, then back to <code>OK</code>. What would happen without <code>TreatMissingData: notBreaching</code>?</span></label></li><li class="task"><label><input type="checkbox"><span>In CloudWatch, open <strong>Traces</strong>. Find a request, and read how long API Gateway, the function&#x27;s start and your handler took. Some of your requests are missing. Why? (Sampling.)</span></label></li><li class="task"><label><input type="checkbox"><span>Write three sentences: which signal showed <strong>that</strong> something failed, which showed <strong>where</strong>, and which showed <strong>why</strong>?</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up:</span></label></li></ul>
+<pre><code>sam delete --stack-name dva-observe</code></pre></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which signal shows where time is lost between services?</span><span class="back">A trace, in AWS X-Ray.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the difference between an annotation and metadata?</span><span class="back">Annotations are indexed and can be searched. Metadata can&#x27;t.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is X-Ray&#x27;s default sampling?</span><span class="back">The first request each second, and 5% of any others.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a subsegment?</span><span class="back">A part of a service&#x27;s work, such as one call to DynamoDB.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which API Gateway type supports X-Ray?</span><span class="back">REST APIs. HTTP APIs don&#x27;t.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the embedded metric format?</span><span class="back">A JSON log line from which CloudWatch creates a metric.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does a metric filter count older log events?</span><span class="back">No. Only events that arrive after it was created.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>IntegrationLatency</code> measure?</span><span class="back">The time that the backend needs, seen from API Gateway.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does a throttled Lambda request count as an error?</span><span class="back">No. It counts in <code>Throttles</code> only.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you treat missing data for an error count?</span><span class="back">As <code>notBreaching</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a correlation ID do?</span><span class="back">It connects the log lines of one request in all components.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long does a new log group keep its events?</span><span class="back">For ever, until you set a retention period.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>A developer traces an application with AWS X-Ray. The support team wants to find all traces of premium customers with a filter expression.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Add the customer type as metadata to each segment</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Raise the sampling rate to 100%</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Add the customer type as an annotation</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Write the customer type to CloudWatch Logs</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Annotations are indexed, so filter expressions can use them. Metadata is stored but not indexed. More sampling records more traces, but doesn&#x27;t make them searchable by customer type. A log entry can&#x27;t be used in a trace filter.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A Lambda function behind a REST API catches all exceptions and returns a response with status code 500. Customers report failures, but the function&#x27;s <code>Errors</code> metric stays at zero.</p>
+<p>Which metric shows the failures?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>Throttles</code> of the function</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. <code>5XXError</code> of the API</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>IteratorAge</code> of the function</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. <code>IntegrationLatency</code> of the API</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>For Lambda, an invocation that returns a response is successful, whatever the status code in it says. API Gateway sees the 500 and counts it in <code>5XXError</code>. Throttles are rejected requests. <code>IteratorAge</code> belongs to streams. Latency measures time, not failures.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A Lambda function must report the value of each order as a custom CloudWatch metric. The calls to <code>PutMetricData</code> make each invocation noticeably slower.</p>
+<p>Which change solves this with the LEAST effort?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Write the metric to the log in the embedded metric format</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Send the values to an SQS queue, and add a second function that calls <code>PutMetricData</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Raise the function&#x27;s memory</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Store the values in DynamoDB and calculate the metric each night</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With the embedded metric format, the function only writes a log line, and CloudWatch creates the metric from it asynchronously. A queue with a second function works, but there is more to build and run. More memory doesn&#x27;t remove the API call. A nightly job is too late for monitoring.</p></div></section><section class="question" data-answer="D"><h3>Question 4</h3><p>An alarm watches an application&#x27;s error count. The metric has data only when an error occurs. The alarm is often in the state <code>INSUFFICIENT_DATA</code>, although the application works.</p>
+<p>What should the developer change?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Set the period to one second</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Treat missing data as <code>breaching</code></span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Replace the alarm with a dashboard</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Treat missing data as <code>notBreaching</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>No data means no errors here, so missing data should count as good. With <code>breaching</code>, the alarm would go off whenever everything is fine. A shorter period leaves even more gaps. A dashboard doesn&#x27;t notify anyone.</p></div></section><section class="question" data-answer="B,E"><h3>Question 5</h3><p>A developer wants to follow a single order through an API, a Lambda function and a second function that reads from an SQS queue. All of them write to CloudWatch Logs.</p>
+<p>Which TWO steps make this possible? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Turn on detailed metrics for the API</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Pass a correlation ID along with the request and the queue message</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Encrypt the log groups with one KMS key</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Set the retention of all log groups to the same value</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Write logs as JSON with the ID as a field, and query them with Logs Insights</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The ID connects the entries of all components, and a JSON field makes it easy to filter for across several log groups. Detailed metrics are numbers for each method, not for one order. Encryption and retention don&#x27;t connect log entries.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html">CloudWatch concepts</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html">CloudWatch alarms and missing data</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html">Embedded metric format</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html">Metric filters</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html">Logs Insights query syntax</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html">X-Ray concepts</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html">X-Ray SDK and daemon support timeline</a></li><li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-migration.html">Moving from X-Ray to OpenTelemetry</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html">Lambda metrics</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs-logformat.html">Lambda log formats</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-metrics-and-dimensions.html">API Gateway metrics</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>Annotations are indexed, so filter expressions can use them. Metadata is stored but not indexed. More sampling records more traces, but doesn&#x27;t make them searchable by customer type. A log entry can&#x27;t be used in a trace filter.</p></div><div class="key"><h3>Question 2: B</h3><p>For Lambda, an invocation that returns a response is successful, whatever the status code in it says. API Gateway sees the 500 and counts it in <code>5XXError</code>. Throttles are rejected requests. <code>IteratorAge</code> belongs to streams. Latency measures time, not failures.</p></div><div class="key"><h3>Question 3: A</h3><p>With the embedded metric format, the function only writes a log line, and CloudWatch creates the metric from it asynchronously. A queue with a second function works, but there is more to build and run. More memory doesn&#x27;t remove the API call. A nightly job is too late for monitoring.</p></div><div class="key"><h3>Question 4: D</h3><p>No data means no errors here, so missing data should count as good. With <code>breaching</code>, the alarm would go off whenever everything is fine. A shorter period leaves even more gaps. A dashboard doesn&#x27;t notify anyone.</p></div><div class="key"><h3>Question 5: B, E</h3><p>The ID connects the entries of all components, and a JSON field makes it easy to filter for across several log groups. Detailed metrics are numbers for each method, not for one order. Encryption and retention don&#x27;t connect log entries.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

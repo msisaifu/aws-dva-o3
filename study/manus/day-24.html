@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 24: DynamoDB, SQS and event-driven troubleshooting</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="manus/day-24">
+<header><a href="../index.html#manus">All lessons</a><a href="day-24.pdf">PDF</a><a href="../labs/messaging.html">Hands-on lab: Messaging</a><a href="../labs/dynamodb.html">Hands-on lab: DynamoDB</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-24.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-24.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 24: DynamoDB, SQS and event-driven troubleshooting</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>Event-driven systems rarely fail loudly. A message arrives twice, waits in a queue nobody watches, or disappears after the last retry. Today you learn to read these quiet failures, and to build a consumer that gives the right result even when the same message comes again.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Tell a hot partition from too little capacity</span></label></li><li class="task"><label><input type="checkbox"><span>Correct a query with a missing or wrong key condition</span></label></li><li class="task"><label><input type="checkbox"><span>Decide which DynamoDB errors to retry</span></label></li><li class="task"><label><input type="checkbox"><span>Explain why messages arrive twice, and make a consumer idempotent</span></label></li><li class="task"><label><input type="checkbox"><span>Follow a poison message to its dead-letter queue, and send it back</span></label></li><li class="task"><label><input type="checkbox"><span>Compare the retries of SQS, SNS, EventBridge and Lambda</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>DynamoDB throttling</h3>
+<div class="scroll"><table><thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead><tbody><tr><td>Throttled, although the table has plenty of capacity left</td><td><strong>Hot partition:</strong> one key gets too much traffic</td><td>A key with more different values, or <strong>write sharding</strong></td></tr><tr><td>Throttled at the provisioned limit</td><td>Too little capacity</td><td>Auto scaling, or on-demand mode</td></tr><tr><td>Writes to the table are throttled, and only an index is at its limit</td><td><strong>GSI back-pressure</strong></td><td>More write capacity for the index, or a better index key</td></tr><tr><td>The same few items are read constantly</td><td>Hot key for reads</td><td><strong>DAX</strong>, or another cache</td></tr><tr><td>Short peaks only</td><td>Burst</td><td>Retries with exponential backoff. The SDK does this</td></tr></tbody></table></div>
+<p>One partition can deliver at most <strong>3,000 read units and 1,000 write units per second</strong>. That applies in on-demand mode too. <strong>Adaptive capacity</strong> moves capacity to busy partitions automatically, but it can&#x27;t lift this limit for a single key.</p>
+<p><strong>Write sharding</strong> adds a suffix to the key, for example <code>2026-12-30#7</code>, so that writes spread over several partitions. The price: a read must query every suffix and join the results.</p>
+<h3>Queries that are slow, empty or refused</h3>
+<div class="flow"><div class="flow-row"><div>Does the query name the <strong>partition key</strong> with <code>=</code>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: <code>ValidationException</code></div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Is the other condition on the <strong>sort key</strong>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: it belongs in a <strong>filter</strong>, or you need an <strong>index</strong></div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Is there a <code>LastEvaluatedKey</code> in the answer?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: there are more pages, even if this one is empty</div><div>No: the result is complete</div></div></div>
+<div class="scroll"><table><thead><tr><th>Problem</th><th>Why</th><th>Fix</th></tr></thead><tbody><tr><td><code>Query condition missed key schema element</code></td><td>The partition key is missing, or a non-key attribute is in the key condition</td><td>Use the table&#x27;s keys, or an index with the right keys</td></tr><tr><td><code>Scan</code> with a filter is slow and expensive</td><td>It reads the <strong>whole table</strong>, then throws items away. You pay for everything it reads</td><td>A GSI, and <code>Query</code></td></tr><tr><td><code>Query</code> returns nothing, although the item exists</td><td>The filter works <strong>after</strong> 1 MB is read, so a page can be empty</td><td>Follow <code>LastEvaluatedKey</code></td></tr><tr><td>An index returns old data</td><td>A GSI is always eventually consistent</td><td>Read the table if it must be current</td></tr><tr><td>An item is missing from an index</td><td>It has no value for the index key</td><td>That is a <strong>sparse index</strong>. Add the attribute</td></tr><tr><td><code>begins_with</code> on the partition key fails</td><td>The partition key allows only <code>=</code></td><td>Put that value in the sort key</td></tr></tbody></table></div>
+<h3>Which errors do you retry?</h3>
+<div class="scroll"><table><thead><tr><th>Error</th><th>Retry?</th><th>Meaning</th></tr></thead><tbody><tr><td><code>ProvisionedThroughputExceededException</code>, <code>ThrottlingException</code></td><td>Yes, with backoff</td><td>Too fast at the moment</td></tr><tr><td><code>InternalServerError</code>, 5xx</td><td>Yes</td><td>A write may have worked anyway, so it must be safe to repeat</td></tr><tr><td><code>ConditionalCheckFailedException</code></td><td><strong>No</strong></td><td>Your condition was false. Often that is a normal result, such as &quot;already exists&quot;</td></tr><tr><td><code>ValidationException</code></td><td><strong>No</strong></td><td>The request is wrong, and will stay wrong</td></tr><tr><td><code>AccessDeniedException</code></td><td><strong>No</strong></td><td>Correct the policy</td></tr><tr><td><code>TransactionCanceledException</code></td><td>It depends</td><td>Read the reasons. A conflict can be retried, a false condition can&#x27;t</td></tr></tbody></table></div>
+<p><code>BatchWriteItem</code> can succeed only in part. Send the <code>UnprocessedItems</code> again.</p>
+<h3>SQS: why messages arrive twice</h3>
+<div class="flow"><div class="flow-row"><div>A consumer receives the message. It becomes <strong>invisible</strong> for 30 seconds</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does the consumer <strong>delete</strong> it in that time?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: finished</div><div>No: it becomes <strong>visible again</strong>, and another consumer receives it</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Received more often than <code>maxReceiveCount</code>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: next attempt</div><div>Yes: SQS moves it to the <strong>dead-letter queue</strong></div></div></div>
+<p>Common causes of duplicates:</p>
+<ul><li><strong>The visibility timeout is shorter than the work.</strong> With Lambda, set it to at least <strong>six times</strong> the function&#x27;s timeout. For a single long job, extend it with <code>ChangeMessageVisibility</code>.</li><li><strong>One message in a batch fails.</strong> Without partial batch responses, <strong>all</strong> of them come back. Turn on <code>ReportBatchItemFailures</code>, and return only the failed IDs.</li><li><strong>At-least-once delivery.</strong> A standard queue may deliver a message twice without any mistake of yours. A <strong>FIFO</strong> queue removes duplicates when sending, within 5 minutes, but a consumer that fails after doing the work still sees the message again.</li></ul>
+<h3>Idempotent consumers</h3>
+<p>An operation is <strong>idempotent</strong> if doing it twice has the same effect as doing it once. That is your responsibility, not the queue&#x27;s.</p>
+<div class="scroll"><table><thead><tr><th>Method</th><th>How</th></tr></thead><tbody><tr><td><strong>Conditional write</strong></td><td><code>attribute_not_exists(orderId)</code>: only the first write works</td></tr><tr><td><strong>Idempotency record</strong></td><td>Save the ID with a status and an expiry time before the work. <strong>Powertools for AWS Lambda</strong> does this for you</td></tr><tr><td><strong>Pass the key on</strong></td><td>Give the payment provider an idempotency key, so that it recognises the repeat</td></tr></tbody></table></div>
+<p>Use an ID from the <strong>business event</strong>, such as the order ID. The SQS <code>messageId</code> changes when the sender sends the same order again.</p>
+<blockquote>&quot;Check first, then write&quot; isn&#x27;t safe. Two consumers can check at the same moment, and both find nothing. Check and write in <strong>one</strong> conditional operation.</blockquote>
+<h3>Poison messages and dead-letter queues</h3>
+<p>A <strong>poison message</strong> fails every time, for example because its JSON is broken. Without a dead-letter queue (DLQ), it comes back until its retention period ends. In a FIFO queue it blocks everything behind it in its message group.</p>
+<ol><li><strong>Alarm</strong> on <code>ApproximateNumberOfMessagesVisible</code> of the DLQ, above 0.</li><li><strong>Read</strong> a message and compare it with the consumer&#x27;s log.</li><li><strong>Correct</strong> the code or the data.</li><li><strong>Redrive:</strong> send the messages back to the source queue.</li></ol>
+<ul><li>Set <code>maxReceiveCount</code> to at least 5 for a Lambda consumer, so that short problems don&#x27;t fill the DLQ.</li><li>Give the DLQ a <strong>longer retention</strong> than the source queue. In a standard queue, a message keeps its original age when it moves. The maximum is 14 days.</li><li>The DLQ of a FIFO queue is a FIFO queue too, in the same account and Region.</li></ul>
+<h3>Retries compared</h3>
+<div class="scroll"><table><thead><tr><th>Service</th><th>By default</th><th>Then</th></tr></thead><tbody><tr><td><strong>SQS</strong> to a consumer</td><td>Again after each visibility timeout</td><td>DLQ after <code>maxReceiveCount</code>, if there is one. Otherwise until the retention ends (4 days by default)</td></tr><tr><td><strong>SNS</strong> to SQS or Lambda</td><td>More than 100,000 attempts over 23 days</td><td>Discarded, unless the <strong>subscription</strong> has a DLQ</td></tr><tr><td><strong>SNS</strong> to HTTP</td><td>The delivery policy decides, for at most one hour in total. You can change it, only for HTTP</td><td>The same</td></tr><tr><td><strong>EventBridge</strong> to a target</td><td>Up to 185 attempts in 24 hours</td><td>Dropped, unless the <strong>target</strong> has a DLQ</td></tr><tr><td><strong>Lambda, asynchronous</strong></td><td>Two more attempts after an error</td><td>On-failure destination or DLQ</td></tr></tbody></table></div>
+<p><strong>Missing permission is not a temporary error.</strong> EventBridge and SNS don&#x27;t retry it: the event goes straight to the DLQ, or is lost. So if &quot;the rule matches, but nothing arrives&quot;, look at these first:</p>
+<ul><li><strong>EventBridge:</strong> the metric <code>FailedInvocations</code>, and the target&#x27;s <strong>resource-based policy</strong>. An SQS queue must allow <code>events.amazonaws.com</code>.</li><li><strong>SNS:</strong> delivery status logs, the subscription&#x27;s <strong>filter policy</strong>, and the queue&#x27;s policy. For an encrypted queue, also the KMS key policy.</li><li><strong>Nothing matches at all:</strong> compare the event with the pattern, field by field. Patterns are case-sensitive.</li></ul></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Throttling, but consumed capacity is far below the limit&quot;</td><td>Hot partition</td></tr><tr><td>&quot;The same order is processed twice&quot;</td><td>Idempotency, visibility timeout</td></tr><tr><td>&quot;One bad message makes the whole batch repeat&quot;</td><td><code>ReportBatchItemFailures</code></td></tr><tr><td>&quot;Messages fail again and again&quot;</td><td>DLQ with <code>maxReceiveCount</code></td></tr><tr><td>&quot;Find items by another attribute&quot;</td><td>GSI</td></tr><tr><td>&quot;Consumer needs longer for some messages&quot;</td><td><code>ChangeMessageVisibility</code></td></tr><tr><td>&quot;Queue grows, consumers are healthy&quot;</td><td>More consumers, or a larger batch</td></tr><tr><td>&quot;Events lost while the target was down&quot;</td><td>DLQ on the rule&#x27;s target</td></tr></tbody></table></div>
+<ul><li><strong>Trap: FIFO makes idempotency unnecessary.</strong> The consumer can still fail after the work and before the delete.</li><li><strong>Trap: a filter expression saves read capacity.</strong> You pay for what is read, not for what is returned.</li><li><strong>Trap: retry a <code>ConditionalCheckFailedException</code>.</strong> It gives the same answer again.</li><li><strong>Trap: on-demand mode prevents a hot partition.</strong> The limit for each partition stays.</li><li><strong>Trap: a shorter visibility timeout speeds up processing.</strong> It creates duplicates.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You send a duplicate and a broken message to an idempotent consumer. Then you diagnose two wrong queries.</p>
+<blockquote><strong>Cost:</strong> almost nothing. Everything here is charged by use. Delete the stack at the end, because the event source mapping keeps polling the queue.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>In a new folder, save this as <code>src/app.py</code>:</span></label></li></ul>
+<pre><code>import json
+import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE_NAME&quot;])
+
+
+def save_once(order):
+    &quot;&quot;&quot;Return False if this order was already saved.&quot;&quot;&quot;
+    try:
+        table.put_item(
+            Item={&quot;customerId&quot;: order[&quot;customerId&quot;], &quot;orderId&quot;: order[&quot;orderId&quot;],
+                  &quot;amount&quot;: order[&quot;amount&quot;]},
+            ConditionExpression=&quot;attribute_not_exists(orderId)&quot;,
+        )
+        return True
+    except ClientError as error:
+        if error.response[&quot;Error&quot;][&quot;Code&quot;] == &quot;ConditionalCheckFailedException&quot;:
+            return False
+        raise
+
+
+def handler(event, context):
+    failures = []
+    for record in event[&quot;Records&quot;]:
+        try:
+            order = json.loads(record[&quot;body&quot;])
+            result = &quot;saved&quot; if save_once(order) else &quot;duplicate, skipped&quot;
+            print(json.dumps({&quot;orderId&quot;: order[&quot;orderId&quot;], &quot;result&quot;: result}))
+        except Exception as error:
+            print(json.dumps({&quot;messageId&quot;: record[&quot;messageId&quot;], &quot;error&quot;: repr(error)}))
+            failures.append({&quot;itemIdentifier&quot;: record[&quot;messageId&quot;]})
+    return {&quot;batchItemFailures&quot;: failures}</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>template.yaml</code>. The low <code>maxReceiveCount</code> shortens the wait. Real systems use 5 or more:</span></label></li></ul>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Orders:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: customerId, AttributeType: S}
+        - {AttributeName: orderId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: customerId, KeyType: HASH}
+        - {AttributeName: orderId, KeyType: RANGE}
+  DeadLetters:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+  Queue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetters.Arn
+        maxReceiveCount: 2
+  Consumer:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.13
+      Timeout: 10
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Orders
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt Orders.Arn
+      Events:
+        Messages:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt Queue.Arn
+            BatchSize: 10
+            FunctionResponseTypes: [ReportBatchItemFailures]
+Outputs:
+  QueueUrl:
+    Value: !Ref Queue
+  DeadLetterUrl:
+    Value: !Ref DeadLetters
+  TableName:
+    Value: !Ref Orders</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Deploy, and copy the three outputs into variables:</span></label></li></ul>
+<pre><code>sam build
+sam deploy --stack-name dva-events --resolve-s3 --capabilities CAPABILITY_IAM
+QUEUE=PASTE-QueueUrl
+DLQ=PASTE-DeadLetterUrl
+TABLE=PASTE-TableName</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Send the same order twice, then a broken message:</span></label></li></ul>
+<pre><code>ORDER=&#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;o-1&quot;, &quot;amount&quot;: 25}&#x27;
+aws sqs send-message --queue-url &quot;$QUEUE&quot; --message-body &quot;$ORDER&quot;
+aws sqs send-message --queue-url &quot;$QUEUE&quot; --message-body &quot;$ORDER&quot;
+aws sqs send-message --queue-url &quot;$QUEUE&quot; --message-body &#x27;not json&#x27;
+sam logs --stack-name dva-events --name Consumer --tail</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>In the log, find <code>saved</code>, <code>duplicate, skipped</code> and the error. Stop the log with Ctrl+C. The table contains the order <strong>once</strong>.</span></label></li><li class="task"><label><input type="checkbox"><span>Why did the good messages not come back, even if they were in the same batch as the broken one? (The function returned only the failed ID.)</span></label></li><li class="task"><label><input type="checkbox"><span>Wait about three minutes. The broken message was received twice, then moved. Look at it:</span></label></li></ul>
+<pre><code>aws sqs receive-message --queue-url &quot;$DLQ&quot; --message-system-attribute-names All</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Read <code>ApproximateReceiveCount</code> and <code>SentTimestamp</code>. What would you change before you redrive this message?</span></label></li><li class="task"><label><input type="checkbox"><span>Now two wrong queries. <strong>Predict</strong> the error for each one before you run it:</span></label></li></ul>
+<pre><code>aws dynamodb query --table-name &quot;$TABLE&quot; \
+  --key-condition-expression &quot;orderId = :o&quot; \
+  --expression-attribute-values &#x27;{&quot;:o&quot;: {&quot;S&quot;: &quot;o-1&quot;}}&#x27;
+aws dynamodb query --table-name &quot;$TABLE&quot; \
+  --key-condition-expression &quot;customerId = :c AND amount &gt; :a&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:a&quot;: {&quot;N&quot;: &quot;10&quot;}}&#x27;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>The first query has no partition key. The second uses <code>amount</code>, which isn&#x27;t a key. Correct the second one with a filter:</span></label></li></ul>
+<pre><code>aws dynamodb query --table-name &quot;$TABLE&quot; \
+  --key-condition-expression &quot;customerId = :c&quot; \
+  --filter-expression &quot;amount &gt; :a&quot; \
+  --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:a&quot;: {&quot;N&quot;: &quot;10&quot;}}&#x27; \
+  --return-consumed-capacity TOTAL</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Which index would the first query need? (A GSI with <code>orderId</code> as its partition key.)</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up:</span></label></li></ul>
+<pre><code>sam delete --stack-name dva-events</code></pre></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a hot partition?</span><span class="back">One partition that gets more traffic than it can deliver, while the table has capacity left.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the limits of one DynamoDB partition?</span><span class="back">3,000 read units and 1,000 write units per second.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is GSI back-pressure?</span><span class="back">Writes to the table are throttled because an index can&#x27;t keep up.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What must every <code>Query</code> contain?</span><span class="back">The partition key, with an equals condition.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When does a filter expression work?</span><span class="back">After the read, so it doesn&#x27;t save capacity.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What visibility timeout fits a Lambda consumer?</span><span class="back">At least six times the function&#x27;s timeout.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>ReportBatchItemFailures</code> do?</span><span class="back">Only the failed messages of a batch return to the queue.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which ID do you use for idempotency?</span><span class="back">One from the business event, such as the order ID.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a poison message?</span><span class="back">A message that fails at every attempt.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why does a DLQ need a longer retention?</span><span class="back">In a standard queue, the message keeps its original age.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long does EventBridge retry by default?</span><span class="back">24 hours, up to 185 times.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does EventBridge retry when permission is missing?</span><span class="back">No. The event goes to the DLQ, or is lost.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A DynamoDB table in on-demand mode stores votes. The partition key is the name of the TV show. During a live final, writes are throttled, although the account&#x27;s limits aren&#x27;t reached.</p>
+<p>What is the BEST solution?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Switch to provisioned capacity with a high value</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Add a calculated suffix to the partition key, and add up the results when reading</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Turn on DynamoDB Accelerator (DAX)</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Create a global secondary index on the show&#x27;s name</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Nearly all writes go to one key, and a partition accepts at most 1,000 write units per second. A suffix spreads them over several partitions. Another capacity mode doesn&#x27;t change that limit. DAX helps with repeated reads. An index with the same key would get the same hot partition.</p></div></section><section class="question" data-answer="D"><h3>Question 2</h3><p>A Lambda function with a timeout of 60 seconds reads from a standard SQS queue whose visibility timeout is also 60 seconds. Under load, some orders are processed twice.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Lower the visibility timeout to 30 seconds</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Raise the batch size</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Raise the message retention period</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Raise the visibility timeout to 360 seconds, and make the function idempotent</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>AWS recommends a visibility timeout of at least six times the function&#x27;s timeout. A standard queue can still deliver twice, so the function must handle repeats. A shorter timeout makes it worse. A larger batch takes longer. Retention sets how long unprocessed messages are kept.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A Lambda function processes batches of 10 SQS messages. If one message is invalid, the function throws an exception, and the nine good messages are processed again.</p>
+<p>Which change solves this?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Turn on <code>ReportBatchItemFailures</code> and return the IDs of the failed messages</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Raise the function&#x27;s memory</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Turn on long polling</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Set <code>maxReceiveCount</code> to 1</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With a partial batch response, only the listed messages return to the queue. Memory has no effect. Long polling reduces empty answers. With a receive count of 1, one invalid message would send the good messages of its batch to the dead-letter queue as well.</p></div></section><section class="question" data-answer="C"><h3>Question 4</h3><p>A table has the partition key <code>customerId</code> and the sort key <code>orderDate</code>. A developer needs all orders with the status <code>OPEN</code>, for all customers. A <code>Scan</code> with a filter is slow and expensive.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Add <code>status = OPEN</code> to the key condition expression of a <code>Query</code> on the table</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Use strongly consistent reads</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Create a global secondary index with <code>status</code> as its partition key, and query it</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Create a local secondary index on <code>status</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A GSI allows a query by an attribute that isn&#x27;t the table&#x27;s key. (With very many open orders, that index key may need sharding.) A key condition can&#x27;t use a non-key attribute. Strong consistency costs more. A local secondary index keeps <code>customerId</code> as its partition key, so it can&#x27;t search all customers.</p></div></section><section class="question" data-answer="B,C"><h3>Question 5</h3><p>An EventBridge rule sends events to an SQS queue. After someone replaced the queue&#x27;s access policy, no messages arrive, and the events are lost.</p>
+<p>Which TWO steps solve the problem and prevent the loss next time? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Raise the maximum number of retries for the target</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Allow <code>events.amazonaws.com</code> to send messages in the queue&#x27;s access policy</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Add a dead-letter queue to the rule&#x27;s target</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Give the rule a more general event pattern</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Change the queue to a FIFO queue</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>EventBridge needs permission in the queue&#x27;s policy. A missing permission isn&#x27;t retried, so only a dead-letter queue keeps those events. More retries don&#x27;t help with that error. The pattern already matches. The type of queue isn&#x27;t the cause.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TroubleshootingThrottling.html">DynamoDB throttling</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/gsi-throttling.html">GSI back-pressure</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html">Partition key design</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html">Write sharding</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.KeyConditionExpressions.html">Key condition expressions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Programming.Errors.html">DynamoDB errors</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">Lambda and SQS error handling</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html">Queue settings for Lambda</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">SQS dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-message-delivery-retries.html">SNS delivery retries</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html">EventBridge retries</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html">EventBridge dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/powertools/python/latest/utilities/idempotency/">Powertools idempotency</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>Nearly all writes go to one key, and a partition accepts at most 1,000 write units per second. A suffix spreads them over several partitions. Another capacity mode doesn&#x27;t change that limit. DAX helps with repeated reads. An index with the same key would get the same hot partition.</p></div><div class="key"><h3>Question 2: D</h3><p>AWS recommends a visibility timeout of at least six times the function&#x27;s timeout. A standard queue can still deliver twice, so the function must handle repeats. A shorter timeout makes it worse. A larger batch takes longer. Retention sets how long unprocessed messages are kept.</p></div><div class="key"><h3>Question 3: A</h3><p>With a partial batch response, only the listed messages return to the queue. Memory has no effect. Long polling reduces empty answers. With a receive count of 1, one invalid message would send the good messages of its batch to the dead-letter queue as well.</p></div><div class="key"><h3>Question 4: C</h3><p>A GSI allows a query by an attribute that isn&#x27;t the table&#x27;s key. (With very many open orders, that index key may need sharding.) A key condition can&#x27;t use a non-key attribute. Strong consistency costs more. A local secondary index keeps <code>customerId</code> as its partition key, so it can&#x27;t search all customers.</p></div><div class="key"><h3>Question 5: B, C</h3><p>EventBridge needs permission in the queue&#x27;s policy. A missing permission isn&#x27;t retried, so only a dead-letter queue keeps those events. More retries don&#x27;t help with that error. The pattern already matches. The type of queue isn&#x27;t the cause.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

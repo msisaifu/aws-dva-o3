@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 25: Deployment and production incident scenarios</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="manus/day-25">
+<header><a href="../index.html#manus">All lessons</a><a href="day-25.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-25.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-25.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Incident playbook</a></li><li><a href="#s3">Exam traps and keywords</a></li><li><a href="#s4">Hands-on lab</a></li><li><a href="#s5">Flashcards</a></li><li><a href="#s6">Practice questions</a></li><li><a href="#s7">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 25: Deployment and production incident scenarios</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>Today is practice for the hardest kind of exam question: several answers would do something useful, but only one removes the cause. You use the same five steps for every incident, so that you never guess from the symptom alone.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Use the same five steps for every incident</span></label></li><li class="task"><label><input type="checkbox"><span>Find the cause of <code>AccessDenied</code> in Lambda, ECS, S3 and KMS</span></label></li><li class="task"><label><input type="checkbox"><span>Tell the 403, 429 and 5xx responses of API Gateway apart</span></label></li><li class="task"><label><input type="checkbox"><span>Explain why an ECS task stopped or stays unhealthy</span></label></li><li class="task"><label><input type="checkbox"><span>Find the first error in a failed deployment or stack</span></label></li><li class="task"><label><input type="checkbox"><span>Choose the smallest safe fix, and say how to verify it</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Five steps</h3>
+<div class="flow"><div class="flow-row"><div><strong>1. Component:</strong> which part fails first?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>2. Evidence:</strong> which metric, log, event or policy shows it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>3. Cause:</strong> what is the most likely reason?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>4. Fix:</strong> what is the smallest safe change?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>5. Proof:</strong> how do you see that it works?</div></div></div>
+<p>If a release came just before the incident, <strong>roll back first</strong> and look for the cause afterwards. Users don&#x27;t wait for your analysis.</p>
+<p>A small fix changes one thing. <code>&quot;Action&quot;: &quot;*&quot;</code>, a public bucket or a timeout of 30 minutes may silence the error, but each opens a new problem. In the exam, those are the wrong answers.</p>
+<h3>Where is the evidence?</h3>
+<div class="scroll"><table><thead><tr><th>Question</th><th>Look at</th></tr></thead><tbody><tr><td>What did my code say?</td><td>CloudWatch Logs</td></tr><tr><td>Since when, and how often?</td><td>CloudWatch metrics</td></tr><tr><td>Which call in the chain was slow?</td><td>AWS X-Ray</td></tr><tr><td>Who changed or called what?</td><td><strong>CloudTrail</strong></td></tr><tr><td>Why did the task stop?</td><td>ECS: <code>stoppedReason</code>, and the service events</td></tr><tr><td>Why did the stack fail?</td><td>CloudFormation events: the <strong>first</strong> failure</td></tr><tr><td>Why did the build or deployment fail?</td><td>CodeBuild log, or the CodeDeploy lifecycle events</td></tr></tbody></table></div>
+<h3>Read an AccessDenied message</h3>
+<pre class=output><code>User: arn:aws:sts::111122223333:assumed-role/orders-role/orders is not authorized to perform:
+dynamodb:PutItem on resource: arn:aws:dynamodb:ap-southeast-2:111122223333:table/orders
+because no identity-based policy allows the dynamodb:PutItem action</code></pre>
+<p>It answers four questions: <strong>who</strong> (is it the role that you expect?), <strong>which action</strong>, <strong>which resource</strong>, and often <strong>which kind of policy</strong>.</p>
+<div class="scroll"><table><thead><tr><th>The message says</th><th>Meaning</th><th>Fix</th></tr></thead><tbody><tr><td>&quot;no identity-based policy allows&quot;</td><td>Nothing gives permission</td><td>Add this action on this resource to the role</td></tr><tr><td>&quot;with an explicit deny in ...&quot;</td><td>A policy forbids it</td><td>Find that policy. Another <code>Allow</code> doesn&#x27;t help</td></tr><tr><td>&quot;no permissions boundary allows&quot;</td><td>The boundary is narrower than the role</td><td>Extend the boundary, if that is right</td></tr><tr><td>A <code>kms:</code> action</td><td>The key is the problem, not the bucket or queue</td><td>Key policy or IAM permission for the key</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>Incident playbook</h2><h3>1. AccessDenied from Lambda or ECS</h3>
+<div class="scroll"><table><thead><tr><th>Step</th><th>Answer</th></tr></thead><tbody><tr><td>Component</td><td>The code&#x27;s call to another service</td></tr><tr><td>Evidence</td><td>The log with the ARN of the role. In ECS: is it the task role, or the execution role?</td></tr><tr><td>Cause</td><td>The action or the resource is missing in the role. In DynamoDB, often the <strong>index</strong> ARN is missing: <code>table/orders/index/*</code></td></tr><tr><td>Fix</td><td>One action on one resource. In ECS: your code uses the <strong>task role</strong>. Images, logs at start and secrets in the task definition use the <strong>execution role</strong></td></tr><tr><td>Proof</td><td>Repeat the call. Test the policy with the IAM policy simulator</td></tr></tbody></table></div>
+<h3>2. Lambda: timeout or throttling</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Timeout</th><th>Throttling</th></tr></thead><tbody><tr><td>Evidence</td><td><code>Task timed out after 3.00 seconds</code>, and <code>Duration</code> at the limit</td><td><code>Throttles</code> above 0, 429 or <code>TooManyRequestsException</code>. <strong>No log</strong>, because the code never ran</td></tr><tr><td>Causes</td><td>A slow dependency, too little memory, no route from the VPC</td><td>Reserved concurrency too low, or the account&#x27;s limit reached</td></tr><tr><td>Fix</td><td>Find what it waits for. In a VPC: NAT gateway or endpoint</td><td>Raise the reservation or the quota, shorten the duration, or use a queue</td></tr><tr><td>Proof</td><td><code>Duration</code> p99 is well below the timeout</td><td><code>Throttles</code> stays at 0 under load</td></tr></tbody></table></div>
+<h3>3. API Gateway: 403, 429 and 5xx</h3>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Message or sign</th><th>Cause</th></tr></thead><tbody><tr><td>401</td><td><code>Unauthorized</code></td><td>Token missing or invalid</td></tr><tr><td>403</td><td><code>Missing Authentication Token</code></td><td>The path or method <strong>doesn&#x27;t exist</strong> on this stage, or the request isn&#x27;t signed</td></tr><tr><td>403</td><td><code>Forbidden</code></td><td>API key missing or wrong, or AWS WAF</td></tr><tr><td>403</td><td><code>User is not authorized...</code></td><td>The authoriser or the resource policy says no</td></tr><tr><td>429</td><td><code>Too Many Requests</code>, <code>Limit Exceeded</code></td><td>Throttling, or the usage plan&#x27;s quota</td></tr><tr><td>500</td><td><code>Internal server error</code></td><td>Often: API Gateway <strong>may not invoke</strong> the function, or the authoriser fails</td></tr><tr><td>502</td><td><code>Internal server error</code></td><td>The function crashed, or its answer has the <strong>wrong format</strong>: no <code>statusCode</code>, or a <code>body</code> that isn&#x27;t text</td></tr><tr><td>503</td><td><code>Service Unavailable</code></td><td>The backend isn&#x27;t available</td></tr><tr><td>504</td><td><code>Endpoint request timed out</code></td><td>The backend needs longer than the integration timeout</td></tr></tbody></table></div>
+<p>Turn on <strong>execution logs</strong> for the stage to see which step fails. The access log shows who called, and which status they got.</p>
+<h3>4. S3 and KMS</h3>
+<div class="flow"><div class="flow-row"><div>Is the action in the <strong>IAM policy</strong>, with the right ARN: <code>bucket/*</code> for objects, <code>bucket</code> for listing?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does the <strong>bucket policy</strong> contain a <code>Deny</code>, for example for requests without TLS?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Is the bucket in another <strong>account</strong>? Then both sides must allow</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Is the object encrypted with <strong>SSE-KMS</strong>? Then the caller needs the key too</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does <strong>Block Public Access</strong> stop a public policy?</div></div></div>
+<ul><li>Reading an SSE-KMS object needs <code>kms:Decrypt</code>, and writing one needs <code>kms:GenerateDataKey</code>. A multipart upload needs both.</li><li>The AWS managed key <code>aws/s3</code> can&#x27;t be shared with another account. Use a customer managed key.</li><li>A missing object gives <strong>403</strong> instead of 404 if the caller has no <code>s3:ListBucket</code>.</li></ul>
+<h3>5. ECS: stopped, no image, unhealthy</h3>
+<div class="scroll"><table><thead><tr><th>Sign</th><th>Cause</th><th>Fix</th></tr></thead><tbody><tr><td><code>CannotPullContainerError</code>, &quot;not found&quot;</td><td>Wrong image name or tag</td><td>Correct the task definition</td></tr><tr><td><code>CannotPullContainerError</code>, timeout</td><td>No way to ECR</td><td>NAT gateway, or endpoints for ECR <strong>and</strong> S3</td></tr><tr><td><code>CannotPullContainerError</code>, 403</td><td>Execution role lacks ECR permission</td><td><code>AmazonECSTaskExecutionRolePolicy</code></td></tr><tr><td><code>ResourceInitializationError</code>, secret</td><td>The execution role may not read the secret, or there is no route</td><td>Permission or network</td></tr><tr><td><code>OutOfMemoryError</code>, exit code 137</td><td>Memory limit reached</td><td>More memory, or find the leak</td></tr><tr><td>Essential container exited, code 1</td><td>The application crashed</td><td>The application&#x27;s log</td></tr><tr><td><code>failed ELB health checks</code></td><td>Wrong port or path, security group, or a slow start</td><td>Correct it, or set a <strong>health check grace period</strong></td></tr></tbody></table></div>
+<h3>6. CodePipeline and CodeDeploy</h3>
+<div class="scroll"><table><thead><tr><th>Sign</th><th>Cause</th><th>Fix</th></tr></thead><tbody><tr><td>Source stage fails</td><td>The connection isn&#x27;t approved, or the branch was renamed</td><td>Complete the connection</td></tr><tr><td>Build fails with <code>AccessDenied</code></td><td>The <strong>CodeBuild role</strong>, not your own user</td><td>Add the action to that role</td></tr><tr><td><code>BeforeAllowTraffic</code> fails</td><td>The validation function found an error, or never reported a result</td><td>Its log. It must call <code>PutLifecycleEventHookExecutionStatus</code></td></tr><tr><td>On EC2: many skipped events</td><td>The CodeDeploy agent doesn&#x27;t run, or has no permission</td><td>Agent, instance profile</td></tr><tr><td>Rolled back, although the code is fine</td><td>An alarm was already on before the release</td><td>Correct the alarm</td></tr></tbody></table></div>
+<p>After a CodeDeploy rollback, the pipeline doesn&#x27;t try again by itself. Correct the cause and release the change again.</p>
+<h3>7. CloudFormation: rollback and drift</h3>
+<div class="scroll"><table><thead><tr><th>Status</th><th>Meaning</th><th>Next step</th></tr></thead><tbody><tr><td><code>ROLLBACK_COMPLETE</code></td><td>The first creation failed</td><td>Delete the stack. It <strong>can&#x27;t be updated</strong></td></tr><tr><td><code>UPDATE_ROLLBACK_COMPLETE</code></td><td>The update failed, and the old state is back</td><td>Read the first failed event, correct it, deploy again</td></tr><tr><td><code>UPDATE_ROLLBACK_FAILED</code></td><td>The way back failed too</td><td>Remove the cause, then <strong>continue the update rollback</strong>. As a last resort, skip a resource</td></tr><tr><td><code>DELETE_FAILED</code></td><td>Something can&#x27;t be deleted, often a bucket with objects</td><td>Empty it, or retain it, and delete again</td></tr><tr><td>Drift <code>MODIFIED</code></td><td>Someone changed it outside the stack</td><td>Put the change in the template, or deploy the template&#x27;s value again</td></tr></tbody></table></div>
+<p><code>Resource creation cancelled</code> is never the cause. It only means that another resource failed first.</p>
+<p>To examine a failed creation, use the option to <strong>preserve successfully provisioned resources</strong>. The stack then keeps what worked.</p></section><section id="s3" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;MOST likely cause&quot;</td><td>Which answer explains <strong>every</strong> detail in the scenario?</td></tr><tr><td>&quot;What should the developer do FIRST?&quot;</td><td>Restore service, or collect evidence. Not rebuild</td></tr><tr><td>&quot;It worked until yesterday&quot;</td><td>A change: CloudTrail, the last deployment, drift</td></tr><tr><td>&quot;Works in one account, not in the other&quot;</td><td>Cross-account policy, KMS key</td></tr><tr><td>&quot;No entries in the log&quot;</td><td>The code never ran: throttling, permission to invoke, or no permission for logs</td></tr><tr><td>&quot;Only some requests fail&quot;</td><td>One bad target, one Availability Zone, throttling, or a canary</td></tr></tbody></table></div>
+<ul><li><strong>Trap: <code>AccessDenied</code> from S3 is always about S3.</strong> With SSE-KMS, it is often the key.</li><li><strong>Trap: the execution role for application calls in ECS.</strong> Your code uses the task role.</li><li><strong>Trap: the last CloudFormation event is the cause.</strong> Look for the first failure.</li><li><strong>Trap: a longer timeout for a function without a network route.</strong> It only fails later.</li></ul></section><section id="s4" class="part"><h2>Hands-on lab</h2><p>Seven incidents on paper. This costs nothing, and it is exactly what the exam asks for.</p>
+<ul><li class="task"><label><input type="checkbox"><span>For each incident, write one line for each of the five steps <strong>before</strong> you read the solution. Allow three minutes each.</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th></th><th>Incident</th></tr></thead><tbody><tr><td><strong>A</strong></td><td>After a release, a function gets <code>AccessDeniedException</code> for <code>dynamodb:Query</code> on <code>table/orders/index/by-status</code>. <code>GetItem</code> on the table still works.</td></tr><tr><td><strong>B</strong></td><td>A function joined a VPC yesterday. Since then, its calls to Secrets Manager end with <code>Task timed out after 10.00 seconds</code>.</td></tr><tr><td><strong>C</strong></td><td>A new function behind a REST API returns 502 to every client. Its own log shows a successful run that returned <code>{&quot;orderId&quot;: &quot;7&quot;}</code>.</td></tr><tr><td><strong>D</strong></td><td>A partner account can list your bucket, but every download fails with <code>AccessDenied</code>. The objects use SSE-KMS with the key <code>aws/s3</code>.</td></tr><tr><td><strong>E</strong></td><td>An ECS service on Fargate starts new tasks every two minutes. The application needs 90 seconds to start. The events say <code>failed ELB health checks</code>.</td></tr><tr><td><strong>F</strong></td><td>A stack is in <code>UPDATE_ROLLBACK_FAILED</code>. Someone had deleted a queue of this stack by hand.</td></tr><tr><td><strong>G</strong></td><td>A canary release is rolled back each time, almost as soon as it starts. The new version&#x27;s log shows no errors. The alarm watches the error rate of the <strong>whole</strong> API, and has been on since last week.</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>Compare with these solutions:</span></label></li></ul>
+<div class="scroll"><table><thead><tr><th></th><th>Cause</th><th>Smallest safe fix</th><th>Proof</th></tr></thead><tbody><tr><td><strong>A</strong></td><td>The release added a query on an index, and the policy names only the table</td><td>Allow <code>dynamodb:Query</code> on that index ARN</td><td>The query returns items</td></tr><tr><td><strong>B</strong></td><td>A function in a VPC has no internet access by itself</td><td>Interface endpoint for Secrets Manager, with a security group that allows port 443</td><td><code>Duration</code> drops back to normal</td></tr><tr><td><strong>C</strong></td><td>The answer isn&#x27;t in the proxy format</td><td>Return <code>statusCode</code> and a <code>body</code> as text</td><td>200 from the client</td></tr><tr><td><strong>D</strong></td><td>The AWS managed key can&#x27;t be shared</td><td>Customer managed key, whose policy allows the partner. Encrypt the objects again. The partner&#x27;s role needs <code>kms:Decrypt</code></td><td>The partner downloads one file</td></tr><tr><td><strong>E</strong></td><td>The load balancer checks before the application is ready</td><td>Health check grace period of more than 90 seconds</td><td>The deployment reaches a steady state</td></tr><tr><td><strong>F</strong></td><td>The rollback wants to change a queue that no longer exists</td><td>Create the queue again with the same name, or skip it, and continue the rollback</td><td><code>UPDATE_ROLLBACK_COMPLETE</code>, then drift detection</td></tr><tr><td><strong>G</strong></td><td>The alarm measures something else and was already on</td><td>An alarm on the <strong>new version</strong> of the function</td><td>The release ends, and a deliberate error still rolls back</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>For each one, name an answer that sounds good but is too broad. (For A: <code>dynamodb:*</code> on all tables.)</span></label></li><li class="task"><label><input type="checkbox"><span>Take two incidents from your own error log, and describe them in the same five steps.</span></label></li><li class="task"><label><input type="checkbox"><span>Optional: cause A or C in your stack from Day 22 or 24, find it with the logs only, and delete the stack afterwards.</span></label></li></ul></section><section id="s5" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are the five steps for an incident?</span><span class="back">Component, evidence, cause, smallest safe fix, proof.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What do you do first when a release causes an incident?</span><span class="back">Roll back, then look for the cause.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why does a throttled function write no log?</span><span class="back">The code never ran.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>Missing Authentication Token</code> often mean?</span><span class="back">The path or method doesn&#x27;t exist on the stage.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are two causes of a 502 from API Gateway with Lambda?</span><span class="back">The function crashed, or its answer has the wrong format.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which role pulls the image in ECS?</span><span class="back">The execution role. (With EC2 instances, the instance role can do it too.)</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does exit code 137 suggest?</span><span class="back">The container was killed, often because it ran out of memory.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which permission does an upload with SSE-KMS need?</span><span class="back"><code>kms:GenerateDataKey</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can you do with a stack in <code>ROLLBACK_COMPLETE</code>?</span><span class="back">Only delete it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you leave <code>UPDATE_ROLLBACK_FAILED</code>?</span><span class="back">Remove the cause, and continue the update rollback.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What shows who deleted a resource?</span><span class="back">CloudTrail.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What gives a slow-starting ECS task time?</span><span class="back">The health check grace period.</span></button></div></section><section id="s6" class="part"><h2>Practice questions</h2><section class="question" data-answer="A"><h3>Question 1</h3><p>A Lambda function uploads files to an S3 bucket. After the bucket&#x27;s default encryption was changed to SSE-KMS with a customer managed key, every upload fails with <code>AccessDenied</code>. The function&#x27;s role allows <code>s3:PutObject</code>.</p>
+<p>What is the smallest change that solves this?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Allow the role to use <code>kms:GenerateDataKey</code> on that key</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Allow the role to use <code>s3:*</code> on the bucket</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Turn off Block Public Access for the bucket</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Allow <code>kms:*</code> on all keys in the account</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>To write an SSE-KMS object, the caller needs a data key from KMS. The S3 permission already exists, so more S3 actions don&#x27;t help. Public access has nothing to do with a signed request. <code>kms:*</code> on all keys would work, but is far more than necessary.</p></div></section><section class="question" data-answer="C"><h3>Question 2</h3><p>A developer adds a new method to a REST API and tests it successfully in the console. Clients who call it on the stage URL receive 403 with the message <code>Missing Authentication Token</code>. The method needs no authorisation.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The clients have to send an API key</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The Lambda function has no permission to write logs</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The API hasn&#x27;t been deployed to the stage since the change</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. The usage plan&#x27;s quota is used up</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The stage still serves the older snapshot, in which the method doesn&#x27;t exist, and API Gateway answers with this message. A missing API key gives <code>Forbidden</code>. Missing log permission doesn&#x27;t affect the response. A used-up quota gives 429.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>Tasks of an Amazon ECS service on AWS Fargate run in private subnets without a NAT gateway. After the cluster moved to a new VPC, all tasks stop with <code>CannotPullContainerError</code> and a timeout. The image is in Amazon ECR.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Add ECR permissions to the task role</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Push the image again with the tag <code>latest</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Raise the task&#x27;s memory</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Create VPC endpoints for Amazon ECR and Amazon S3</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A timeout points to the network. ECR needs its interface endpoints, and an S3 gateway endpoint for the image layers. Missing permission would give an access error, and the execution role would be responsible. The tag and the memory have nothing to do with a timeout.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>A CloudFormation stack update fails. The events show several resources with <code>Resource creation cancelled</code>, and the stack returns to <code>UPDATE_ROLLBACK_COMPLETE</code>.</p>
+<p>How does the developer find the cause?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Run drift detection on the stack</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Find the first event with a failed status, and read its status reason</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Read the most recent event in the list</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Delete the stack and create it again</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The cancelled resources only stopped because another one failed first. That first failed event contains the reason. Drift detection finds manual changes, not failed updates. The newest event only reports the end of the rollback. Deleting the stack could destroy data, and explains nothing.</p></div></section><section class="question" data-answer="A,C"><h3>Question 5</h3><p>Users of an application get errors. The Lambda function behind it writes nothing to its log for the failed requests, but it logs the successful ones normally.</p>
+<p>Which TWO causes fit? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. The function is throttled, because its reserved concurrency is used up</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. The function&#x27;s role has no permission to write logs</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. API Gateway rejects the failed requests in the authoriser</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. The function&#x27;s timeout is too short</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. The function throws an exception in its handler</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>In both cases, the function&#x27;s code never runs, so there is nothing to log. Without log permission, the successful requests would be missing as well. A timeout and an exception both leave entries in the log.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s7" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/troubleshooting-invocation.html">Troubleshooting Lambda invocations</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/supported-gateway-response-types.html">API Gateway response types</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-403-errors.html">Access denied errors in S3</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html">ECS stopped task errors</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_cannot_pull_image.html">ECS image pull errors</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/troubleshoot-service-load-balancers.html">ECS services with load balancers</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html">Troubleshooting CloudFormation</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-failure-options.html">Stack failure options</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html">CodeDeploy rollbacks</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: A</h3><p>To write an SSE-KMS object, the caller needs a data key from KMS. The S3 permission already exists, so more S3 actions don&#x27;t help. Public access has nothing to do with a signed request. <code>kms:*</code> on all keys would work, but is far more than necessary.</p></div><div class="key"><h3>Question 2: C</h3><p>The stage still serves the older snapshot, in which the method doesn&#x27;t exist, and API Gateway answers with this message. A missing API key gives <code>Forbidden</code>. Missing log permission doesn&#x27;t affect the response. A used-up quota gives 429.</p></div><div class="key"><h3>Question 3: D</h3><p>A timeout points to the network. ECR needs its interface endpoints, and an S3 gateway endpoint for the image layers. Missing permission would give an access error, and the execution role would be responsible. The tag and the memory have nothing to do with a timeout.</p></div><div class="key"><h3>Question 4: B</h3><p>The cancelled resources only stopped because another one failed first. That first failed event contains the reason. Drift detection finds manual changes, not failed updates. The newest event only reports the end of the rollback. Deleting the stack could destroy data, and explains nothing.</p></div><div class="key"><h3>Question 5: A, C</h3><p>In both cases, the function&#x27;s code never runs, so there is nothing to log. Without log permission, the successful requests would be missing as well. A timeout and an exception both leave entries in the log.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

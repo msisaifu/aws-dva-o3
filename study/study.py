@@ -33,6 +33,7 @@ LABS = {
     "manus/day-12": ["vpc"], "manus/day-13": ["bedrock"], "gemini/day-12-13": ["bedrock"], "gemini/day-17": ["bedrock"],
     "manus/day-15": ["testing"], "gemini/day-20": ["testing"], "manus/day-16": ["iac"], "manus/day-17": ["ci-cd"], "manus/day-18": ["ci-cd"],
     "gemini/day-18-19": ["iac", "ci-cd"], "manus/day-20": ["eks"],
+    "manus/day-21": ["iac", "ci-cd"], "manus/day-22": ["lambda"], "manus/day-23": ["lambda"], "manus/day-24": ["messaging", "dynamodb"], "gemini/day-22-24": ["lambda"],
 }
 LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption",
              "secrets": "Secrets", "iac": "Infrastructure as code", "ci-cd": "CI/CD"}   # shown when a lesson has more than one lab

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>দিন 23: Lambda ও API-র performance</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="manus/day-23">
+<header><a href="../index.html#manus">সব পাঠ</a><a href="day-23.bn.pdf">PDF</a><a href="../labs/lambda.bn.html">হাতে-কলমে ল্যাব</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-23.html" lang="en" data-lang="en">English</a><a href="day-23.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">মূল ধারণা</a></li><li><a href="#s2">পরীক্ষার ফাঁদ ও কীওয়ার্ড</a></li><li><a href="#s3">হাতে-কলমে ল্যাব</a></li><li><a href="#s4">ফ্ল্যাশকার্ড</a></li><li><a href="#s5">অনুশীলনী প্রশ্ন</a></li><li><a href="#s6">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus ট্র্যাক</p><h1>দিন 23: Lambda ও API-র performance</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>&quot;Function-টি ধীর&quot; কোনো রোগনির্ণয় নয়। ধীর function হয়তো processor-এর জন্য, database-এর জন্য, নতুন environment-এর জন্য বা নিজের পালার জন্য অপেক্ষা করছে। প্রতিটি কারণের সমাধান আলাদা, আর exam সবগুলো একসঙ্গে option হিসেবে দিতে ভালোবাসে। আজ শিখবেন আগে কারণটি খুঁজে বের করতে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain what a cold start contains, and three ways to shorten it"><span>Cold start-এ কী কী থাকে, আর তা ছোট করার তিনটি উপায় ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose memory and timeout from measurements"><span>মেপে দেখে memory ও timeout বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Calculate concurrency, and tell reserved from provisioned concurrency"><span>Concurrency হিসাব করা, আর reserved ও provisioned concurrency আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Reuse connections, and protect a database from too many of them"><span>Connection আবার ব্যবহার করা, আর database-কে অতিরিক্ত connection থেকে বাঁচানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Use throttling, caching and timeouts in API Gateway"><span>API Gateway-তে throttling, caching ও timeout ব্যবহার করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Name the correct fix for a measured bottleneck"><span>মাপা bottleneck-এর সঠিক সমাধানটি বলা</span></label></li></ul></section><section id="s1" class="part"><h2>মূল ধারণা</h2><h3>সময় কোথায় যায়?</h3>
+<div class="flow"><div class="flow-row"><div><strong>Environment-এর জন্য অপেক্ষা:</strong> একটিও খালি নেই, তাই Lambda একটি চালু করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Init (cold start):</strong> code load করা, runtime চালু করা, handler-এর বাইরের code চালানো</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Handler:</strong> আপনার হিসাব, আর অন্য service-এর জন্য অপেক্ষা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>এরপর:</strong> API Gateway উত্তর ফেরত দেয়</div></div></div>
+<p>Function-এর <code>REPORT</code> log line বেশির ভাগটাই বলে দেয়:</p>
+<pre class=output><code>REPORT RequestId: ... Duration: 812.40 ms Billed Duration: 1105 ms Memory Size: 512 MB Max Memory Used: 96 MB Init Duration: 291.77 ms</code></pre>
+<ul><li><code>Init Duration</code> শুধু <strong>cold start</strong>-এর পরে দেখা যায়। এটি billed duration-এ গোনা হয়।</li><li><code>Max Memory Used</code> যদি <code>Memory Size</code>-এর কাছাকাছি হয়, function-এর আরও memory দরকার।</li><li><code>Duration</code> metric-এ cold start <strong>থাকে না</strong>। User দুটিই টের পায়।</li></ul>
+<h3>Cold start ছোট করুন</h3>
+<div class="scroll"><table><thead><tr><th>উপায়</th><th>যার জন্য ভালো</th><th>মনে রাখুন</th></tr></thead><tbody><tr><td>ছোট package, কম import</td><td>প্রতিটি function</td><td>খরচ নেই, তাই আগে এটি করুন</td></tr><tr><td><strong>Handler-এর বাইরে</strong> SDK client তৈরি</td><td>প্রতিটি function</td><td>এতে warm call-ও দ্রুত হয়</td></tr><tr><td>বেশি memory</td><td>ভারী start-up code</td><td>চালু হওয়ার সময়ও বেশি CPU</td></tr><tr><td><strong>SnapStart</strong></td><td>Java 11+, Python 3.12+ ও .NET 8+</td><td>Published version-এ কাজ করে, <code>$LATEST</code>-এ নয়। Provisioned concurrency-র সঙ্গে চলে না। Java-র জন্য বাড়তি খরচ নেই, কিন্তু Python ও .NET-এ snapshot-এর খরচ আছে</td></tr><tr><td><strong>Provisioned concurrency</strong></td><td>কঠোর latency-র লক্ষ্য, জানা চূড়া</td><td>চালু থাকলে request না এলেও খরচ হয়</td></tr></tbody></table></div>
+<p><strong>Layer</strong> কয়েকটি function-এর মধ্যে code ভাগ করে। এতে function ছোট হয় না: layer 250 MB unzipped সীমায় গোনা হয়, আর সেগুলোও load করতে হয়।</p>
+<p>SnapStart-এ অনেক environment একটি snapshot থেকে চালু হয়। Random ID-র মতো আলাদা হওয়া দরকার এমন মান ও network connection restore-এর <strong>পরে</strong> তৈরি করুন।</p>
+<h3>Memory মানে CPU-ও</h3>
+<p>আপনি 128 MB থেকে 10,240 MB বেছে নেন, আর তার সঙ্গে CPU বাড়ে। <strong>1,769 MB</strong>-তে একটি function পুরো একটি vCPU পায়।</p>
+<div class="scroll"><table><thead><tr><th>Function বেশির ভাগ সময়</th><th>বেশি memory</th></tr></thead><tbody><tr><td><strong>হিসাব করে</strong> (ছবি, encryption, parsing)</td><td>দ্রুত করে, প্রায়ই কাছাকাছি খরচে</td></tr><tr><td><strong>অপেক্ষা করে</strong> (database, অন্য API)</td><td>কাজে আসে না, খরচ বাড়ায়</td></tr><tr><td>এক thread-এ চলে, 1,769 MB-র ওপরে</td><td>সামান্য কাজে আসে, কারণ দ্বিতীয় CPU ব্যবহার করতে পারে না</td></tr></tbody></table></div>
+<p>Lambda GB-second হিসেবে খরচ নেয়: GB-তে memory × billed সেকেন্ড। বানানো সময় দিয়ে একটি উদাহরণ:</p>
+<div class="scroll"><table><thead><tr><th>Memory</th><th>সময়</th><th>GB-second</th></tr></thead><tbody><tr><td>128 MB (0.125 GB)</td><td>8 s</td><td>1.0</td></tr><tr><td>512 MB (0.5 GB)</td><td>2 s</td><td>1.0</td></tr><tr><td>1,024 MB (1 GB)</td><td>1 s</td><td>1.0</td></tr></tbody></table></div>
+<p>খরচ একই, আর শেষেরটি আট গুণ দ্রুত। <strong>AWS Lambda Power Tuning</strong> আপনার নিজের function-এর জন্য এটি মেপে দেয়। <strong>AWS Compute Optimizer</strong> আগের ব্যবহার দেখে পরামর্শ দেয়।</p>
+<h3>Timeout</h3>
+<ul><li>Lambda: default-এ 3 সেকেন্ড, সর্বোচ্চ <strong>30 মিনিট</strong>। (পুরোনো course-এ 15 বলা হয়।)</li><li>REST API integration: default-এ 29 সেকেন্ড। Regional ও private API বেশি চাইতে পারে। HTTP API: সর্বোচ্চ 30 সেকেন্ড।</li><li>Function-এর timeout তার সবচেয়ে ধীর স্বাভাবিক run-এর <strong>একটু ওপরে</strong> রাখুন। খুব লম্বা timeout সমস্যা লুকায়, আর কিছু আটকে গেলে টাকা খরচ করে।</li><li>SDK call-কে function-এর চেয়ে <strong>ছোট</strong> timeout দিন। তাহলে আপনার code error-টি log করে ঠিকমতো উত্তর দিতে পারে।</li><li>API যতক্ষণ অপেক্ষা করতে পারে তার চেয়ে লম্বা কাজ <strong>queue</strong>-এ যাবে। সঙ্গে সঙ্গে 202 উত্তর দিন, আর client পরে ফল চাইবে।</li></ul>
+<h3>Concurrency</h3>
+<p><strong>Concurrency = সেকেন্ডে request × সেকেন্ডে গড় duration।</strong> সেকেন্ডে 100 request ও প্রতিটি 500 ms হলে 50টি environment লাগে। Duration অর্ধেক করলে concurrency-ও অর্ধেক হয়।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Reserved concurrency</th><th>Provisioned concurrency</th></tr></thead><tbody><tr><td>যা করে</td><td>একটি function-এর ভাগ <strong>নিশ্চিত ও সীমিত</strong> করে</td><td>Environment <strong>চালু ও তৈরি</strong> রাখে</td></tr><tr><td>যার সমাধান</td><td>একটি function সব capacity নিয়ে নেয়, বা database ভাসিয়ে দেয়</td><td>Cold start</td></tr><tr><td>বাড়তি খরচ</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>যেখানে বসে</td><td>Function-এ</td><td>একটি version বা alias-এ, <code>$LATEST</code>-এ নয়</td></tr><tr><td>সীমার ওপরে</td><td>Throttled, 429</td><td>সাধারণ environment ব্যবহার করে, cold start-সহ</td></tr></tbody></table></div>
+<ul><li>Account-এর default সীমা <strong>প্রতি Region-এ 1,000</strong>, সব function মিলে। অন্তত 100 unreserved থাকতে হয়।</li><li>একটি function <strong>প্রতি 10 সেকেন্ডে 1,000 environment</strong> করে বাড়তে পারে।</li><li>Reserved concurrency <strong>0</strong> হলে function পুরোপুরি থেমে যায়। জরুরি অবস্থায় এটি কাজের একটি সুইচ।</li><li>SQS source-এর জন্য event source mapping-এর <strong>maximum concurrency</strong> শুধু ওই queue-কে সীমিত করে। এটি reserved concurrency-র চেয়ে বেশি রাখবেন না।</li><li>সময়সূচি বা ব্যবহার অনুযায়ী provisioned concurrency বদলাতে <strong>Application Auto Scaling</strong> ব্যবহার করুন।</li></ul>
+<p>Throttled request-এর কী হয়, তা caller-এর ওপর নির্ভর করে: synchronous caller 429 পায়, asynchronous event 6 ঘণ্টা পর্যন্ত retry হয়, আর SQS message queue-এ ফিরে যায়।</p>
+<h3>Connection</h3>
+<p>নতুন TCP ও TLS connection-এ প্রতিটি call-এ সময় লাগে। Client একবার তৈরি করুন, handler-এর বাইরে। তাহলে একই environment-এর পরের call সেটি আবার ব্যবহার করে।</p>
+<p>Relational database-এর আরেকটি সমস্যা আছে: 500টি environment 500টি connection খোলে। <strong>Amazon RDS Proxy</strong> Lambda ও database-এর মাঝে একটি ভাগ করা pool রাখে। Function-এর ভেতরের pool তেমন কাজে আসে না, কারণ একটি environment সাধারণত একবারে একটি request-ই সামলায়।</p>
+<h3>API Gateway</h3>
+<div class="scroll"><table><thead><tr><th>উপায়</th><th>যা করে</th><th>মনে রাখুন</th></tr></thead><tbody><tr><td><strong>Throttling</strong></td><td>সেকেন্ডে request (rate) ও চূড়া (burst) সীমিত করে। Client <strong>429</strong> পায়</td><td>বেশির ভাগ Region-এ account-এর default সেকেন্ডে 10,000</td></tr><tr><td><strong>Usage plan</strong></td><td>প্রতিটি API key-র জন্য একটি সীমা ও একটি quota</td><td>শুধু REST API</td></tr><tr><td><strong>Cache</strong></td><td>Backend-কে call না করে <code>GET</code> request-এর উত্তর দেয়</td><td>শুধু REST API। Default-এ 300 সেকেন্ড, সর্বোচ্চ 3,600। <strong>ঘণ্টা হিসেবে খরচ</strong></td></tr><tr><td><strong>Payload-এর সীমা</strong></td><td>প্রতি request-এ 10 MB</td><td>বড় ফাইলের জন্য S3 presigned URL ব্যবহার করুন</td></tr></tbody></table></div>
+<ul><li>Cache করা উত্তর পুরোনো হতে পারে। যা কিছু উত্তর বদলায়, যেমন query parameter, সব <strong>cache key</strong>-তে থাকতে হবে। নইলে user-রা একে অন্যের ডেটা দেখতে পারে।</li><li>Client <code>Cache-Control: max-age=0</code> দিয়ে cache এড়াতে পারে। এর জন্য permission বাধ্যতামূলক করুন।</li><li>Synchronous Lambda call-এর নিজের payload সীমা <strong>6 MB</strong>, যা API Gateway-র চেয়ে ছোট।</li></ul>
+<h3>মাপা ফল থেকে সমাধান বেছে নিন</h3>
+<div class="scroll"><table><thead><tr><th>যা মাপলেন</th><th>কারণ</th><th>সমাধান</th></tr></thead><tbody><tr><td><code>Duration</code> বেশি, আর memory বাড়ালে দ্রুত হয়</td><td>CPU কম</td><td><strong>বেশি memory</strong>, বা ভালো code</td></tr><tr><td><code>Duration</code> বেশি, আর memory বাড়ালেও একই</td><td>অন্য কিছুর জন্য অপেক্ষা</td><td>Query উন্নত করুন, parallel call করুন, cache করুন</td></tr><tr><td>শুধু প্রথম call-গুলো ধীর, <code>Init Duration</code> বেশি</td><td>Cold start</td><td>ছোট package, SnapStart, provisioned concurrency</td></tr><tr><td><code>Throttles</code> 0-র বেশি</td><td>Concurrency-র সীমা</td><td>ছোট duration, উঁচু সীমা, বা একটি queue</td></tr><tr><td><code>Latency</code> অনেক বেশি <code>IntegrationLatency</code>-র চেয়ে</td><td>API Gateway বা authoriser</td><td>Authoriser-এর ফল cache করুন</td></tr><tr><td>বারবার একই উত্তর</td><td>একই কাজ বারবার</td><td><strong>Cache</strong></td></tr><tr><td>চূড়ায় backend-এ অতিরিক্ত চাপ</td><td>কাজ খুব দ্রুত আসে</td><td><strong>Queue</strong>, আর সীমিত concurrency</td></tr><tr><td>504, কিন্তু function কাজ করে</td><td>Integration timeout-এর চেয়ে লম্বা</td><td>Asynchronously কাজ করুন</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>পরীক্ষার ফাঁদ ও কীওয়ার্ড</h2><div class="scroll"><table><thead><tr><th>প্রশ্নে যা দেখবেন</th><th>যা ভাববেন</th></tr></thead><tbody><tr><td>&quot;Eliminate cold starts for a Node.js function&quot;</td><td>Provisioned concurrency</td></tr><tr><td>&quot;Reduce start time of a Java function without extra running cost&quot;</td><td>SnapStart</td></tr><tr><td>&quot;Guarantee capacity for a critical function&quot;</td><td>Reserved concurrency</td></tr><tr><td>&quot;Too many database connections from Lambda&quot;</td><td>RDS Proxy</td></tr><tr><td>&quot;CPU-heavy function is slow&quot;</td><td>বেশি memory</td></tr><tr><td>&quot;Same GET request thousands of times per minute&quot;</td><td>API Gateway cache বা CloudFront</td></tr><tr><td>&quot;Requests take two minutes, API returns 504&quot;</td><td>SQS বা Step Functions, 202-সহ</td></tr><tr><td>&quot;Protect a slow legacy system from peaks&quot;</td><td>SQS ও maximum concurrency</td></tr></tbody></table></div>
+<ul><li><strong>ফাঁদ: reserved concurrency cold start কমায়।</strong> এটি শুধু ভাগ ঠিক করে। Environment তৈরি রাখে provisioned concurrency।</li><li><strong>ফাঁদ: লম্বা Lambda timeout 504-এর সমাধান।</strong> API Gateway আগেই অপেক্ষা থামিয়ে দেয়।</li><li><strong>ফাঁদ: Lambda-র CPU setting।</strong> আপনি memory বেছে নেন, CPU তার সঙ্গে আসে।</li><li><strong>ফাঁদ: <code>$LATEST</code>-এ provisioned concurrency।</strong> এর জন্য version বা alias লাগে।</li><li><strong>ফাঁদ: প্রতিটি ধীর function-এর জন্য বেশি memory।</strong> তাতে database দ্রুত উত্তর দেয় না।</li></ul></section><section id="s3" class="part"><h2>হাতে-কলমে ল্যাব</h2><p>একটি function দিয়ে আপনি দুই ধরনের ধীরতা মাপবেন। তারপর ইচ্ছা করে একটি throttle তৈরি করবেন।</p>
+<blockquote><strong>খরচ:</strong> কয়েক ডজন ছোট invocation-এর খরচ প্রায় শূন্য। এই ল্যাবে provisioned concurrency বা API cache নেই, কারণ দুটির খরচই সময় হিসেবে।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="Save this as app.py:"><span>এটি <code>app.py</code> নামে save করুন:</span></label></li></ul>
+<pre><code>import hashlib
+import time
+
+calls = 0                  # Code out here runs once per environment, in the cold start.
+
+
+def handler(event, context):
+    global calls
+    calls += 1
+    begin = time.perf_counter()
+    if event.get(&quot;mode&quot;) == &quot;wait&quot;:
+        time.sleep(1)      # Stands in for a slow API or database.
+    else:
+        hashlib.pbkdf2_hmac(&quot;sha256&quot;, b&quot;secret&quot;, b&quot;dva-lab&quot;, 1_000_000)
+    return {
+        &quot;mode&quot;: event.get(&quot;mode&quot;, &quot;cpu&quot;),
+        &quot;ms&quot;: round((time.perf_counter() - begin) * 1000),
+        &quot;callsInThisEnvironment&quot;: calls,
+    }</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Create a role that can only write logs, and the function:"><span>শুধু log লিখতে পারে এমন একটি role, আর function-টি তৈরি করুন:</span></label></li></ul>
+<pre><code>aws iam create-role --role-name dva-bench --assume-role-policy-document \
+  &#x27;{&quot;Version&quot;:&quot;2012-10-17&quot;,&quot;Statement&quot;:[{&quot;Effect&quot;:&quot;Allow&quot;,&quot;Principal&quot;:{&quot;Service&quot;:&quot;lambda.amazonaws.com&quot;},&quot;Action&quot;:&quot;sts:AssumeRole&quot;}]}&#x27;
+aws iam attach-role-policy --role-name dva-bench \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+sleep 10
+zip app.zip app.py
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+aws lambda create-function --function-name dva-bench --runtime python3.13 \
+  --handler app.handler --timeout 60 --zip-file fileb://app.zip \
+  --role arn:aws:iam::${ACCOUNT}:role/dva-bench
+aws lambda wait function-active-v2 --function-name dva-bench</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Before you run the test, write down your guess: how much faster is each mode with 14 times the memory?"><span>Test চালানোর আগে <strong>আপনার অনুমান লিখুন</strong>: 14 গুণ memory-তে প্রতিটি mode কত গুণ দ্রুত হবে?</span></label></li><li class="task"><label><input type="checkbox" data-key="Save this as bench.sh and run bash bench.sh. The first call of each pair is a cold start, and the second is warm:"><span>এটি <code>bench.sh</code> নামে save করুন ও <code>bash bench.sh</code> চালান। প্রতি জোড়ার প্রথম call-টি cold start, দ্বিতীয়টি warm:</span></label></li></ul>
+<pre><code>for MEMORY in 128 512 1769 3008; do
+  aws lambda update-function-configuration --function-name dva-bench \
+    --memory-size ${MEMORY} --query MemorySize --output text
+  aws lambda wait function-updated-v2 --function-name dva-bench
+  for MODE in cpu cpu wait wait; do
+    aws lambda invoke --function-name dva-bench --cli-binary-format raw-in-base64-out \
+      --payload &quot;{\&quot;mode\&quot;: \&quot;${MODE}\&quot;}&quot; --log-type Tail \
+      --query LogResult --output text out.json | base64 --decode | grep REPORT
+    cat out.json; echo
+  done
+done</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="Fill in a table: memory, mode, warm duration, GB-seconds. Which setting is cheapest for cpu, and which for wait?"><span>একটি table পূরণ করুন: memory, mode, warm duration, GB-second। <code>cpu</code>-র জন্য কোনটি সবচেয়ে সস্তা, আর <code>wait</code>-এর জন্য কোনটি?</span></label></li><li class="task"><label><input type="checkbox" data-key="Compare 1,769 MB with 3,008 MB in cpu mode. The gain is small. Why? (One thread uses at most one vCPU.)"><span><code>cpu</code> mode-এ 1,769 MB ও 3,008 MB তুলনা করুন। লাভ সামান্য। কেন? (একটি thread সর্বোচ্চ একটি vCPU ব্যবহার করে।)</span></label></li><li class="task"><label><input type="checkbox" data-key="Find Init Duration. Which lines have it, and what is callsInThisEnvironment there?"><span><code>Init Duration</code> খুঁজুন। কোন line-এ আছে, আর সেখানে <code>callsInThisEnvironment</code> কত?</span></label></li><li class="task"><label><input type="checkbox" data-key="Now limit the function to one environment, and send five requests at once. The variable turns off the CLI&#x27;s own retries:"><span>এবার function-কে একটি environment-এ সীমিত করুন, আর একসঙ্গে পাঁচটি request পাঠান। Variable-টি CLI-এর নিজের retry বন্ধ করে:</span></label></li></ul>
+<pre><code>aws lambda put-function-concurrency --function-name dva-bench --reserved-concurrent-executions 1
+for i in 1 2 3 4 5; do
+  AWS_MAX_ATTEMPTS=1 aws lambda invoke --function-name dva-bench --cli-binary-format raw-in-base64-out \
+    --payload &#x27;{&quot;mode&quot;: &quot;wait&quot;}&#x27; out-${i}.json --query StatusCode &amp;
+done
+wait</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="You should see one or two successes, and TooManyRequestsException for the others. A new account can have a small concurrency limit. Then the first command is refused, because 100 must stay unreserved. Read the message and go on."><span>একটি বা দুটি সফল হবে, আর বাকিগুলোতে <code>TooManyRequestsException</code> দেখবেন। নতুন account-এ concurrency-র সীমা ছোট হতে পারে। তখন প্রথম command-টি প্রত্যাখ্যাত হয়, কারণ 100 unreserved থাকতে হয়। Message-টি পড়ে এগিয়ে যান।</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain in one sentence each why the right fix for cpu is memory, why the fix for wait is a faster dependency or a cache, and why the fix for the five requests is a higher limit or a queue."><span>একটি করে বাক্যে ব্যাখ্যা করুন: <code>cpu</code>-র সঠিক সমাধান কেন memory, <code>wait</code>-এর সমাধান কেন দ্রুত dependency বা cache, আর পাঁচটি request-এর সমাধান কেন উঁচু সীমা বা queue।</span></label></li><li class="task"><label><input type="checkbox" data-key="Clean up:"><span>পরিষ্কার করুন:</span></label></li></ul>
+<pre><code>aws lambda delete-function --function-name dva-bench
+aws logs delete-log-group --log-group-name /aws/lambda/dva-bench
+aws iam detach-role-policy --role-name dva-bench \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+aws iam delete-role --role-name dva-bench</code></pre></section><section id="s4" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Cold start-এ কী ঘটে?</span><span class="back">Lambda code load করে, runtime চালু করে এবং handler-এর বাইরের code চালায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কত memory-তে একটি function একটি vCPU পায়?</span><span class="back">1,769 MB।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Concurrency কীভাবে হিসাব করবেন?</span><span class="back">সেকেন্ডে request × সেকেন্ডে গড় duration।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Reserved concurrency কী করে?</span><span class="back">একটি function-এর ভাগ নিশ্চিত ও সীমিত করে। বাড়তি খরচ নেই।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Provisioned concurrency কী করে?</span><span class="back">Environment তৈরি রাখে, আর চালু থাকলে খরচ হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন runtime SnapStart সমর্থন করে?</span><span class="back">Java 11+, Python 3.12+ ও .NET 8+।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SnapStart ও provisioned concurrency কি একসঙ্গে চলে?</span><span class="back">একই version-এ নয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">RDS Proxy কিসের সমাধান?</span><span class="back">অনেক Lambda environment থেকে অতিরিক্ত database connection।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">API Gateway cache entry-র default মেয়াদ কত?</span><span class="back">300 সেকেন্ড। সর্বোচ্চ 3,600।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda-র synchronous payload-এর সীমা কত?</span><span class="back">Request ও response প্রতিটির জন্য 6 MB।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Throttled client কোন status code পায়?</span><span class="back">429</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি function কত দ্রুত scale করতে পারে?</span><span class="back">প্রতি 10 সেকেন্ডে 1,000 environment করে।</span></button></div></section><section id="s5" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="D"><h3>প্রশ্ন 1</h3><p>256 MB memory-র একটি Lambda function thumbnail তৈরি করে। এতে 6 সেকেন্ড লাগে, সর্বোচ্চ 110 MB ব্যবহার হয়, আর হিসাবের সময় অন্য কোনো service-কে call করে না।</p>
+<p>কোন পরিবর্তন সবচেয়ে সম্ভবত (MOST likely) এটিকে দ্রুত করবে?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Reserved concurrency 100 করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Timeout 30 সেকেন্ড করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Code একটি Lambda layer-এ সরানো</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Memory 1,769 MB করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Function-টি হিসাব করে, তাই তার CPU দরকার, আর Lambda memory-র অনুপাতে CPU দেয়। কম memory ব্যবহার এখানে গুরুত্বপূর্ণ নয়। Reserved concurrency ঠিক করে কতগুলো copy চলতে পারে। লম্বা timeout শুধু ধীর থাকার সুযোগ দেয়। Layer বদলায় code কীভাবে package করা।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি Node.js Lambda function একটি online checkout-এর request-এর উত্তর দেয়। প্রতিদিন সকাল 9:00-টায় traffic দ্রুত বাড়ে, আর প্রথম customer-রা কয়েক সেকেন্ড অপেক্ষা করেন। Latency-র লক্ষ্য কঠোর।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. একটি alias-এ provisioned concurrency বসানো, আর 9:00-টার আগে তা বাড়ার সময়সূচি দেওয়া</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Function-এ reserved concurrency বসানো</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. SnapStart চালু করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Function-এর timeout বাড়ানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Provisioned concurrency চালু হওয়া environment তৈরি রাখে, আর সময়সূচি খরচকে চূড়ার সময়ে সীমিত রাখে। Reserved concurrency ভাগ নিশ্চিত করে, কিন্তু তার environment-ও cold start করে। SnapStart Node.js runtime সমর্থন করে না। Timeout কিছুই ছোট করে না।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 3</h3><p>চূড়ার সময় Amazon RDS for PostgreSQL ব্যবহার করা একটি Lambda function &quot;too many connections&quot; দিয়ে ব্যর্থ হয়। Query-গুলো নিজে দ্রুত।</p>
+<p>সবচেয়ে ভালো (BEST) সমাধান কোনটি?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Function-এর memory বাড়ানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. প্রতি request-এ handler-এ নতুন connection খোলা, আর শেষে বন্ধ করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Amazon RDS Proxy-র মাধ্যমে connect করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Function-এর reserved concurrency বাড়ানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>RDS Proxy অনেক environment-এর মধ্যে database connection-এর ছোট একটি pool ভাগ করে। বেশি memory সংখ্যাটি বদলায় না। প্রতি request-এ connection খুললেও প্রতিটি চলমান environment-এর একটি করে লাগে, আর তা ধীর। বেশি concurrency সমস্যা বাড়ায়।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি client একটি REST API call করে, যা একটি Lambda function দিয়ে report তৈরি করে। বড় report-এর ক্ষেত্রে client 29 সেকেন্ড পরে 504 পায়, যদিও function 90 সেকেন্ড পরে সফলভাবে শেষ হয়।</p>
+<p>কোন সমাধান সবচেয়ে মানানসই (BEST)?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Function-এর timeout 5 মিনিট করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Request-টি একটি SQS queue-এ রাখা, একটি ID-সহ 202 ফেরত দেওয়া, আর client-কে পরে report নিতে দেওয়া</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. API Gateway cache চালু করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Function-এর জন্য provisioned concurrency বসানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API Gateway তার integration timeout-এ অপেক্ষা থামায়, তাই লম্বা কাজ asynchronously চলা উচিত। Function আগেই শেষ হয়, তাই তার timeout সীমা নয়। যে উত্তর সময়মতো আসেই না, cache তা রাখতে পারে না। Provisioned concurrency শুধু cold start বাঁচায়।</p></div></section><section class="question" data-answer="A,D"><h3>প্রশ্ন 5</h3><p>একটি Lambda function একটি SQS queue থেকে পড়ে এবং একটি partner-এর API call করে। Partner একই সময়ে শুধু 20টি request-এর অনুমতি দেয়। Account-এর অন্য function-গুলোতে প্রভাব পড়া চলবে না।</p>
+<p>কোন দুটি setting parallel call-এর সংখ্যা সীমিত করতে পারে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Event source mapping-এ maximum concurrency 20, আর function-এ একবারে একটি call</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Provisioned concurrency 20</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Queue-এর জন্য ছোট visibility timeout</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Function-এ reserved concurrency 20, আর function-এ একবারে একটি call</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. বড় batch size</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>দুটি setting-ই একসঙ্গে সর্বোচ্চ 20টি environment চলতে দেয়। Maximum concurrency এই queue-এর জন্য, আর reserved concurrency পুরো function-এর জন্য। Provisioned concurrency সীমা নয়, কারণ বেশি request সাধারণ environment ব্যবহার করে। ছোট visibility timeout duplicate ঘটাতে পারে। বড় batch প্রতি call-এ বেশি message দেয়, কিন্তু environment সীমিত করে না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html">Lambda memory</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html">Execution environment lifecycle</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html">Understanding Lambda concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html">Lambda scaling behaviour</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html">Lambda SnapStart</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html">Scaling for SQS event sources</a></li><li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html">Amazon RDS Proxy</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html">API Gateway caching</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html">API Gateway throttling</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">REST API quotas</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: D</h3><p>Function-টি হিসাব করে, তাই তার CPU দরকার, আর Lambda memory-র অনুপাতে CPU দেয়। কম memory ব্যবহার এখানে গুরুত্বপূর্ণ নয়। Reserved concurrency ঠিক করে কতগুলো copy চলতে পারে। লম্বা timeout শুধু ধীর থাকার সুযোগ দেয়। Layer বদলায় code কীভাবে package করা।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Provisioned concurrency চালু হওয়া environment তৈরি রাখে, আর সময়সূচি খরচকে চূড়ার সময়ে সীমিত রাখে। Reserved concurrency ভাগ নিশ্চিত করে, কিন্তু তার environment-ও cold start করে। SnapStart Node.js runtime সমর্থন করে না। Timeout কিছুই ছোট করে না।</p></div><div class="key"><h3>প্রশ্ন 3: C</h3><p>RDS Proxy অনেক environment-এর মধ্যে database connection-এর ছোট একটি pool ভাগ করে। বেশি memory সংখ্যাটি বদলায় না। প্রতি request-এ connection খুললেও প্রতিটি চলমান environment-এর একটি করে লাগে, আর তা ধীর। বেশি concurrency সমস্যা বাড়ায়।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>API Gateway তার integration timeout-এ অপেক্ষা থামায়, তাই লম্বা কাজ asynchronously চলা উচিত। Function আগেই শেষ হয়, তাই তার timeout সীমা নয়। যে উত্তর সময়মতো আসেই না, cache তা রাখতে পারে না। Provisioned concurrency শুধু cold start বাঁচায়।</p></div><div class="key"><h3>প্রশ্ন 5: A, D</h3><p>দুটি setting-ই একসঙ্গে সর্বোচ্চ 20টি environment চলতে দেয়। Maximum concurrency এই queue-এর জন্য, আর reserved concurrency পুরো function-এর জন্য। Provisioned concurrency সীমা নয়, কারণ বেশি request সাধারণ environment ব্যবহার করে। ছোট visibility timeout duplicate ঘটাতে পারে। বড় batch প্রতি call-এ বেশি message দেয়, কিন্তু environment সীমিত করে না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 23: Lambda and API performance</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="manus/day-23">
+<header><a href="../index.html#manus">All lessons</a><a href="day-23.pdf">PDF</a><a href="../labs/lambda.html">Hands-on lab</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="day-23.html" lang="en" data-lang="en" aria-current="true">English</a><a href="day-23.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Core concepts</a></li><li><a href="#s2">Exam traps and keywords</a></li><li><a href="#s3">Hands-on lab</a></li><li><a href="#s4">Flashcards</a></li><li><a href="#s5">Practice questions</a></li><li><a href="#s6">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Manus track</p><h1>Day 23: Lambda and API performance</h1>
+<p><strong>Domain:</strong> Troubleshooting and Optimization (22%)</p>
+<p>&quot;The function is slow&quot; isn&#x27;t a diagnosis. A slow function may be waiting for a processor, for a database, for a new environment or for its turn. Each cause has a different fix, and the exam likes to offer you all of them at once. Today you learn to find the cause first.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain what a cold start contains, and three ways to shorten it</span></label></li><li class="task"><label><input type="checkbox"><span>Choose memory and timeout from measurements</span></label></li><li class="task"><label><input type="checkbox"><span>Calculate concurrency, and tell reserved from provisioned concurrency</span></label></li><li class="task"><label><input type="checkbox"><span>Reuse connections, and protect a database from too many of them</span></label></li><li class="task"><label><input type="checkbox"><span>Use throttling, caching and timeouts in API Gateway</span></label></li><li class="task"><label><input type="checkbox"><span>Name the correct fix for a measured bottleneck</span></label></li></ul></section><section id="s1" class="part"><h2>Core concepts</h2><h3>Where does the time go?</h3>
+<div class="flow"><div class="flow-row"><div><strong>Wait for an environment:</strong> none is free, so Lambda starts one</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Init (cold start):</strong> load the code, start the runtime, run the code outside the handler</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Handler:</strong> your calculation, and waiting for other services</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>After it:</strong> API Gateway returns the answer</div></div></div>
+<p>The function&#x27;s <code>REPORT</code> log line tells you most of it:</p>
+<pre class=output><code>REPORT RequestId: ... Duration: 812.40 ms Billed Duration: 1105 ms Memory Size: 512 MB Max Memory Used: 96 MB Init Duration: 291.77 ms</code></pre>
+<ul><li><code>Init Duration</code> appears only after a <strong>cold start</strong>. It counts towards the billed duration.</li><li><code>Max Memory Used</code> close to <code>Memory Size</code> means that the function needs more memory.</li><li>The <code>Duration</code> metric <strong>doesn&#x27;t include</strong> the cold start. A user feels both.</li></ul>
+<h3>Shorten the cold start</h3>
+<div class="scroll"><table><thead><tr><th>Method</th><th>Good for</th><th>Remember</th></tr></thead><tbody><tr><td>Smaller package, fewer imports</td><td>Every function</td><td>Free, so do it first</td></tr><tr><td>Create SDK clients <strong>outside the handler</strong></td><td>Every function</td><td>It also makes warm calls faster</td></tr><tr><td>More memory</td><td>Heavy start-up code</td><td>More CPU during the start as well</td></tr><tr><td><strong>SnapStart</strong></td><td>Java 11+, Python 3.12+ and .NET 8+</td><td>Works on published versions, not <code>$LATEST</code>. Not with provisioned concurrency. No extra charge for Java, but Python and .NET pay for the snapshot</td></tr><tr><td><strong>Provisioned concurrency</strong></td><td>Strict latency goals, known peaks</td><td>You pay for it while it is on, even without requests</td></tr></tbody></table></div>
+<p>A <strong>layer</strong> shares code between functions. It doesn&#x27;t make the function smaller: layers count towards the 250 MB unzipped limit, and must be loaded too.</p>
+<p>With SnapStart, many environments start from one snapshot. Create unique values, such as random IDs, and network connections <strong>after</strong> the restore.</p>
+<h3>Memory is also CPU</h3>
+<p>You choose 128 MB to 10,240 MB, and CPU grows with it. At <strong>1,769 MB</strong> a function has one full vCPU.</p>
+<div class="scroll"><table><thead><tr><th>The function mostly</th><th>More memory</th></tr></thead><tbody><tr><td><strong>Calculates</strong> (images, encryption, parsing)</td><td>Makes it faster, often at a similar price</td></tr><tr><td><strong>Waits</strong> (database, other API)</td><td>Doesn&#x27;t help, and costs more</td></tr><tr><td>Runs on a single thread, above 1,769 MB</td><td>Helps little, because it can&#x27;t use a second CPU</td></tr></tbody></table></div>
+<p>Lambda charges for GB-seconds: memory in GB × billed seconds. An example with invented times:</p>
+<div class="scroll"><table><thead><tr><th>Memory</th><th>Time</th><th>GB-seconds</th></tr></thead><tbody><tr><td>128 MB (0.125 GB)</td><td>8 s</td><td>1.0</td></tr><tr><td>512 MB (0.5 GB)</td><td>2 s</td><td>1.0</td></tr><tr><td>1,024 MB (1 GB)</td><td>1 s</td><td>1.0</td></tr></tbody></table></div>
+<p>The price is the same, and the last one is eight times faster. <strong>AWS Lambda Power Tuning</strong> measures this for your own function. <strong>AWS Compute Optimizer</strong> gives recommendations from past use.</p>
+<h3>Timeouts</h3>
+<ul><li>Lambda: 3 seconds by default, <strong>30 minutes</strong> at most. (Older courses say 15.)</li><li>REST API integration: 29 seconds by default. Regional and private APIs can request more. HTTP API: 30 seconds at most.</li><li>Set the function&#x27;s timeout <strong>a little above</strong> its slowest normal run. A very long timeout hides problems, and costs money when something hangs.</li><li>Give your SDK calls a <strong>shorter</strong> timeout than the function. Then your code can still log the error and answer properly.</li><li>Work that takes longer than the API may wait belongs in a <strong>queue</strong>. Answer 202 at once, and let the client ask for the result later.</li></ul>
+<h3>Concurrency</h3>
+<p><strong>Concurrency = requests per second × average duration in seconds.</strong> With 100 requests per second and 500 ms each, you need 50 environments. If you halve the duration, you halve the concurrency.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Reserved concurrency</th><th>Provisioned concurrency</th></tr></thead><tbody><tr><td>Does</td><td><strong>Guarantees and limits</strong> a function&#x27;s share</td><td>Keeps environments <strong>started and ready</strong></td></tr><tr><td>Solves</td><td>One function takes all the capacity, or floods a database</td><td>Cold starts</td></tr><tr><td>Costs extra</td><td>No</td><td>Yes</td></tr><tr><td>Set on</td><td>The function</td><td>A version or an alias, not <code>$LATEST</code></td></tr><tr><td>Above the limit</td><td>Throttled, 429</td><td>Uses normal environments, with cold starts</td></tr></tbody></table></div>
+<ul><li>The account&#x27;s default limit is <strong>1,000 per Region</strong>, shared by all functions. At least 100 must stay unreserved.</li><li>A function can grow by <strong>1,000 environments every 10 seconds</strong>.</li><li>Reserved concurrency of <strong>0</strong> stops a function completely. That is a useful emergency switch.</li><li>For an SQS source, <strong>maximum concurrency</strong> on the event source mapping limits that queue alone. Don&#x27;t set it higher than the reserved concurrency.</li><li>Use <strong>Application Auto Scaling</strong> to change provisioned concurrency by schedule or by use.</li></ul>
+<p>What happens to throttled requests depends on the caller: a synchronous caller gets 429, an asynchronous event is retried for up to 6 hours, and an SQS message returns to the queue.</p>
+<h3>Connections</h3>
+<p>A new TCP and TLS connection takes time in every call. Create the client once, outside the handler, and the next call in the same environment reuses it.</p>
+<p>Relational databases have another problem: 500 environments open 500 connections. <strong>Amazon RDS Proxy</strong> keeps a shared pool between Lambda and the database. A pool inside your function doesn&#x27;t help much, because an environment normally handles only one request at a time.</p>
+<h3>API Gateway</h3>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>Does</th><th>Remember</th></tr></thead><tbody><tr><td><strong>Throttling</strong></td><td>Limits requests per second (rate) and peaks (burst). Clients get <strong>429</strong></td><td>The account default is 10,000 per second in most Regions</td></tr><tr><td><strong>Usage plan</strong></td><td>A limit and a quota for each API key</td><td>REST API only</td></tr><tr><td><strong>Cache</strong></td><td>Answers <code>GET</code> requests without calling the backend</td><td>REST API only. 300 seconds by default, 3,600 at most. <strong>Charged per hour</strong></td></tr><tr><td><strong>Payload limit</strong></td><td>10 MB for each request</td><td>For larger files, use an S3 presigned URL</td></tr></tbody></table></div>
+<ul><li>A cached answer may be old. A <strong>cache key</strong> must contain everything that changes the answer, such as a query parameter. Otherwise users can see each other&#x27;s data.</li><li>A client can skip the cache with <code>Cache-Control: max-age=0</code>. Require permission for that.</li><li>A synchronous Lambda call has its own payload limit of <strong>6 MB</strong>, which is smaller than API Gateway&#x27;s.</li></ul>
+<h3>Choose the fix from the measurement</h3>
+<div class="scroll"><table><thead><tr><th>You measure</th><th>Cause</th><th>Fix</th></tr></thead><tbody><tr><td>High <code>Duration</code>, and faster with more memory</td><td>Too little CPU</td><td><strong>More memory</strong>, or better code</td></tr><tr><td>High <code>Duration</code>, and unchanged with more memory</td><td>Waiting for something else</td><td>Improve the query, call in parallel, cache</td></tr><tr><td>Only the first calls are slow, <code>Init Duration</code> is high</td><td>Cold start</td><td>Smaller package, SnapStart, provisioned concurrency</td></tr><tr><td><code>Throttles</code> above 0</td><td>Concurrency limit</td><td>Shorter duration, higher limit, or a queue</td></tr><tr><td><code>Latency</code> much higher than <code>IntegrationLatency</code></td><td>API Gateway or the authoriser</td><td>Cache the authoriser&#x27;s result</td></tr><tr><td>The same answers again and again</td><td>Repeated work</td><td><strong>Cache</strong></td></tr><tr><td>Peaks overload the backend</td><td>Load arrives too fast</td><td><strong>Queue</strong>, and limited concurrency</td></tr><tr><td>504, but the function works</td><td>Longer than the integration timeout</td><td>Work asynchronously</td></tr></tbody></table></div></section><section id="s2" class="part"><h2>Exam traps and keywords</h2><div class="scroll"><table><thead><tr><th>If you see</th><th>Think</th></tr></thead><tbody><tr><td>&quot;Eliminate cold starts for a Node.js function&quot;</td><td>Provisioned concurrency</td></tr><tr><td>&quot;Reduce start time of a Java function without extra running cost&quot;</td><td>SnapStart</td></tr><tr><td>&quot;Guarantee capacity for a critical function&quot;</td><td>Reserved concurrency</td></tr><tr><td>&quot;Too many database connections from Lambda&quot;</td><td>RDS Proxy</td></tr><tr><td>&quot;CPU-heavy function is slow&quot;</td><td>More memory</td></tr><tr><td>&quot;Same GET request thousands of times per minute&quot;</td><td>API Gateway cache or CloudFront</td></tr><tr><td>&quot;Requests take two minutes, API returns 504&quot;</td><td>SQS or Step Functions, with 202</td></tr><tr><td>&quot;Protect a slow legacy system from peaks&quot;</td><td>SQS and maximum concurrency</td></tr></tbody></table></div>
+<ul><li><strong>Trap: reserved concurrency reduces cold starts.</strong> It only sets a share. Provisioned concurrency keeps environments warm.</li><li><strong>Trap: a longer Lambda timeout solves a 504.</strong> API Gateway stops waiting first.</li><li><strong>Trap: a CPU setting for Lambda.</strong> You choose memory, and CPU follows.</li><li><strong>Trap: provisioned concurrency on <code>$LATEST</code>.</strong> It needs a version or an alias.</li><li><strong>Trap: more memory for every slow function.</strong> It doesn&#x27;t make a database answer faster.</li></ul></section><section id="s3" class="part"><h2>Hands-on lab</h2><p>You measure two kinds of slowness with one function. Then you create a throttle on purpose.</p>
+<blockquote><strong>Cost:</strong> a few dozen short invocations cost almost nothing. This lab doesn&#x27;t use provisioned concurrency or an API cache, because both are charged by time.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>Save this as <code>app.py</code>:</span></label></li></ul>
+<pre><code>import hashlib
+import time
+
+calls = 0                  # Code out here runs once per environment, in the cold start.
+
+
+def handler(event, context):
+    global calls
+    calls += 1
+    begin = time.perf_counter()
+    if event.get(&quot;mode&quot;) == &quot;wait&quot;:
+        time.sleep(1)      # Stands in for a slow API or database.
+    else:
+        hashlib.pbkdf2_hmac(&quot;sha256&quot;, b&quot;secret&quot;, b&quot;dva-lab&quot;, 1_000_000)
+    return {
+        &quot;mode&quot;: event.get(&quot;mode&quot;, &quot;cpu&quot;),
+        &quot;ms&quot;: round((time.perf_counter() - begin) * 1000),
+        &quot;callsInThisEnvironment&quot;: calls,
+    }</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Create a role that can only write logs, and the function:</span></label></li></ul>
+<pre><code>aws iam create-role --role-name dva-bench --assume-role-policy-document \
+  &#x27;{&quot;Version&quot;:&quot;2012-10-17&quot;,&quot;Statement&quot;:[{&quot;Effect&quot;:&quot;Allow&quot;,&quot;Principal&quot;:{&quot;Service&quot;:&quot;lambda.amazonaws.com&quot;},&quot;Action&quot;:&quot;sts:AssumeRole&quot;}]}&#x27;
+aws iam attach-role-policy --role-name dva-bench \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+sleep 10
+zip app.zip app.py
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+aws lambda create-function --function-name dva-bench --runtime python3.13 \
+  --handler app.handler --timeout 60 --zip-file fileb://app.zip \
+  --role arn:aws:iam::${ACCOUNT}:role/dva-bench
+aws lambda wait function-active-v2 --function-name dva-bench</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Before you run the test, <strong>write down your guess</strong>: how much faster is each mode with 14 times the memory?</span></label></li><li class="task"><label><input type="checkbox"><span>Save this as <code>bench.sh</code> and run <code>bash bench.sh</code>. The first call of each pair is a cold start, and the second is warm:</span></label></li></ul>
+<pre><code>for MEMORY in 128 512 1769 3008; do
+  aws lambda update-function-configuration --function-name dva-bench \
+    --memory-size ${MEMORY} --query MemorySize --output text
+  aws lambda wait function-updated-v2 --function-name dva-bench
+  for MODE in cpu cpu wait wait; do
+    aws lambda invoke --function-name dva-bench --cli-binary-format raw-in-base64-out \
+      --payload &quot;{\&quot;mode\&quot;: \&quot;${MODE}\&quot;}&quot; --log-type Tail \
+      --query LogResult --output text out.json | base64 --decode | grep REPORT
+    cat out.json; echo
+  done
+done</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Fill in a table: memory, mode, warm duration, GB-seconds. Which setting is cheapest for <code>cpu</code>, and which for <code>wait</code>?</span></label></li><li class="task"><label><input type="checkbox"><span>Compare 1,769 MB with 3,008 MB in <code>cpu</code> mode. The gain is small. Why? (One thread uses at most one vCPU.)</span></label></li><li class="task"><label><input type="checkbox"><span>Find <code>Init Duration</code>. Which lines have it, and what is <code>callsInThisEnvironment</code> there?</span></label></li><li class="task"><label><input type="checkbox"><span>Now limit the function to one environment, and send five requests at once. The variable turns off the CLI&#x27;s own retries:</span></label></li></ul>
+<pre><code>aws lambda put-function-concurrency --function-name dva-bench --reserved-concurrent-executions 1
+for i in 1 2 3 4 5; do
+  AWS_MAX_ATTEMPTS=1 aws lambda invoke --function-name dva-bench --cli-binary-format raw-in-base64-out \
+    --payload &#x27;{&quot;mode&quot;: &quot;wait&quot;}&#x27; out-${i}.json --query StatusCode &amp;
+done
+wait</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>You should see one or two successes, and <code>TooManyRequestsException</code> for the others. A new account can have a small concurrency limit. Then the first command is refused, because 100 must stay unreserved. Read the message and go on.</span></label></li><li class="task"><label><input type="checkbox"><span>Explain in one sentence each why the right fix for <code>cpu</code> is memory, why the fix for <code>wait</code> is a faster dependency or a cache, and why the fix for the five requests is a higher limit or a queue.</span></label></li><li class="task"><label><input type="checkbox"><span>Clean up:</span></label></li></ul>
+<pre><code>aws lambda delete-function --function-name dva-bench
+aws logs delete-log-group --log-group-name /aws/lambda/dva-bench
+aws iam detach-role-policy --role-name dva-bench \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+aws iam delete-role --role-name dva-bench</code></pre></section><section id="s4" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What happens during a cold start?</span><span class="back">Lambda loads the code, starts the runtime and runs the code outside the handler.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">At what memory does a function have one vCPU?</span><span class="back">1,769 MB.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you calculate concurrency?</span><span class="back">Requests per second × average duration in seconds.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does reserved concurrency do?</span><span class="back">It guarantees and limits one function&#x27;s share. It costs nothing extra.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does provisioned concurrency do?</span><span class="back">It keeps environments ready, and is charged while it is on.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which runtimes support SnapStart?</span><span class="back">Java 11+, Python 3.12+ and .NET 8+.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Can SnapStart and provisioned concurrency work together?</span><span class="back">Not on the same version.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does RDS Proxy solve?</span><span class="back">Too many database connections from many Lambda environments.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the default lifetime of an API Gateway cache entry?</span><span class="back">300 seconds. The maximum is 3,600.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is the synchronous payload limit in Lambda?</span><span class="back">6 MB each for request and response.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which status code does a throttled client receive?</span><span class="back">429</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How fast can one function scale?</span><span class="back">By 1,000 environments every 10 seconds.</span></button></div></section><section id="s5" class="part"><h2>Practice questions</h2><section class="question" data-answer="D"><h3>Question 1</h3><p>A Lambda function with 256 MB of memory creates thumbnails. It takes 6 seconds, uses at most 110 MB and calls no other service while it calculates.</p>
+<p>Which change will MOST likely make it faster?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Set reserved concurrency to 100</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Raise the timeout to 30 seconds</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Move the code to a Lambda layer</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Raise the memory to 1,769 MB</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The function calculates, so it needs CPU, and Lambda gives CPU in proportion to memory. The low memory use doesn&#x27;t matter here. Reserved concurrency sets how many copies can run. A longer timeout only allows it to be slow. A layer changes how the code is packaged.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>A Node.js Lambda function answers requests at an online checkout. Each morning at 9:00, traffic rises steeply, and the first customers wait several seconds. The latency goal is strict.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Set provisioned concurrency on an alias, and schedule it to rise before 9:00</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Set reserved concurrency on the function</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Turn on SnapStart</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Raise the function&#x27;s timeout</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Provisioned concurrency keeps started environments ready, and a schedule limits the cost to the peak. Reserved concurrency guarantees a share, but its environments still start cold. SnapStart doesn&#x27;t support Node.js runtimes. A timeout doesn&#x27;t shorten anything.</p></div></section><section class="question" data-answer="C"><h3>Question 3</h3><p>During peaks, a Lambda function that uses Amazon RDS for PostgreSQL fails with &quot;too many connections&quot;. The queries themselves are fast.</p>
+<p>What is the BEST solution?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Raise the function&#x27;s memory</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Open a new connection in the handler for each request, and close it at the end</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Connect through Amazon RDS Proxy</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Raise the function&#x27;s reserved concurrency</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>RDS Proxy shares a small pool of database connections among many environments. More memory changes nothing about their number. Opening a connection for each request still needs one for each running environment, and is slower. Higher concurrency makes the problem worse.</p></div></section><section class="question" data-answer="B"><h3>Question 4</h3><p>A client calls a REST API that creates a report through a Lambda function. For large reports, the client receives 504 after 29 seconds, although the function finishes successfully after 90 seconds.</p>
+<p>Which solution fits BEST?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Raise the function&#x27;s timeout to 5 minutes</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Put the request in an SQS queue, return 202 with an ID, and let the client fetch the report later</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Turn on the API Gateway cache</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Set provisioned concurrency for the function</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API Gateway stops waiting at its integration timeout, so long work should run asynchronously. The function already finishes, so its timeout isn&#x27;t the limit. A cache can&#x27;t store an answer that never arrives in time. Provisioned concurrency saves only the cold start.</p></div></section><section class="question" data-answer="A,D"><h3>Question 5</h3><p>A Lambda function reads from an SQS queue and calls a partner&#x27;s API. The partner allows only 20 requests at the same time. Other functions in the account mustn&#x27;t be affected.</p>
+<p>Which TWO settings can limit the number of parallel calls? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Maximum concurrency of 20 on the event source mapping, with one call at a time in the function</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Provisioned concurrency of 20</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. A shorter visibility timeout for the queue</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Reserved concurrency of 20 on the function, with one call at a time in the function</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. A larger batch size</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Both settings allow at most 20 environments at once. Maximum concurrency applies to this queue, and reserved concurrency to the whole function. Provisioned concurrency isn&#x27;t a limit, because more requests use normal environments. A shorter visibility timeout can cause duplicates. A larger batch puts more messages into each call, but doesn&#x27;t limit the environments.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s6" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html">Lambda memory</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html">Execution environment lifecycle</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html">Understanding Lambda concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html">Lambda scaling behaviour</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html">Lambda SnapStart</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html">Scaling for SQS event sources</a></li><li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html">Amazon RDS Proxy</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html">API Gateway caching</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html">API Gateway throttling</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">REST API quotas</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: D</h3><p>The function calculates, so it needs CPU, and Lambda gives CPU in proportion to memory. The low memory use doesn&#x27;t matter here. Reserved concurrency sets how many copies can run. A longer timeout only allows it to be slow. A layer changes how the code is packaged.</p></div><div class="key"><h3>Question 2: A</h3><p>Provisioned concurrency keeps started environments ready, and a schedule limits the cost to the peak. Reserved concurrency guarantees a share, but its environments still start cold. SnapStart doesn&#x27;t support Node.js runtimes. A timeout doesn&#x27;t shorten anything.</p></div><div class="key"><h3>Question 3: C</h3><p>RDS Proxy shares a small pool of database connections among many environments. More memory changes nothing about their number. Opening a connection for each request still needs one for each running environment, and is slower. Higher concurrency makes the problem worse.</p></div><div class="key"><h3>Question 4: B</h3><p>API Gateway stops waiting at its integration timeout, so long work should run asynchronously. The function already finishes, so its timeout isn&#x27;t the limit. A cache can&#x27;t store an answer that never arrives in time. Provisioned concurrency saves only the cold start.</p></div><div class="key"><h3>Question 5: A, D</h3><p>Both settings allow at most 20 environments at once. Maximum concurrency applies to this queue, and reserved concurrency to the whole function. Provisioned concurrency isn&#x27;t a limit, because more requests use normal environments. A shorter visibility timeout can cause duplicates. A larger batch puts more messages into each call, but doesn&#x27;t limit the environments.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>
