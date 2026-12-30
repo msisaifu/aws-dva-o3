@@ -34,6 +34,7 @@ Save this as `app.py`:
 ```
 
 - Parts come in threes, in that order, under the same heading. The build fails if a language is missing.
+- If the user asks for a lab without Rust, leave out every `::: rust` part. The page then shows only two buttons, and parts come in pairs.
 - **Keep everything else shared.** Commands, policies, results and explanations are written once, outside the parts. To make that possible, put the differences in files the reader makes at the start: `lab.env` sets `RUNTIME` and `SOURCE`, and `build.sh` puts one zip per function in `dist/`.
 - All three must behave the same and return the same fields. Write each one the way an experienced developer in that language would, not as a translation of the Python.
 - Say what is different where it matters for the exam: Python and Node.js have managed runtimes that include an AWS SDK, while Rust is compiled for the OS-only runtime `provided.al2023`.
@@ -55,11 +56,14 @@ Save this as `app.py`:
 
 ## A console version
 
-`<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` is the model. Both pages get a switch between **AWS CLI** and **AWS console**.
+`<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` and `study/labs/api-gateway-console.md` are the models. Both pages get a switch between **AWS CLI** and **AWS console**.
 
 - It needs the reader's own AWS account, so **ask the user** before opening it, creating anything in it or deleting anything. Create only `dva-lab-…` items, and touch nothing else.
 - Pictures go in `study/labs/images/<topic>/` as `.webp`, one line each: `![What the picture shows.](images/<topic>/name.webp)`. The words become the caption and the description for people who can't see it.
 - **Look at every picture before publishing.** Hide the account number (use `111122223333`), account and user names, and anything else that belongs to the user, such as lists of their roles or tables.
 - When you create a function, always turn on **Custom execution role** and choose a narrow role. With IAM role manager on, the default is a role with very broad access.
+- Cover every level of the CLI lab, with the same numbers. **Start each level with a `### Theory: …` part**, then do the console steps.
+- AWS makes some things by itself. Compare the lists of roles, log groups and buckets before and after, remove what the lab caused, and put it in the clean-up. Known ones: opening CloudFormation's stack options makes the admin role `CloudFormationRoleManager-<region>-stack`, API Gateway's log setting makes `/aws/apigateway/welcome`, and deleting only a layer's versions leaves an empty layer.
+- In CloudFormation, choose a narrow role made for the stack, not automatic permissions.
 - The console has no commands to run, so test the code by copying it into a temporary lab file for `study/lab.py`.
 - Don't use the clipboard to enter code while the user is working. Type it.

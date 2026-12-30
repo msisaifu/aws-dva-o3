@@ -245,17 +245,24 @@ def parse_lesson(path):
     }, errors
 
 
+def lab_languages(text):
+    """The languages of a lab: all three, or only Python and Node.js if it never uses Rust."""
+    return CODE if re.search(r"^::: ?rust", text, re.M) else {key: CODE[key] for key in ("python", "node")}
+
+
 def check_languages(text):
-    """Each step with code for one language must have it for all three."""
+    """Each step with code for one language must have it for all of the lab's languages."""
     errors = []
+    languages = lab_languages(text)
     markers = re.findall(r"^:::.*$", text, re.M)
     names = [m[3:].strip() for m in markers]
     if not names:
-        errors.append("a lab needs '::: python', '::: node' and '::: rust' parts")
-    if names != ["python", "", "node", "", "rust", ""] * (len(names) // 6) or len(names) % 6:
-        errors.append("language parts must come in threes, each closed with ':::': python, node, rust")
+        errors.append("a lab needs '::: python' and '::: node' parts, and '::: rust' parts if it covers Rust")
+    group = [name for key in languages for name in (key, "")]
+    if names != group * (len(names) // len(group)):
+        errors.append(f"language parts must come in this order, each closed with ':::': {', '.join(languages)}")
     for block in re.split(r"^#{2,3} .*$", text, flags=re.M):
-        count = [len(re.findall(rf"^::: ?{name}$", block, re.M)) for name in CODE]
+        count = [len(re.findall(rf"^::: ?{name}$", block, re.M)) for name in languages]
         if len(set(count)) > 1:
             errors.append(f"a step doesn't cover every language: {block.strip()[:60]!r}")
     return errors
@@ -338,7 +345,7 @@ def render(path, track, lesson, english=None):
         content.append(f'<section class="answer-key"><h2>{text["answers"]}</h2>{answers}</section>')
     picker = ""
     if track == "labs":
-        buttons = "".join(f'<button type="button" data-pick="{key}">{name}</button>' for key, name in CODE.items())
+        buttons = "".join(f'<button type="button" data-pick="{key}">{name}</button>' for key, name in lab_languages(path.read_text(encoding="utf-8")).items())
         picker = f'<div class="code-picker" role="group" aria-label="{text["code"]}"><span>{text["code"]}:</span>{buttons}</div>'
         # A lab can have a second page for the AWS console: <topic>-console.md
         topic = base.removesuffix("-console")

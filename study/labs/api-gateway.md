@@ -1861,8 +1861,10 @@ Save this as `query.txt`:
 
 ```sql
 filter ispresent(route)
-| stats count() as requests, avg(total) as totalMs, avg(backend) as backendMs by route, status
+| stats count() as requests, avg(`total`) as totalMs, avg(backend) as backendMs by route, status
 ```
+
+`total` is a reserved word in this query language, so it needs backticks. Without them, the average is empty.
 
 ```bash
 sleep 60

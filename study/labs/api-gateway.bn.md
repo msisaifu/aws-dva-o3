@@ -1861,8 +1861,10 @@ TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
 
 ```sql
 filter ispresent(route)
-| stats count() as requests, avg(total) as totalMs, avg(backend) as backendMs by route, status
+| stats count() as requests, avg(`total`) as totalMs, avg(backend) as backendMs by route, status
 ```
+
+এই query-র ভাষায় `total` একটি সংরক্ষিত শব্দ, তাই এতে backtick লাগে। না দিলে গড়টি খালি আসে।
 
 ```bash
 sleep 60
