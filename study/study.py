@@ -443,6 +443,10 @@ def write_index():
     def entry(page):
         pdf = page.with_suffix(".pdf")
         link = f' · <a href="{page.parent.name}/{pdf.name}">PDF</a>' if pdf.exists() else ""
+        day = page.stem.removesuffix(".bn")
+        if page.parent.name == "manus" and (PROJECT / f"mock-exams/questions/{day}.md").exists():
+            label = "মক পরীক্ষা" if page.stem.endswith(".bn") else "Mock exam"
+            link += f' · <a href="../mock-exams/index.html#{day}">{label}</a>'
         return f'<a href="{page.parent.name}/{page.name}">{page_title(page)}</a>{link}'
 
     english_only = ' <span class="muted">(ইংরেজি)</span>'

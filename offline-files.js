@@ -1,6 +1,6 @@
 // Made by study/offline.py. Don't edit.
 self.OFFLINE = {
- "version": "f333a1775c08",
+ "version": "0c8559776cd7",
  "pages": {
   "index.html": "266b939caf53",
   "offline.js": "31065ff1ad97",
@@ -8,7 +8,7 @@ self.OFFLINE = {
   "icons/icon-180.png": "e59006579288",
   "icons/icon-192.png": "64e100247de9",
   "icons/icon-512.png": "de7f6d4a8f94",
-  "study/index.html": "f95cb6e0b63d",
+  "study/index.html": "5211b98cf67c",
   "study/lesson.css": "6cc842853670",
   "study/player.css": "e6b5122df980",
   "study/lab.js": "dff86420e86d",
@@ -459,10 +459,10 @@ self.OFFLINE = {
   "study/labs/images/vpc/stack.webp": "6f86aea1a800",
   "study/labs/images/vpc/wizard.webp": "c0249d37c8e1",
   "mock-exams/index.html": "0d0f85ca7c82",
-  "mock-exams/style.css": "c3efedf42b43",
-  "mock-exams/app.js": "26a15d7950f6",
-  "mock-exams/questions.js": "0f3e1019c085",
-  "offline-files.js": "f333a1775c08"
+  "mock-exams/style.css": "a85fd2183ae6",
+  "mock-exams/app.js": "f8854fb57071",
+  "mock-exams/questions.js": "3533388bd9bb",
+  "offline-files.js": "0c8559776cd7"
  },
  "media": {
   "study/gemini/day-01-02.bn.pdf": "739a95fce747",

@@ -2,6 +2,8 @@
   const KEY = "dva-mock-exam";
   const MS_PER_QUESTION = 2 * 60 * 1000; // The real exam allows 130 minutes for 65 questions.
   const TARGET = 75;
+  const SEEN = "dva-mock-exam-seen";
+  const SIZES = [5, 10, 15, 20, 30, 40, 50, 65];
   const data = window.EXAM_DATA;
   const app = document.getElementById("app");
   const timer = document.getElementById("timer");
@@ -32,7 +34,15 @@
     return text.split(/^```\w*\n([\s\S]*?)^```[ \t]*$/m).flatMap((part, i) =>
       i % 2
         ? [el("pre", {}, el("code", {}, part.trimEnd()))]
-        : part.trim().split(/\n\s*\n/).filter(Boolean).map((p) => el("p", {}, ...inline(p))));
+        : part.trim().split(/\n\s*\n/).filter(Boolean).map((p) => (p.startsWith("|") ? table(p) : el("p", {}, ...inline(p)))));
+  }
+
+  function table(text) {
+    const rows = text.split("\n").map((line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim()));
+    const row = (tag, cells) => el("tr", {}, ...cells.map((cell) => el(tag, {}, ...inline(cell))));
+    return el("div", { className: "scroll" }, el("table", {},
+      el("thead", {}, row("th", rows[0])),
+      el("tbody", {}, ...rows.slice(2).map((cells) => row("td", cells)))));
   }
 
   function shuffle(items) {
@@ -42,6 +52,29 @@
       [result[i], result[j]] = [result[j], result[i]];
     }
     return result;
+  }
+
+  // How often each question of a set has been in an exam, so that a new draw starts with fresh ones.
+  function seenCounts() {
+    try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch { return {}; }
+  }
+
+  // Draw `count` questions. A day's set keeps its balance between that day and earlier days.
+  function draw(set, count) {
+    const seen = seenCounts()[set.id] || {};
+    const all = set.questions.map((_, i) => i);
+    const take = (items, n) => shuffle(items).sort((a, b) => (seen[a] || 0) - (seen[b] || 0)).slice(0, n);
+    const today = all.filter((i) => set.day && set.questions[i].day === set.day);
+    const earlier = all.filter((i) => !today.includes(i));
+    const fromToday = Math.round((count * today.length) / all.length);
+    return shuffle([...take(today, fromToday), ...take(earlier, count - fromToday)]);
+  }
+
+  function markSeen(set, picks) {
+    const counts = seenCounts();
+    const seen = (counts[set.id] ||= {});
+    for (const i of picks) seen[i] = (seen[i] || 0) + 1;
+    try { localStorage.setItem(SEEN, JSON.stringify(counts)); } catch { /* Fresh draws are optional. */ }
   }
 
   // The fingerprint stops a saved attempt being resumed after its set was edited.
@@ -76,20 +109,25 @@
 
   function resume(saved) {
     state = saved;
-    exam = data.exams.find((e) => e.id === saved.examId);
+    const set = data.exams.find((e) => e.id === saved.examId);
+    // Attempts saved before the number of questions could be chosen have no `picks`: they used the whole set.
+    exam = { ...set, questions: saved.picks ? saved.picks.map((i) => set.questions[i]) : set.questions };
     tick();
     go(state.finished ? results : question);
   }
 
-  function start(examId, mode) {
+  function start(examId, mode, count, samePicks) {
     const set = data.exams.find((e) => e.id === examId);
+    const picks = samePicks || draw(set, count);
+    markSeen(set, picks);
     resume({
       examId,
       mode,
+      picks,
       fingerprint: fingerprint(set),
-      order: set.questions.map((q) => shuffle(q.options.map((o) => o.id))),
+      order: picks.map((i) => shuffle(set.questions[i].options.map((o) => o.id))),
       answers: {}, flags: {}, checked: {}, current: 0, finished: false,
-      endsAt: mode === "exam" ? Date.now() + set.questions.length * MS_PER_QUESTION : null,
+      endsAt: mode === "exam" ? Date.now() + picks.length * MS_PER_QUESTION : null,
     });
     save();
   }
@@ -98,8 +136,33 @@
     state = exam = null;
     tick();
     const saved = load();
-    const setSelect = el("select", {}, ...data.exams.map((e) =>
-      el("option", { value: e.id, selected: e.id === data.selected }, `${e.title} (${t(`${e.questions.length} questions`, `${e.questions.length}টি প্রশ্ন`)})`)));
+    const linked = location.hash.slice(1); // index.html#day-05 opens the exam for day 5.
+    const chosen = data.exams.some((e) => e.id === linked) ? linked : data.selected;
+    const group = (label, sets) => sets.length ? [el("optgroup", { label }, ...sets.map((e) =>
+      el("option", { value: e.id, selected: e.id === chosen }, e.title)))] : [];
+    const setSelect = el("select", { onchange: sizes },
+      ...group(t("By day", "দিন অনুযায়ী"), data.exams.filter((e) => e.day)),
+      ...group(t("Mixed", "মিশ্র"), data.exams.filter((e) => !e.day)));
+    const countSelect = el("select", { onchange: about });
+    const note = el("p", { className: "muted" });
+    const picked = () => data.exams.find((e) => e.id === setSelect.value);
+    function sizes() {
+      const total = picked().questions.length;
+      const wanted = Math.min(Number(countSelect.value) || total, total);
+      countSelect.replaceChildren(...[...SIZES.filter((n) => n < total), total].map((n) =>
+        el("option", { value: n, selected: n === wanted }, n === total ? t(`All ${n} questions`, `সব ${n}টি প্রশ্ন`) : t(`${n} questions`, `${n}টি প্রশ্ন`))));
+      about();
+    }
+    function about() {
+      const set = picked();
+      const count = Number(countSelect.value);
+      const today = set.questions.filter((q) => set.day && q.day === set.day).length;
+      const mix = !set.day || set.day === 1 ? ""
+        : today ? t(`About ${Math.round((count * today) / set.questions.length)} of them are about day ${set.day}, the rest about earlier days. `, `এর মধ্যে প্রায় ${Math.round((count * today) / set.questions.length)}টি দিন ${set.day}-এর, বাকিগুলো আগের দিনগুলোর। `)
+        : t("They cover the days before it. ", "প্রশ্নগুলো আগের দিনগুলো থেকে। ");
+      note.textContent = mix + t(`In exam mode you have ${count * 2} minutes.`, `পরীক্ষায় সময় ${count * 2} মিনিট।`);
+    }
+    sizes();
     const modeSelect = el("select", {},
       el("option", { value: "exam" }, t("Exam: timed, answers at the end", "পরীক্ষা: সময় ধরে, শেষে উত্তর")),
       el("option", { value: "practice" }, t("Practice: untimed, check each answer", "অনুশীলন: সময়সীমা নেই, প্রতিটি উত্তর যাচাই")));
@@ -109,10 +172,12 @@
         el("span", {}, saved.finished ? t("Your last attempt is saved.", "আপনার শেষ পরীক্ষাটি সংরক্ষিত আছে।") : t("You have an unfinished attempt. Starting a new one replaces it.", "আপনার একটি অসমাপ্ত পরীক্ষা আছে। নতুন শুরু করলে সেটি মুছে যাবে।")),
         el("button", { onclick: () => resume(saved) }, saved.finished ? t("View results", "ফলাফল দেখুন") : t("Resume", "আবার শুরু করুন"))),
       el("div", { className: "card" },
-        el("label", { className: "field" }, t("Question set", "প্রশ্নের সেট"), setSelect),
+        el("label", { className: "field" }, t("Exam", "পরীক্ষা"), setSelect),
+        el("label", { className: "field" }, t("Number of questions", "কয়টি প্রশ্ন"), countSelect),
         el("label", { className: "field" }, t("Mode", "ধরন"), modeSelect),
-        el("button", { className: "primary", onclick: () => start(setSelect.value, modeSelect.value) }, t("Start", "শুরু করুন"))),
-      el("p", { className: "muted" }, t("Exam mode allows two minutes a question, the same pace as the real exam.", "পরীক্ষায় প্রতি প্রশ্নে দুই মিনিট, আসল পরীক্ষার মতোই। প্রশ্নগুলো ইংরেজিতে থাকে, ব্যাখ্যা বাংলায়।")));
+        el("button", { className: "primary", onclick: () => start(setSelect.value, modeSelect.value, Number(countSelect.value)) }, t("Start", "শুরু করুন")),
+        note),
+      el("p", { className: "muted" }, t("Exam mode allows two minutes a question, the same pace as the real exam.", "পরীক্ষায় প্রতি প্রশ্নে দুই মিনিট, আসল পরীক্ষার মতোই। প্রশ্নগুলো ইংরেজিতে থাকে, ব্যাখ্যা বাংলায়।") + " " + t("If you choose fewer questions than the exam has, each new attempt starts with the ones you haven't seen yet.", "সব প্রশ্ন না নিলে প্রতিবার আগে না দেখা প্রশ্নগুলো আগে আসে।")));
   }
 
   function optionList(q, i, reveal) {
@@ -241,7 +306,9 @@
           el("tbody", {}, ...Object.entries(domains).map(([name, d]) => el("tr", {},
             el("td", {}, name), el("td", {}, `${d.right}/${d.total}`), el("td", {}, `${Math.round((d.right / d.total) * 100)}%`)))))),
       el("div", { className: "row" },
-        el("button", { className: "primary", onclick: () => start(state.examId, state.mode) }, t("Retake", "আবার দিন")),
+        el("button", { className: "primary", onclick: () => start(state.examId, state.mode, total, exam.questions.map((_, i) => (state.picks ? state.picks[i] : i))) }, t("Retake these questions", "এই প্রশ্নগুলোই আবার দিন")),
+        total < data.exams.find((e) => e.id === state.examId).questions.length
+          ? el("button", { onclick: () => start(state.examId, state.mode, total) }, t(`Another ${total} questions`, `আরও ${total}টি প্রশ্ন`)) : null,
         el("button", { onclick: () => go(home) }, t("Choose another exam", "অন্য পরীক্ষা বেছে নিন"))),
       el("h2", {}, t("Review", "পর্যালোচনা")),
       el("label", {}, missedOnly, t(" Show missed questions only", " শুধু ভুল হওয়া প্রশ্ন দেখান")),
