@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ Infrastructure as code ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/iac-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="iac-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="iac-console.html" lang="en" data-lang="en">English</a><a href="iac-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: আপনার প্রথম stack</a></li><li><a href="#s3">লেভেল 2: একটি template, দুটি stage</a></li><li><a href="#s4">লেভেল 3: ঝাঁপ দেওয়ার আগে দেখুন</a></li><li><a href="#s5">লেভেল 4: নরমভাবে পড়া</a></li><li><a href="#s6">লেভেল 5: কেউ হাতে বদলে দিয়েছে</a></li><li><a href="#s7">লেভেল 6: যে stack-গুলো ভাগাভাগি করে</a></li><li><a href="#s8">লেভেল 7: একই application SAM দিয়ে</a></li><li><a href="#s9">লেভেল 8: একই application CDK দিয়ে</a></li><li><a href="#s10">কোনো সমস্যা হলে</a></li><li><a href="#s11">পরিষ্কার করা</a></li><li><a href="#s12">ফ্ল্যাশকার্ড</a></li><li><a href="#s13">অনুশীলনী প্রশ্ন</a></li><li><a href="#s14">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ Infrastructure as code ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="iac.bn.html">AWS CLI</a><a href="iac-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Testing and Deployment, Development with AWS Services, Security</p>
+<p>এটি infrastructure as code ল্যাবের console সংস্করণ। একই ছোট application আপনি তিনবার deploy করবেন: CloudFormation দিয়ে, SAM দিয়ে, আর CDK দিয়ে। মাঝখানে একটি বিপজ্জনক পরিবর্তন ঘটার আগেই ধরবেন, ইচ্ছে করে একটি ব্যর্থতা ঘটিয়ে CloudFormation-এর গুছিয়ে নেওয়া দেখবেন, আর কারও হাতে করা একটি পরিবর্তন খুঁজে বের করবেন। আপনার লাগবে শুধু একটি browser, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 2:</strong> একটি template, দুটি stage</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 3 থেকে 4:</strong> ঝাঁপ দেওয়ার আগে দেখা, আর নরমভাবে পড়া</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5 থেকে 6:</strong> হাতে করা পরিবর্তন, আর যে stack-গুলো ভাগাভাগি করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 7 থেকে 8:</strong> একই application SAM ও CDK দিয়ে</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="iac.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Read and deploy a CloudFormation template with parameters, a mapping and conditions"><span>Parameter, mapping ও condition সহ একটি CloudFormation template পড়া ও deploy করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find a replacement in a change set before it costs you data"><span>Data হারানোর আগেই change set-এ replacement খুঁজে পাওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Read the reason for a failed deployment, and explain what a rollback does"><span>ব্যর্থ deployment-এর কারণ পড়া, আর rollback কী করে তা বোঝানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Detect drift, and correct it"><span>Drift খুঁজে বের করা ও ঠিক করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Share a value between two stacks"><span>দুটি stack-এর মধ্যে একটি মান ভাগ করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Describe the same application with SAM and with the CDK"><span>একই application SAM ও CDK দিয়ে বর্ণনা করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা CloudFormation, S3, Lambda, IAM role, DynamoDB, CloudWatch ও log পরিচালনা করতে পারে, আর CloudShell ব্যবহার করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। কিছু install করতে হয় না। Console-এর ভেতরের terminal, CloudShell-এ দরকারি tool আগে থেকেই আছে।</li></ul>
+<p>Lambda নতুন লাগছে? আগে <a href="lambda-console.bn.html">Lambda console ল্যাব</a> করুন।</p>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> এই ল্যাবের resource-এর জন্য CloudFormation, SAM ও CDK কোনো টাকা নেয় না। Function, table, log ও ছোট file-গুলো free tier-এ থাকে, বা এক cent-এর সামান্য অংশ লাগে। দুটি alarm-এর খরচ পুরো মাসে প্রায় US$0.20 হতো, আর সেগুলো আপনি আজই মুছে ফেলবেন।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<ol><li>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</li></ol>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number।</p>
+<h3>ধাপ 0.2: একটি bucket আর application</h3>
+<p>CloudFormation template ও code পড়ে S3 থেকে, তাই আগে একটি bucket লাগবে।</p>
+<ol><li><strong>S3</strong>-এ Singapore-এ একটি bucket তৈরি করুন। নাম শুরু হবে <code>dva-lab-code-</code> দিয়ে, তারপর কয়েকটি এলোমেলো অক্ষর। বাকি সব setting যেমন আছে রাখুন।</li><li>পাতার ওপরের icon দিয়ে <strong>CloudShell</strong> খুলুন। <code>YOUR-BUCKET</code>-এর জায়গায় নিজের নাম বসিয়ে এই block-টি paste করুন। কয়েক লাইন paste করা নিয়ে CloudShell জিজ্ঞেস করলে <strong>Paste</strong> চাপুন:</li></ol>
+<pre><code>mkdir -p ~/dva-iac-lab
+cd ~/dva-iac-lab
+echo &#x27;export BUCKET=YOUR-BUCKET&#x27; &gt; lab.env
+echo &#x27;export npm_config_cache=/tmp/npm JSII_RUNTIME_PACKAGE_CACHE=disabled&#x27; &gt;&gt; lab.env</code></pre>
+<p>Application-টি একটি table-এ দর্শনের সংখ্যা গোনে। এটি ইচ্ছে করেই ছোট, কারণ এই ল্যাবের বিষয় হলো তার চারপাশের সবকিছু।</p>
+<ol start="3"><li>এই block-টি paste করুন। এটি code লেখে, zip করে ও upload করে:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+cat &gt; lambda_function.py &lt;&lt;&#x27;EOF&#x27;
+import os
+
+import boto3
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE&quot;])
+
+
+def lambda_handler(event, context):
+    reply = table.update_item(
+        Key={&quot;id&quot;: event.get(&quot;page&quot;, &quot;home&quot;)},
+        UpdateExpression=&quot;ADD visits :one&quot;,
+        ExpressionAttributeValues={&quot;:one&quot;: 1},
+        ReturnValues=&quot;UPDATED_NEW&quot;,
+    )
+    return {&quot;stage&quot;: os.environ[&quot;STAGE&quot;], &quot;visits&quot;: int(reply[&quot;Attributes&quot;][&quot;visits&quot;])}
+EOF
+zip -q count.zip lambda_function.py
+aws s3 cp count.zip &quot;s3://$BUCKET/count.zip&quot;</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+cat &gt; index.mjs &lt;&lt;&#x27;EOF&#x27;
+import { DynamoDBClient, UpdateItemCommand } from &quot;@aws-sdk/client-dynamodb&quot;;
+
+const { STAGE, TABLE } = process.env;
+const dynamodb = new DynamoDBClient({});
+
+export const handler = async ({ page = &quot;home&quot; }) =&gt; {
+  const { Attributes } = await dynamodb.send(new UpdateItemCommand({
+    TableName: TABLE,
+    Key: { id: { S: page } },
+    UpdateExpression: &quot;ADD visits :one&quot;,
+    ExpressionAttributeValues: { &quot;:one&quot;: { N: &quot;1&quot; } },
+    ReturnValues: &quot;UPDATED_NEW&quot;,
+  }));
+  return { stage: STAGE, visits: Number(Attributes.visits.N) };
+};
+EOF
+zip -q count.zip index.mjs
+aws s3 cp count.zip &quot;s3://$BUCKET/count.zip&quot;</code></pre></div>
+<h3>ধাপ 0.3: CloudFormation-এর জন্য একটি role</h3>
+<p>Role না দিলে CloudFormation <strong>আপনার</strong> permission দিয়ে কাজ করে। <strong>Service role</strong> দিলে সে শুধু ততটুকুই পারে, যতটুকু role-এ allow করা আছে। তখন আপনার লাগে শুধু role-টি pass করার permission, প্রতিটি resource তৈরির permission নয়।</p>
+<ol><li><strong>IAM</strong>-এ একটি role তৈরি করুন। <strong>AWS service</strong> রাখুন, <strong>CloudFormation</strong> বাছুন, আর তার নিচে <strong>CloudFormation</strong> use case বেছে নিন। নাম দিন <code>dva-lab-cfn-role</code>।</li><li>Role-টি খুলুন। <strong>Add permissions</strong>, <strong>Create inline policy</strong>, <strong>JSON</strong> চাপুন। এটি paste করে policy-র নাম দিন <code>build-count</code>:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadTheCode&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*/*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UseTheSamTransform&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudformation:CreateChangeSet&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudformation:ap-southeast-1:aws:transform/Serverless-2016-10-31&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheResources&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;dynamodb:*&quot;,
+        &quot;lambda:*&quot;,
+        &quot;logs:*&quot;,
+        &quot;cloudwatch:*&quot;
+      ],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:dynamodb:ap-southeast-1:*:table/dva-lab-*&quot;,
+        &quot;arn:aws:lambda:ap-southeast-1:*:function:dva-lab-*&quot;,
+        &quot;arn:aws:logs:ap-southeast-1:*:log-group:/aws/lambda/dva-lab-*&quot;,
+        &quot;arn:aws:cloudwatch:ap-southeast-1:*:alarm:dva-lab-*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;FindLogGroups&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;logs:DescribeLogGroups&quot;,
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;DeleteTheTableOfTheCdk&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;application-autoscaling:DeregisterScalableTarget&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:application-autoscaling:ap-southeast-1:*:scalable-target/*&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: {
+          &quot;application-autoscaling:service-namespace&quot;: &quot;dynamodb&quot;
+        }
+      }
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheRole&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;iam:CreateRole&quot;,
+        &quot;iam:DeleteRole&quot;,
+        &quot;iam:GetRole&quot;,
+        &quot;iam:PassRole&quot;,
+        &quot;iam:AttachRolePolicy&quot;,
+        &quot;iam:DetachRolePolicy&quot;,
+        &quot;iam:GetRolePolicy&quot;,
+        &quot;iam:PutRolePolicy&quot;,
+        &quot;iam:DeleteRolePolicy&quot;,
+        &quot;iam:ListRolePolicies&quot;,
+        &quot;iam:ListAttachedRolePolicies&quot;,
+        &quot;iam:TagRole&quot;,
+        &quot;iam:UntagRole&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:iam::*:role/dva-lab-count*&quot;
+    }
+  ]
+}</code></pre>
+<p>Policy-টি শুধু <code>dva-lab-</code> দিয়ে শুরু হওয়া নাম allow করে। ল্যাব শেষ হলেই role-টি মুছে ফেলুন: এটি role তৈরি করতে পারে, আর সেটি শক্তিশালী একটি permission।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The bucket contains count.zip"><span>Bucket-এ <code>count.zip</code> আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The role dva-lab-cfn-role exists"><span><code>dva-lab-cfn-role</code> role আছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: আপনার প্রথম stack</h2><p><strong>লক্ষ্য:</strong> একটি file-কে চলমান application বানানো।</p>
+<h3>তত্ত্ব: Template, stack ও ক্রম</h3>
+<p><strong>Template</strong> হলো একটি text file, যাতে resource-এর বর্ণনা থাকে। CloudFormation তা থেকে যা বানায়, সেটি <strong>stack</strong>। আপনি বদলাবেন template, কখনো resource নয়।</p>
+<p>কোনটির পর কোনটি তৈরি হবে, তা আপনাকে বলতে হয় না। CloudFormation দেখে যে function-এ role ও table-এর উল্লেখ আছে, তাই আগে সেগুলো বানায়।</p>
+<p>নামও আপনাকে দিতে হয় না। CloudFormation নিজেই নাম বানায়, আর সেটি ভালো: একই template থেকে দ্বিতীয় stack বানালে প্রথমটির সঙ্গে নাম মিলে যায় না।</p>
+<p>Template-এ resource-গুলোকে জোড়া দেয় দুটি function:</p>
+<div class="scroll"><table><thead><tr><th>আপনি লেখেন</th><th>আপনি পান</th></tr></thead><tbody><tr><td><code>!Ref Visits</code></td><td>Table-এর <strong>নাম</strong>। Parameter হলে তার মান</td></tr><tr><td><code>!GetAtt Visits.Arn</code></td><td>Table-এর <strong>ARN</strong></td></tr></tbody></table></div>
+<h3>ধাপ 1.1: Template upload করুন</h3>
+<p>আগে <code>Resources</code> অংশটি পড়ুন। বাকি section-গুলো একে নমনীয় করে। তারপর block-টি CloudShell-এ paste করুন:</p>
+<pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+cat &gt; stack.yaml &lt;&lt;&#x27;EOF&#x27;
+AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Description: DVA lab - a visit counter
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues: [python3.13, nodejs24.x]
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues: [lambda_function.lambda_handler, index.handler]
+  CodeBucket:
+    Type: String
+  Stage:
+    Type: String
+    AllowedValues: [dev, prod]
+    Default: dev
+  Reserved:
+    Type: Number
+    Default: 0
+    Description: Reserved concurrency, or 0 for none
+
+Mappings:
+  Size:
+    dev:
+      Memory: 128
+    prod:
+      Memory: 256
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+  NoReserved: !Equals [!Ref Reserved, 0]
+
+Resources:
+  Visits:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  CountRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub &quot;arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole&quot;
+      Policies:
+        - PolicyName: count
+          PolicyDocument:
+            Version: &quot;2012-10-17&quot;
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt Visits.Arn
+
+  Count:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: count.zip
+      Handler: !Ref Handler
+      Runtime: !Ref Runtime
+      Architectures: [arm64]
+      Role: !GetAtt CountRole.Arn
+      Timeout: 10
+      MemorySize: !FindInMap [Size, !Ref Stage, Memory]
+      ReservedConcurrentExecutions: !If [NoReserved, !Ref &quot;AWS::NoValue&quot;, !Ref Reserved]
+      Environment:
+        Variables:
+          STAGE: !Ref Stage
+          TABLE: !Ref Visits
+
+  CountLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub &quot;/aws/lambda/${Count}&quot;
+      RetentionInDays: 7
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IsProd
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Count
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  FunctionName:
+    Value: !Ref Count
+  TableName:
+    Value: !Ref Visits
+    Export:
+      Name: !Sub &quot;${AWS::StackName}-table&quot;
+EOF
+aws s3 cp stack.yaml &quot;s3://$BUCKET/stack.yaml&quot;</code></pre>
+<h3>ধাপ 1.2: Stack তৈরি করুন</h3>
+<ol><li>এই <strong>quick create</strong> link খুলুন। <code>YOUR-BUCKET</code> দুই জায়গাতেই বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/stack.yaml&amp;stackName=dva-lab-count&amp;param_CodeBucket=YOUR-BUCKET</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>Bucket আগে থেকেই লেখা আছে। Runtime <code>python3.13</code> আর handler <code>lambda_function.lambda_handler</code> রাখুন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>Bucket আগে থেকেই লেখা আছে। Runtime <code>nodejs24.x</code> আর handler <code>index.handler</code> বেছে নিন।</li></ol></div>
+<ol start="3"><li>Stage <code>dev</code> আর reserved concurrency <code>0</code> রাখুন।</li><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> বেছে নিন।</li><li>CloudFormation IAM resource তৈরি করতে পারে, এমন লেখা ঘরে টিক দিন, তারপর <strong>Create stack</strong> চাপুন। টিক-টি আপনার স্বাক্ষর: আপনি জানেন যে এই template একটি role তৈরি করে।</li></ol>
+<blockquote><strong>&quot;Upload a template file&quot; কেন নয়?</strong> সেটিও চলে, কিন্তু তখন CloudFormation নিজের একটি bucket তৈরি করে, যার নাম <code>cf-templates-</code> দিয়ে শুরু। Stack মুছলেও সেটি থেকে যায়।</blockquote>
+<h3>ধাপ 1.3: কী করেছে দেখুন, আর গুনুন</h3>
+<ol><li><strong>Events</strong> tab খুলুন। <strong>Timeline view</strong> বেছে নিন।</li></ol>
+<figure><a href="images/iac/timeline.webp"><img src="images/iac/timeline.webp" alt="কে কার জন্য অপেক্ষা করেছে, timeline তা দেখায়। Table ও role তৈরি হওয়ার পরই function শুরু হয়।" loading="lazy"></a><figcaption>কে কার জন্য অপেক্ষা করেছে, timeline তা দেখায়। Table ও role তৈরি হওয়ার পরই function শুরু হয়।</figcaption></figure>
+<ol start="2"><li><strong>Outputs</strong> tab খুলে <code>FunctionName</code>-এর মান copy করুন।</li><li><strong>Lambda</strong>-য় এই function খুলুন। এই event দিয়ে দুবার test করুন:</li></ol>
+<pre><code>{ &quot;page&quot;: &quot;home&quot; }</code></pre>
+<p>উত্তর আসে <code>&quot;visits&quot;: 1</code>, তারপর <code>&quot;visits&quot;: 2</code>।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The counter counts"><span>Counter গুনছে</span></label></li><li class="task"><label><input type="checkbox" data-key="In the timeline, you can find the table before the function"><span>Timeline-এ function-এর আগে table খুঁজে পান</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>Ref</code> একটি resource-এর মূল পরিচয় দেয়: table ও function-এর ক্ষেত্রে সেটি <strong>নাম</strong>। ARN-এর জন্য <code>!GetAtt</code>। IAM resource সহ template-এর জন্য <code>CAPABILITY_IAM</code> লাগে, আর role-এর নাম নিজে দিলে <code>CAPABILITY_NAMED_IAM</code>।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: একটি template, দুটি stage</h2><p><strong>লক্ষ্য:</strong> development ও production-এর জন্য একই file।</p>
+<h3>তত্ত্ব: Template-এর section</h3>
+<div class="scroll"><table><thead><tr><th>Section</th><th>এই template-এ</th></tr></thead><tbody><tr><td><strong>Parameters</strong></td><td>Deploy-এর সময়কার প্রশ্ন: <code>Stage</code>, <code>Runtime</code>, <code>Reserved</code></td></tr><tr><td><strong>Mappings</strong></td><td>একটি নির্দিষ্ট সারণি: <code>dev</code>-এ 128 MB, <code>prod</code>-এ 256 MB</td></tr><tr><td><strong>Conditions</strong></td><td>Alarm থাকবে কি না, <code>IsProd</code> ঠিক করে</td></tr><tr><td><strong>Resources</strong></td><td>একমাত্র section, যা সব template-এ লাগে</td></tr><tr><td><strong>Outputs</strong></td><td>ফলাফল, আপনার বা অন্য stack-এর জন্য</td></tr></tbody></table></div>
+<p><code>!Ref &quot;AWS::NoValue&quot;</code> একটি কাজের কৌশল: এটি দিলে property-টি উধাও হয়ে যায়, যেন কখনো লেখাই হয়নি। এখানে parameter 0 হলে এটি reserved concurrency বাদ দেয়।</p>
+<h3>ধাপ 2.1: Production</h3>
+<ol><li>এই link খুলুন। <code>YOUR-BUCKET</code> দুই জায়গাতেই বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/stack.yaml&amp;stackName=dva-lab-count-prod&amp;param_CodeBucket=YOUR-BUCKET&amp;param_Stage=prod</code></pre>
+<ol start="2"><li>ধাপ 1.2-এর মতো আপনার runtime ও handler বাছুন, stage <code>prod</code> আছে কি না দেখুন, role বেছে নিন, টিক দিন, আর stack তৈরি করুন।</li><li><strong>Outputs</strong> থেকে নাম নিয়ে নতুন function test করুন। Production আবার 1 থেকে শুরু করে, কারণ তার নিজের table আছে।</li><li>দুটি stack-এর <strong>Resources</strong> tab মিলিয়ে দেখুন। Production-এ একটি resource বেশি: <code>ErrorAlarm</code>।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="Two stacks, one file, and only one alarm"><span>দুটি stack, একটি file, আর alarm মাত্র একটি</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;একই template, কিন্তু resource-টি শুধু production-এ চাই&quot; মানে <strong>condition</strong>। &quot;প্রতিটি stage বা Region-এ আলাদা মান&quot; মানে <strong>mapping</strong>।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: ঝাঁপ দেওয়ার আগে দেখুন</h2><p><strong>লক্ষ্য:</strong> নিরীহ পরিবর্তন আর বিপজ্জনক পরিবর্তন আলাদা করতে পারা।</p>
+<h3>তত্ত্ব: Update, replace, আর data-র কী হয়</h3>
+<p>কিছু property CloudFormation জায়গায় রেখেই বদলাতে পারে। অন্যগুলোর জন্য তাকে <strong>নতুন</strong> একটি resource তৈরি করে পুরোনোটি সরাতে হয়। একেই বলে <strong>replacement</strong>। Function-এর ক্ষেত্রে তা প্রায় টেরই পাওয়া যায় না। Table-এর ক্ষেত্রে নতুনটি <strong>খালি</strong>।</p>
+<p><strong>Change set</strong> কিছু ঘটার আগেই পরিকল্পনাটি দেখায়। <strong>Replacement</strong> column-এ যা দেখা যায়:</p>
+<div class="scroll"><table><thead><tr><th>মান</th><th>মানে</th></tr></thead><tbody><tr><td><code>False</code></td><td>জায়গায় রেখেই বদলাবে</td></tr><tr><td><code>True</code></td><td>Replace হবে</td></tr><tr><td><code>Conditional</code></td><td>Replace হতে পারে। CloudFormation আগে থেকে নিশ্চিত বলতে পারে না। <strong>একে <code>True</code> ধরে নিন</strong></td></tr></tbody></table></div>
+<p>কেউ না দেখলেও দুটি setting data বাঁচায়:</p>
+<ul><li><strong><code>UpdateReplacePolicy: Retain</code></strong> replace হওয়ার সময় পুরোনো table রেখে দেয়।</li><li><strong><code>DeletionPolicy: RetainExceptOnCreate</code></strong> stack মুছলেও table রেখে দেয়, কিন্তু একেবারে প্রথমবার তৈরি করতে গিয়ে ব্যর্থ হলে রাখে না। সাধারণ <code>Retain</code> তখনও একটি খালি table ফেলে রাখত।</li></ul>
+<h3>ধাপ 3.1: একটি নিরীহ পরিবর্তন</h3>
+<ol><li>Development stage-কে বেশি memory দিন। CloudShell-এ:</li></ol>
+<pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+sed -i &#x27;s/Memory: 128/Memory: 192/&#x27; stack.yaml
+aws s3 cp stack.yaml &quot;s3://$BUCKET/stack.yaml&quot;</code></pre>
+<ol start="2"><li>CloudFormation-এ <code>dva-lab-count</code> stack খুলুন। <strong>Stack actions</strong>, <strong>Create a change set</strong> চাপুন।</li><li><strong>Standard change set</strong> রাখুন। <strong>Replace existing template</strong> বাছুন, আর আপনার bucket-এর নাম বসিয়ে এই ঠিকানা দিন:</li></ol>
+<pre class=output><code>https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/stack.yaml</code></pre>
+<figure><a href="images/iac/change-set-type.webp"><img src="images/iac/change-set-type.webp" alt="দ্বিতীয় ধরনটি drift-এর জন্য, সেটি লেভেল 5-এ আসবে।" loading="lazy"></a><figcaption>দ্বিতীয় ধরনটি drift-এর জন্য, সেটি লেভেল 5-এ আসবে।</figcaption></figure>
+<ol start="4"><li>শেষ পাতা পর্যন্ত <strong>Next</strong> চাপুন। Change set-এর নাম দিন <code>memory</code>, parameter যেমন আছে রাখুন, IAM resource-এর ঘরে টিক দিন। তারপর change set তৈরি করুন।</li><li>Status <code>CREATE_COMPLETE</code> হওয়া পর্যন্ত অপেক্ষা করুন। একটি মাত্র line আছে: <strong>Modify</strong>, <code>Count</code>, replacement <code>False</code>।</li><li><strong>Execute changeset</strong> চাপুন, আর নিশ্চিত করুন। Stack update হয়।</li></ol>
+<h3>ধাপ 3.2: একটি বিপজ্জনক পরিবর্তন</h3>
+<p>এক সহকর্মীর মনে হলো, table-এর key-র নাম <code>page</code> হওয়া উচিত।</p>
+<ol><li>CloudShell-এ:</li></ol>
+<pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+sed &#x27;s/AttributeName: id/AttributeName: page/&#x27; stack.yaml &gt; stack-key.yaml
+aws s3 cp stack-key.yaml &quot;s3://$BUCKET/stack-key.yaml&quot;</code></pre>
+<ol start="2"><li>একইভাবে দ্বিতীয় একটি change set তৈরি করুন, নাম <code>key</code>, ঠিকানায় <code>stack-key.yaml</code>। <strong>এটি execute করবেন না।</strong></li></ol>
+<figure><a href="images/iac/replacement.webp"><img src="images/iac/replacement.webp" alt="Table replace হতে পারে। এই ছোট শব্দটিই একমাত্র সতর্কতা।" loading="lazy"></a><figcaption>Table replace হতে পারে। এই ছোট শব্দটিই একমাত্র সতর্কতা।</figcaption></figure>
+<p><code>Visits</code>-এর line-এ লেখা <strong>Conditional</strong>। কী ঘটে দেখতে আমরা stack-এর একটি কপিতে ঠিক এই পরিবর্তনটি execute করেছি। Table <strong>সত্যিই</strong> replace হয়েছে: function নতুন, খালি একটি table ব্যবহার করেছে, আর পুরোনোটি রয়ে গেছে শুধু <code>UpdateReplacePolicy</code>-র কারণে।</p>
+<ol start="3"><li><code>Visits</code> বেছে নিয়ে পুরোনো ও নতুন property-র পার্থক্য দেখুন।</li><li>Stack-এর <strong>Changesets</strong> tab-এ ফিরে <code>key</code> change set মুছে ফেলুন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the possible replacement, and you didn&#x27;t execute it"><span>সম্ভাব্য replacement খুঁজে পেয়েছেন, আর সেটি execute করেননি</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;কিছু ঘটার আগেই দেখা দরকার, update কোনো resource replace করবে কি না&quot;, এর মানে <strong>change set</strong>।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: নরমভাবে পড়া</h2><p><strong>লক্ষ্য:</strong> একটি ব্যর্থতা ঘটানো, কারণ পড়া, আর কী বাকি থাকে দেখা।</p>
+<h3>তত্ত্ব: Rollback কী করে</h3>
+<p>Default হিসেবে একটি update হয় পুরোটা হয়, নয়তো কিছুই হয় না। একটি resource ব্যর্থ হলে CloudFormation বাকি সবগুলোও ফিরিয়ে নেয়। নতুন stack-এর ফেরার মতো আগের কোনো অবস্থা নেই। তাই CloudFormation যা বানিয়েছিল তা মুছে ফেলে, আর খালি stack-টি আপনার পড়ার জন্য রেখে দেয়।</p>
+<div class="scroll"><table><thead><tr><th>Status</th><th>মানে</th><th>এখন কী?</th></tr></thead><tbody><tr><td><code>UPDATE_ROLLBACK_COMPLETE</code></td><td>শেষ ভালো অবস্থায় ফিরেছে। <strong>সুস্থ</strong></td><td>Template ঠিক করে আবার deploy করুন</td></tr><tr><td><code>ROLLBACK_COMPLETE</code></td><td>প্রথমবার তৈরি করা ব্যর্থ হয়েছে</td><td>Stack মুছে আবার তৈরি করুন</td></tr><tr><td><code>UPDATE_ROLLBACK_FAILED</code></td><td>Rollback নিজেও আটকে গেছে</td><td>যা আটকাচ্ছে তা ঠিক করে <strong>Continue update rollback</strong></td></tr><tr><td><code>DELETE_FAILED</code></td><td>কিছু একটা মোছা যাচ্ছে না, যেমন file সহ একটি bucket</td><td>খালি করুন বা রেখে দিন, তারপর আবার মুছুন</td></tr></tbody></table></div>
+<h3>ধাপ 4.1: একটি ব্যর্থ update</h3>
+<p>Function-এর জন্য আপনি 5,000 concurrent execution reserve করবেন। Account-এ এত নেই। একই সঙ্গে একটি নিরীহ জিনিসও বদলাবেন, timeout।</p>
+<ol><li>CloudShell-এ:</li></ol>
+<pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+sed &#x27;s/Timeout: 10/Timeout: 20/&#x27; stack.yaml &gt; stack-20.yaml
+aws s3 cp stack-20.yaml &quot;s3://$BUCKET/stack-20.yaml&quot;</code></pre>
+<ol start="2"><li><code>dva-lab-count</code> stack খুলুন। <strong>Update stack</strong> চাপুন, আর change set ছাড়া <strong>direct update</strong> বেছে নিন।</li><li>Template-এর জায়গায় <code>stack-20.yaml</code>-এর ঠিকানা দিন। পরের পাতায় <code>Reserved</code> <code>5000</code> করুন। শেষ পর্যন্ত যান, টিক দিন, আর submit করুন।</li></ol>
+<h3>ধাপ 4.2: একটি ব্যর্থ creation</h3>
+<ol><li>এই link খুলুন। <code>YOUR-BUCKET</code> দুই জায়গাতেই বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/stack.yaml&amp;stackName=dva-lab-count-try&amp;param_CodeBucket=YOUR-BUCKET&amp;param_Reserved=5000</code></pre>
+<ol start="2"><li>আগের মতো runtime, handler ও role বেছে নিয়ে stack তৈরি করুন।</li></ol>
+<h3>ধাপ 4.3: কারণ পড়ুন</h3>
+<p>দুটি stack থামা পর্যন্ত অপেক্ষা করুন। <code>dva-lab-count</code>-এর <strong>Events</strong> tab খুলুন, আর লাল message-টি খুলুন:</p>
+<figure><a href="images/iac/failure.webp"><img src="images/iac/failure.webp" alt="বাঁ দিকে দুই ধরনের ব্যর্থতা। ডান দিকে সহজ ভাষায় কারণ।" loading="lazy"></a><figcaption>বাঁ দিকে দুই ধরনের ব্যর্থতা। ডান দিকে সহজ ভাষায় কারণ।</figcaption></figure>
+<ul><li>Event-এর লম্বা তালিকায় <strong>সবার আগের</strong> ব্যর্থতাটিই কারণ, বাকিগুলো তার ফল। <strong>Table view</strong>-তে নতুন event ওপরে থাকে, তাই কারণটি নিচের দিকে। <strong>View root cause</strong> বোতাম সেটি খুঁজে দেয়।</li><li>Lambda-য় function-টি খুলুন। Timeout এখনো 10 সেকেন্ড, যদিও ওই পরিবর্তনে কোনো ভুল ছিল না। আর function এখনো গুনছে।</li></ul>
+<p>এবার <code>dva-lab-count-try</code> stack মুছে ফেলুন। এটি আর update করা যায় না।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the reason in the events"><span>Event-এ কারণটি খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why the two failures ended in different states"><span>দুটি ব্যর্থতা কেন আলাদা অবস্থায় শেষ হলো, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>ROLLBACK_COMPLETE</code> অবস্থার stack শুধু <strong>মোছা</strong> যায়। <code>UPDATE_ROLLBACK_COMPLETE</code> অবস্থার stack আবার update করা যায়।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: কেউ হাতে বদলে দিয়েছে</h2><p><strong>লক্ষ্য:</strong> template-এ নেই, এমন একটি পরিবর্তন খুঁজে বের করা।</p>
+<h3>তত্ত্ব: Drift</h3>
+<p><strong>Drift</strong> হলো template আর আসল resource-এর মধ্যে পার্থক্য। কেউ সরাসরি resource বদলালে এটি হয়।</p>
+<p>একই template আবার deploy করলে এটি ঠিক হয় <strong>না</strong>। CloudFormation নতুন template মিলিয়ে দেখে <strong>পুরোনো template</strong>-এর সঙ্গে, আর সে দুটি সমান। তাই তার চোখে করার কিছু নেই।</p>
+<p><strong>Drift-aware change set</strong> আলাদা। এটি template মিলিয়ে দেখে <strong>আসল</strong> resource-এর সঙ্গে।</p>
+<h3>ধাপ 5.1: রাতের পরিবর্তন</h3>
+<p>এক সহকর্মী সরাসরি function-এর memory বাড়িয়ে দিলেন:</p>
+<ol><li>Lambda-য় <code>dva-lab-count</code> stack-এর function খুলুন।</li><li><strong>Configuration</strong>, <strong>General configuration</strong>-এ memory <code>1024</code> MB করে save করুন।</li></ol>
+<h3>ধাপ 5.2: খুঁজে বের করুন</h3>
+<ol><li>CloudFormation-এ <code>dva-lab-count</code> খুলুন। <strong>Stack actions</strong>, <strong>Detect drift</strong> চাপুন।</li><li>প্রায় 15 সেকেন্ড পর <strong>Stack actions</strong>, <strong>View drift results</strong> চাপুন।</li></ol>
+<figure><a href="images/iac/drift.webp"><img src="images/iac/drift.webp" alt="Function-টি CloudFormation-এর বাইরে বদলানো হয়েছে। সঠিক মেরামতের উপায় console নিজেই দেখায়।" loading="lazy"></a><figcaption>Function-টি CloudFormation-এর বাইরে বদলানো হয়েছে। সঠিক মেরামতের উপায় console নিজেই দেখায়।</figcaption></figure>
+<ol start="3"><li><code>Count</code> বেছে নিয়ে <strong>View drift details</strong> চাপুন। CloudFormation আশা করেছিল <code>192</code>, পেয়েছে <code>1024</code>।</li></ol>
+<p>ফল <code>IN_SYNC</code> হলে বুঝবেন, detection আপনার পরিবর্তনের আগেই হয়ে গেছে। আবার <strong>Detect stack drift</strong> চাপুন।</p>
+<h3>ধাপ 5.3: মেরামত করুন</h3>
+<ol><li>আগে সহজ উপায়টি চেষ্টা করুন। <strong>Update stack</strong> চেপে direct update নিন, আগের template ও আগের মান রাখুন। CloudFormation জানায়, <strong>no updates are to be performed</strong>।</li><li>Drift-এর ফল আবার খুলুন, আর নীল message-এর <strong>Create a change set</strong> চাপুন। <strong>Drift-aware change set</strong> আগে থেকেই বাছা আছে।</li><li>সবকিছু যেমন আছে রাখুন, শেষ পর্যন্ত <strong>Next</strong> চাপুন, টিক দিন, আর change set তৈরি করুন।</li><li>একটি line দেখা যায়: <strong>Modify</strong>, <code>Count</code>, drift status <strong>Drifted</strong>। এটি execute করুন।</li><li>আরেকবার drift detect করুন। Status এখন <code>IN_SYNC</code>, আর function-এর memory আবার 192 MB।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the drift, and removed it"><span>Drift খুঁজে পেয়েছেন, আর দূর করেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why a normal deployment didn&#x27;t"><span>সাধারণ deployment কেন পারেনি, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;CloudFormation-এর বাইরে resource বদলানো হয়েছে কি না জানা দরকার&quot;, এর মানে <strong>drift detection</strong>। এটি শুধু জানায়, নিজে থেকে কিছু ঠিক করে না।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: যে stack-গুলো ভাগাভাগি করে</h2><p><strong>লক্ষ্য:</strong> অন্য stack-এর একটি মান ব্যবহার করা, আর সেটি কীভাবে সুরক্ষিত থাকে দেখা।</p>
+<h3>তত্ত্ব: Export ও import</h3>
+<p>Counter-এর stack তার table-এর নাম <strong>export</strong> করে: template-এর শেষটা দেখুন। অন্য একটি stack, হয়তো অন্য কোনো team-এর, <code>!ImportValue</code> দিয়ে সেটি পড়ে।</p>
+<p>যতক্ষণ কেউ মানটি import করছে, CloudFormation প্রথম stack মুছতে বা export বদলাতে দেয় না। এটিই সুরক্ষা, আবার এটিই দাম: stack দুটি এখন একে অন্যের সঙ্গে বাঁধা। আলগা সংযোগ চাইলে মানটি Parameter Store-এ রাখুন।</p>
+<p>Export কাজ করে <strong>একটি account ও একটি Region</strong>-এর ভেতরে, আর সেখানে তার নাম অনন্য হতে হয়। নতুন একটি function, <code>Fn::GetStackOutput</code>, export ছাড়াই output পড়তে পারে, অন্য account বা Region থেকেও। কিন্তু এটি দুর্বল সংযোগ: প্রথম stack মোছা এটি আটকায় না।</p>
+<h3>ধাপ 6.1: নামটি import করুন</h3>
+<ol><li>CloudShell-এ:</li></ol>
+<pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+cat &gt; watch.yaml &lt;&lt;&#x27;EOF&#x27;
+AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Description: DVA lab - watches the counter&#x27;s table
+
+Resources:
+  SlowDown:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/DynamoDB
+      MetricName: WriteThrottleEvents
+      Dimensions:
+        - Name: TableName
+          Value: !ImportValue dva-lab-count-table
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+EOF
+aws s3 cp watch.yaml &quot;s3://$BUCKET/watch.yaml&quot;</code></pre>
+<ol start="2"><li>এই link খুলুন। <code>YOUR-BUCKET</code> বদলান, role বেছে নিন, আর stack তৈরি করুন:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/watch.yaml&amp;stackName=dva-lab-watch</code></pre>
+<ol start="3"><li>বাঁ দিকের menu থেকে <strong>Exports</strong> খুলুন। <code>dva-lab-count-table</code> খুলুন। কোন stack এটি import করে, পাতায় তা লেখা আছে।</li></ol>
+<h3>ধাপ 6.2: Counter মোছার চেষ্টা করুন</h3>
+<ol><li><code>dva-lab-count</code> stack খুলে <strong>Delete stack</strong> চাপুন। নিশ্চিত করতে তার নাম লিখুন।</li><li>কয়েক সেকেন্ড অপেক্ষা করে <strong>Stack info</strong> tab খুলুন। <strong>Status reason</strong> পড়ুন।</li></ol>
+<figure><a href="images/iac/refused.webp"><img src="images/iac/refused.webp" alt="CloudFormation মানা করে, আর কোন stack বাধা দিচ্ছে তা-ও বলে।" loading="lazy"></a><figcaption>CloudFormation মানা করে, আর কোন stack বাধা দিচ্ছে তা-ও বলে।</figcaption></figure>
+<p>Stack-টি এখনো আছে, আর এখনো গুনছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The deletion was refused, and you can say by whom the export is used"><span>মোছার চেষ্টা আটকে গেছে, আর export-টি কে ব্যবহার করছে বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> একই account ও Region-এ stack-এর মধ্যে মান ভাগ করা: <code>Export</code> ও <code>Fn::ImportValue</code>।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: একই application SAM দিয়ে</h2><p><strong>লক্ষ্য:</strong> SAM আপনার হয়ে কী লেখে, দেখা।</p>
+<h3>তত্ত্ব: একটি transform</h3>
+<p><strong>SAM</strong> হলো serverless template লেখার ছোট উপায়। <code>Transform: AWS::Serverless-2016-10-31</code> লাইনটির কারণে CloudFormation template-টিকে সাধারণ resource-এ বিস্তার করে। ফল একটি সাধারণ stack, যাতে event, change set ও drift সবই আছে।</p>
+<p>সাধারণত মানুষ নিজের computer-এ SAM CLI দিয়ে কাজ করে:</p>
+<div class="scroll"><table><thead><tr><th>Command</th><th>কী করে</th></tr></thead><tbody><tr><td><code>sam build</code></td><td>Dependency সহ code প্রস্তুত করে</td></tr><tr><td><code>sam deploy --guided</code></td><td>Code upload করে, আর stack তৈরি বা update করে</td></tr><tr><td><code>sam local invoke</code></td><td>আপনার computer-এ container-এর ভেতর function চালায়</td></tr></tbody></table></div>
+<p>আপনার code আগে থেকেই S3-তে আছে, তাই এখানে console-ই যথেষ্ট।</p>
+<h3>ধাপ 7.1: Deploy করুন</h3>
+<ol><li>CloudShell-এ:</li></ol>
+<pre><code>cd ~/dva-iac-lab &amp;&amp; . ./lab.env
+cat &gt; sam.yaml &lt;&lt;&#x27;EOF&#x27;
+AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - the visit counter with SAM
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues: [python3.13, nodejs24.x]
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues: [lambda_function.lambda_handler, index.handler]
+  CodeBucket:
+    Type: String
+
+Resources:
+  Visits:
+    Type: AWS::Serverless::SimpleTable
+
+  Count:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: count.zip
+      Handler: !Ref Handler
+      Runtime: !Ref Runtime
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables:
+          STAGE: sam
+          TABLE: !Ref Visits
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt Visits.Arn
+
+Outputs:
+  FunctionName:
+    Value: !Ref Count
+EOF
+aws s3 cp sam.yaml &quot;s3://$BUCKET/sam.yaml&quot;</code></pre>
+<ol start="2"><li>এই link খুলুন। <code>YOUR-BUCKET</code> দুই জায়গাতেই বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/sam.yaml&amp;stackName=dva-lab-count-sam&amp;param_CodeBucket=YOUR-BUCKET</code></pre>
+<ol start="3"><li>আপনার runtime, handler ও role বেছে নিন। এবার আরেকটি ঘরে টিক দিতে হয়, <strong><code>CAPABILITY_AUTO_EXPAND</code></strong>: আপনি মেনে নিচ্ছেন যে একটি transform আপনার template বদলাবে। Stack তৈরি করুন।</li><li><strong>Outputs</strong> থেকে নাম নিয়ে function test করুন। উত্তরে stage <code>sam</code> থাকে।</li></ol>
+<h3>ধাপ 7.2: যা আপনি লেখেননি, খুঁজুন</h3>
+<ol><li><strong>Resources</strong> tab খুলুন। আপনি দুটি resource লিখেছিলেন, পেয়েছেন <strong>তিনটি</strong>: <code>CountRole</code> role-টি SAM লিখেছে।</li><li><strong>Template</strong> tab খুলুন, আর <strong>View processed template</strong> চালু করুন। CloudFormation আসলে এটিই deploy করেছে।</li></ol>
+<figure><a href="images/iac/sam.webp"><img src="images/iac/sam.webp" alt="Template-এ দুটি resource, stack-এ তিনটি।" loading="lazy"></a><figcaption>Template-এ দুটি resource, stack-এ তিনটি।</figcaption></figure>
+<ul><li class="task"><label><input type="checkbox" data-key="You can name the resource that you didn&#x27;t write"><span>যে resource আপনি লেখেননি, তার নাম বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>Transform: AWS::Serverless-2016-10-31</code> মানে SAM template। Change set ছাড়া সরাসরি stack তৈরি করলে <code>CAPABILITY_AUTO_EXPAND</code> লাগে।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: একই application CDK দিয়ে</h2><p><strong>লক্ষ্য:</strong> এমন একটি program লেখা, যা template লেখে।</p>
+<h3>তত্ত্ব: Construct, synthesis ও bootstrapping</h3>
+<p><strong>CDK</strong> দিয়ে আপনি একটি programming language-এ resource বর্ণনা করেন। <code>TableV2</code> ও <code>Function</code> হলো <strong>construct</strong>: যুক্তিসংগত default সহ তৈরি অংশ। <code>grant</code> আপনার হয়ে policy লেখে, আর শুধু আপনার বলা action-এর জন্যই।</p>
+<p><strong>Synthesis</strong> আপনার program চালিয়ে একটি CloudFormation template লেখে। এর জন্য কোনো AWS call লাগে না।</p>
+<p>সাধারণত এরপর <code>cdk deploy</code> আপনার code upload করে stack তৈরি করে। তার জন্য প্রতিটি Region-এ account-কে একবার <code>cdk bootstrap</code> দিয়ে <strong>bootstrap</strong> করতে হয়। এতে <code>CDKToolkit</code> নামে একটি stack তৈরি হয়, যাতে থাকে একটি bucket, image-এর জন্য একটি repository, আর কয়েকটি role। Default হিসেবে সেগুলোর একটির administrator অধিকার থাকে। <strong>এই ল্যাবে তার দরকার নেই</strong>, কারণ আপনার code আগে থেকেই S3-তে আছে। Program-এ সেটি বলা আছে <code>BootstraplessSynthesizer</code> দিয়ে।</p>
+<div class="scroll"><table><thead><tr><th></th><th>CloudFormation</th><th>SAM</th><th>CDK</th></tr></thead><tbody><tr><td>আপনি লেখেন</td><td>YAML বা JSON</td><td>আরও ছোট YAML</td><td>একটি program</td></tr><tr><td>যেখানে ভালো</td><td>সবকিছু, পূর্ণ নিয়ন্ত্রণ সহ</td><td>Serverless application</td><td>Loop, test ও ভাগ করা অংশ</td></tr><tr><td>আগাম দর্শন</td><td>Change set</td><td>Change set</td><td><code>cdk diff</code></td></tr><tr><td>প্রস্তুতি</td><td><code>package</code></td><td><code>sam build</code></td><td><code>cdk synth</code></td></tr><tr><td>শেষ পর্যন্ত</td><td><strong>একটি stack</strong></td><td><strong>একটি stack</strong></td><td><strong>একটি stack</strong></td></tr></tbody></table></div>
+<h3>ধাপ 8.1: Program</h3>
+<p>এই block CloudShell-এ paste করুন। Install হতে কয়েক মিনিট লাগে। এটি <code>/tmp</code> folder-এ যায়, কারণ CDK বেশ বড়, আর CloudShell-এ আপনার home folder-এ মাত্র 1 GB জায়গা। Session শেষ হলে CloudShell <code>/tmp</code> খালি করে দেয়। তেমন হলে এই block আবার paste করুন।</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>mkdir -p /tmp/dva-iac-cdk &amp;&amp; cd /tmp/dva-iac-cdk &amp;&amp; . ~/dva-iac-lab/lab.env
+python3 -m venv .venv
+.venv/bin/pip install --quiet aws-cdk-lib constructs
+echo &#x27;{ &quot;app&quot;: &quot;.venv/bin/python app.py&quot; }&#x27; &gt; cdk.json
+cat &gt; app.py &lt;&lt;&#x27;EOF&#x27;
+import os
+
+from aws_cdk import App, BootstraplessSynthesizer, CfnOutput, Duration, RemovalPolicy, Stack
+from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_lambda as lambda_
+from aws_cdk import aws_s3 as s3
+
+
+class CounterStack(Stack):
+    def __init__(self, scope, name):
+        super().__init__(scope, name, synthesizer=BootstraplessSynthesizer())
+        bucket = s3.Bucket.from_bucket_name(self, &quot;Code&quot;, os.environ[&quot;BUCKET&quot;])
+        visits = dynamodb.TableV2(
+            self, &quot;Visits&quot;,
+            partition_key=dynamodb.Attribute(name=&quot;id&quot;, type=dynamodb.AttributeType.STRING),
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+        count = lambda_.Function(
+            self, &quot;Count&quot;,
+            code=lambda_.Code.from_bucket(bucket, &quot;count.zip&quot;),
+            handler=&quot;lambda_function.lambda_handler&quot;,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            timeout=Duration.seconds(10),
+            environment={&quot;STAGE&quot;: &quot;cdk&quot;, &quot;TABLE&quot;: visits.table_name},
+        )
+        visits.grant(count, &quot;dynamodb:UpdateItem&quot;)
+        CfnOutput(self, &quot;FunctionName&quot;, value=count.function_name)
+
+
+app = App()
+CounterStack(app, &quot;dva-lab-count-cdk&quot;)
+app.synth()
+EOF</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>mkdir -p /tmp/dva-iac-cdk &amp;&amp; cd /tmp/dva-iac-cdk &amp;&amp; . ~/dva-iac-lab/lab.env
+npm init -y &gt; /dev/null
+npm install --silent aws-cdk-lib constructs
+echo &#x27;{ &quot;app&quot;: &quot;node app.mjs&quot; }&#x27; &gt; cdk.json
+cat &gt; app.mjs &lt;&lt;&#x27;EOF&#x27;
+import {
+  App, BootstraplessSynthesizer, CfnOutput, Duration, RemovalPolicy, Stack,
+} from &quot;aws-cdk-lib&quot;;
+import * as dynamodb from &quot;aws-cdk-lib/aws-dynamodb&quot;;
+import * as lambda from &quot;aws-cdk-lib/aws-lambda&quot;;
+import * as s3 from &quot;aws-cdk-lib/aws-s3&quot;;
+
+class CounterStack extends Stack {
+  constructor(scope, name) {
+    super(scope, name, { synthesizer: new BootstraplessSynthesizer() });
+    const bucket = s3.Bucket.fromBucketName(this, &quot;Code&quot;, process.env.BUCKET);
+    const visits = new dynamodb.TableV2(this, &quot;Visits&quot;, {
+      partitionKey: { name: &quot;id&quot;, type: dynamodb.AttributeType.STRING },
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const count = new lambda.Function(this, &quot;Count&quot;, {
+      code: lambda.Code.fromBucket(bucket, &quot;count.zip&quot;),
+      handler: &quot;index.handler&quot;,
+      runtime: new lambda.Runtime(&quot;nodejs24.x&quot;),
+      architecture: lambda.Architecture.ARM_64,
+      timeout: Duration.seconds(10),
+      environment: { STAGE: &quot;cdk&quot;, TABLE: visits.tableName },
+    });
+    visits.grant(count, &quot;dynamodb:UpdateItem&quot;);
+    new CfnOutput(this, &quot;FunctionName&quot;, { value: count.functionName });
+  }
+}
+
+new CounterStack(new App(), &quot;dva-lab-count-cdk&quot;);
+EOF</code></pre></div>
+<h3>ধাপ 8.2: Template বানান</h3>
+<pre><code>cd /tmp/dva-iac-cdk &amp;&amp; . ~/dva-iac-lab/lab.env
+npx --yes aws-cdk synth --quiet
+grep &#x27;&quot;Type&quot;: &quot;AWS&#x27; cdk.out/dva-lab-count-cdk.template.json
+aws s3 cp cdk.out/dva-lab-count-cdk.template.json &quot;s3://$BUCKET/cdk.json&quot;</code></pre>
+<p>বেশির ভাগ type আপনার চেনা। <code>TableV2</code> তৈরি করে <code>GlobalTable</code>: এমন একটি table, যার কপি অন্য Region-এও থাকতে পারে, এখানে আছে মাত্র একটি।</p>
+<h3>ধাপ 8.3: Deploy করুন</h3>
+<ol><li>এই link খুলুন। <code>YOUR-BUCKET</code> বদলান, role বেছে নিন, টিক দিন, আর stack তৈরি করুন:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/cdk.json&amp;stackName=dva-lab-count-cdk</code></pre>
+<ol start="2"><li><strong>Outputs</strong> থেকে নাম নিয়ে function test করুন। উত্তরে stage <code>cdk</code> থাকে।</li><li><strong>Resources</strong> tab দেখুন। নামগুলোর শেষে কয়েকটি বাড়তি অক্ষর আছে। নাম যাতে অনন্য থাকে, তাই CDK সেগুলো যোগ করে।</li></ol>
+<blockquote><strong>নতুন code দিলেন, অথচ কিছুই হলো না?</strong> CloudFormation template মিলিয়ে দেখে, file-এর ভেতরের লেখা নয়। একই key <code>count.zip</code>-এ নতুন code upload করলে template একই থাকে, তাই function-এ পুরোনো code-ই থেকে যায়। <code>sam deploy</code> ও <code>cdk deploy</code>-এ এই সমস্যা হয় না: তারা ভেতরের লেখার একটি fingerprint file-এর নামে বসিয়ে দেয়।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the role in the synthesized template, and you never wrote it"><span>বানানো template-এ role-টি খুঁজে পেয়েছেন, অথচ আপনি তা লেখেননি</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain what cdk bootstrap is for, and why this lab didn&#x27;t need it"><span><code>cdk bootstrap</code> কীসের জন্য, আর এই ল্যাবে কেন লাগেনি, বোঝাতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>cdk synth</code> template লেখে, <code>cdk diff</code> চলমান stack-এর সঙ্গে মিলিয়ে দেখে, <code>cdk deploy</code> deploy করে, আর <code>cdk bootstrap</code> একটি account ও Region-কে একবার প্রস্তুত করে।</blockquote></section><section id="s10" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>Requires capabilities: [CAPABILITY_IAM]</code></td><td>IAM resource-এর ঘরে টিক দেওয়া হয়নি</td><td>টিক দিয়ে আবার submit করুন</td></tr><tr><td>Template-এর জন্য <code>S3 error: Access Denied</code></td><td>Link-এ bucket-এর নাম ভুল</td><td>সব জায়গায় <code>YOUR-BUCKET</code> বদলান</td></tr><tr><td><code>ROLLBACK_COMPLETE</code>, আর stack update করা যায় না</td><td>প্রথমবার তৈরি করা ব্যর্থ হয়েছে</td><td>Event পড়ুন, stack মুছুন, আবার তৈরি করুন</td></tr><tr><td><code>No updates are to be performed</code></td><td>Template আগের মতোই আছে</td><td>নতুন file সত্যিই bucket-এ গেছে কি না দেখুন</td></tr><tr><td>Event-এ <code>is not authorized to perform</code></td><td>Service role-এ একটি permission নেই, বা stack-এর নাম <code>dva-lab-count</code> দিয়ে শুরু নয়</td><td>নাম ও <code>build-count</code> policy দেখুন</td></tr><tr><td>Function উত্তর দেয় <code>Unable to import module</code> বা <code>Cannot find module</code></td><td>Runtime ও handler আপনার code-এর সঙ্গে মেলে না</td><td>আপনার ভাষার সঠিক মান দিয়ে stack update করুন</td></tr><tr><td><code>Cannot use the jsii package cache</code> (Python)</td><td>CloudShell-এ আপনার home folder-এ অন্যরাও লিখতে পারে, তাই CDK সেখানে নিজের cache রাখতে চায় না</td><td>ধাপ 0.2-এর <code>lab.env</code> load করুন। সেটি এই cache বন্ধ করে দেয়</td></tr><tr><td>Circular dependency</td><td>দুটি resource একে অন্যের উল্লেখ করে</td><td>আলাদা একটি resource দিয়ে চক্রটি ভাঙুন</td></tr><tr><td><code>No export named … found</code></td><td>ভুল নাম, account বা Region</td><td><strong>Exports</strong> দেখুন</td></tr><tr><td>মুছতে গেলে <code>Role … is invalid or cannot be assumed</code></td><td>Stack-এর আগেই service role মোছা হয়েছে</td><td>একই নাম ও policy দিয়ে role আবার তৈরি করুন, তারপর stack মুছুন</td></tr></tbody></table></div></section><section id="s11" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবের তৈরি জিনিস মুছুন। নিশ্চিত করার আগে প্রতিটি পাতায় নাম পড়ে নিন। কোনো লেভেল বাদ দিয়ে থাকলে এখানে তার জিনিসগুলোও বাদ দিন।</p>
+<ol><li><strong>আগে যে stack import করে:</strong> CloudFormation-এ <code>dva-lab-watch</code> মুছুন, আর চলে যাওয়া পর্যন্ত অপেক্ষা করুন।</li><li><strong>বাকি stack:</strong> <code>dva-lab-count</code>, <code>dva-lab-count-prod</code>, <code>dva-lab-count-sam</code> ও <code>dva-lab-count-cdk</code> মুছুন। <code>dva-lab-count-try</code> এখনো থাকলে সেটিও মুছুন। সবগুলো চলে যাওয়া পর্যন্ত অপেক্ষা করুন।</li><li><strong>Policy যা রেখে দিয়েছে:</strong> DynamoDB-তে দুটি table রয়ে গেছে, প্রতিটি stage-এর একটি করে। নাম শুরু <code>dva-lab-count</code> দিয়ে। <code>DeletionPolicy</code> ঠিক এটিই চায়। এগুলো আর কোনো stack-এর নয়, আর কেউ আপনাকে মনে করিয়েও দেবে না। দুটিই মুছুন।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-count</code> দিয়ে শুরু হওয়া log group-গুলো মুছুন। SAM ও CDK-র function নিজেদের log group নিজেরাই বানিয়েছে, সেগুলো কোনো stack-এর নয়।</li><li><strong>Bucket:</strong> S3-তে আপনার <code>dva-lab-code-</code> bucket-এর জন্য <strong>Empty</strong>, তারপর <strong>Delete</strong> চাপুন।</li><li><strong>Role:</strong> IAM-এ <code>dva-lab-cfn-role</code> মুছুন। এটি সবার শেষে করুন, কারণ নিজেদের মুছতে stack-গুলোর এটি লাগে।</li><li><strong>File:</strong> CloudShell-এ ল্যাবের folder মুছুন:</li></ol>
+<pre><code>cd ~ &amp;&amp; rm -rf ~/dva-iac-lab /tmp/dva-iac-cdk /tmp/npm</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="No stack, table, function, alarm, role or bucket of the lab is left"><span>ল্যাবের কোনো stack, table, function, alarm, role বা bucket আর নেই</span></label></li></ul></section><section id="s12" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন section সব template-এ থাকতেই হবে?</span><span class="back"><code>Resources</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Table-এর জন্য <code>Ref</code> কী দেয়?</span><span class="back">তার নাম। ARN-এর জন্য <code>Fn::GetAtt</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Change set কী করে?</span><span class="back">Update কী কী করবে তা দেখায়। Execute না করা পর্যন্ত কিছুই বদলায় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Replacement: True</code> মানে কী?</span><span class="back">নতুন একটি resource তৈরি হয়, আর কোনো policy না রাখলে পুরোনোটি মুছে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Stack মুছলেও table রাখে কোন setting?</span><span class="back"><code>DeletionPolicy: Retain</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Replace হওয়ার সময় পুরোনো table রাখে কোন setting?</span><span class="back"><code>UpdateReplacePolicy: Retain</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Update ব্যর্থ হলে কী হয়?</span><span class="back">সব শেষ ভালো অবস্থায় ফিরে যায়: <code>UPDATE_ROLLBACK_COMPLETE</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>ROLLBACK_COMPLETE</code> অবস্থার stack দিয়ে কী করা যায়?</span><span class="back">শুধু পড়া আর মোছা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Drift হওয়া resource কীভাবে আগের অবস্থায় আনবেন?</span><span class="back">Drift-aware change set দিয়ে: <code>--deployment-mode REVERT_DRIFT</code>। একই template দিয়ে সাধারণ update কিছুই বদলায় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Drift কী?</span><span class="back">আসল resource template থেকে আলাদা, কারণ কেউ CloudFormation-এর বাইরে তা বদলেছে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি stack অন্যটির output কীভাবে ব্যবহার করে?</span><span class="back">প্রথমটি export করে, দ্বিতীয়টি <code>Fn::ImportValue</code> দিয়ে পড়ে। একই account ও Region-এ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Transform: AWS::Serverless-2016-10-31</code> কী করে?</span><span class="back">এর কারণে CloudFormation SAM-এর ছোট resource-গুলোকে বিস্তৃত করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>cdk synth</code> কী করে?</span><span class="back">আপনার program চালায়, আর একটি CloudFormation template লেখে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>cdk bootstrap</code> কীসের জন্য?</span><span class="back">প্রতিটি account ও Region-এ একবার একটি bucket ও কিছু role প্রস্তুত করতে।</span></button></div></section><section id="s13" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একজন developer-কে এমন একটি stack update করতে হবে, যাতে গ্রাহকদের data সহ একটি DynamoDB table আছে। অপ্রত্যাশিত replacement-এর কারণে data হারানো চলবে না।</p>
+<p>Developer-এর সবার আগে (FIRST) কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. রাতে deploy করা, যখন গ্রাহক কম</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. একটি change set তৈরি করে <code>Replacement</code>-এর মান দেখা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Drift detection চালানো</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Stack মুছে আবার তৈরি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Change set প্রতিটি পরিবর্তন দেখায়, আর কিছু ঘটার আগেই বলে দেয় তা resource replace করবে কি না। দিনের কোন সময়, তা data বাঁচায় না। Drift detection বর্তমান অবস্থাকে template-এর সঙ্গে মেলায়, পরিকল্পিত update দেখে না। Stack মোছা তো সেই ঝুঁকিটাই, যা এড়ানো দরকার।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি নতুন stack-এর প্রথম deployment ব্যর্থ হলো। Template ঠিক করে developer আবার deploy করলেন, আর দেখলেন stack-টি &quot;is in ROLLBACK_COMPLETE state and can not be updated&quot;।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Stack মুছে আবার deploy করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. <code>continue-update-rollback</code> call করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>UPDATE</code> ধরনের একটি change set তৈরি করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Rollback শেষ হওয়া পর্যন্ত অপেক্ষা করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>ব্যর্থ creation-এর পর আগের কোনো অবস্থা থাকে না, তাই stack-টি শুধু পড়া আর মোছা যায়। Rollback চালিয়ে যাওয়ার command হলো <code>UPDATE_ROLLBACK_FAILED</code>-এর জন্য। Change set-ও একটি update, তাই তা-ও ফিরিয়ে দেওয়া হয়। Rollback তো আগেই শেষ।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 3</h3><p>একটি function-এর memory তার CloudFormation template-এ যা লেখা, তার চেয়ে বেশি। Developer অপরিবর্তিত template আবার deploy করলেন, কিন্তু memory একই রইল।</p>
+<p>কারণ কী?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Lambda memory কমাতে দেয় না</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Stack-এর <code>CAPABILITY_IAM</code> লাগবে</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. CloudFormation নতুন template-কে আগেরটির সঙ্গে মেলায়, আর কোনো পরিবর্তন দেখে না</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Template-এ drift detection চালু করতে হবে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>দুই template-এ তফাত না থাকলে কিছুই update হয় না। Drift detection আসল function-এর সঙ্গে তফাতটি দেখাত, কিন্তু এটি template-এর কোনো setting নয়। Memory যেকোনো সময় কমানো যায়, আর capability লাগে শুধু IAM resource-এর জন্য।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 4</h3><p>একটি template একটি DynamoDB table ও একটি role তৈরি করে। Role-এর policy-তে table-এর ARN দরকার।</p>
+<p><code>Resource</code>-এর জন্য developer কোন মান ব্যবহার করবেন?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. <code>!Ref Table</code></span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. <code>!ImportValue Table</code></span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. <code>!FindInMap [Table, Arn]</code></span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. <code>!GetAtt Table.Arn</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>Fn::GetAtt</code> ARN-এর মতো attribute দেয়। <code>Ref</code> দেয় table-এর নাম। <code>Fn::ImportValue</code> অন্য stack-এর export পড়ে। <code>Fn::FindInMap</code> পড়ে <code>Mappings</code> section-এর নির্দিষ্ট মান।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 5</h3><p>একটি team TypeScript ভালো জানে। তারা একটি loop-এ 12টি প্রায় একই রকম stack তৈরি করতে চায়, আর infrastructure পরীক্ষা করতে চায় তাদের চেনা test tool দিয়ে।</p>
+<p>Team-টির কী ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. AWS CDK</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. প্রতিটি stack-এর জন্য একটি করে CloudFormation template</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. একটি shell script-এ AWS CLI</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Drift detection</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CDK-তে infrastructure একটি program, তাই loop, ভাগ করা construct ও unit test স্বাভাবিক ব্যাপার। 12টি template-এ একই লেখা বারবার থাকত। আলাদা আলাদা command-এর script-এ rollback নেই, আর তা বর্তমান অবস্থা জানে না। Drift detection শুধু তফাত জানায়।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s14" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change sets</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-deletionpolicy.html">DeletionPolicy</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-updatereplacepolicy.html">UpdateReplacePolicy</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html">Drift-aware change sets</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-exports.html">Exports</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html">Troubleshooting CloudFormation</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-specification-generated-resources-function.html">What SAM generates for a function</a></li><li><a href="https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping.html">CDK bootstrapping</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>Change set প্রতিটি পরিবর্তন দেখায়, আর কিছু ঘটার আগেই বলে দেয় তা resource replace করবে কি না। দিনের কোন সময়, তা data বাঁচায় না। Drift detection বর্তমান অবস্থাকে template-এর সঙ্গে মেলায়, পরিকল্পিত update দেখে না। Stack মোছা তো সেই ঝুঁকিটাই, যা এড়ানো দরকার।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>ব্যর্থ creation-এর পর আগের কোনো অবস্থা থাকে না, তাই stack-টি শুধু পড়া আর মোছা যায়। Rollback চালিয়ে যাওয়ার command হলো <code>UPDATE_ROLLBACK_FAILED</code>-এর জন্য। Change set-ও একটি update, তাই তা-ও ফিরিয়ে দেওয়া হয়। Rollback তো আগেই শেষ।</p></div><div class="key"><h3>প্রশ্ন 3: C</h3><p>দুই template-এ তফাত না থাকলে কিছুই update হয় না। Drift detection আসল function-এর সঙ্গে তফাতটি দেখাত, কিন্তু এটি template-এর কোনো setting নয়। Memory যেকোনো সময় কমানো যায়, আর capability লাগে শুধু IAM resource-এর জন্য।</p></div><div class="key"><h3>প্রশ্ন 4: D</h3><p><code>Fn::GetAtt</code> ARN-এর মতো attribute দেয়। <code>Ref</code> দেয় table-এর নাম। <code>Fn::ImportValue</code> অন্য stack-এর export পড়ে। <code>Fn::FindInMap</code> পড়ে <code>Mappings</code> section-এর নির্দিষ্ট মান।</p></div><div class="key"><h3>প্রশ্ন 5: A</h3><p>CDK-তে infrastructure একটি program, তাই loop, ভাগ করা construct ও unit test স্বাভাবিক ব্যাপার। 12টি template-এ একই লেখা বারবার থাকত। আলাদা আলাদা command-এর script-এ rollback নেই, আর তা বর্তমান অবস্থা জানে না। Drift detection শুধু তফাত জানায়।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

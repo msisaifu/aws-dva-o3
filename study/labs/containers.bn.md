@@ -452,7 +452,7 @@ aws ecr describe-images --repository-name dva-lab-web \
   --query "imageDetails[].[imageTags[0], imageDigest]" --output text
 ```
 
-ক্রমটি মনে রাখার মতো: repository তৈরি, sign in, registry-র address দিয়ে tag, তারপর push। Username সবসময় `AWS`, আর password 12 ঘণ্টা কাজ করে।
+ক্রমটি মনে রাখার মতো: repository তৈরি, sign in, registry-র address দিয়ে tag, তারপর push। Username সবসময় `AWS`, আর password 12 ঘণ্টা কাজ করে। Console একটি repository-র নিজস্ব scan setting-কে deprecated বলে চিহ্নিত করে: নতুন project-এ বরং পুরো registry-র জন্য scan ঠিক করুন।
 
 ### ধাপ 3.2: একটি tag বদলানোর চেষ্টা করুন
 

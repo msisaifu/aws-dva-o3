@@ -119,7 +119,7 @@ def inline(text):
             continue
         out.append(part)
     # Links and bold can wrap code, so apply them after the pieces are joined.
-    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', "".join(out))
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+|[\w-]+(?:\.bn)?\.html)\)", r'<a href="\2">\1</a>', "".join(out))
     return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
 
 
@@ -389,6 +389,17 @@ def render(path, track, lesson, english=None):
 """
 
 
+def print_copy(source, folder):
+    """A copy of the page for printing. Links to local files would put this computer's folder names in the PDF."""
+    page = source.read_text(encoding="utf-8")
+    page = re.sub(r'(<a\b[^>]*?)\shref="(?!https?:|#)[^"]*"', r"\1", page)
+    page = re.sub(r'(<(?:img|script|link)\b[^>]*?\s(?:src|href)=")(?!https?:|data:|#)([^"]*)"',
+                  lambda m: f'{m[1]}{(source.parent / html.unescape(m[2])).resolve().as_uri()}"', page)
+    copy = folder / source.name
+    copy.write_text(page, encoding="utf-8")
+    return copy
+
+
 def write_pdf(source, target):
     browser = next((found for name in CHROME if (found := shutil.which(name))), None)
     if not browser:
@@ -398,7 +409,7 @@ def write_pdf(source, target):
         draft = Path(temp) / "lesson.pdf"
         process = subprocess.Popen(
             [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-pdf-header-footer",
-             f"--user-data-dir={temp}/profile", f"--print-to-pdf={draft}", source.as_uri()],
+             f"--user-data-dir={temp}/profile", f"--print-to-pdf={draft}", print_copy(source, Path(temp)).as_uri()],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:

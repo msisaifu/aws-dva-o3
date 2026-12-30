@@ -1970,6 +1970,17 @@ You should see 403, then 200 with the same note.
 
 For two-way messages, such as chat or a live dashboard, there is a third kind: the **WebSocket API**.
 
+### Your own domain name
+
+Customers should call `api.example.com`, not a long AWS address. For that, API Gateway needs a **custom domain name** and a free certificate from AWS Certificate Manager (ACM):
+
+| Endpoint | The certificate must be in |
+| --- | --- |
+| Regional | The **same Region** as the API |
+| Edge-optimised | **`us-east-1`**, because CloudFront uses it |
+
+A **base path mapping** then connects a path such as `/notes` with an API and a stage. A **private** API isn't on the internet at all: clients reach it through an interface VPC endpoint, and its resource policy must allow them.
+
 - [ ] The same function answered through both APIs
 
 > **Exam link:** "lowest cost, simple proxy to Lambda" points to an HTTP API. If the question names a feature that only the REST column has, choose a REST API.

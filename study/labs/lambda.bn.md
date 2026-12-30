@@ -1796,6 +1796,15 @@ done
 - `ApplicationLogLevel=INFO` code না বদলেই debug message লুকিয়ে রাখে।
 - `Mode=Active` AWS X-Ray-তে trace পাঠায়, এজন্যই role-এ আরেকটি policy লেগেছে।
 
+একটি **trace** একটি request-কে সব service-এর ভেতর দিয়ে অনুসরণ করে। Code থেকে আপনি তাতে দুই ধরনের টীকা যোগ করতে পারেন:
+
+| | Annotation | Metadata |
+| --- | --- | --- |
+| এটি দিয়ে খোঁজা যায়? | হ্যাঁ, যেমন `annotation.orderId = "M1"` | না |
+| কীসের জন্য | Order number, customer-এর ধরন | বড় বিবরণ, যা শুধু পড়তে চান |
+
+X-Ray প্রতিটি request রাখে না। Default-এ এটি প্রতি সেকেন্ডের প্রথম request আর বাকিগুলোর 5% রাখে। একে বলে **sampling**, আর এতে খরচ কম থাকে। তাই কোনো request-এর trace না পেলে অবাক হবেন না।
+
 ### ধাপ 11.3: Log-এ খুঁজুন
 
 প্রতিটি ভাষা field-গুলো একটু ভিন্ন জায়গায় রাখে, তাই **Logs Insights** query-ও আলাদা।
@@ -1865,6 +1874,25 @@ aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
 ```
 
 এটি `ALARM` দেখানোর কথা, আর কয়েক মিনিট পরে আবার `OK` হবে। `notBreaching` মানে যখন কোনো কার্যকলাপ নেই, সেই সময়কে স্বাভাবিক ধরা হবে। আসল alarm একটি SNS topic দিয়ে কাউকে জানাতও।
+
+### ধাপ 11.5: দুটি থেকে একটি alarm
+
+রাতে যিনি দায়িত্বে থাকেন, তিনি পাঁচটি নয়, একটি message চান। **Composite alarm** অন্য alarm-গুলোর ওপর নজর রাখে:
+
+```bash
+aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
+  --namespace AWS/Lambda --metric-name Throttles \
+  --dimensions Name=FunctionName,Value=dva-lab-orders \
+  --statistic Sum --period 60 --evaluation-periods 1 \
+  --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching
+aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
+  --alarm-rule 'ALARM("dva-lab-errors") OR ALARM("dva-lab-throttles")'
+aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
+  --alarm-names dva-lab-unhealthy --query "CompositeAlarms[0].AlarmRule"
+```
+
+শুধু `dva-lab-unhealthy` কাউকে জানাত। `AND` দিলে দুটিই না বাজা পর্যন্ত এটি চুপ থাকত। যে metric দিনের সময়ের সঙ্গে ওঠানামা করে, তার জন্য ভালো কোনো স্থির সীমা নেই। সেখানে alarm **anomaly detection** ব্যবহার করতে পারে, যা স্বাভাবিক সীমা শিখে নেয়।
 
 - [ ] আপনার query তিনটি order পেয়েছে
 - [ ] Alarm-টি বেজেছে
@@ -2067,7 +2095,8 @@ aws dynamodb delete-table --table-name dva-lab-orders
 for url in "$FAILURES_URL" "$JOBS_URL" "$JOBS_DLQ_URL"; do
   aws sqs delete-queue --queue-url "$url"
 done
-aws cloudwatch delete-alarms --alarm-names dva-lab-errors
+aws cloudwatch delete-alarms --alarm-names dva-lab-unhealthy
+aws cloudwatch delete-alarms --alarm-names dva-lab-errors dva-lab-throttles
 ```
 
 ### ধাপ 4: Role মুছুন

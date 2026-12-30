@@ -291,7 +291,28 @@ aws dynamodb query --table-name dva-lab-orders \
 
 It read three orders and found one that is open. `LastEvaluatedKey` says where it stopped. Send that back as `ExclusiveStartKey` to continue. A page can even be empty and still have more after it: **only a missing `LastEvaluatedKey` means the end.** DynamoDB also ends a page after reading 1 MB.
 
+### Step 2.6: Several known items at once
+
+A Query reads one customer. If you know the full keys of items from different customers, ask for them in one request:
+
+```bash
+aws dynamodb batch-get-item --query "[Responses.\"dva-lab-orders\"[].orderId.S, UnprocessedKeys]" \
+  --request-items '{"dva-lab-orders": {
+    "Keys": [
+      {"customerId": {"S": "c-1"}, "orderId": {"S": "2026-12-01#0000"}},
+      {"customerId": {"S": "c-2"}, "orderId": {"S": "2026-12-01#0001"}},
+      {"customerId": {"S": "c-9"}, "orderId": {"S": "nothing"}}
+    ],
+    "ProjectionExpression": "orderId, totalCents"
+  }}'
+```
+
+You get two orders. The third key doesn't exist, and that's no error: the item is just missing from the answer. The order of the answers isn't fixed either.
+
+One request takes up to **100** items and returns up to 16 MB. If DynamoDB can't read some of them, it still answers with success and lists them in **`UnprocessedKeys`**. Ask again for those, after a growing pause. It isn't a transaction: for items that must belong to the same moment, use `TransactGetItems`.
+
 - [ ] You can explain all three rows of the table
+- [ ] You can say what `UnprocessedKeys` is for
 - [ ] You know why `Limit` 3 returned fewer than three orders
 
 ## Level 3: Read from a function
@@ -637,6 +658,8 @@ DynamoDB is filling the index from the existing orders, which can take several m
 
 **Projection** says what the index copies. The keys of the index and the table are always included. Here `totalCents` is added, and the long `invoiceText` is left out to save storage and writes.
 
+Each key of a global index can combine up to four attributes. You no longer have to glue values together into one attribute, as older examples do.
+
 ### Step 4.2: Use it
 
 ```bash
@@ -837,7 +860,7 @@ sleep 15
 {"result": "not found"}
 ```
 
-A refused write still uses write capacity. If the first call still says "not authorized", wait a minute for the new permission to spread.
+A refused write still uses write capacity. If the first call still says "not authorized", wait a minute for the new permission to spread. If that doesn't help, change a setting, for example with `aws lambda update-function-configuration --function-name dva-lab-ship-order --timeout 16`. Lambda then starts a fresh environment. In our test, a function that had just been refused stayed refused for more than five minutes without this.
 
 - [ ] The second call was refused, and nothing was overwritten
 
@@ -1591,7 +1614,7 @@ One partition supports up to **3,000 read units and 1,000 write units** a second
 | Writes throttled, but the table has capacity | An under-provisioned GSI | More write capacity for the index |
 | The same items are read again and again | Hot reads | A cache, such as DynamoDB Accelerator (DAX) |
 
-In our index, all open orders of one warehouse share a key. That is fine for a shop of this size. For thousands of orders a second you would add a suffix.
+In our index, all open orders of one warehouse share a key. That is fine for a shop of this size. For thousands of orders a second you would add a suffix. This is called **write sharding**. Its price: to read all open orders of Sydney, you then run one Query for each suffix, and combine the results.
 
 ### Step 10.3: Turn on backups and add alarms
 
@@ -1818,7 +1841,7 @@ for role in dva-lab-shop-role dva-lab-sales-role; do
 done
 ```
 
-When a table with point-in-time recovery is deleted, DynamoDB keeps one **system backup** for 35 days, at no charge. It removes that by itself.
+When a table with point-in-time recovery is deleted, DynamoDB keeps one **system backup** for 35 days, at no charge. It removes that by itself. To avoid it, turn point-in-time recovery off before you delete the table.
 
 ### Step 4: Check that nothing is left
 

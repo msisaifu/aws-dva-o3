@@ -291,7 +291,28 @@ aws dynamodb query --table-name dva-lab-orders \
 
 এটি তিনটি order পড়ে একটি খোলা order পেয়েছে। কোথায় থেমেছে তা `LastEvaluatedKey` বলে। এগোতে হলে সেটি `ExclusiveStartKey` হিসেবে ফেরত পাঠান। একটি page খালি হলেও এর পরে আরও থাকতে পারে: **শুধু `LastEvaluatedKey` না থাকলেই বুঝবেন শেষ।** 1 MB পড়া হলেও DynamoDB page শেষ করে দেয়।
 
+### ধাপ 2.6: জানা কয়েকটি item একসঙ্গে
+
+একটি Query একজন customer-এর data পড়ে। ভিন্ন ভিন্ন customer-এর item-এর পুরো key জানা থাকলে একটি request-এই সেগুলো চান:
+
+```bash
+aws dynamodb batch-get-item --query "[Responses.\"dva-lab-orders\"[].orderId.S, UnprocessedKeys]" \
+  --request-items '{"dva-lab-orders": {
+    "Keys": [
+      {"customerId": {"S": "c-1"}, "orderId": {"S": "2026-12-01#0000"}},
+      {"customerId": {"S": "c-2"}, "orderId": {"S": "2026-12-01#0001"}},
+      {"customerId": {"S": "c-9"}, "orderId": {"S": "nothing"}}
+    ],
+    "ProjectionExpression": "orderId, totalCents"
+  }}'
+```
+
+আপনি দুটি order পাবেন। তৃতীয় key-টি নেই, আর সেটি কোনো error নয়: item-টি শুধু উত্তরে থাকে না। উত্তরের ক্রমও নির্দিষ্ট নয়।
+
+একটি request-এ সর্বোচ্চ **100**টি item চাওয়া যায়, আর সর্বোচ্চ 16 MB ফেরে। DynamoDB কিছু item পড়তে না পারলেও সফল উত্তর দেয়, আর সেগুলোর তালিকা দেয় **`UnprocessedKeys`**-এ। ক্রমশ লম্বা বিরতি দিয়ে সেগুলো আবার চান। এটি transaction নয়: সব item একই মুহূর্তের হওয়া জরুরি হলে `TransactGetItems` ব্যবহার করুন।
+
 - [ ] Table-এর তিনটি সারিই ব্যাখ্যা করতে পারেন
+- [ ] `UnprocessedKeys` কীসের জন্য, বলতে পারেন
 - [ ] `Limit` 3 দিয়েও কেন তিনটির কম order এল জানেন
 
 ## লেভেল 3: Function থেকে পড়ুন
@@ -637,6 +658,8 @@ DynamoDB আগের order-গুলো দিয়ে index ভরছে, এ
 
 **Projection** বলে index-এ কী কপি হবে। Index ও table-এর key সব সময় থাকে। এখানে `totalCents` যোগ করা হয়েছে, আর storage ও write বাঁচাতে লম্বা `invoiceText` বাদ দেওয়া হয়েছে।
 
+Global index-এর প্রতিটি key-তে সর্বোচ্চ চারটি attribute থাকতে পারে। পুরোনো উদাহরণের মতো কয়েকটি মান জোড়া দিয়ে একটি attribute বানানোর আর দরকার নেই।
+
 ### ধাপ 4.2: ব্যবহার করুন
 
 ```bash
@@ -837,7 +860,7 @@ sleep 15
 {"result": "not found"}
 ```
 
-ফিরিয়ে দেওয়া write-ও write capacity খরচ করে। প্রথম call এখনো "not authorized" বললে এক মিনিট অপেক্ষা করুন, নতুন permission ছড়াতে সময় লাগে।
+ফিরিয়ে দেওয়া write-ও write capacity খরচ করে। প্রথম call এখনো "not authorized" বললে এক মিনিট অপেক্ষা করুন, নতুন permission ছড়াতে সময় লাগে। তাতেও কাজ না হলে একটি setting বদলান, যেমন `aws lambda update-function-configuration --function-name dva-lab-ship-order --timeout 16` দিয়ে। তখন Lambda একটি নতুন environment চালু করে। আমাদের পরীক্ষায়, একটু আগে ফিরিয়ে দেওয়া function এটি ছাড়া পাঁচ মিনিটের বেশি অনুমতি পায়নি।
 
 - [ ] দ্বিতীয় call ফিরিয়ে দেওয়া হয়েছে, আর কিছুই মুছে যায়নি
 
@@ -1591,7 +1614,7 @@ aws dynamodb scan --table-name dva-lab-sales \
 | Write throttle হচ্ছে, কিন্তু table-এ capacity আছে | GSI-র capacity কম | Index-এর write capacity বাড়ানো |
 | একই item বারবার পড়া হচ্ছে | Hot read | Cache, যেমন DynamoDB Accelerator (DAX) |
 
-আমাদের index-এ একটি warehouse-এর সব খোলা order একই key-তে থাকে। এই আকারের shop-এ তাতে সমস্যা নেই। প্রতি সেকেন্ডে হাজার হাজার order হলে suffix যোগ করতেন।
+আমাদের index-এ একটি warehouse-এর সব খোলা order একই key-তে থাকে। এই আকারের shop-এ তাতে সমস্যা নেই। প্রতি সেকেন্ডে হাজার হাজার order হলে suffix যোগ করতেন। একে বলে **write sharding**। এর দাম আছে: Sydney-র সব খোলা order পড়তে তখন প্রতিটি suffix-এর জন্য একটি করে Query চালিয়ে ফল জোড়া দিতে হয়।
 
 ### ধাপ 10.3: Backup চালু করুন ও alarm যোগ করুন
 
@@ -1818,7 +1841,7 @@ for role in dva-lab-shop-role dva-lab-sales-role; do
 done
 ```
 
-Point-in-time recovery চালু আছে এমন table মুছলে DynamoDB বিনা খরচে 35 দিন একটি **system backup** রাখে। পরে সেটি নিজেই মুছে যায়।
+Point-in-time recovery চালু আছে এমন table মুছলে DynamoDB বিনা খরচে 35 দিন একটি **system backup** রাখে। পরে সেটি নিজেই মুছে যায়। এটি না চাইলে table মোছার আগে point-in-time recovery বন্ধ করুন।
 
 ### ধাপ 4: কিছু বাকি আছে কি না দেখুন
 

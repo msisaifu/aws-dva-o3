@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ IAM ও STS ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/iam-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="iam-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="iam-console.html" lang="en" data-lang="en">English</a><a href="iam-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: এমন একটি role, যা কিছুই করতে পারে না</a></li><li><a href="#s3">লেভেল 2: ঠিক যতটুকু দরকার</a></li><li><a href="#s4">লেভেল 3: Deny করুন, আর না চালিয়েই পরীক্ষা করুন</a></li><li><a href="#s5">লেভেল 4: একটি session সীমিত করুন</a></li><li><a href="#s6">লেভেল 5: সব team-এর জন্য একটিই role</a></li><li><a href="#s7">লেভেল 6: সর্বোচ্চ সীমা বসান</a></li><li><a href="#s8">লেভেল 7: Code-কে role বদলাতে দিন</a></li><li><a href="#s9">লেভেল 8: বাইরের মানুষ ও অন্য account</a></li><li><a href="#s10">লেভেল 9: Template থেকে আবার তৈরি করুন</a></li><li><a href="#s11">কোনো সমস্যা হলে</a></li><li><a href="#s12">পরিষ্কার করা</a></li><li><a href="#s13">ফ্ল্যাশকার্ড</a></li><li><a href="#s14">অনুশীলনী প্রশ্ন</a></li><li><a href="#s15">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ IAM ও STS ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="iam.bn.html">AWS CLI</a><a href="iam-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Security, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>এটি IAM ল্যাবের console সংস্করণ। Red ও blue নামের দুটি team একই S3 bucket ব্যবহার করে, কিন্তু কেউ অন্য team-এর file দেখতে পারবে না। Role-গুলো click করে বানাবেন। প্রতিটি গুরুত্বপূর্ণ পর্দার আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 3:</strong> role, least privilege ও explicit deny</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4 থেকে 6:</strong> একটি session সীমিত করা, tag ব্যবহার, আর সর্বোচ্চ সীমা বসানো</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 7:</strong> একটি function, যা প্রতিটি team-এর জন্য role বদলায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 8 থেকে 9:</strong> বাইরের কোম্পানি, অন্য account ও একটি template</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="iam.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain the two sides of a role, and switch to one"><span>একটি role-এর দুই দিক ব্যাখ্যা করা, আর সেই role-এ switch করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Write a least-privilege policy, and choose the right resource ARN"><span>Least-privilege policy লেখা, আর সঠিক resource ARN বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Read an AccessDenied message and find the policy that caused it"><span><code>AccessDenied</code> message পড়ে কোন policy-র জন্য এটি হয়েছে, খুঁজে বের করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Test a policy without making the real request"><span>আসল request না পাঠিয়েই policy পরীক্ষা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Use session policies, session tags and permissions boundaries"><span>Session policy, session tag ও permissions boundary ব্যবহার করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Assume a role from code"><span>Code থেকে role assume করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Protect a role with an external ID"><span>External ID দিয়ে role সুরক্ষিত করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>সেই account-এ administrator access আছে এমন একটি IAM identity, কারণ এই ল্যাবে role ও policy বানাতে হয়। Root user ব্যবহার করবেন না। Root user role switch করতে পারে না।</li><li>একটি web browser। কয়েকটি পরীক্ষায় command লাগে। সেগুলো চালাবেন <strong>AWS CloudShell</strong>-এ, যা console-এর ভেতরের একটি terminal। কিছু install করতে হবে না।</li><li>শুধু লেভেল 9-এর জন্য, আপনার computer-এ zip file বানানোর একটি উপায়</li></ul>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শুধু লেভেল 7 ও 9-এ code আছে।</blockquote>
+<blockquote><strong>খরচ:</strong> IAM, STS ও CloudShell-এর জন্য টাকা লাগে না। এই ল্যাব S3-তে কয়েকটি ছোট file রাখে, আর একটি function কয়েকবার চালায়। তাই খরচ প্রায় শূন্য।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<ol><li>AWS console-এ sign in করুন।</li><li>ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন। IAM নিজে global, তাই এর পাতায় সেখানে <strong>Global</strong> দেখায়।</li></ol>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number, আর <code>YOUR-BUCKET</code> মানে আপনার bucket-এর নাম। <strong>দুটির জায়গাতেই নিজেরটি বসান।</strong></p>
+<h3>ধাপ 0.2: Bucket ও তিনটি file তৈরি করুন</h3>
+<ol><li>আপনার computer-এ তিনটি ছোট text file বানান: <code>red/plan.txt</code>-এ লিখুন <code>red plan</code>, <code>red/budget.txt</code>-এ <code>red budget</code>, আর <code>blue/plan.txt</code>-এ <code>blue plan</code>। <code>red</code> ও <code>blue</code> নামের দুটি folder ব্যবহার করুন।</li><li><strong>S3</strong>-তে <strong>Create bucket</strong> চাপুন। নামটি সারা পৃথিবীতে একটিই হতে হবে, তাই <code>dva-lab-teams-</code>-এর পরে এলোমেলো কিছু অক্ষর ও সংখ্যা দিন। বাকি সব setting যেমন আছে রেখে bucket-টি তৈরি করুন।</li></ol>
+<figure><a href="images/iam/bucket.webp"><img src="images/iam/bucket.webp" alt="শুধু নামটিই গুরুত্বপূর্ণ। আপনারটির শেষে অন্য অক্ষর থাকবে।" loading="lazy"></a><figcaption>শুধু নামটিই গুরুত্বপূর্ণ। আপনারটির শেষে অন্য অক্ষর থাকবে।</figcaption></figure>
+<ol start="3"><li>Bucket খুলে <strong>Upload</strong>, তারপর <strong>Add folder</strong> চাপুন। <code>red</code>, তারপর <code>blue</code> যোগ করে upload করুন।</li></ol>
+<figure><a href="images/iam/upload.webp"><img src="images/iam/upload.webp" alt="দুটি red file, upload-এর জন্য তৈরি।" loading="lazy"></a><figcaption>দুটি red file, upload-এর জন্য তৈরি।</figcaption></figure>
+<ul><li class="task"><label><input type="checkbox" data-key="The bucket has a red/ folder with two files, and a blue/ folder with one"><span>Bucket-এর <code>red/</code> folder-এ দুটি file, আর <code>blue/</code> folder-এ একটি file আছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: এমন একটি role, যা কিছুই করতে পারে না</h2><p><strong>লক্ষ্য:</strong> একটি role ব্যবহার করা, আর দেখা যে trust পাওয়া আর অনুমতি পাওয়া এক কথা নয়।</p>
+<h3>তত্ত্ব: একটি role-এর দুই দিক</h3>
+<p>IAM <strong>user</strong>-এর দীর্ঘমেয়াদি credentials থাকে। <strong>Role</strong>-এর কিছুই থাকে না। কেউ role-টি <strong>assume</strong> করে, আর AWS Security Token Service (STS) তাকে temporary credentials দেয়: একটি access key ID, একটি secret access key ও একটি session token।</p>
+<div class="scroll"><table><thead><tr><th>Role-এর দিক</th><th>যে প্রশ্নের উত্তর দেয়</th></tr></thead><tbody><tr><td><strong>Trust policy</strong></td><td>কে এই role assume করতে পারবে?</td></tr><tr><td><strong>Permissions policies</strong></td><td>Role-টি কী করতে পারবে?</td></tr></tbody></table></div>
+<p>Role ব্যবহারের সময় আপনার কাছে <strong>শুধু</strong> তার permission থাকে, নিজেরগুলো নয়। কোনো policy অনুমোদন না করা পর্যন্ত কিছুই করা যায় না। একে বলে <strong>implicit deny</strong>।</p>
+<h3>ধাপ 1.1: Role তৈরি করুন</h3>
+<ol><li><strong>IAM</strong>-এ <strong>Roles</strong> খুলে <strong>Create role</strong> চাপুন।</li><li><strong>AWS account</strong> বেছে নিন, আর <strong>This account</strong> রেখে দিন। <strong>Next</strong> চাপুন।</li></ol>
+<figure><a href="images/iam/trust-account.webp"><img src="images/iam/trust-account.webp" alt="Trusted entity প্রথম প্রশ্নের উত্তর দেয়: কে role-টি assume করতে পারবে?" loading="lazy"></a><figcaption>Trusted entity প্রথম প্রশ্নের উত্তর দেয়: কে role-টি assume করতে পারবে?</figcaption></figure>
+<ol start="3"><li>কোনো policy বাছবেন না। <strong>Next</strong> চাপুন।</li><li>Role-এর নাম দিন <code>dva-lab-reader</code>, আর পাতার trust policy-টি পড়ুন। তারপর <strong>Create role</strong> চাপুন।</li></ol>
+<figure><a href="images/iam/role-review.webp"><img src="images/iam/role-review.webp" alt="Trust policy-তে আপনার account আছে। নিচে লেখা আছে, কোনো permission যোগ করা হয়নি।" loading="lazy"></a><figcaption>Trust policy-তে আপনার account আছে। নিচে লেখা আছে, কোনো permission যোগ করা হয়নি।</figcaption></figure>
+<p>Principal হিসেবে account number মানে <strong>পুরো account</strong>: সেখানকার যেকোনো identity, যার নিজের policy এই role-এ <code>sts:AssumeRole</code> অনুমোদন করে। আপনারটি করে, কারণ আপনি administrator। অন্য policy-তে একই জিনিস <code>arn:aws:iam::111122223333:root</code> হিসেবে দেখবেন। সেটির মানেও root user নয়।</p>
+<figure><a href="images/iam/role-empty.webp"><img src="images/iam/role-empty.webp" alt="Trust আছে, কিন্তু কোনো permissions policy নেই, এমন role।" loading="lazy"></a><figcaption>Trust আছে, কিন্তু কোনো permissions policy নেই, এমন role।</figcaption></figure>
+<h3>ধাপ 1.2: Role-এ switch করুন</h3>
+<ol><li>Role-এর পাতায় <strong>Link to switch roles in console</strong> খুলুন। ওপরে ডান দিকের account menu থেকেও <strong>Switch role</strong> বেছে নিতে পারেন।</li><li>আপনার account number ও <code>dva-lab-reader</code> লিখে <strong>Switch Role</strong> চাপুন।</li></ol>
+<figure><a href="images/iam/switch-role.webp"><img src="images/iam/switch-role.webp" alt="Console আপনার হয়ে AssumeRole call করে।" loading="lazy"></a><figcaption>Console আপনার হয়ে AssumeRole call করে।</figcaption></figure>
+<ol start="3"><li>এখন ওপরে ডান দিকে role-এর নাম দেখাবে। <strong>S3</strong> খুলে আপনার bucket-এর এই address-এ যান: <code>https://ap-southeast-1.console.aws.amazon.com/s3/buckets/YOUR-BUCKET?prefix=red/</code>।</li></ol>
+<figure><a href="images/iam/list-refused.webp"><img src="images/iam/list-refused.webp" alt="এই session-এর পেছনে একজন administrator আছেন, তবু role-টি কোনো তালিকা দেখতে পারে না।" loading="lazy"></a><figcaption>এই session-এর পেছনে একজন administrator আছেন, তবু role-টি কোনো তালিকা দেখতে পারে না।</figcaption></figure>
+<ol start="4"><li>আবার account menu খুলে <strong>Switch back</strong> চাপুন।</li></ol>
+<figure><a href="images/iam/switch-back.webp"><img src="images/iam/switch-back.webp" alt="Switch back আপনাকে নিজের permission-এ ফিরিয়ে নেয়।" loading="lazy"></a><figcaption>Switch back আপনাকে নিজের permission-এ ফিরিয়ে নেয়।</figcaption></figure>
+<blockquote>কিছু বদলানোর আগে <strong>সব সময় ওপরে ডান দিকের নামটি দেখুন</strong>। পরের ধাপগুলোতে role সম্পাদনা করতে আপনার নিজের identity লাগবে।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="You switched to the role, and it could do nothing"><span>Role-এ switch করেছেন, আর সেটি কিছুই করতে পারেনি</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the two sides of a role"><span>Role-এর দুই দিকের নাম বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> role temporary credentials দেয়, আর একটি session default-ভাবে 1 ঘণ্টা থাকে। 15 মিনিট থেকে role-এর সর্বোচ্চ সময় পর্যন্ত চাইতে পারেন, যা সর্বাধিক 12 ঘণ্টা।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: ঠিক যতটুকু দরকার</h2><p><strong>লক্ষ্য:</strong> role-কে red file-এর তালিকা দেখতে ও সেগুলো পড়তে দেওয়া, আর কিছু নয়।</p>
+<h3>তত্ত্ব: Action-এর জন্য সঠিক resource লাগে</h3>
+<p>Permissions policy হলো কয়েকটি <strong>statement</strong>-এর তালিকা। প্রতিটিতে একটি <strong>effect</strong>, কিছু <strong>action</strong>, কিছু <strong>resource</strong> আর চাইলে <strong>condition</strong> থাকে। একটি action শুধু তার নিজের ধরনের resource-এই কাজ করে:</p>
+<div class="scroll"><table><thead><tr><th>Action</th><th>যার ওপর কাজ করে</th><th>ARN</th></tr></thead><tbody><tr><td><code>s3:ListBucket</code></td><td>Bucket</td><td><code>arn:aws:s3:::YOUR-BUCKET</code></td></tr><tr><td><code>s3:GetObject</code></td><td>একটি object</td><td><code>arn:aws:s3:::YOUR-BUCKET/red/*</code></td></tr></tbody></table></div>
+<p>ARN-এর ধরন ভুল হলে statement-টি বৈধ থাকে, কিন্তু কখনো মেলে না। এটি IAM-এর সবচেয়ে সাধারণ ভুলগুলোর একটি, তাই এটি ইচ্ছা করেই করবেন।</p>
+<h3>ধাপ 2.1: সাধারণ একটি ভুলসহ policy</h3>
+<ol><li><code>dva-lab-reader</code> role খুলুন। <strong>Add permissions</strong>, তারপর <strong>Create inline policy</strong> চাপুন।</li><li><strong>JSON</strong> বেছে নিয়ে সবকিছু মুছে এটি বসান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:ListBucket&quot;, &quot;s3:GetObject&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/red/*&quot;
+    }
+  ]
+}</code></pre>
+<figure><a href="images/iam/policy-wrong.webp"><img src="images/iam/policy-wrong.webp" alt="দুটি action-এর জন্য একটিই statement। দেখতে ঠিকই লাগে।" loading="lazy"></a><figcaption>দুটি action-এর জন্য একটিই statement। দেখতে ঠিকই লাগে।</figcaption></figure>
+<ol start="3"><li><strong>Next</strong> চেপে policy-র নাম দিন <code>read-red</code>। এগোনোর আগে নীল message-টি পড়ুন।</li></ol>
+<figure><a href="images/iam/policy-warning.webp"><img src="images/iam/policy-warning.webp" alt="Policy-র একটি অংশ যে কিছুই করে না, console সেটি আগেই জানে।" loading="lazy"></a><figcaption>Policy-র একটি অংশ যে কিছুই করে না, console সেটি আগেই জানে।</figcaption></figure>
+<ol start="4"><li>তবু <strong>Create policy</strong> চাপুন।</li></ol>
+<h3>ধাপ 2.2: পরীক্ষার ব্যবস্থা তৈরি করুন</h3>
+<p>Console-এর S3 পাতাগুলো একসঙ্গে কয়েকটি request পাঠায়, তাই <strong>একটি</strong> action কী করে তা সেখানে দেখা যায় না। নিখুঁত পরীক্ষার জন্য ওপরের terminal icon দিয়ে <strong>CloudShell</strong> খুলুন। এতে AWS CLI আছে, আর এটি আপনার নিজের identity ব্যবহার করে।</p>
+<p>এই অংশটি paste করুন। দ্বিতীয় লাইনে আপনার bucket-এর নাম দিন:</p>
+<pre><code>mkdir -p ~/dva-iam &amp;&amp; cd ~/dva-iam
+export AWS_PAGER=&quot;&quot; BUCKET=YOUR-BUCKET
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+cat &gt; session.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+umask 077
+rm -f session.env
+role=&quot;dva-lab-$1&quot;
+shift
+keys=$(aws sts assume-role --role-arn &quot;arn:aws:iam::${ACCOUNT_ID}:role/$role&quot; \
+  --role-session-name lab &quot;$@&quot; --output text \
+  --query &quot;Credentials.[AccessKeyId, SecretAccessKey, SessionToken]&quot;) || exit 1
+read -r key secret token &lt;&lt;&lt; &quot;$keys&quot;
+cat &gt; session.env &lt;&lt;EOF
+export AWS_ACCESS_KEY_ID=&quot;$key&quot;
+export AWS_SECRET_ACCESS_KEY=&quot;$secret&quot;
+export AWS_SESSION_TOKEN=&quot;$token&quot;
+EOF
+echo &quot;session ready: $role&quot;
+END
+cat &gt; as.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+unset AWS_PROFILE
+source session.env
+&quot;$@&quot;
+END
+cat &gt; read.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+aws s3api get-object --bucket &quot;$BUCKET&quot; --key &quot;$1&quot; file.txt &gt; /dev/null &amp;&amp; cat file.txt
+END
+cat &gt; list.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix &quot;$1&quot; --query &quot;Contents[].Key&quot; --output text
+END
+chmod +x *.sh</code></pre>
+<p><strong>Switch role</strong> যা করে, <code>session.sh</code>-ও তা-ই করে: একটি role assume করে তিনটি মান রেখে দেয়। <code>as.sh</code> সেগুলো দিয়ে একটি command চালায়। পরে CloudShell বন্ধ হয়ে গেলে প্রথম তিনটি লাইন আবার চালান।</p>
+<pre><code>./session.sh reader
+./as.sh aws sts get-caller-identity
+./as.sh ./read.sh red/plan.txt
+./as.sh ./list.sh red/</code></pre>
+<p>Identity এখন <code>assumed-role/dva-lab-reader/lab</code>: role-এর নাম ও session-এর নাম। File পড়া যায়। কিন্তু policy-তে <code>s3:ListBucket</code> থাকলেও তালিকা দেখা যায় না:</p>
+<pre class=output><code>User: arn:aws:sts::111122223333:assumed-role/dva-lab-reader/lab is not authorized to perform:
+s3:ListBucket on resource: &quot;arn:aws:s3:::YOUR-BUCKET&quot;
+because no identity-based policy allows the s3:ListBucket action</code></pre>
+<p>Message-টি বলে দেয় <strong>কে</strong>, <strong>কোন action</strong>, <strong>কোন resource</strong> আর <strong>কোন ধরনের policy</strong>। Resource এখানে bucket নিজেই, আর আমাদের policy-তে সেটির কথা কোথাও নেই। Console-ও এমন message দেখায়। Role-টি IAM খুলতে গেলে এটি এসেছিল:</p>
+<figure><a href="images/iam/denied-message.webp"><img src="images/iam/denied-message.webp" alt="Console-এর message-এ একই চারটি তথ্য।" loading="lazy"></a><figcaption>Console-এর message-এ একই চারটি তথ্য।</figcaption></figure>
+<h3>ধাপ 2.3: ঠিক করুন</h3>
+<p>Role-এর পাতায় <code>read-red</code> খুলে <strong>Edit</strong> চাপুন, আর সবকিছু মুছে এটি বসান। তারপর <strong>Next</strong> ও <strong>Save changes</strong> চাপুন।</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:ListBucket&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET&quot;,
+      &quot;Condition&quot;: { &quot;StringLike&quot;: { &quot;s3:prefix&quot;: &quot;red/*&quot; } }
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/red/*&quot;
+    }
+  ]
+}</code></pre>
+<figure><a href="images/iam/policy-right.webp"><img src="images/iam/policy-right.webp" alt="দুটি statement: একটি bucket-এর জন্য, একটি object-এর জন্য।" loading="lazy"></a><figcaption>দুটি statement: একটি bucket-এর জন্য, একটি object-এর জন্য।</figcaption></figure>
+<p>সতর্কবার্তাটি আর নেই। CloudShell-এ আবার পরীক্ষা করুন:</p>
+<pre><code>./as.sh ./list.sh red/
+./as.sh ./list.sh blue/
+./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Red file-গুলোর তালিকা আসে, আর blue-র দুটি request-ই ফিরিয়ে দেওয়া হয়। নতুন session লাগেনি, কারণ AWS <strong>প্রতিটি request-এ</strong> role-এর policy যাচাই করে। কোন prefix-এর তালিকা দেখা যাবে, <strong>condition</strong> সেটি সীমিত করে, কারণ শুধু bucket-এর ARN দিয়ে তা বলা যায় না।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Red works, and blue doesn&#x27;t"><span>Red কাজ করে, blue করে না</span></label></li><li class="task"><label><input type="checkbox" data-key="You know which ARN ListBucket needs, and which one GetObject needs"><span><code>ListBucket</code>-এর কোন ARN লাগে আর <code>GetObject</code>-এর কোনটি, জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;can download, but listing returns <code>AccessDenied</code>&quot; মানে <strong>bucket-এর</strong> ARN-এ <code>s3:ListBucket</code> নেই, অর্থাৎ <code>/*</code> ছাড়া ARN-টিতে।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: Deny করুন, আর না চালিয়েই পরীক্ষা করুন</h2><p><strong>লক্ষ্য:</strong> একটি file আটকে দেওয়া, আর সিদ্ধান্ত কী হবে তা আগেই বলা।</p>
+<h3>তত্ত্ব: AWS কীভাবে সিদ্ধান্ত নেয়</h3>
+<div class="flow"><div class="flow-row"><div>প্রযোজ্য কোনো policy কি <strong>Deny</strong> বলছে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: denied, আর যা-ই অনুমোদিত থাকুক</div><div>না: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Boundary ও session policy থাকলে, সেগুলো কি অনুমোদন করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>না: denied</div><div>হ্যাঁ: পরের ধাপে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>কোনো policy কি এটি <strong>allow</strong> করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>allowed</strong></div><div>না: denied</div></div></div>
+<p><strong>Explicit deny</strong> সব সময় জেতে। আরেকটি allow যোগ করে এটি ঠিক করা যায় না: deny-টিই বদলাতে বা সরাতে হয়। কিছু ঘটার আগেই দুটি tool সাহায্য করে:</p>
+<ul><li><strong>Policy simulator</strong> বলে দেয়, আপনার policy-গুলো কী <strong>করবে</strong>।</li><li><strong>IAM Access Analyzer</strong> policy-র ভুল খুঁজে দেয়। এটি CloudTrail-এর activity থেকে policy লিখতেও পারে, আর account-এর বাইরে share করা resource খুঁজে বের করতে পারে।</li></ul>
+<h3>ধাপ 3.1: AWS-কে একটি ঝুঁকিপূর্ণ policy যাচাই করতে দিন</h3>
+<ol><li>Role-এর পাতায় <strong>Add permissions</strong>, তারপর <strong>Create inline policy</strong>, তারপর <strong>JSON</strong> চাপুন।</li><li>এটি লিখুন, কিন্তু <strong>সেভ করবেন না</strong>:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;iam:PassRole&quot;, &quot;Resource&quot;: &quot;*&quot; }
+  ]
+}</code></pre>
+<ol start="3"><li>Editor-এর নিচে <strong>Security</strong> খুলুন।</li></ol>
+<figure><a href="images/iam/passrole.webp"><img src="images/iam/passrole.webp" alt="আপনি লেখার সময়েই Access Analyzer policy-টি যাচাই করে।" loading="lazy"></a><figcaption>আপনি লেখার সময়েই Access Analyzer policy-টি যাচাই করে।</figcaption></figure>
+<p>যার <code>*</code>-এ <strong><code>iam:PassRole</code></strong> আছে, সে একটি শক্তিশালী role দিয়ে function বানিয়ে সেটির মাধ্যমে কাজ করতে পারে। কোন কোন role দেওয়া যাবে, সব সময় নাম দিয়ে বলে দিন।</p>
+<h3>ধাপ 3.2: একটি explicit deny যোগ করুন</h3>
+<p>লেখাটি মুছে এই policy বসান, <strong>Next</strong> চাপুন, নাম দিন <code>protect-budget</code>, আর তৈরি করুন:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Deny&quot;,
+      &quot;Action&quot;: &quot;s3:*&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/red/budget.txt&quot;
+    }
+  ]
+}</code></pre>
+<h3>ধাপ 3.3: Simulator-কে জিজ্ঞেস করুন</h3>
+<ol><li>Role-এর পাতায় <strong>Simulate</strong> চাপুন। এই role ও তার policy-গুলো নিয়ে policy simulator খুলবে।</li><li><strong>Add actions</strong> চেপে <strong>S3</strong> service বেছে নিন। <code>GetObject</code> খুঁজে টিক দিন, আর <strong>Add actions</strong> চাপুন।</li><li>Table-এ <strong>Resource</strong>-এর নিচের মানটিতে চাপুন। <strong>Specific</strong>, তারপর <strong>object</strong> ধরনটি বেছে নিয়ে লিখুন <code>arn:aws:s3:::YOUR-BUCKET/red/budget.txt</code>। সেভ করুন।</li><li>পাতায় <strong>Service control policies</strong>-এর switch থাকলে সেটি বন্ধ করুন, যাতে শুধু নিজের policy-গুলোর ফল দেখেন।</li><li><strong>Simulate</strong> চাপুন।</li></ol>
+<figure><a href="images/iam/explicit-deny.webp"><img src="images/iam/explicit-deny.webp" alt="S3-তে একটি request-ও না পাঠিয়ে explicit deny দেখা গেল।" loading="lazy"></a><figcaption>S3-তে একটি request-ও না পাঠিয়ে explicit deny দেখা গেল।</figcaption></figure>
+<ol start="6"><li>Resource বদলে <code>red/plan.txt</code>, তারপর <code>blue/plan.txt</code> দিয়ে প্রতিটি simulate করুন। প্রথমটি allowed। দ্বিতীয়টিও denied, তবে শুধু এই কারণে যে কিছুই সেটি অনুমোদন করে না।</li></ol>
+<blockquote>Simulator আগে আলাদা একটি website ছিল, <code>policysim.aws.amazon.com</code>। AWS এটি 31 মার্চ 2027-এ বন্ধ করবে, তাই পুরোনো guide-এ সেটি দেখতে পারেন।</blockquote>
+<p>এবার আসল request-এর সঙ্গে মেলান:</p>
+<pre><code>./as.sh ./read.sh red/budget.txt</code></pre>
+<p>Message-টি শেষ হয় <code>with an explicit deny in an identity-based policy</code> দিয়ে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain the difference between the two kinds of deny"><span>দুই ধরনের deny-র পার্থক্য ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You tested a decision without making the request"><span>Request না পাঠিয়েই একটি সিদ্ধান্ত পরীক্ষা করেছেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;test a policy without affecting anything&quot; মানে policy simulator। &quot;Find resources shared with other accounts&quot; বা &quot;generate a policy from activity&quot; মানে IAM Access Analyzer।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: একটি session সীমিত করুন</h2><p><strong>লক্ষ্য:</strong> role যতটা অনুমোদন করে তার চেয়ে কম, অল্প সময়ের জন্য দেওয়া।</p>
+<h3>তত্ত্ব: Session policy</h3>
+<p>কখনো কখনো একটি কাজের জন্য যা দরকার, role তার চেয়ে বেশি অনুমোদন করে। <code>AssumeRole</code>-এর সঙ্গে একটি <strong>session policy</strong> পাঠাতে পারেন। তখন session শুধু তা-ই পায়, যা role <strong>এবং</strong> session policy দুটিই অনুমোদন করে।</p>
+<div class="scroll"><table><thead><tr><th></th><th>Role-এর policy</th><th>Session policy</th><th>Session</th></tr></thead><tbody><tr><td>Red plan পড়া</td><td>Allow</td><td>Allow</td><td><strong>Allowed</strong></td></tr><tr><td>Red file-এর তালিকা</td><td>Allow</td><td>কিছু নেই</td><td>Denied</td></tr><tr><td>Blue plan পড়া</td><td>কিছু নেই</td><td>Allow</td><td>Denied</td></tr></tbody></table></div>
+<p>Session policy <strong>কখনো</strong> permission যোগ করে না। Console-এর <strong>Switch role</strong> পাতা দিয়ে এটি পাঠানো যায় না, তাই এই লেভেল CloudShell-এ চলে।</p>
+<h3>ধাপ 4.1: একটি session policy পাঠান</h3>
+<pre><code>cat &gt; one-file.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: [
+        &quot;arn:aws:s3:::${BUCKET}/red/plan.txt&quot;,
+        &quot;arn:aws:s3:::${BUCKET}/blue/plan.txt&quot;
+      ]
+    }
+  ]
+}
+EOF
+./session.sh reader --policy file://one-file.json --duration-seconds 900
+./as.sh ./read.sh red/plan.txt
+./as.sh ./list.sh red/
+./as.sh ./read.sh blue/plan.txt
+./session.sh reader --duration-seconds 7200</code></pre>
+<ul><li>Red plan পড়া যায়।</li><li>তালিকা দেখা যায় না, message বলে <code>because no session policy allows the s3:ListBucket action</code>। এবার policy-র ধরনটি আলাদা।</li><li>Blue plan-ও পড়া যায় না, কারণ role সেটি অনুমোদন করে না।</li><li>শেষ command-টি ফিরিয়ে দেওয়া হয়: <code>The requested DurationSeconds exceeds the MaxSessionDuration set for this role</code>।</li></ul>
+<p>এই সীমাটি role-এর পাতায় <strong>Maximum session duration</strong>-এর নিচে দেখতে পাবেন। <strong>Summary</strong>-র পাশের <strong>Edit</strong> দিয়ে এটি সর্বাধিক 12 ঘণ্টা করা যায়। এখানে 1 ঘণ্টাই রাখুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain why the blue file failed"><span>Blue file কেন পড়া গেল না, ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You found the role&#x27;s maximum session duration"><span>Role-এর maximum session duration খুঁজে পেয়েছেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;give each caller less than the role allows, without creating more roles&quot; মানে session policy।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: সব team-এর জন্য একটিই role</h2><p><strong>লক্ষ্য:</strong> প্রতিটি team-এর আলাদা role-এর বদলে tag ব্যবহার করে এমন একটি role রাখা।</p>
+<h3>তত্ত্ব: Attribute-based access control</h3>
+<p>50টি team হলে প্রায় একই রকম 50টি role আপনি চাইবেন না। Team-এর নাম tag হিসেবে <strong>session</strong>-এ দিন, আর একটি policy-কে মেলাতে দিন। একে বলে <strong>attribute-based access control</strong> (ABAC)।</p>
+<p><code>${aws:PrincipalTag/team}</code> একটি <strong>policy variable</strong>। AWS প্রতিটি request-এ এর জায়গায় session-এর tag বসায়। <strong>Trust policy</strong>-তে দুটি জিনিস থাকতে হবে:</p>
+<ul><li><code>sts:TagSession</code>, কারণ tag পাঠানো আলাদা একটি action</li><li><code>aws:RequestTag/team</code>-এর ওপর একটি condition। এটি না থাকলে caller যেকোনো মান দিতে পারত, আর পুরো ধারণাটিই অনিরাপদ হতো।</li></ul>
+<h3>ধাপ 5.1: Role তৈরি করুন</h3>
+<ol><li>IAM-এ <strong>Create role</strong>, তারপর <strong>Custom trust policy</strong> চাপুন। সবকিছু মুছে এটি বসান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::111122223333:root&quot; },
+      &quot;Action&quot;: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;],
+      &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;aws:RequestTag/team&quot;: [&quot;red&quot;, &quot;blue&quot;] } }
+    }
+  ]
+}</code></pre>
+<figure><a href="images/iam/trust-tags.webp"><img src="images/iam/trust-tags.webp" alt="শুধু red বা blue tag থাকলেই session শুরু হতে পারে।" loading="lazy"></a><figcaption>শুধু red বা blue tag থাকলেই session শুরু হতে পারে।</figcaption></figure>
+<ol start="2"><li><strong>Next</strong>, তারপর <strong>Create inline policy</strong> চাপুন, আর সবকিছু মুছে এটি বসান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:ListBucket&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET&quot;,
+      &quot;Condition&quot;: { &quot;StringLike&quot;: { &quot;s3:prefix&quot;: &quot;${aws:PrincipalTag/team}/*&quot; } }
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/${aws:PrincipalTag/team}/*&quot;
+    }
+  ]
+}</code></pre>
+<figure><a href="images/iam/team-policy.webp"><img src="images/iam/team-policy.webp" alt="এখনকার ও ভবিষ্যতের সব team-এর জন্য একই policy।" loading="lazy"></a><figcaption>এখনকার ও ভবিষ্যতের সব team-এর জন্য একই policy।</figcaption></figure>
+<ol start="3"><li><strong>Next</strong> চাপুন। Role-এর নাম দিন <code>dva-lab-team</code>, আর inline policy-র নাম বদলে <code>own-files</code> করুন। Role-টি তৈরি করুন।</li></ol>
+<h3>ধাপ 5.2: দুটি session, দুই রকম দৃশ্য</h3>
+<p><strong>Switch role</strong> দিয়ে tag পাঠানো যায় না, তাই CloudShell ব্যবহার করুন:</p>
+<pre><code>./session.sh team --tags Key=team,Value=red
+./as.sh ./list.sh red/
+./as.sh ./read.sh blue/plan.txt
+./session.sh team --tags Key=team,Value=blue
+./as.sh ./read.sh blue/plan.txt
+./session.sh team --tags Key=team,Value=admin
+./session.sh team</code></pre>
+<p>একই role এক session-কে red file আর অন্যটিকে blue file দেখায়। শেষ দুটি command ব্যর্থ হয়। <code>admin</code>-সহ command-টির <code>sts:TagSession</code>-এর অনুমতি নেই, আর tag ছাড়া command-টির <code>sts:AssumeRole</code>-এর অনুমতি নেই।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="One policy served both teams"><span>একটি policy-তেই দুই team-এর কাজ হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the trust policy must check the tag"><span>Trust policy-কে কেন tag যাচাই করতে হয়, জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;many teams or projects, and new ones shouldn&#x27;t need new policies&quot; মানে ABAC, যেখানে <code>aws:PrincipalTag</code> একটি path বা <code>aws:ResourceTag</code>-এর সঙ্গে মেলানো হয়।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: সর্বোচ্চ সীমা বসান</h2><p><strong>লক্ষ্য:</strong> কেউ যে policy-ই যোগ করুক, একটি role সর্বোচ্চ কী করতে পারবে তা বেঁধে দেওয়া।</p>
+<h3>তত্ত্ব: Permissions boundary</h3>
+<p><strong>Permissions boundary</strong> হলো একটি managed policy, যা একটি role বা user-এর সর্বোচ্চ সীমা ঠিক করে। এটি নিজে কোনো অনুমতি দেয় না। Role শুধু তা-ই পায়, যা তার নিজের policy <strong>এবং</strong> boundary দুটিই অনুমোদন করে।</p>
+<div class="scroll"><table><thead><tr><th>Request</th><th>Role-এর policy</th><th>Boundary</th><th>ফল</th></tr></thead><tbody><tr><td>Bucket-এর তালিকা</td><td>অনুমোদন করে</td><td>অনুমোদন করে</td><td>অনুমোদিত</td></tr><tr><td>Queue-র তালিকা</td><td>অনুমোদন করে</td><td>করে না</td><td>Denied: <code>because no permissions boundary allows</code></td></tr><tr><td>একটি file পড়া</td><td>করে না</td><td>অনুমোদন করে</td><td>Denied: <code>because no identity-based policy allows</code></td></tr></tbody></table></div>
+<h3>ধাপ 6.1: Boundary তৈরি করুন</h3>
+<ol><li>IAM-এ <strong>Policies</strong> খুলে <strong>Create policy</strong>, তারপর <strong>JSON</strong> চাপুন। এটি ব্যবহার করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:*&quot;, &quot;logs:*&quot;], &quot;Resource&quot;: &quot;*&quot; }
+  ]
+}</code></pre>
+<ol start="2"><li><strong>Next</strong> চাপুন, নাম দিন <code>dva-lab-boundary</code>, আর তৈরি করুন।</li></ol>
+<figure><a href="images/iam/boundary-policy.webp"><img src="images/iam/boundary-policy.webp" alt="Boundary একটি সাধারণ managed policy-ই। কীভাবে যুক্ত করছেন, পার্থক্য সেখানেই।" loading="lazy"></a><figcaption>Boundary একটি সাধারণ managed policy-ই। কীভাবে যুক্ত করছেন, পার্থক্য সেখানেই।</figcaption></figure>
+<h3>ধাপ 6.2: Boundary-সহ একটি role তৈরি করুন</h3>
+<ol><li>একটি role তৈরি করুন। <strong>AWS account</strong> ও <strong>This account</strong> বেছে নিয়ে <strong>Next</strong> চাপুন।</li><li><strong>Create inline policy</strong> চেপে এটি ব্যবহার করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:ListAllMyBuckets&quot;, &quot;sqs:ListQueues&quot;], &quot;Resource&quot;: &quot;*&quot; }
+  ]
+}</code></pre>
+<ol start="3"><li>Editor-এর নিচে <strong>Set permissions boundary</strong> খুলুন। <strong>Use a permissions boundary to control the maximum role permissions</strong> বেছে নিন, <code>dva-lab-boundary</code> খুঁজে সেটি select করুন।</li></ol>
+<figure><a href="images/iam/boundary-choice.webp"><img src="images/iam/boundary-choice.webp" alt="Boundary আলাদাভাবে বাছতে হয়, role-এর নিজের policy-র সঙ্গে নয়।" loading="lazy"></a><figcaption>Boundary আলাদাভাবে বাছতে হয়, role-এর নিজের policy-র সঙ্গে নয়।</figcaption></figure>
+<ol start="4"><li><strong>Next</strong> চাপুন। Role-এর নাম দিন <code>dva-lab-limited</code>, আর inline policy-র নাম <code>generous</code>। Role-টি তৈরি করুন।</li></ol>
+<figure><a href="images/iam/boundary-role.webp"><img src="images/iam/boundary-role.webp" alt="Role-এর পাতায় policy ও boundary দুটি আলাদা জায়গায় দেখানো হয়।" loading="lazy"></a><figcaption>Role-এর পাতায় policy ও boundary দুটি আলাদা জায়গায় দেখানো হয়।</figcaption></figure>
+<h3>ধাপ 6.3: Table-টি মিলিয়ে দেখুন</h3>
+<pre><code>./session.sh limited
+./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;
+./as.sh aws sqs list-queues
+./as.sh ./read.sh red/plan.txt</code></pre>
+<p>ফলগুলো ওপরের table-এর তিনটি সারির সঙ্গে মেলে।</p>
+<p>Boundary দিয়ে নিরাপদে দায়িত্ব ভাগ করা যায়। Developer role তৈরি করতে পারবেন, কিন্তু শুধু সেই role, যাতে আপনার boundary আছে। সেই developer-এর policy এমন হবে। এটি আপনাকে তৈরি করতে হবে না:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;iam:CreateRole&quot;,
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: {
+        &quot;ArnLike&quot;: { &quot;iam:PermissionsBoundary&quot;: &quot;arn:aws:iam::*:policy/dva-lab-boundary&quot; }
+      }
+    }
+  ]
+}</code></pre>
+<p>পূর্ণাঙ্গ policy developer-কে boundary সরানো বা তার policy বদলানো থেকেও আটকায়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can predict each row of the table"><span>Table-এর প্রতিটি সারির ফল অনুমান করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say how a boundary differs from a normal policy"><span>Boundary সাধারণ policy থেকে কীভাবে আলাদা, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;developers must create roles, but never exceed certain permissions&quot; মানে permissions boundary। পুরো account-এর জন্য একই ধরনের সীমা হলো AWS Organizations-এর <strong>service control policy</strong>।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: Code-কে role বদলাতে দিন</h2><p><strong>লক্ষ্য:</strong> এমন একটি function, যা দুই team-এর কাজই করে, কিন্তু কখনো গুলিয়ে ফেলতে পারে না।</p>
+<h3>তত্ত্ব: Code-এ role</h3>
+<p>Lambda function তার <strong>execution role</strong> থেকে credentials পায়। এই function-এর নিজের role কোনো file পড়তে পারে না। প্রতিটি request-এ এটি সঠিক tag দিয়ে <code>dva-lab-team</code> assume করে। Code-এ bug থাকলে আর ভুল file চাইলেও IAM ফিরিয়ে দেয়।</p>
+<div class="flow"><div class="flow-row"><div>Red team-এর একটি request</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function <code>team=red</code> tag দিয়ে <code>AssumeRole</code> call করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>নতুন একটি S3 client সেই <strong>temporary credentials</strong> ব্যবহার করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Red file: allowed</div><div>Blue file: <strong>AccessDenied</strong></div></div></div>
+<p>একটি role অন্য role assume করলে তাকে বলে <strong>role chaining</strong>, আর এমন session <strong>সর্বোচ্চ 1 ঘণ্টা</strong> থাকে।</p>
+<h3>ধাপ 7.1: Function-এর role তৈরি করুন</h3>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>AWS service</strong> রেখে use case হিসেবে <strong>Lambda</strong> বেছে নিন।</li></ol>
+<figure><a href="images/iam/lambda-trust.webp"><img src="images/iam/lambda-trust.webp" alt="এবার একটি service-কে trust করা হচ্ছে, account-কে নয়।" loading="lazy"></a><figcaption>এবার একটি service-কে trust করা হচ্ছে, account-কে নয়।</figcaption></figure>
+<ol start="2"><li><strong>Next</strong> চেপে <code>AWSLambdaBasicExecutionRole</code> খুঁজে টিক দিন। এটি শুধু log লেখার অনুমতি দেয়, আর কিছু নয়।</li><li>Role-এর নাম দিন <code>dva-lab-team-files-role</code>, আর তৈরি করুন।</li></ol>
+<h3>ধাপ 7.2: Function তৈরি করুন</h3>
+<ol><li><strong>Lambda</strong>-তে <strong>Create function</strong> চেপে নাম দিন <code>dva-lab-team-files</code>।</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>Runtime হিসেবে <strong>Python 3.13</strong> বেছে নিন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>Runtime হিসেবে <strong>Node.js 24.x</strong> বেছে নিন।</li></ol></div>
+<ol start="3"><li><strong>Additional settings</strong> খুলুন। <strong>ARM64 architecture</strong> চালু করুন।</li><li><strong>Custom execution role</strong> চালু করুন। Panel-এ <strong>Use existing role</strong> বেছে নিয়ে <code>dva-lab-team-files-role</code> select করুন, আর সেভ করুন। <strong>এটি বাদ দেবেন না</strong>, নইলে console এমন একটি role বানাতে পারে, যা বেশির ভাগ AWS service ব্যবহার করতে পারে।</li></ol>
+<figure><a href="images/iam/function-role.webp"><img src="images/iam/function-role.webp" alt="Automatic role-এর বদলে আমাদের সীমিত role বাছা হয়েছে।" loading="lazy"></a><figcaption>Automatic role-এর বদলে আমাদের সীমিত role বাছা হয়েছে।</figcaption></figure>
+<ol start="5"><li>Function-টি তৈরি করুন। এইমাত্র আপনি একটি service-কে একটি role দিলেন। এর জন্য <code>lambda:CreateFunction</code>-এর সঙ্গে <code>iam:PassRole</code>-ও লাগে। Administrator-এর দুটিই থাকে, কিন্তু developer বা pipeline-এর প্রায়ই দ্বিতীয়টি থাকে না।</li></ol>
+<h3>ধাপ 7.3: Code যোগ করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p><strong>Code</strong> tab-এ <code>lambda_function.py</code>-এর সবকিছু মুছে এটি বসান, আর <strong>Deploy</strong> চাপুন:</p>
+<pre><code>import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+BUCKET, ROLE_ARN = os.environ[&quot;BUCKET&quot;], os.environ[&quot;ROLE_ARN&quot;]
+sts = boto3.client(&quot;sts&quot;)
+
+
+def s3_for(team):
+    keys = sts.assume_role(
+        RoleArn=ROLE_ARN,
+        RoleSessionName=f&quot;team-{team}&quot;,
+        DurationSeconds=900,
+        Tags=[{&quot;Key&quot;: &quot;team&quot;, &quot;Value&quot;: team}],
+    )[&quot;Credentials&quot;]
+    return boto3.client(
+        &quot;s3&quot;,
+        aws_access_key_id=keys[&quot;AccessKeyId&quot;],
+        aws_secret_access_key=keys[&quot;SecretAccessKey&quot;],
+        aws_session_token=keys[&quot;SessionToken&quot;],
+    )
+
+
+def lambda_handler(event, context):
+    team, key = event[&quot;team&quot;], event.get(&quot;key&quot;)
+    try:
+        s3 = s3_for(team)
+        if key:
+            file = s3.get_object(Bucket=BUCKET, Key=key)
+            return {&quot;key&quot;: key, &quot;text&quot;: file[&quot;Body&quot;].read().decode().strip()}
+        page = s3.list_objects_v2(Bucket=BUCKET, Prefix=f&quot;{team}/&quot;)
+        return {&quot;team&quot;: team, &quot;files&quot;: [item[&quot;Key&quot;] for item in page.get(&quot;Contents&quot;, [])]}
+    except ClientError as error:
+        if error.response[&quot;Error&quot;][&quot;Code&quot;] != &quot;AccessDenied&quot;:
+            raise
+        print(error)
+        return {&quot;problem&quot;: &quot;access denied&quot;}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p><strong>Code</strong> tab-এ <code>index.mjs</code>-এর সবকিছু মুছে এটি বসান, আর <strong>Deploy</strong> চাপুন:</p>
+<pre><code>import { GetObjectCommand, ListObjectsV2Command, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { AssumeRoleCommand, STSClient } from &quot;@aws-sdk/client-sts&quot;;
+
+const { BUCKET: Bucket, ROLE_ARN: RoleArn } = process.env;
+const sts = new STSClient();
+
+const s3For = async (team) =&gt; {
+  const { Credentials } = await sts.send(
+    new AssumeRoleCommand({
+      RoleArn,
+      RoleSessionName: `team-${team}`,
+      DurationSeconds: 900,
+      Tags: [{ Key: &quot;team&quot;, Value: team }],
+    }),
+  );
+  return new S3Client({
+    credentials: {
+      accessKeyId: Credentials.AccessKeyId,
+      secretAccessKey: Credentials.SecretAccessKey,
+      sessionToken: Credentials.SessionToken,
+    },
+  });
+};
+
+export const handler = async ({ team, key }) =&gt; {
+  try {
+    const s3 = await s3For(team);
+    if (key) {
+      const { Body } = await s3.send(new GetObjectCommand({ Bucket, Key: key }));
+      return { key, text: (await Body.transformToString()).trim() };
+    }
+    const { Contents = [] } = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: `${team}/` }));
+    return { team, files: Contents.map(({ Key }) =&gt; Key) };
+  } catch (error) {
+    if (error.name !== &quot;AccessDenied&quot;) throw error;
+    console.log(error.message);
+    return { problem: &quot;access denied&quot; };
+  }
+};</code></pre></div>
+<p>তারপর <strong>Configuration</strong> খুলুন:</p>
+<ol><li><strong>General configuration</strong>-এ memory 256 MB আর timeout 30 সেকেন্ড করুন।</li><li><strong>Environment variables</strong>-এ এই দুটি যোগ করুন:</li></ol>
+<div class="scroll"><table><thead><tr><th>Key</th><th>মান</th></tr></thead><tbody><tr><td><code>BUCKET</code></td><td>আপনার bucket-এর নাম</td></tr><tr><td><code>ROLE_ARN</code></td><td><code>arn:aws:iam::111122223333:role/dva-lab-team</code></td></tr></tbody></table></div>
+<p>ল্যাব ছোট রাখতে function-টি request থেকে team-এর নাম নেয়। আসল system-এ এটি <strong>যাচাই করা token</strong> থেকে নিন, caller নিজে লিখতে পারে এমন কিছু থেকে কখনো নয়।</p>
+<h3>ধাপ 7.4: Role বদলানোর অনুমতি দিন</h3>
+<ol><li><strong>Test</strong> tab-এ event হিসেবে <code>{&quot;team&quot;: &quot;red&quot;}</code> লিখে <strong>Test</strong> চাপুন। উত্তর আসবে <code>{&quot;problem&quot;: &quot;access denied&quot;}</code>।</li></ol>
+<p>Team role পুরো account-কে trust করে, কিন্তু function-এর role-এর সেটি assume করার permission নেই। পুরো account-কে trust করলে <strong>দুই পক্ষকেই</strong> হ্যাঁ বলতে হয়।</p>
+<ol start="2"><li>IAM-এ <code>dva-lab-team-files-role</code> খুলে এই inline policy যোগ করুন। নাম দিন <code>switch</code>:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:iam::111122223333:role/dva-lab-team&quot;
+    }
+  ]
+}</code></pre>
+<ol start="3"><li>প্রায় দশ সেকেন্ড অপেক্ষা করে এই event-গুলো পরীক্ষা করুন:</li></ol>
+<div class="scroll"><table><thead><tr><th>Event</th><th>যা দেখবেন</th></tr></thead><tbody><tr><td><code>{&quot;team&quot;: &quot;red&quot;}</code></td><td>দুটি red file</td></tr><tr><td><code>{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;blue/plan.txt&quot;}</code></td><td><code>blue plan</code></td></tr><tr><td><code>{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;red/plan.txt&quot;}</code></td><td><code>access denied</code></td></tr><tr><td><code>{&quot;team&quot;: &quot;green&quot;}</code></td><td><code>access denied</code></td></tr></tbody></table></div>
+<figure><a href="images/iam/test-denied.webp"><img src="images/iam/test-denied.webp" alt="Blue team একটি red file চাইছে। Code এটি যাচাই করে না, IAM ফিরিয়ে দেয়।" loading="lazy"></a><figcaption>Blue team একটি red file চাইছে। Code এটি যাচাই করে না, IAM ফিরিয়ে দেয়।</figcaption></figure>
+<p><code>green</code>-কে trust policy ফিরিয়ে দেয়। আমাদের code প্রতিটি call-এ STS-এর কাছে যায়। ব্যস্ত function হলে প্রতিটি team-এর credentials মেয়াদ শেষ হওয়ার একটু আগ পর্যন্ত রেখে দিত।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The function read files that its own role can&#x27;t read"><span>Function এমন file পড়েছে, যা তার নিজের role পড়তে পারে না</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the two permissions that the switch needed"><span>Role বদলাতে যে দুটি permission লেগেছে, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> SDK নির্দিষ্ট ক্রমে credentials খোঁজে, আর প্রথম যেটি পায় সেখানেই থামে: code, environment variable, তারপর profile ও role। তাই environment variable-এ থাকা পুরোনো key EC2-র role-এর চেয়ে আগে ধরা হয়। Code-এ কখনো key লিখবেন না। SDK-কে role খুঁজে নিতে দিন।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: বাইরের মানুষ ও অন্য account</h2><p><strong>লক্ষ্য:</strong> অন্য কোম্পানিকে একটি role ব্যবহার করতে দেওয়া, কিন্তু কেউ যেন তাকে ঠকাতে না পারে।</p>
+<h3>তত্ত্ব: Confused deputy</h3>
+<p>একটি monitoring কোম্পানির অনেক customer। প্রতিটি customer এমন একটি role বানায়, যা কোম্পানিটিকে trust করে। অন্য কোনো customer কোম্পানিটিকে <strong>আপনার</strong> role-এর ARN দিয়ে আপনার data দেখে ফেলতে পারে। এটিই <strong>confused deputy</strong> সমস্যা। তাই কোম্পানিটি প্রতিটি customer-কে আলাদা <strong>external ID</strong> দেয়, আর আপনি trust policy-তে আপনারটি চান।</p>
+<p>External ID password নয়, আর AWS এটিকে গোপন কিছু হিসেবে দেখে না।</p>
+<h3>ধাপ 8.1: External ID বাধ্যতামূলক করুন</h3>
+<ol><li>একটি role তৈরি করুন। <strong>AWS account</strong> বেছে নিন। এখানে দুই কোম্পানির ভূমিকাতেই আমরা, তাই <strong>This account</strong> রাখুন। বাস্তবে <strong>Another AWS account</strong> বেছে নিয়ে কোম্পানিটির number দিন।</li><li><strong>Require external ID</strong>-তে টিক দিয়ে লিখুন <code>customer-4711</code>।</li></ol>
+<figure><a href="images/iam/external-id.webp"><img src="images/iam/external-id.webp" alt="Console সতর্ক করে যে Switch Role দিয়ে external ID পাঠানো যায় না।" loading="lazy"></a><figcaption>Console সতর্ক করে যে Switch Role দিয়ে external ID পাঠানো যায় না।</figcaption></figure>
+<ol start="3"><li>কোনো policy যোগ না করে দুবার <strong>Next</strong> চাপুন। Role-এর নাম দিন <code>dva-lab-partner</code>, আর তৈরি করুন। Trust policy-তে এখন <code>sts:ExternalId</code>-এর ওপর একটি condition আছে।</li></ol>
+<p>CloudShell-এ পরীক্ষা করুন:</p>
+<pre><code>./session.sh partner
+./session.sh partner --external-id customer-9999
+./session.sh partner --external-id customer-4711</code></pre>
+<p>শুধু শেষেরটি কাজ করে।</p>
+<h3>ধাপ 8.2: Console-এ প্রত্যাখ্যানের কারণ পড়ুন</h3>
+<p>প্রথম দুটি command-এর message-এর শেষে একটি address থাকে। একই browser-এ সেগুলোর একটি খুলুন।</p>
+<figure><a href="images/iam/authorization-details.webp"><img src="images/iam/authorization-details.webp" alt="AWS একটি ফিরিয়ে দেওয়া request ব্যাখ্যা করছে: কে চেয়েছে, কী চেয়েছে, আর কোন মানগুলো মেলানো হয়েছে।" loading="lazy"></a><figcaption>AWS একটি ফিরিয়ে দেওয়া request ব্যাখ্যা করছে: কে চেয়েছে, কী চেয়েছে, আর কোন মানগুলো মেলানো হয়েছে।</figcaption></figure>
+<p>ফল হলো <strong>implicit deny</strong>, কারণ কোনো statement মেলেনি। <strong>Evaluation details</strong>-এ এই request-এর সেই মানগুলো পাবেন, যেগুলো condition-এ ব্যবহার করা যায়।</p>
+<h3>ধাপ 8.3: Share করার উপায়গুলো তুলনা করুন</h3>
+<div class="scroll"><table><thead><tr><th>যা চান</th><th>যা ব্যবহার করবেন</th><th>কাকে অনুমোদন করতে হবে</th></tr></thead><tbody><tr><td>অন্য account আপনারটিতে কাজ করবে</td><td>সেই account-কে trust করে এমন role</td><td>আপনার trust policy <strong>এবং</strong> caller-এর নিজের policy</td></tr><tr><td>অন্য account একটি bucket, queue বা key পড়বে</td><td>সেই account-এর নামসহ resource-based policy</td><td>সেই policy <strong>এবং</strong> caller-এর নিজের policy</td></tr><tr><td>একটি AWS service আপনার resource ব্যবহার করবে</td><td><code>Service</code> principal-সহ resource-based policy</td><td>সেই policy, <code>aws:SourceArn</code> বা <code>aws:SourceAccount</code>-সহ</td></tr><tr><td>AWS key ছাড়া GitHub বা অন্য system</td><td>OpenID Connect provider-সহ role</td><td>Trust policy, শুধু আপনার repository-তে সীমিত</td></tr></tbody></table></div>
+<p><strong>একই</strong> account-এ সাধারণত একটি allow-ই যথেষ্ট: identity-র policy থেকে, বা resource-এর policy থেকে। <strong>ভিন্ন</strong> account হলে দুটিই লাগে। KMS key ও role-এর trust policy-র মত সব সময় লাগে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain the confused deputy in your own words"><span>Confused deputy নিজের ভাষায় ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know when both sides must allow a request"><span>কখন দুই পক্ষকেই অনুমোদন করতে হয়, জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;a third party needs access to our account&quot; মানে external ID-সহ একটি role, key-সহ IAM user কখনো নয়।</blockquote></section><section id="s10" class="part"><h2>লেভেল 9: Template থেকে আবার তৈরি করুন</h2><p><strong>লক্ষ্য:</strong> team role, সীমা ও function একটি file-এ বর্ণনা করা।</p>
+<h3>তত্ত্ব: Template-এ IAM</h3>
+<p>Click যাচাই করা যায় না, হুবহু আবার করাও যায় না। <strong>AWS SAM</strong> একটি template-এ system-টি বর্ণনা করে, আর <strong>AWS CloudFormation</strong> সেটি একটি <strong>stack</strong> হিসেবে তৈরি করে। IAM-এর ক্ষেত্রে তিনটি বিষয় বিশেষ:</p>
+<ul><li>SAM নিজেই function-এর role বানায়, আর নাম দেয় <code>TeamFilesRole</code>: function-এর নামের সঙ্গে <code>Role</code>।</li><li><code>${!aws:PrincipalTag/team}</code>-এ বিস্ময়চিহ্ন আছে, কারণ এটি <code>!Sub</code>-এর ভেতরে। এটি CloudFormation-কে বলে variable-টি IAM-এর জন্য রেখে দিতে।</li><li>Template যে role বানাতে পারবে, তা আপনাকে নিশ্চিত করতে হয়। CLI-তে এর নাম <code>CAPABILITY_IAM</code>, আর role-এর নাম নির্দিষ্ট করা থাকলে <code>CAPABILITY_NAMED_IAM</code>।</li></ul>
+<h3>ধাপ 9.1: File-গুলো তৈরি করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>আপনার computer-এ ধাপ 7.3-এর code <code>lambda_function.py</code> নামে সেভ করুন, আর <code>team_files.zip</code> নামের একটি zip file-এ রাখুন। File-টি zip-এর একদম ওপরে থাকতে হবে, কোনো folder-এর ভেতরে নয়।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>আপনার computer-এ ধাপ 7.3-এর code <code>index.mjs</code> নামে সেভ করুন, আর <code>team_files.zip</code> নামের একটি zip file-এ রাখুন। File-টি zip-এর একদম ওপরে থাকতে হবে, কোনো folder-এর ভেতরে নয়।</p></div>
+<p>এটি <code>template.yaml</code> নামে সেভ করুন:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - one role for every team
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues:
+      - python3.13
+      - nodejs24.x
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues:
+      - lambda_function.lambda_handler
+      - index.handler
+  CodeBucket:
+    Type: String
+
+Resources:
+  Files:
+    Type: AWS::S3::Bucket
+
+  Limit:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Action: [&quot;logs:*&quot;, &quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+            Resource: &quot;*&quot;
+
+  TeamFiles:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: !Ref Runtime
+      Architectures: [arm64]
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: code/team_files.zip
+      Handler: !Ref Handler
+      Timeout: 30
+      MemorySize: 256
+      PermissionsBoundary: !Ref Limit
+      Environment:
+        Variables:
+          BUCKET: !Ref Files
+          ROLE_ARN: !GetAtt TeamRole.Arn
+
+  TeamRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub &quot;arn:aws:iam::${AWS::AccountId}:root&quot;
+            Action: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+            Condition:
+              StringEquals:
+                aws:RequestTag/team: [red, blue]
+      Policies:
+        - PolicyName: own-files
+          PolicyDocument:
+            Version: &quot;2012-10-17&quot;
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Files.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: &quot;${aws:PrincipalTag/team}/*&quot;
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub &quot;${Files.Arn}/${!aws:PrincipalTag/team}/*&quot;
+
+  Switch:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref TeamFilesRole
+      PolicyName: switch
+      PolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Action: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+            Resource: !GetAtt TeamRole.Arn
+
+Outputs:
+  TeamFiles:
+    Value: !Ref TeamFiles</code></pre>
+<p>S3-তে আপনার bucket খুলে <code>code</code> নামে একটি folder তৈরি করুন। দুটি file-ই সেখানে upload করুন।</p>
+<figure><a href="images/iam/code-upload.webp"><img src="images/iam/code-upload.webp" alt="দুটি file-ই code folder-এ থাকবে।" loading="lazy"></a><figcaption>দুটি file-ই code folder-এ থাকবে।</figcaption></figure>
+<h3>ধাপ 9.2: CloudFormation-এর জন্য একটি role তৈরি করুন</h3>
+<p>নিজের role না থাকলে stack আপনার সব permission ব্যবহার করত। তাই আগে একটি সীমিত role বানান।</p>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>AWS service</strong> রেখে <strong>CloudFormation</strong> বেছে নিন, আর নিচে <strong>CloudFormation</strong> use case-টি select করুন।</li><li><strong>Create inline policy</strong> চেপে এটি ব্যবহার করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadTheCode&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-teams-*/code/*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UseTheSamTransform&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudformation:CreateChangeSet&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudformation:ap-southeast-1:aws:transform/Serverless-2016-10-31&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheBucketAndFunction&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:CreateBucket&quot;, &quot;s3:DeleteBucket&quot;, &quot;lambda:*&quot;],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:s3:::dva-lab-teams-*&quot;,
+        &quot;arn:aws:lambda:ap-southeast-1:*:function:dva-lab-teams-*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheRolesAndTheLimit&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;iam:CreateRole&quot;, &quot;iam:DeleteRole&quot;, &quot;iam:GetRole&quot;, &quot;iam:PassRole&quot;,
+        &quot;iam:AttachRolePolicy&quot;, &quot;iam:DetachRolePolicy&quot;, &quot;iam:GetRolePolicy&quot;,
+        &quot;iam:PutRolePolicy&quot;, &quot;iam:DeleteRolePolicy&quot;, &quot;iam:TagRole&quot;, &quot;iam:UntagRole&quot;,
+        &quot;iam:PutRolePermissionsBoundary&quot;, &quot;iam:CreatePolicy&quot;, &quot;iam:DeletePolicy&quot;,
+        &quot;iam:GetPolicy&quot;, &quot;iam:GetPolicyVersion&quot;, &quot;iam:ListPolicyVersions&quot;
+      ],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:iam::*:role/dva-lab-teams-*&quot;,
+        &quot;arn:aws:iam::*:policy/dva-lab-teams-*&quot;
+      ]
+    }
+  ]
+}</code></pre>
+<ol start="3"><li>Role-এর নাম দিন <code>dva-lab-cfn-role</code>, আর inline policy-র নাম <code>build-the-stack</code>।</li></ol>
+<p>প্রতিটি resource-এর নাম <code>dva-lab-teams-</code> দিয়ে শুরু, কারণ CloudFormation নিজের দেওয়া নাম stack-এর নাম দিয়ে শুরু করে। <code>iam:PassRole</code>-ও একইভাবে সীমিত।</p>
+<h3>ধাপ 9.3: Stack তৈরি করুন</h3>
+<ol><li>আপনার bucket-এর নাম বসিয়ে এই address খুলুন। এটি একটি <strong>quick create</strong> link, যা form-টি আপনার হয়ে পূরণ করে:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/code/template.yaml&amp;stackName=dva-lab-teams</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li><strong>CodeBucket</strong>-এ আপনার bucket-এর নাম দিন। <code>lambda_function.lambda_handler</code> ও <code>python3.13</code> রেখে দিন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li><strong>CodeBucket</strong>-এ আপনার bucket-এর নাম দিন। <code>index.handler</code> ও <code>nodejs24.x</code> বেছে নিন।</li></ol></div>
+<ol start="3"><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> select করুন।</li></ol>
+<figure><a href="images/iam/stack-role.webp"><img src="images/iam/stack-role.webp" alt="CloudFormation এই role দিয়ে কাজ করে, আপনার permission দিয়ে নয়।" loading="lazy"></a><figcaption>CloudFormation এই role দিয়ে কাজ করে, আপনার permission দিয়ে নয়।</figcaption></figure>
+<ol start="4"><li>শেষের তিনটি বাক্স পড়ুন, টিক দিন, আর <strong>Create stack</strong> চাপুন।</li></ol>
+<figure><a href="images/iam/stack-ack.webp"><img src="images/iam/stack-ack.webp" alt="Capability-গুলোর console রূপ। যে template পড়েননি, তার জন্য কখনো এগুলোতে টিক দেবেন না।" loading="lazy"></a><figcaption>Capability-গুলোর console রূপ। যে template পড়েননি, তার জন্য কখনো এগুলোতে টিক দেবেন না।</figcaption></figure>
+<ol start="5"><li><strong>Resources</strong> tab খুলে সবকিছু complete না হওয়া পর্যন্ত refresh করুন। প্রায় এক মিনিট লাগে।</li></ol>
+<figure><a href="images/iam/stack-resources.webp"><img src="images/iam/stack-resources.webp" alt="একটি file থেকে ছয়টি resource, যার চারটিই IAM-এর।" loading="lazy"></a><figcaption>একটি file থেকে ছয়টি resource, যার চারটিই IAM-এর।</figcaption></figure>
+<ol start="6"><li>Lambda-তে নতুন function-টি খুলে <code>{&quot;team&quot;: &quot;red&quot;}</code> দিয়ে পরীক্ষা করুন। উত্তরে একটি খালি তালিকা আসবে, কারণ stack নিজের জন্য নতুন খালি bucket বানিয়েছে। খালি তালিকা মানেই সফল: role বদলানো কাজ করেছে।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The stack is complete, and its function answers"><span>Stack complete, আর তার function উত্তর দেয়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain the exclamation mark"><span>বিস্ময়চিহ্নটি কেন আছে, ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> deployment-এ <code>InsufficientCapabilities</code> মানে template IAM resource বানায়, কিন্তু কেউ তা নিশ্চিত করেনি। <code>CAPABILITY_IAM</code> বা <code>CAPABILITY_NAMED_IAM</code> যোগ করুন।</blockquote></section><section id="s11" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td>IAM-এ কিছুই সম্পাদনা করা যাচ্ছে না</td><td>আপনি এখনো ল্যাবের role ব্যবহার করছেন</td><td>Account menu-তে <strong>Switch back</strong> চাপুন</td></tr><tr><td><code>because no identity-based policy allows</code></td><td>Action বা resource ARN নেই</td><td>Message-এর resource policy-র সঙ্গে মেলান</td></tr><tr><td><code>with an explicit deny in</code></td><td>একটি deny খাটছে</td><td>Deny বদলান। আরেকটি allow-তে কাজ হবে না।</td></tr><tr><td><code>because no session policy allows</code></td><td>Session সীমিত করা হয়েছে</td><td><code>AssumeRole</code>-এ পাঠানো policy বদলান</td></tr><tr><td><code>because no permissions boundary allows</code></td><td>Boundary ছোট</td><td>অনুমতি থাকলে boundary বড় করুন</td></tr><tr><td><code>not authorized to perform: sts:AssumeRole</code></td><td>Trust policy, তার condition, বা caller-এর policy</td><td>তিনটিই দেখুন</td></tr><tr><td><code>not authorized to perform: sts:TagSession</code></td><td>Trust policy বা caller-এর এই action নেই, অথবা tag-এর মান অনুমোদিত নয়</td><td>Tag-টি trust policy-র সঙ্গে মেলান</td></tr><tr><td>Simulator বলছে <code>Denied by AWS Organizations</code></td><td>এতে service control policy-ও ধরা হয়েছে</td><td>নিজের policy দেখতে switch-টি বন্ধ করুন</td></tr><tr><td><code>Service or use case is required</code></td><td>শুধু service বাছা হয়েছে, নিচের use case নয়</td><td>Use case-টি select করুন</td></tr><tr><td>CloudShell-এর script বলছে <code>Invalid bucket name</code></td><td>CloudShell আবার শুরু হয়েছে, variable-গুলো নেই</td><td>ধাপ 2.2-এর প্রথম তিনটি লাইন চালান</td></tr><tr><td><code>ExpiredToken</code></td><td>Temporary credentials পুরোনো</td><td>আবার <code>./session.sh</code> চালান</td></tr><tr><td>পরিবর্তনের ফল এখনো নেই</td><td>IAM-এ ছড়াতে কয়েক সেকেন্ড লাগে</td><td>অপেক্ষা করে আবার চেষ্টা করুন</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে যা তৈরি হয়েছে, তা-ই মুছুন। নিশ্চিত করার আগে প্রতিটি বাক্সের নাম পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। আগে দেখে নিন, ওপরে ডান দিকে আপনার নিজের identity আছে, ল্যাবের কোনো role নয়।</p>
+<ol><li><strong>Stack:</strong> CloudFormation-এ <code>dva-lab-teams</code> খুলে <strong>Delete stack</strong> চাপুন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর জন্য <code>dva-lab-cfn-role</code> লাগে, তাই সেই role আগে মুছবেন না। Stack-এর নিজের bucket-এ file রেখে থাকলে আগে সেটি খালি করুন।</li><li><strong>Function:</strong> Lambda-তে <code>dva-lab-team-files</code> মুছুন।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-team</code> দিয়ে শুরু log group-গুলো মুছুন।</li><li><strong>Bucket:</strong> S3-তে আপনার <code>dva-lab-teams-</code> bucket খালি করে তারপর মুছুন।</li><li><strong>Role:</strong> IAM-এ <code>dva-lab-reader</code>, <code>dva-lab-team</code>, <code>dva-lab-limited</code>, <code>dva-lab-partner</code>, <code>dva-lab-team-files-role</code> ও <code>dva-lab-cfn-role</code> মুছুন।</li><li><strong>Boundary:</strong> IAM-এর <strong>Policies</strong>-এ <code>dva-lab-boundary</code> মুছুন। <code>dva-lab-limited</code> মোছার পরেই এটি করা যায়।</li><li><strong>CloudShell:</strong> <code>rm -rf ~/dva-iam</code> চালান। এই folder-এ শেষ session-এর temporary credentials আছে।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="No dva-lab role, policy, stack, function, log group or bucket is left"><span>কোনো <code>dva-lab</code> role, policy, stack, function, log group বা bucket বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="The account menu shows your own identity"><span>Account menu-তে আপনার নিজের identity দেখাচ্ছে</span></label></li></ul></section><section id="s13" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Role-এর দুটি দিক কী?</span><span class="back">Trust policy বলে কে এটি assume করতে পারে। Permissions policy বলে এটি কী করতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Temporary credentials-এ কোন তিনটি মান থাকে?</span><span class="back">Access key ID, secret access key ও session token।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>s3:ListBucket</code>-এর কোন ARN লাগে?</span><span class="back">Bucket-এর নিজের ARN, <code>/*</code> ছাড়া।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Implicit deny কী?</span><span class="back">কিছুই request-টি অনুমোদন করে না, তাই ফিরিয়ে দেওয়া হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোনটি সব allow-কে হারায়?</span><span class="back">Explicit deny।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Session policy কি permission যোগ করতে পারে?</span><span class="back">না। Session শুধু তা-ই পায়, যা role ও session policy দুটিই অনুমোদন করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Permissions boundary কী অনুমতি দেয়?</span><span class="back">কিছুই না। Identity-based policy সর্বোচ্চ কী অনুমোদন করতে পারে, এটি সেই সীমা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Session tag-এর জন্য বাড়তি কোন action লাগে?</span><span class="back"><code>sts:TagSession</code>, trust policy-তে এবং caller-এর জন্য।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">External ID কী ঠেকায়?</span><span class="back">Confused deputy সমস্যা, যেখানে তৃতীয় পক্ষকে ঠকিয়ে অন্যের জন্য আপনার role ব্যবহার করানো হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Role chaining-এর session কতক্ষণ টিকতে পারে?</span><span class="back">সর্বোচ্চ 1 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Service-কে role দিতে কোন permission লাগে?</span><span class="back">সেই role-এর ওপর <code>iam:PassRole</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Cross-account request কোন দিককে অনুমোদন করতে হয়?</span><span class="back">দুই দিককেই: caller-এর policy, এবং resource-এর policy বা trust policy।</span></button></div></section><section id="s14" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি function-এর role <code>arn:aws:s3:::app-data/*</code>-এ <code>s3:GetObject</code> ও <code>s3:ListBucket</code> অনুমোদন করে। Function object download করতে পারে, কিন্তু <code>ListObjectsV2</code> <code>AccessDenied</code> ফেরত দেয়।</p>
+<p>Developer-এর কী বদলানো উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Policy-তে <code>s3:ListObjectsV2</code> যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. <code>arn:aws:s3:::app-data</code>-এ <code>s3:ListBucket</code> অনুমোদন করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Bucket-এর Block Public Access বন্ধ করা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Role-এর trust policy-তে একটি explicit allow যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>তালিকা দেখা bucket-এর ওপর একটি action, তাই statement-এ <code>/*</code> ছাড়া bucket-এর ARN লাগে। <code>s3:ListObjectsV2</code> নামে কোনো IAM action নেই। Block Public Access হলো public access-এর বিষয়, account-এর role-এর নয়। Trust policy বলে কে role assume করতে পারে, role কী করতে পারে তা নয়।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি platform team চায় developer-রা নিজেদের function-এর জন্য role তৈরি করুক। কোনো developer <code>AdministratorAccess</code> যোগ করলেও এমন role যেন কখনো Amazon S3 ও Amazon CloudWatch Logs-এর বাইরে access না পায়।</p>
+<p>কোনটি এই শর্ত পূরণ করে?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. নির্দিষ্ট একটি permissions boundary যুক্ত থাকলে তবেই <code>iam:CreateRole</code> অনুমোদন করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Developer-দের এমন session policy দেওয়া, যা S3 ও CloudWatch Logs অনুমোদন করে</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. প্রতিটি release-এর আগে IAM Access Analyzer ব্যবহার করতে বলা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Developer-দের IAM-এ read-only access আছে এমন group-এ রাখা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>পরে যে policy-ই যোগ হোক, boundary তার সীমা বেঁধে দেয়, আর condition সেটি বাধ্যতামূলক করে। Session policy developer-এর একটি session সীমিত করে, তাদের তৈরি role নয়। Access Analyzer সমস্যা জানায়, কিন্তু থামায় না। IAM-এ read-only access থাকলে developer কোনো role-ই তৈরি করতে পারবেন না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি company বাইরের একটি খরচের report service-কে IAM role দিয়ে billing data পড়তে দেয়। Service-টি সব গ্রাহকের জন্য একই AWS account ব্যবহার করে। Company নিশ্চিত হতে চায় যে service-এর অন্য গ্রাহকরা এর মাধ্যমে company-র data-তে পৌঁছাতে পারবে না।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Service-এর জন্য একটি IAM user বানিয়ে প্রতি মাসে key বদলানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Role-এর trust policy-তে MFA বাধ্যতামূলক করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Role-এর সর্বোচ্চ session সময় কমিয়ে 1 ঘণ্টা করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Role-এর trust policy-তে <code>sts:ExternalId</code>-এর ওপর একটি condition যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>প্রত্যেক গ্রাহকের আলাদা external ID থাকলে service-কে ঠকিয়ে অন্য কারও জন্য এই role ব্যবহার করানো যায় না। দীর্ঘমেয়াদি key role-এর চেয়ে কম নিরাপদ। Automated service MFA code দিতে পারে না। ছোট session সময় কমায়, কিন্তু কার জন্য কাজ হচ্ছে তা ঠিক করে না।</p></div></section><section class="question" data-answer="B,D"><h3>প্রশ্ন 4</h3><p>একটি role-এর policy একটি table-এ <code>dynamodb:*</code> অনুমোদন করে। তার permissions boundary অনুমোদন করে <code>s3:*</code> ও <code>dynamodb:Query</code>। Role table-এ <code>PutItem</code> call করলে ফিরিয়ে দেওয়া হয়।</p>
+<p>কোন দুটি কথা সঠিক? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. Role-এ <code>dynamodb:PutItem</code> অনুমোদন করে এমন দ্বিতীয় একটি policy দিলে সমস্যা মিটবে</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. Role table-এ query করতে পারে</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. Boundary অনুমোদন করে বলে role S3-এর সব action ব্যবহার করতে পারে</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Role <code>dynamodb:PutItem</code> ব্যবহার করার আগে boundary-কে সেটি অনুমোদন করতে হবে</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. এটি একটি explicit deny</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Role পায় তার policy ও boundary-র সাধারণ অংশ, যা শুধু <code>dynamodb:Query</code>। Role-এর policy-তে আরও allow দিলেও boundary বদলায় না। Boundary নিজে কিছু দেয় না, তাই S3-ও পাওয়া যায় না। কোথাও <code>Deny</code> লেখা নেই, তাই এটি implicit deny।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 5</h3><p>একটি SaaS application প্রতিটি tenant-এর file তার ID-র prefix-এ রাখে। প্রতিদিন নতুন tenant যোগ হয়। একটি Lambda function সবার কাজ করে, আর IAM-কে নিশ্চিত করতে হবে যে এটি অন্য tenant-এর file পড়তে পারবে না।</p>
+<p>কোন সমাধানে রক্ষণাবেক্ষণ সবচেয়ে কম?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Tenant যোগ দিলে প্রত্যেকের জন্য একটি করে role তৈরি করা</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. প্রতিটি request-এর আগে function-এর code-এ tenant-এর ID যাচাই করা</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Function-কে session tag-সহ একটি role assume করতে দেওয়া, আর role-এর policy-তে <code>${aws:PrincipalTag/tenant}</code> ব্যবহার করা</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. প্রতিটি tenant-এর জন্য একটি bucket ও একটি function তৈরি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Policy variable session-এর tag থেকে পূরণ হয়, তাই একটি role ও একটি policy-তেই সব tenant-এর কাজ চলে। প্রতিটি tenant-এর আলাদা role, bucket বা function মানে বারবার পরিবর্তন, আর একসময় quota-য় আটকে যাওয়া। Code-এ যাচাই কাজের, কিন্তু সেটি IAM নয়, আর একটি bug-এই সুরক্ষা চলে যেত।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-console.html">Switch to a role in the console</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-console-create-stacks-quick-create-links.html">Quick create links for stacks</a></li><li><a href="https://docs.aws.amazon.com/cloudshell/latest/userguide/welcome.html">AWS CloudShell</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">How IAM evaluates policies</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_policy-eval-denyallow.html">Explicit and implicit denies</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html">Access denied messages</a></li><li><a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html">AssumeRole</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html">Session tags</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/tutorial_attribute-based-access-control.html">ABAC tutorial</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html">Permissions boundaries</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_testing-policies.html">The policy simulator</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-validation.html">Access Analyzer policy validation</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html">External IDs</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html">The confused deputy problem</a></li><li><a href="https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html">Credential providers in the SDKs</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>তালিকা দেখা bucket-এর ওপর একটি action, তাই statement-এ <code>/*</code> ছাড়া bucket-এর ARN লাগে। <code>s3:ListObjectsV2</code> নামে কোনো IAM action নেই। Block Public Access হলো public access-এর বিষয়, account-এর role-এর নয়। Trust policy বলে কে role assume করতে পারে, role কী করতে পারে তা নয়।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>পরে যে policy-ই যোগ হোক, boundary তার সীমা বেঁধে দেয়, আর condition সেটি বাধ্যতামূলক করে। Session policy developer-এর একটি session সীমিত করে, তাদের তৈরি role নয়। Access Analyzer সমস্যা জানায়, কিন্তু থামায় না। IAM-এ read-only access থাকলে developer কোনো role-ই তৈরি করতে পারবেন না।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>প্রত্যেক গ্রাহকের আলাদা external ID থাকলে service-কে ঠকিয়ে অন্য কারও জন্য এই role ব্যবহার করানো যায় না। দীর্ঘমেয়াদি key role-এর চেয়ে কম নিরাপদ। Automated service MFA code দিতে পারে না। ছোট session সময় কমায়, কিন্তু কার জন্য কাজ হচ্ছে তা ঠিক করে না।</p></div><div class="key"><h3>প্রশ্ন 4: B, D</h3><p>Role পায় তার policy ও boundary-র সাধারণ অংশ, যা শুধু <code>dynamodb:Query</code>। Role-এর policy-তে আরও allow দিলেও boundary বদলায় না। Boundary নিজে কিছু দেয় না, তাই S3-ও পাওয়া যায় না। কোথাও <code>Deny</code> লেখা নেই, তাই এটি implicit deny।</p></div><div class="key"><h3>প্রশ্ন 5: C</h3><p>Policy variable session-এর tag থেকে পূরণ হয়, তাই একটি role ও একটি policy-তেই সব tenant-এর কাজ চলে। প্রতিটি tenant-এর আলাদা role, bucket বা function মানে বারবার পরিবর্তন, আর একসময় quota-য় আটকে যাওয়া। Code-এ যাচাই কাজের, কিন্তু সেটি IAM নয়, আর একটি bug-এই সুরক্ষা চলে যেত।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

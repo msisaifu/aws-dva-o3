@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ CI/CD ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/ci-cd-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="ci-cd-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="ci-cd-console.html" lang="en" data-lang="en">English</a><a href="ci-cd-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: Version ও একটি alias</a></li><li><a href="#s3">লেভেল 2: হাতে করা একটি canary</a></li><li><a href="#s4">লেভেল 3: CodeBuild আপনার test চালায়</a></li><li><a href="#s5">লেভেল 4: অনুমোদন সহ একটি pipeline</a></li><li><a href="#s6">লেভেল 5: দুটি release</a></li><li><a href="#s7">লেভেল 6: যে ভুল কোনো test ধরে না</a></li><li><a href="#s8">লেভেল 7: ফেরার পথ</a></li><li><a href="#s9">কোনো সমস্যা হলে</a></li><li><a href="#s10">পরিষ্কার করা</a></li><li><a href="#s11">ফ্ল্যাশকার্ড</a></li><li><a href="#s12">অনুশীলনী প্রশ্ন</a></li><li><a href="#s13">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ CI/CD ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="ci-cd.bn.html">AWS CLI</a><a href="ci-cd-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Testing and Deployment, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>এটি CI/CD ল্যাবের console সংস্করণ। আপনি একটি pipeline বানাবেন, যা একটি function test করে, আপনার অনুমোদনের জন্য অপেক্ষা করে, আর নতুন version প্রথমে দেয় মাত্র কয়েকজন গ্রাহককে। তারপর এমন একটি ভুল release করবেন যা কোনো test ধরতে পারে না, আর দেখবেন একটি alarm কীভাবে পুরোনো version ফিরিয়ে আনে। আপনার লাগবে শুধু একটি browser, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 2:</strong> version, একটি alias, আর হাতে করা একটি canary</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 3:</strong> CodeBuild আপনার test চালায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4:</strong> অনুমোদন সহ একটি pipeline</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5 থেকে 6:</strong> একটি ভালো release, আর একটি যাকে alarm থামায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 7:</strong> ফেরার পথ</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="ci-cd.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Explain why an alias makes releases and rollbacks quick"><span>Alias থাকলে release ও rollback কেন দ্রুত হয়, বোঝানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Write a buildspec.yml, and find out which phase failed"><span>একটি <code>buildspec.yml</code> লেখা, আর কোন phase ব্যর্থ হয়েছে খুঁজে বের করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Connect source, build, approval and deployment in CodePipeline"><span>CodePipeline-এ source, build, অনুমোদন ও deployment জোড়া দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Release to a small part of the traffic, with an alarm as the safety net"><span>Alarm-কে সুরক্ষা-জাল রেখে traffic-এর ছোট একটি অংশে release করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Bring back an earlier release"><span>আগের একটি release ফিরিয়ে আনা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between all-at-once, canary, linear, rolling and blue/green"><span>All-at-once, canary, linear, rolling ও blue/green-এর মধ্যে বেছে নেওয়া</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা Lambda, IAM role, S3, CodeBuild, CodePipeline, CloudWatch ও log পরিচালনা করতে পারে, আর CloudShell ব্যবহার করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। কিছু install করতে হয় না। Console-এর ভেতরের terminal, CloudShell-এ দরকারি tool আগে থেকেই আছে।</li></ul>
+<p>Lambda নতুন লাগছে? আগে <a href="lambda-console.bn.html">Lambda console ল্যাব</a> করুন।</p>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> প্রতি মাসে প্রথম 100 build minute আর pipeline action-এর প্রথম 100 minute বিনামূল্যে। এই ল্যাবে তার প্রায় অর্ধেক লাগে। এরপর এক minute-এর দাম এক US cent-এরও কম। অনুমোদনের জন্য অপেক্ষা বিনামূল্যে। Alarm-এর খরচ পুরো মাসে প্রায় US$0.10 হতো, আর সেটি আপনি আজই মুছে ফেলবেন।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<ol><li>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</li></ol>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number। <strong>এর জায়গায় নিজেরটি বসান।</strong></p>
+<h3>ধাপ 0.2: Version সহ একটি bucket</h3>
+<p>কোম্পানিতে আপনার code থাকত GitHub বা GitLab-এ। এই ল্যাবে S3-এর একটি zip file সেই repository-র কাজ করে।</p>
+<ol><li><strong>S3</strong>-এ Singapore-এ একটি bucket তৈরি করুন। নাম শুরু হবে <code>dva-lab-code-</code> দিয়ে, তারপর কয়েকটি এলোমেলো অক্ষর।</li><li><strong>Bucket Versioning</strong>-এ <strong>Enable</strong> বেছে নিন। Pipeline-এর এটি লাগে, কারণ সে ঠিক কোন upload নিয়ে কাজ করছে তা জানা চাই।</li></ol>
+<h3>ধাপ 0.3: Function, তার test ও তার build</h3>
+<p>Function-টি একটি দাম হিসাব করে। AU$100 বা তার বেশি order-এ 10% ছাড়।</p>
+<ol><li>পাতার ওপরের icon দিয়ে <strong>CloudShell</strong> খুলুন। <code>YOUR-BUCKET</code>-এর জায়গায় নিজের নাম বসিয়ে এই block-টি paste করুন। কয়েক লাইন paste করা নিয়ে CloudShell জিজ্ঞেস করলে <strong>Paste</strong> চাপুন:</li></ol>
+<pre><code>mkdir -p ~/dva-cicd-lab
+cd ~/dva-cicd-lab
+echo &#x27;export BUCKET=YOUR-BUCKET&#x27; &gt; lab.env</code></pre>
+<ol start="2"><li>এই block-টি paste করুন। এটি code, তার test, আর দুটি ছোট script লেখে:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; lambda_function.py &lt;&lt;&#x27;EOF&#x27;
+import os
+
+PERCENT = 10
+
+
+def lambda_handler(event, context):
+    cents = event[&quot;cents&quot;]
+    if cents &gt;= 10000:
+        cents -= cents * PERCENT // 100
+    return {&quot;version&quot;: os.environ.get(&quot;AWS_LAMBDA_FUNCTION_VERSION&quot;), &quot;cents&quot;: cents}
+EOF
+cat &gt; test_price.py &lt;&lt;&#x27;EOF&#x27;
+import unittest
+
+from lambda_function import lambda_handler
+
+
+class PriceTest(unittest.TestCase):
+    def test_small_order(self):
+        self.assertEqual(lambda_handler({&quot;cents&quot;: 9999}, None)[&quot;cents&quot;], 9999)
+
+    def test_big_order(self):
+        self.assertEqual(lambda_handler({&quot;cents&quot;: 10000}, None)[&quot;cents&quot;], 9000)
+EOF
+cat &gt; test.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+python3 -m unittest
+EOF
+cat &gt; build.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+cp lambda_function.py dist/
+EOF
+chmod +x test.sh build.sh
+./test.sh &amp;&amp; ./build.sh &amp;&amp; ls dist</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; index.mjs &lt;&lt;&#x27;EOF&#x27;
+const PERCENT = 10;
+
+export const handler = async ({ cents }) =&gt; {
+  const off = cents &gt;= 10000 ? Math.floor((cents * PERCENT) / 100) : 0;
+  return { version: process.env.AWS_LAMBDA_FUNCTION_VERSION, cents: cents - off };
+};
+EOF
+cat &gt; price.test.mjs &lt;&lt;&#x27;EOF&#x27;
+import assert from &quot;node:assert/strict&quot;;
+import { test } from &quot;node:test&quot;;
+import { handler } from &quot;./index.mjs&quot;;
+
+test(&quot;a small order&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 9999 })).cents, 9999);
+});
+
+test(&quot;a big order&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 10000 })).cents, 9000);
+});
+EOF
+cat &gt; test.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+node --test
+EOF
+cat &gt; build.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+cp index.mjs dist/
+EOF
+chmod +x test.sh build.sh
+./test.sh &amp;&amp; ./build.sh &amp;&amp; ls dist</code></pre></div>
+<ul><li class="task"><label><input type="checkbox" data-key="The tests pass, and dist contains the function"><span>Test পাস করে, আর <code>dist</code>-এ function আছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: Version ও একটি alias</h2><p><strong>লক্ষ্য:</strong> যারা function call করে, তাদের এমন একটি ঠিকানা দেওয়া যা কখনো বদলায় না।</p>
+<h3>তত্ত্ব: এক function-এর তিনটি নাম</h3>
+<ul><li><strong>Version</strong> হলো code ও setting-এর একটি ছবি। এটি আর কখনো বদলায় না।</li><li><strong><code>$LATEST</code></strong> একমাত্র জায়গা, যেখানে আপনি বদলাতে পারেন।</li><li><strong>Alias</strong> হলো একটি নাম, যা একটি version-কে দেখায়। যারা call করে, তারা <code>dva-lab-price:live</code> ব্যবহার করে, আর পেছনে কোন version আছে তা টেরই পায় না।</li></ul>
+<p>তাই release মানে: একটি version publish করা, আর alias-কে সেদিকে ঘোরানো। Rollback মানে: alias-কে আবার আগের দিকে ঘোরানো।</p>
+<h3>ধাপ 1.1: Function তৈরি করুন</h3>
+<ol><li><strong>IAM</strong>-এ <strong>AWS service</strong>, <strong>Lambda</strong>-র জন্য একটি role তৈরি করুন। <code>AWSLambdaBasicExecutionRole</code> যোগ করে নাম দিন <code>dva-lab-price-role</code>।</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li><strong>Lambda</strong>-য় <code>dva-lab-price</code> function তৈরি করুন। Runtime <strong>Python 3.13</strong>, architecture <strong>arm64</strong>। <strong>Custom execution role</strong> চালু করে <code>dva-lab-price-role</code> বেছে নিন।</li><li><code>lambda_function.py</code>-এর code বদলে এটি বসান, তারপর <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>import os
+
+PERCENT = 10
+
+
+def lambda_handler(event, context):
+    cents = event[&quot;cents&quot;]
+    if cents &gt;= 10000:
+        cents -= cents * PERCENT // 100
+    return {&quot;version&quot;: os.environ.get(&quot;AWS_LAMBDA_FUNCTION_VERSION&quot;), &quot;cents&quot;: cents}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li><strong>Lambda</strong>-য় <code>dva-lab-price</code> function তৈরি করুন। Runtime <strong>Node.js 24.x</strong>, architecture <strong>arm64</strong>। <strong>Custom execution role</strong> চালু করে <code>dva-lab-price-role</code> বেছে নিন।</li><li><code>index.mjs</code>-এর code বদলে এটি বসান, তারপর <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>const PERCENT = 10;
+
+export const handler = async ({ cents }) =&gt; {
+  const off = cents &gt;= 10000 ? Math.floor((cents * PERCENT) / 100) : 0;
+  return { version: process.env.AWS_LAMBDA_FUNCTION_VERSION, cents: cents - off };
+};</code></pre></div>
+<h3>ধাপ 1.2: Publish করুন, আর একটি নাম দিন</h3>
+<ol><li><strong>Versions</strong> tab খুলুন। <strong>Publish new version</strong> চেপে publish করুন। আপনি version <code>1</code> পাবেন।</li><li>Function-এ ফিরে <strong>Aliases</strong> tab খুলুন। <strong>Create alias</strong> চাপুন। নাম দিন <code>live</code>, আর version <code>1</code> বেছে নিন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The alias live points to version 1"><span><code>live</code> alias version 1-কে দেখায়</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> client-রা যেন একটি <strong>alias</strong>-এর ARN call করে। তাহলে নতুন version এলে কোনো client-এ কিছু বদলাতে হয় না।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: হাতে করা একটি canary</h2><p><strong>লক্ষ্য:</strong> নতুন version-কে traffic-এর শুধু ছোট একটি অংশ দেওয়া।</p>
+<h3>তত্ত্ব: Weight</h3>
+<p>একটি alias সর্বোচ্চ <strong>দুটি</strong> version-এর মধ্যে traffic ভাগ করতে পারে। প্রতিটি শতাংশে একটি <strong>weight</strong> পায়। প্রতিটি request আলাদাভাবে দৈবক্রমে ঠিক হয়, তাই 40টি request-এর 25% মানে প্রায় 10টি, ঠিক 10টি নয়।</p>
+<p>দুটি version-ই publish করা হতে হবে। <code>$LATEST</code> চলে না, কারণ সেটি যেকোনো মুহূর্তে বদলে যেতে পারে।</p>
+<h3>ধাপ 2.1: কয়েকজন গ্রাহক</h3>
+<p>এই script আপনার গ্রাহকদের ভূমিকা নেয়, আর কে উত্তর দিয়েছে তা গোনে। CloudShell-এ paste করুন:</p>
+<pre><code>cd ~/dva-cicd-lab
+cat &gt; traffic.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+seq &quot;$1&quot; | xargs -P 5 -I{} aws lambda invoke --function-name dva-lab-price:live \
+  --payload &#x27;{&quot;cents&quot;: 20000}&#x27; --cli-binary-format raw-in-base64-out \
+  --query &#x27;[ExecutedVersion, FunctionError]&#x27; --output text /dev/null | sort | uniq -c
+EOF
+chmod +x traffic.sh
+./traffic.sh 10</code></pre>
+<p>Column-গুলো হলো উত্তরের সংখ্যা, version ও error। <code>None</code> মানে সুখবর।</p>
+<h3>ধাপ 2.2: Traffic-এর চার ভাগের এক ভাগ</h3>
+<ol><li>Function-এ <strong>Configuration</strong>, <strong>General configuration</strong> খুলে memory <code>512</code> MB করুন।</li><li>নতুন একটি version publish করুন। এর নম্বর <code>2</code>।</li><li><strong>Aliases</strong> tab খুলুন, <code>live</code> বেছে নিয়ে <strong>Edit</strong> চাপুন। Version 1 রাখুন। <strong>Weighted alias</strong> খুলে বাড়তি version হিসেবে <code>2</code> বাছুন, weight <code>25</code> লিখুন, আর save করুন।</li><li>CloudShell-এ চালান:</li></ol>
+<pre><code>cd ~/dva-cicd-lab &amp;&amp; ./traffic.sh 40</code></pre>
+<p>আমরা চালানোর সময় version 1 উত্তর দিয়েছে 30 বার, আর version 2 দিয়েছে 10 বার।</p>
+<h3>ধাপ 2.3: সব version 2-কে</h3>
+<ol><li>Alias আবার edit করুন। মূল version হিসেবে <code>2</code> বাছুন, বাড়তি version সরিয়ে দিন, আর save করুন।</li><li><code>./traffic.sh 10</code> চালান। শুধু version 2 উত্তর দেয়।</li></ol>
+<p>Rollback-ও হতো একই click, শুধু version 1 দিয়ে। কিছু build বা upload হয় না, তাই এক সেকেন্ডেই হয়ে যায়। এ কারণেই Lambda-র সব deployment tool alias দিয়ে কাজ করে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="For a moment, two versions answered"><span>কিছু সময়ের জন্য দুটি version উত্তর দিয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what a rollback would be"><span>Rollback কী হতো, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;সবচেয়ে কম পরিশ্রমে 10% request নতুন version-এ পাঠাতে হবে&quot;, এর মানে <strong>weighted alias</strong>।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: CodeBuild আপনার test চালায়</h2><p><strong>লক্ষ্য:</strong> আপনার code ভালো কি না, একটি পরিষ্কার computer-কে ঠিক করতে দেওয়া।</p>
+<h3>তত্ত্ব: Phase ও artifact</h3>
+<p><strong>CodeBuild</strong> প্রতিটি build-এর জন্য নতুন একটি container চালু করে, আপনার command চালায়, তারপর container ফেলে দেয়। Command-গুলো থাকে <strong><code>buildspec.yml</code></strong> file-এ, আপনার source-এর root-এ:</p>
+<ul><li><code>install</code>-এর <strong><code>runtime-versions</code></strong> ভাষার version ঠিক করে।</li><li>এখানে test হয় <strong><code>pre_build</code></strong>-এ। এটি ব্যর্থ হলে <code>build</code> শুরুই হয় না।</li><li><strong><code>artifacts</code></strong> বলে শেষে কী থাকবে: <code>dist</code>-এর ভেতরের file-গুলো, folder-টি ছাড়া।</li></ul>
+<div class="scroll"><table><thead><tr><th>এই phase ব্যর্থ হলে</th><th>এরপর কী হয়</th></tr></thead><tbody><tr><td><code>install</code> বা <code>pre_build</code></td><td>Build শেষ হয়ে যায়</td></tr><tr><td><code>build</code></td><td><strong><code>post_build</code> তবুও চলে</strong></td></tr></tbody></table></div>
+<p>তাই <code>CODEBUILD_BUILD_SUCCEEDING</code> variable না দেখে <code>post_build</code>-এ কিছু publish করবেন না, বা <code>on-failure: ABORT</code> দিন।</p>
+<h3>ধাপ 3.1: Recipe, আর একটি upload</h3>
+<p>এই block CloudShell-এ paste করুন। এটি recipe লেখে, আর source upload করার একটি script লেখে:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; buildspec.yml &lt;&lt;&#x27;EOF&#x27;
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+  pre_build:
+    commands:
+      - ./test.sh
+  build:
+    commands:
+      - ./build.sh
+artifacts:
+  base-directory: dist
+  files:
+    - &quot;**/*&quot;
+EOF
+cat &gt; upload.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+. ./lab.env
+rm -f app.zip
+zip -q app.zip buildspec.yml test.sh build.sh lambda_function.py test_price.py
+aws s3 cp app.zip &quot;s3://$BUCKET/app.zip&quot;
+EOF
+chmod +x upload.sh
+./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; buildspec.yml &lt;&lt;&#x27;EOF&#x27;
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  pre_build:
+    commands:
+      - ./test.sh
+  build:
+    commands:
+      - ./build.sh
+artifacts:
+  base-directory: dist
+  files:
+    - &quot;**/*&quot;
+EOF
+cat &gt; upload.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+. ./lab.env
+rm -f app.zip
+zip -q app.zip buildspec.yml test.sh build.sh index.mjs price.test.mjs
+aws s3 cp app.zip &quot;s3://$BUCKET/app.zip&quot;
+EOF
+chmod +x upload.sh
+./upload.sh</code></pre></div>
+<h3>ধাপ 3.2: Build-এর জন্য একটি role</h3>
+<p>Build শুধু নিজের log লিখতে আর আপনার ল্যাবের bucket ব্যবহার করতে পারবে, আর কিছু নয়।</p>
+<ol><li>IAM-এ <strong>AWS service</strong>, <strong>CodeBuild</strong>-এর জন্য একটি role তৈরি করুন। কোনো policy যোগ করবেন না, নাম দিন <code>dva-lab-build-role</code>।</li><li><code>build</code> নামে এই inline policy যোগ করুন। Account number বদলান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;logs:CreateLogGroup&quot;,
+        &quot;logs:CreateLogStream&quot;,
+        &quot;logs:PutLogEvents&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:logs:ap-southeast-1:111122223333:log-group:/aws/codebuild/dva-lab-price*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetObject&quot;,
+        &quot;s3:GetObjectVersion&quot;,
+        &quot;s3:PutObject&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*/*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetBucketAcl&quot;,
+        &quot;s3:GetBucketLocation&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*&quot;
+    }
+  ]
+}</code></pre>
+<h3>ধাপ 3.3: Project</h3>
+<ol><li><strong>CodeBuild</strong> খুলে <strong>Create build project</strong> চাপুন। নাম দিন <code>dva-lab-price</code>।</li><li><strong>Source:</strong> <strong>Amazon S3</strong>, আপনার bucket, আর object key <code>app.zip</code> বেছে নিন।</li><li><strong>Environment:</strong> compute হিসেবে <strong>EC2</strong> বেছে নিন। প্রথম option, Lambda MicroVM, নতুন, কিন্তু পরীক্ষায় এটি নিয়েই প্রশ্ন আসে। <strong>On-demand</strong>, <strong>Managed image</strong>, <strong>Container</strong> ও <strong>Amazon Linux</strong> রাখুন।</li><li>Image হিসেবে <code>aws/codebuild/amazonlinux-aarch64-standard:4.0</code> বেছে নিন। এতে ARM processor আছে, আপনার function-এর মতোই।</li><li><strong>Service role:</strong> <strong>Existing service role</strong>, তারপর <code>dva-lab-build-role</code> বেছে নিন। CodeBuild-কে এই role বদলাতে দেওয়ার কোনো ঘর থাকলে তার টিক তুলে দিন।</li><li><strong>Buildspec:</strong> <strong>Use a buildspec file</strong> বেছে নিন। নামের ঘর খালি রাখুন।</li><li><strong>Artifacts:</strong> আপাতত <strong>No artifacts</strong> রাখুন, আর project তৈরি করুন।</li></ol>
+<h3>ধাপ 3.4: প্রথম build</h3>
+<ol><li><strong>Start build</strong> চাপুন।</li><li>Status <strong>Succeeded</strong> হওয়া পর্যন্ত অপেক্ষা করুন, তারপর <strong>Phase details</strong> tab খুলুন।</li></ol>
+<figure><a href="images/ci-cd/phases.webp"><img src="images/ci-cd/phases.webp" alt="প্রতিটি phase-এর নিজের ফল আছে। Build ব্যর্থ হলে আগে এখানে দেখুন।" loading="lazy"></a><figcaption>প্রতিটি phase-এর নিজের ফল আছে। Build ব্যর্থ হলে আগে এখানে দেখুন।</figcaption></figure>
+<ol start="3"><li><strong>Build logs</strong> tab খুলে আপনার test-এর ফল খুঁজুন।</li></ol>
+<p>আপনার জন্য নতুন একটি computer চালু হয়েছিল, আর সেটি এর মধ্যেই চলে গেছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="All phases say Succeeded"><span>সব phase-এ <strong>Succeeded</strong> লেখা</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> file-এর নাম <strong><code>buildspec.yml</code></strong>, আর এটি source-এর root-এ থাকে। Build অন্য কোনো AWS service-এ পৌঁছাতে না পারলে permission দিতে হয় <strong>project</strong>-এর service role-এ।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: অনুমোদন সহ একটি pipeline</h2><p><strong>লক্ষ্য:</strong> একটি upload, আর বাকি সব ক্রম মেনে নিজেই ঘটে।</p>
+<h3>তত্ত্ব: Stage ও artifact</h3>
+<p><strong>CodePipeline</strong> ধাপগুলোকে জোড়া দেয়। একটি pipeline-এ থাকে <strong>stage</strong>, আর একটি stage-এ থাকে <strong>action</strong>। Action-গুলো একে অন্যকে file দেয় <strong>artifact</strong> হিসেবে, একটি bucket-এর মাধ্যমে:</p>
+<div class="flow"><div class="flow-row"><div><strong>Source:</strong> <code>app.zip</code> নেয়, আর source এগিয়ে দেয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Build:</strong> test করে, আর একটি package এগিয়ে দেয়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Approve:</strong> একজন মানুষের জন্য অপেক্ষা করে, সর্বোচ্চ 7 দিন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Deploy:</strong> ঠিক <strong>এই package</strong>-টিই ব্যবহার করে</div></div></div>
+<p>কিছুই দুবার build হয় না। তাই যা test হয়েছে, ঠিক তা-ই deploy হয়।</p>
+<p>Deployment-টি একটি <strong>canary</strong>: 5 মিনিট ধরে 20% request, তারপর বাকিটা। এর মধ্যে alarm বাজলে সবকিছু আগের জায়গায় ফিরে যায়।</p>
+<h3>ধাপ 4.1: সুরক্ষা-জাল</h3>
+<ol><li><strong>CloudWatch</strong>-এ <strong>All alarms</strong> খুলুন, <strong>Create alarm</strong>, তারপর <strong>Select metric</strong> চাপুন।</li><li><strong>Lambda</strong>, তারপর <strong>By Resource</strong> বেছে নিন। যে line-এ resource <code>dva-lab-price:live</code> আর metric <strong>Errors</strong>, সেটি খুঁজে বেছে নিন।</li><li>Statistic <strong>Sum</strong> আর period <strong>1 minute</strong> করুন। শর্ত: <code>1</code>-এর চেয়ে <strong>Greater/Equal</strong>।</li><li><strong>Additional configuration</strong>-এ <strong>Treat missing data as good</strong> বেছে নিন।</li><li>Notification সরিয়ে দিন, alarm-এর নাম দিন <code>dva-lab-price-errors</code>, আর তৈরি করুন।</li></ol>
+<p>এটি শুধু alias দিয়ে আসা error গোনে, অর্থাৎ শুধু সেগুলো যা গ্রাহকরা দেখেন। এক মিনিটে একটি error-ই যথেষ্ট। ল্যাবের জন্য এটি ঠিক আছে, কিন্তু বড় system-এর জন্য বেশি স্পর্শকাতর।</p>
+<h3>ধাপ 4.2: Pipeline-এর জন্য একটি role</h3>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>Custom trust policy</strong> বেছে নিয়ে এটি paste করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;codepipeline.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}</code></pre>
+<ol start="2"><li>কোনো policy যোগ করবেন না, role-এর নাম দিন <code>dva-lab-pipeline-role</code>।</li><li><code>pipeline</code> নামে এই inline policy যোগ করুন। সব জায়গায় account number বদলান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetObject&quot;,
+        &quot;s3:GetObjectVersion&quot;,
+        &quot;s3:GetObjectTagging&quot;,
+        &quot;s3:GetObjectVersionTagging&quot;,
+        &quot;s3:PutObject&quot;,
+        &quot;s3:PutObjectAcl&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*/*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetBucketVersioning&quot;,
+        &quot;s3:GetBucketAcl&quot;,
+        &quot;s3:GetBucketLocation&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;codebuild:StartBuild&quot;,
+        &quot;codebuild:BatchGetBuilds&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:codebuild:ap-southeast-1:111122223333:project/dva-lab-price*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;lambda:GetAlias&quot;,
+        &quot;lambda:GetFunctionConfiguration&quot;,
+        &quot;lambda:GetProvisionedConcurrencyConfig&quot;,
+        &quot;lambda:PublishVersion&quot;,
+        &quot;lambda:UpdateAlias&quot;,
+        &quot;lambda:UpdateFunctionCode&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-price*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudwatch:DescribeAlarms&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudwatch:ap-southeast-1:111122223333:alarm:*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;logs:CreateLogGroup&quot;,
+        &quot;logs:CreateLogStream&quot;,
+        &quot;logs:PutLogEvents&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:logs:ap-southeast-1:111122223333:log-group:/*/codepipeline/dva-lab-price*&quot;
+    }
+  ]
+}</code></pre>
+<h3>ধাপ 4.3: Pipeline</h3>
+<ol><li><strong>CodePipeline</strong> খুলে <strong>Create pipeline</strong> চাপুন। <strong>Build custom pipeline</strong> বেছে নিন।</li><li><strong>Settings:</strong> নাম দিন <code>dva-lab-price</code>। Mode <strong>Queued</strong> রাখুন। <strong>Existing service role</strong>, তারপর <code>dva-lab-pipeline-role</code> বেছে নিন।</li><li><strong>Advanced settings</strong> খুলুন। <strong>Custom location</strong> বেছে নিয়ে আপনার ল্যাবের bucket দিন। নইলে CodePipeline আরও একটি bucket তৈরি করে।</li><li><strong>Source:</strong> <strong>Amazon S3</strong>, আপনার bucket, আর key <code>app.zip</code> বেছে নিন। <strong>Create EventBridge rule</strong>-এর টিক তুলে দিন, কারণ প্রতিটি run আপনি নিজে শুরু করবেন। আসল system-এ এটি চালু রাখুন: তখন প্রতিটি upload-এ pipeline নিজেই শুরু হয়।</li><li>প্রতিটি পাতায় <strong>automatic retry</strong> ও <strong>automatic rollback</strong>-এর টিক তুলে দিন। ব্যর্থতাগুলো আপনি নিজে দেখতে চান।</li><li><strong>Build:</strong> <strong>Other build providers</strong>, <strong>AWS CodeBuild</strong>, আর <code>dva-lab-price</code> project বেছে নিন। Test stage বাদ দিন।</li><li><strong>Deploy:</strong> <strong>AWS Lambda</strong> বেছে নিন। Input artifact হিসেবে <strong>BuildArtifact</strong> দিন, আর <strong>SourceArtifact</strong> সরিয়ে দিন। <code>dva-lab-price</code> function ও <code>live</code> alias বেছে নিন।</li><li>Strategy হিসেবে <strong>Canary deployment</strong> বেছে নিন, <code>20</code> percent ও <code>5</code> minutes। <code>dva-lab-price-errors</code> alarm যোগ করুন।</li></ol>
+<figure><a href="images/ci-cd/strategy.webp"><img src="images/ci-cd/strategy.webp" alt="Canary: 5 মিনিট ধরে 20% traffic, আর alarm নজর রাখে।" loading="lazy"></a><figcaption>Canary: 5 মিনিট ধরে 20% traffic, আর alarm নজর রাখে।</figcaption></figure>
+<ol start="9"><li>সবকিছু মিলিয়ে দেখে pipeline তৈরি করুন। এটি সঙ্গে সঙ্গেই শুরু হয়।</li></ol>
+<h3>ধাপ 4.4: প্রথম run দেখুন</h3>
+<ol><li><strong>Deploy</strong> চলার সময় Lambda-য় function খুলে <strong>Aliases</strong> tab দেখুন:</li></ol>
+<figure><a href="images/ci-cd/canary.webp"><img src="images/ci-cd/canary.webp" alt="Canary চলার সময় alias traffic ভাগ করে। এই weight আপনি নয়, pipeline বসিয়েছে।" loading="lazy"></a><figcaption>Canary চলার সময় alias traffic ভাগ করে। এই weight আপনি নয়, pipeline বসিয়েছে।</figcaption></figure>
+<ol start="2"><li>5 মিনিট পর run সফল হয়, আর সব request নতুন version-এ যায়।</li></ol>
+<p>ছবিটি পরের একটি run-এর, তাই আপনার version-এর নম্বর এর চেয়ে ছোট।</p>
+<h3>ধাপ 4.5: অনুমোদন যোগ করুন</h3>
+<ol><li>Pipeline-এ <strong>Edit</strong> চাপুন। <strong>Build</strong> ও <strong>Deploy</strong>-এর মাঝখানে <strong>Add stage</strong> চেপে নাম দিন <code>Approve</code>।</li><li>এই stage-এ <strong>Add action group</strong> চাপুন। Action-এর নাম দিন <code>Approve</code>, আর provider হিসেবে <strong>Manual approval</strong> বেছে নিন। দুবার <strong>Done</strong>, তারপর <strong>Save</strong> চাপুন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The pipeline has four stages, and Approve comes before Deploy"><span>Pipeline-এ চারটি stage আছে, আর <code>Deploy</code>-এর আগে <code>Approve</code></span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;release-এর আগে একজন manager-এর সম্মতি লাগবে&quot;, এর মানে <strong>manual approval action</strong>। এটি SNS দিয়ে message পাঠাতে পারে। যিনি অনুমোদন দেন, তাঁর <code>codepipeline:PutApprovalResult</code> লাগে।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: দুটি release</h2><p><strong>লক্ষ্য:</strong> pipeline-কে মানা করতে দেখা, তারপর পৌঁছে দিতে দেখা।</p>
+<h3>তত্ত্ব: Pipeline আপনাকে কী থেকে বাঁচায়</h3>
+<p>Test কাজে লাগে শুধু তখনই, যখন কেউ তাকে পাশ কাটাতে পারে না। এই pipeline-এ গ্রাহকের কাছে যাওয়ার একমাত্র পথ build-এর ভেতর দিয়ে। Test ব্যর্থ হলে run সেখানেই থামে। কারও কাছে অনুমোদন চাওয়া হয় না, আর গ্রাহকরা পুরোনো version-ই পান।</p>
+<h3>ধাপ 5.1: একটি test মানা করে</h3>
+<p>ছাড় বেড়ে 20% হচ্ছে। আপনি code বদলালেন, আর test-এর কথা ভুলে গেলেন:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/PERCENT = 10/PERCENT = 20/&#x27; lambda_function.py
+./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/PERCENT = 10/PERCENT = 20/&#x27; index.mjs
+./upload.sh</code></pre></div>
+<ol><li>Pipeline-এ <strong>Release change</strong> চাপুন, আর নিশ্চিত করুন।</li><li><strong>Build</strong> ব্যর্থ হয়। Build-এর link খুলে <strong>Phase details</strong> দেখুন: এটি <code>PRE_BUILD</code>-এ ব্যর্থ হয়েছে।</li><li><code>./traffic.sh 5</code> চালান। গ্রাহকরা এখনো পুরোনো version পাচ্ছেন।</li></ol>
+<h3>ধাপ 5.2: Test ঠিক করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/9000/8000/&#x27; test_price.py
+./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/9000/8000/&#x27; price.test.mjs
+./upload.sh</code></pre></div>
+<ol><li>আবার <strong>Release change</strong> চাপুন। এবার pipeline থামে <strong>Approve</strong>-এ।</li></ol>
+<figure><a href="images/ci-cd/waiting.webp"><img src="images/ci-cd/waiting.webp" alt="Test হয়েছে, package-ও তৈরি। এখন pipeline একজন মানুষের জন্য অপেক্ষা করছে।" loading="lazy"></a><figcaption>Test হয়েছে, package-ও তৈরি। এখন pipeline একজন মানুষের জন্য অপেক্ষা করছে।</figcaption></figure>
+<ol start="2"><li><strong>Approve</strong> action-টি চাপুন। জানালায় <strong>Approve</strong> বেছে নিন, একটি comment লিখুন, আর submit করুন। কোম্পানিতে কেউ আগে একটি test system দেখে নিতেন।</li><li><strong>Deploy</strong> শুরু হলে প্রায় 20 সেকেন্ড অপেক্ষা করে গ্রাহক পাঠান:</li></ol>
+<pre><code>cd ~/dva-cicd-lab &amp;&amp; ./traffic.sh 40</code></pre>
+<p>প্রায় পাঁচ ভাগের এক ভাগ উত্তর আসে নতুন version থেকে।</p>
+<ol start="4"><li>5 মিনিট পর <code>./traffic.sh 10</code> চালান। সবকিছু এখন নতুন version-এর হাতে।</li><li>Pipeline-এর <strong>Executions</strong> tab খুলে এই run-এর ID-র প্রথম কয়েকটি অক্ষর লিখে রাখুন। এটি আপনার শেষ ভালো release, লেভেল 7-এ লাগবে।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="A wrong release stopped before the approval"><span>একটি ভুল release অনুমোদনের আগেই থেমেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You saw the canary with your own eyes"><span>Canary নিজের চোখে দেখেছেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> network error-এর মতো দুর্ঘটনায় কোনো run ব্যর্থ হলে নতুন release লাগে না। <strong>Retry stage</strong> চাপুন।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: যে ভুল কোনো test ধরে না</h2><p><strong>লক্ষ্য:</strong> alarm-কে দিয়ে নিজেকে বাঁচানো।</p>
+<h3>তত্ত্ব: শুধু test কেন যথেষ্ট নয়</h3>
+<p>Test শুধু সেই ভুলই ধরে, যার কথা কেউ আগে ভেবেছে। Canary অন্য ভুলও ধরে, কারণ আসল গ্রাহকরা নতুন version ব্যবহার করেন। তবে করেন মাত্র কয়েকজন, আর অল্প সময়ের জন্য।</p>
+<p>Alarm-এর <strong>traffic</strong> লাগে। Request না এলে error-ও নেই, আর খারাপ version পার পেয়ে যায়। রাতে গ্রাহক কম থাকলে canary চলার সময় নিজের test request পাঠান।</p>
+<h3>ধাপ 6.1: Coupon</h3>
+<p>Marketing একটি coupon চায়: <code>SUMMER</code> দিলে গ্রাহক AU$5 কম দেবেন। নতুন code ও তার test দ্রুত লেখা হলো। সব test-এই coupon পাঠানো হয়, কারণ পরিবর্তনটি তো coupon নিয়েই:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; lambda_function.py &lt;&lt;&#x27;EOF&#x27;
+import os
+
+PERCENT = 20
+
+
+def lambda_handler(event, context):
+    cents = event[&quot;cents&quot;]
+    if cents &gt;= 10000:
+        cents -= cents * PERCENT // 100
+    if event[&quot;coupon&quot;].upper() == &quot;SUMMER&quot;:
+        cents -= 500
+    return {&quot;version&quot;: os.environ.get(&quot;AWS_LAMBDA_FUNCTION_VERSION&quot;), &quot;cents&quot;: cents}
+EOF
+cat &gt; test_price.py &lt;&lt;&#x27;EOF&#x27;
+import unittest
+
+from lambda_function import lambda_handler
+
+
+class PriceTest(unittest.TestCase):
+    def test_coupon(self):
+        order = {&quot;cents&quot;: 9999, &quot;coupon&quot;: &quot;summer&quot;}
+        self.assertEqual(lambda_handler(order, None)[&quot;cents&quot;], 9499)
+
+    def test_other_coupon(self):
+        order = {&quot;cents&quot;: 10000, &quot;coupon&quot;: &quot;WINTER&quot;}
+        self.assertEqual(lambda_handler(order, None)[&quot;cents&quot;], 8000)
+EOF
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; index.mjs &lt;&lt;&#x27;EOF&#x27;
+const PERCENT = 20;
+
+export const handler = async ({ cents, coupon }) =&gt; {
+  const off = cents &gt;= 10000 ? Math.floor((cents * PERCENT) / 100) : 0;
+  const extra = coupon.toUpperCase() === &quot;SUMMER&quot; ? 500 : 0;
+  return { version: process.env.AWS_LAMBDA_FUNCTION_VERSION, cents: cents - off - extra };
+};
+EOF
+cat &gt; price.test.mjs &lt;&lt;&#x27;EOF&#x27;
+import assert from &quot;node:assert/strict&quot;;
+import { test } from &quot;node:test&quot;;
+import { handler } from &quot;./index.mjs&quot;;
+
+test(&quot;a coupon&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 9999, coupon: &quot;summer&quot; })).cents, 9499);
+});
+
+test(&quot;another coupon&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 10000, coupon: &quot;WINTER&quot; })).cents, 8000);
+});
+EOF
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<p>ভুলটি দেখতে পাচ্ছেন? Test-গুলো পাচ্ছে না।</p>
+<h3>ধাপ 6.2: Release করুন</h3>
+<ol><li><strong>Release change</strong> চাপুন, <strong>Approve</strong> পর্যন্ত অপেক্ষা করুন, আর অনুমোদন দিন।</li><li><strong>Deploy</strong> শুরু হলে প্রায় 20 সেকেন্ড অপেক্ষা করে অনেক গ্রাহক পাঠান:</li></ol>
+<pre><code>cd ~/dva-cicd-lab &amp;&amp; ./traffic.sh 60</code></pre>
+<p>বেশির ভাগ গ্রাহকের coupon নেই, আর তাঁদের জন্য নতুন version crash করে। তার নম্বরের পাশে <code>Unhandled</code> দেখা যায়।</p>
+<ol start="3"><li>Pipeline-এ চোখ রাখুন। এক-দুই মিনিট পর <strong>Deploy</strong> ব্যর্থ হয়।</li></ol>
+<figure><a href="images/ci-cd/rolled-back.webp"><img src="images/ci-cd/rolled-back.webp" alt="Alarm deployment থামিয়ে দিয়েছে। সব request-এর উত্তর আবার পুরোনো version দেয়।" loading="lazy"></a><figcaption>Alarm deployment থামিয়ে দিয়েছে। সব request-এর উত্তর আবার পুরোনো version দেয়।</figcaption></figure>
+<ol start="4"><li><code>./traffic.sh 20</code> চালান। আর কোনো error নেই, শুধু পুরোনো version উত্তর দেয়। Alias-ও দেখুন: তাতে কোনো weight নেই।</li></ol>
+<p>প্রায় পাঁচ ভাগের এক ভাগ গ্রাহক এক-দুই মিনিট সমস্যায় পড়েছেন। All-at-once release হলে কেউ খেয়াল না করা পর্যন্ত <strong>সবাই</strong> পড়তেন।</p>
+<h3>ধাপ 6.3: ঠিক করুন</h3>
+<p>আগে বাদ পড়া test, তারপর code:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt;&gt; test_price.py &lt;&lt;&#x27;EOF&#x27;
+
+    def test_no_coupon(self):
+        self.assertEqual(lambda_handler({&quot;cents&quot;: 9999}, None)[&quot;cents&quot;], 9999)
+EOF
+./test.sh
+sed -i &#x27;s/event\[&quot;coupon&quot;\]/event.get(&quot;coupon&quot;, &quot;&quot;)/&#x27; lambda_function.py
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt;&gt; price.test.mjs &lt;&lt;&#x27;EOF&#x27;
+
+test(&quot;no coupon&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 9999 })).cents, 9999);
+});
+EOF
+./test.sh
+sed -i &#x27;s/cents, coupon }/cents, coupon = &quot;&quot; }/&#x27; index.mjs
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<p>প্রথমবার ব্যর্থ হয়: এখন একটি test ভুলটি চেনে। দ্বিতীয়বার পাস করে।</p>
+<ol><li>CloudWatch-এ alarm আবার <strong>OK</strong> হওয়া পর্যন্ত অপেক্ষা করুন। Alarm আগে থেকেই বাজতে থাকলে deployment সঙ্গে সঙ্গে ব্যর্থ হয়।</li><li>Release করুন, অনুমোদন দিন, আর canary চলার সময় 40 জন গ্রাহক পাঠান। এবার নতুন version টিকে যায়।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The alarm brought the old version back, without you"><span>আপনাকে ছাড়াই alarm পুরোনো version ফিরিয়ে এনেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The mistake now has a test"><span>ভুলটির জন্য এখন একটি test আছে</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;error বাড়লে নিজে থেকেই rollback চাই&quot;, এর মানে <strong>CloudWatch alarm</strong> সহ একটি deployment।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: ফেরার পথ</h2><p><strong>লক্ষ্য:</strong> সুস্থ কিন্তু অনাকাঙ্ক্ষিত একটি release ফিরিয়ে নেওয়া।</p>
+<h3>তত্ত্ব: ফেরার পথ ও strategy বেছে নিন</h3>
+<div class="scroll"><table><thead><tr><th>পরিস্থিতি</th><th>ফেরার পথ</th></tr></thead><tbody><tr><td>Canary চলার সময় error</td><td>Alarm নিজেই করে</td></tr><tr><td>সুস্থ, কিন্তু অনাকাঙ্ক্ষিত</td><td>Stage roll back করুন, বা alias-কে পুরোনো version-এ ঘোরান</td></tr><tr><td>Canary-র পরে নষ্ট হয়েছে</td><td>একই। নিজে থেকে চাইলে: একটি <strong>On Success</strong> condition, যা আরও কিছুক্ষণ একটি alarm দেখে</td></tr><tr><td><code>Deploy</code> stage নিজেই ব্যর্থ হয়</td><td>নিজে থেকে: <strong>Configure automatic rollback on stage failure</strong> ঘরটি</td></tr><tr><td>Network error-এর মতো দুর্ঘটনায় একটি ধাপ ব্যর্থ</td><td><strong>Retry stage</strong>, নতুন release ছাড়াই</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Strategy</th><th>কী ঘটে</th><th>কোথায়</th></tr></thead><tbody><tr><td><strong>All at once</strong></td><td>সবকিছু এক মুহূর্তে বদলায়</td><td>Test system</td></tr><tr><td><strong>Canary</strong></td><td>ছোট একটি অংশ, অপেক্ষা, তারপর বাকিটা</td><td>Lambda, ECS</td></tr><tr><td><strong>Linear</strong></td><td>সমান ধাপ, যেমন প্রতি মিনিটে 10%</td><td>Lambda, ECS</td></tr><tr><td><strong>Rolling</strong></td><td>একবারে কয়েকটি server, জায়গায় রেখেই</td><td>EC2, ECS</td></tr><tr><td><strong>Blue/green</strong></td><td>পুরোনোটির পাশে নতুন version দাঁড়ায়, তারপর traffic ঘোরে</td><td>EC2, ECS। CodeDeploy তার Lambda deployment-কেও blue/green বলে</td></tr></tbody></table></div>
+<h3>ধাপ 7.1: Roll back করুন</h3>
+<p>কোনো error নেই, কিন্তু coupon-এর ঘোষণা ছিল আগামী সপ্তাহে। কোনো alarm তা জানতে পারে না।</p>
+<ol><li>Pipeline-এ <strong>Deploy</strong> stage-এর ওপরে ডান দিকের তিরচিহ্ন চাপুন, যা rollback শুরু করে।</li><li>ধাপ 5.2-এর run বেছে নিয়ে rollback শুরু করুন।</li></ol>
+<figure><a href="images/ci-cd/rollback.webp"><img src="images/ci-cd/rollback.webp" alt="আপনি আগের একটি run বেছে নেন, আর stage তার package আবার deploy করে।" loading="lazy"></a><figcaption>আপনি আগের একটি run বেছে নেন, আর stage তার package আবার deploy করে।</figcaption></figure>
+<ol start="3"><li>Canary শেষ হলে <code>./traffic.sh 10</code> চালান।</li></ol>
+<p>Pipeline <strong>পুরোনো package</strong> আবার deploy করেছে, নতুন build বা অনুমোদন ছাড়াই। Lambda-র version নম্বর শুধু বাড়ে, তাই পুরোনো code-এর নম্বর এখন নতুন।</p>
+<h3>ধাপ 7.2: CodeDeploy কোথায় মানায়</h3>
+<p><strong>CodeDeploy</strong> Lambda ও ECS-এ একইভাবে traffic সরায়। EC2-তে এটি server update করে: একটি একটি করে, অর্ধেক করে, বা সব একসঙ্গে। <code>DeploymentPreference</code> লিখলে SAM CodeDeploy ব্যবহার করে। Pipeline-এর setting-এর বদলে এর একটি file আছে। শুধু পড়ুন, চালাতে হবে না:</p>
+<pre><code>version: 0.0
+Resources:
+  - price:
+      Type: AWS::Lambda::Function
+      Properties:
+        Name: dva-lab-price
+        Alias: live
+        CurrentVersion: &quot;4&quot;
+        TargetVersion: &quot;5&quot;
+Hooks:
+  - BeforeAllowTraffic: check-before
+  - AfterAllowTraffic: check-after</code></pre>
+<ul><li>এটি AppSpec file। EC2-তে এর নাম অবশ্যই <strong><code>appspec.yml</code></strong>। একে <code>buildspec.yml</code>-এর সঙ্গে গুলিয়ে ফেলবেন না।</li><li><strong>Hook</strong> হলো এমন function, যা নতুন version test করে। <code>BeforeAllowTraffic</code> চলে গ্রাহক দেখার <strong>আগে</strong>, আর <code>AfterAllowTraffic</code> চলে traffic ঘোরার পরে। প্রথমটি থাকলে একজন গ্রাহককেও না ভুগিয়ে coupon-এর ভুল ধরা পড়ত।</li><li>Strategy-র নাম হয় <code>CodeDeployDefault.LambdaCanary10Percent5Minutes</code>-এর মতো।</li><li>EC2-তে hook হলো script, যেমন <code>ApplicationStop</code>, <code>BeforeInstall</code>, <code>ApplicationStart</code> ও <code>ValidateService</code>। <code>ApplicationStop</code> আসে <strong>আগের</strong> release থেকে।</li></ul>
+<ul><li class="task"><label><input type="checkbox" data-key="The old price is back, with a new version number"><span>পুরোনো দাম ফিরে এসেছে, নতুন version নম্বর নিয়ে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say which file belongs to which service"><span>কোন file কোন service-এর, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>buildspec.yml</code> CodeBuild-এর, <code>appspec.yml</code> CodeDeploy-এর।</blockquote></section><section id="s9" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>YAML_FILE_ERROR</code></td><td><code>buildspec.yml</code> source-এর root-এ নেই</td><td><code>unzip -l app.zip</code> দিয়ে <code>app.zip</code>-এর ভেতর দেখুন</td></tr><tr><td><code>no matching artifact paths found</code></td><td><code>base-directory</code> বা <code>files</code> মেলে না</td><td>নিজে <code>./build.sh</code> চালিয়ে <code>dist</code>-এর ভেতর দেখুন</td></tr><tr><td><code>./test.sh</code>-এর জন্য <code>Permission denied</code></td><td>File-টি executable নয়</td><td><code>chmod +x test.sh build.sh</code>, তারপর আবার upload করুন</td></tr><tr><td>Build-এ <code>AccessDenied</code></td><td><strong>Build</strong>-এর role-এ একটি permission নেই</td><td>Pipeline-এ নয়, <code>dva-lab-build-role</code>-এ যোগ করুন</td></tr><tr><td><code>Deploy</code>-এ <code>AccessDenied</code></td><td><strong>Pipeline</strong>-এর role-এ permission নেই, বা account number ভুল</td><td><code>dva-lab-pipeline-role</code>-এর policy দেখুন</td></tr><tr><td>Canary চলার সময় শুধু একটি version উত্তর দেয়</td><td>Canary এখনো শুরু হয়নি, বা শেষ হয়ে গেছে</td><td><strong>Aliases</strong> tab-এ weight দেখুন</td></tr><tr><td>নতুন version উত্তর দেয় <code>Runtime.ImportModuleError</code></td><td><code>Deploy</code> package-এর বদলে source ব্যবহার করছে</td><td>Action edit করে <strong>BuildArtifact</strong> বেছে নিন</td></tr><tr><td>খারাপ version canary পার হয়ে গেছে</td><td>Traffic নেই, বা alarm ভুল metric দেখছে</td><td>Request পাঠান, আর alarm <code>dva-lab-price:live</code> দেখছে কি না মিলিয়ে নিন</td></tr><tr><td>Deployment সঙ্গে সঙ্গে ব্যর্থ হয়</td><td>Alarm আগে থেকেই <code>ALARM</code> অবস্থায়</td><td><code>OK</code> হওয়া পর্যন্ত অপেক্ষা করুন</td></tr><tr><td>দুটি upload, কিন্তু release হলো একটি</td><td><strong>Superseded</strong> mode অপেক্ষমাণ run-কে টপকে যায়</td><td>সব run পৌঁছানো দরকার হলে <strong>Queued</strong> ব্যবহার করুন</td></tr></tbody></table></div></section><section id="s10" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবের তৈরি জিনিস মুছুন। নিশ্চিত করার আগে প্রতিটি পাতায় নাম পড়ে নিন। কোনো লেভেল বাদ দিয়ে থাকলে এখানে তার জিনিসগুলোও বাদ দিন।</p>
+<ol><li><strong>Pipeline:</strong> CodePipeline-এ <code>dva-lab-price</code> মুছুন।</li><li><strong>Build project:</strong> CodeBuild-এ <code>dva-lab-price</code> মুছুন।</li><li><strong>Alarm:</strong> CloudWatch-এ <code>dva-lab-price-errors</code> মুছুন।</li><li><strong>Function:</strong> Lambda-য় <code>dva-lab-price</code> মুছুন। এর version ও alias সঙ্গেই চলে যায়।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-price</code> ও <code>/aws/codebuild/dva-lab-price</code> log group মুছুন। কোনোটির নাম <code>codepipeline/dva-lab-price</code> দিয়ে শেষ হলে সেটিও মুছুন।</li><li><strong>Bucket:</strong> S3-তে আপনার <code>dva-lab-code-</code> bucket-এর জন্য <strong>Empty</strong>, তারপর <strong>Delete</strong> চাপুন। <strong>Empty</strong> পুরোনো version-গুলোও সরায়।</li><li><strong>Role:</strong> IAM-এ <code>dva-lab-price-role</code>, <code>dva-lab-build-role</code> ও <code>dva-lab-pipeline-role</code> মুছুন।</li><li><strong>EventBridge rule:</strong> ধাপ 4.3-এ rule চালু রেখে থাকলে EventBridge-এ সেটি মুছুন। এর নাম <code>codepipeline-</code> দিয়ে শুরু। IAM-এ তার role-ও মুছুন।</li><li><strong>File:</strong> CloudShell-এ ল্যাবের folder মুছুন:</li></ol>
+<pre><code>cd ~ &amp;&amp; rm -rf ~/dva-cicd-lab</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="No pipeline, project, function, alarm, role or bucket of the lab is left"><span>ল্যাবের কোনো pipeline, project, function, alarm, role বা bucket আর নেই</span></label></li></ul></section><section id="s11" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda alias কী?</span><span class="back">একটি নাম, যা একটি version-এর দিকে তাকিয়ে থাকে। Release বা rollback শুধু বদলায় এটি কোন দিকে তাকাবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি alias কয়টি version-এর মধ্যে traffic ভাগ করতে পারে?</span><span class="back">দুটি, আর দুটিই publish করা হতে হবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CodeBuild-এর phase-গুলো কোন ক্রমে চলে?</span><span class="back"><code>install</code>, <code>pre_build</code>, <code>build</code>, <code>post_build</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>build</code> ব্যর্থ হলে <code>post_build</code> কি চলে?</span><span class="back">হ্যাঁ। <code>CODEBUILD_BUILD_SUCCEEDING</code> দেখুন, বা <code>on-failure: ABORT</code> দিন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Buildspec-এর <code>artifacts</code> কী বলে?</span><span class="back">Build কোন কোন file হস্তান্তর করবে</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Pipeline তার artifact কোথায় রাখে?</span><span class="back">একটি S3 bucket-এ, যার নাম artifact store</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Pipeline কীভাবে একজন মানুষের জন্য অপেক্ষা করে?</span><span class="back">Manual approval action দিয়ে, default-এ সর্বোচ্চ 7 দিন</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Canary deployment কী?</span><span class="back">আগে traffic-এর ছোট একটি অংশ, তারপর অপেক্ষা, তারপর বাকিটা একবারে</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Linear deployment কী?</span><span class="back">Traffic সমান বিরতিতে সমান ধাপে সরে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">নতুন version খারাপ, deployment তা কীভাবে টের পায়?</span><span class="back">একটি CloudWatch alarm বাজে, আর traffic ফিরে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>buildspec.yml</code> না <code>appspec.yml</code>?</span><span class="back">প্রথমটি CodeBuild-এর, দ্বিতীয়টি CodeDeploy-এর।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>BeforeAllowTraffic</code> hook কীসের জন্য?</span><span class="back">গ্রাহকদের কাছে পৌঁছানোর আগেই নতুন version পরীক্ষা করতে</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি ধাপ দুর্ঘটনায় ব্যর্থ হয়েছে। এখন?</span><span class="back"><code>retry-stage-execution</code>, নতুন release ছাড়াই</span></button></div></section><section id="s12" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি buildspec <code>build</code>-এ test চালায়, আর <code>post_build</code>-এ image-টি Amazon ECR-এ push করে। একদিন test ব্যর্থ হলো, তবু image push হয়ে গেল।</p>
+<p>কারণ কী?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Test ভুল Region-এ চলেছে</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. ব্যর্থ <code>build</code>-এর পরেও <code>post_build</code> চলে</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Service role-এর permission বেশি</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Artifact store ভরে গিয়েছিল</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>build</code> ব্যর্থ হলেও CodeBuild <code>post_build</code>-এ যায়। <code>CODEBUILD_BUILD_SUCCEEDING</code> দেখা, <code>on-failure: ABORT</code> দেওয়া, বা test <code>pre_build</code>-এ চালানো তা ঠেকায়। কোন phase চলবে, তা Region, permission বা artifact store ঠিক করে না।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 2</h3><p>একটি team চায়, Lambda function-এর নতুন version 5 মিনিট ধরে 10% traffic পাক, তারপর সবটা। Error বাড়লে কারও কিছু না করেই পুরোনো version ফিরে আসতে হবে।</p>
+<p>Team-টির কী ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. All-at-once deployment ও একটি dashboard</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. অন্য Region-এ দ্বিতীয় একটি function</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. একটি CloudWatch alarm সহ canary deployment</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. প্রতি মিনিটে 10% করে linear deployment</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Canary আগে ছোট একটি অংশ সরায়, অপেক্ষার পর বাকিটা, আর alarm rollback চালু করে। Linear deployment অনেকগুলো সমান ধাপে traffic সরায়। All at once সবাইকে একসঙ্গে প্রভাবিত করে, আর dashboard দেখার জন্য মানুষ লাগে। অন্য Region traffic ভাগ করে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 3</h3><p>Client-রা <code>live</code> alias দিয়ে একটি Lambda function call করে। একটি release-এর পর দেখা গেল version 8 ভুল। Version 7 ঠিক ছিল।</p>
+<p>ফেরার সবচেয়ে দ্রুত (FASTEST) পথ কোনটি?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. <code>live</code> alias-কে version 7-এর দিকে ফেরানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. পুরোনো code <code>$LATEST</code>-এ upload করা</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Version 8 মুছে ফেলা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. প্রতিটি client-কে version 7-এর ARN দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Alias-এর পরিবর্তন কয়েক মুহূর্তেই কাজ করে, আর কিছু build করতে হয় না। <code>$LATEST</code>-এ upload করলে alias কোন দিকে তাকায় তা বদলায় না। কোনো alias ব্যবহার করলে সেই version মোছা যায় না। সব client বদলানো ধীর, আর alias ঠিক এটিই এড়ায়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 4</h3><p>একটি pipeline-এর <code>Build</code> stage ব্যর্থ হলো। Build log-এ Parameter Store থেকে একটি parameter পড়ার জন্য <code>AccessDenied</code> লেখা। Developer নিজে parameter-টি পড়তে পারেন।</p>
+<p>কোন identity-র permission দরকার?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Developer-এর IAM user</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Pipeline-এর service role</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Lambda function-এর execution role</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. CodeBuild project-এর service role</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Build-এর ভেতরের command চলে project-এর service role দিয়ে। Pipeline-এর role শুধু build শুরু করে। Execution role চলমান function-এর, আর build-এ developer-এর কোনো ভূমিকাই নেই।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 5</h3><p>Function-এর error-এর ওপর alarm সহ একটি canary deployment রাত 3টায় চলল আর সফল হলো। সকাল 9টায় নতুন version-এর সব request ব্যর্থ হচ্ছে।</p>
+<p>Alarm কাজে না আসার সবচেয়ে সম্ভাব্য (MOST likely) কারণ কী?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Alarm রাতে কাজ করে না</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Canary চলার সময় প্রায় কোনো request ছিল না, তাই গোনার মতো error-ও ছিল না</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Canary সব সময় শুধু পুরোনো version-এ traffic পাঠায়</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Function-এর memory বেশি ছিল</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Request না থাকলে metric খালি থাকে, আর alarm চুপ থাকে। Canary চলার সময় test request, বা একটি <code>BeforeAllowTraffic</code> hook, ভুলটি ধরতে পারত। Canary নতুন version-এও traffic-এর একটি অংশ পাঠায়। Alarm-এর জন্য memory বা দিনের সময়ের কোনো গুরুত্ব নেই।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s13" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html">Lambda aliases with two versions</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html">buildspec reference</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html">How CodeBuild moves from phase to phase</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-LambdaDeploy.html">Lambda deploy action</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals-approve-or-reject.html">Approvals</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-rollback.html">Rolling back a stage</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html">Deployment configurations in CodeDeploy</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html">AppSpec hooks</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p><code>build</code> ব্যর্থ হলেও CodeBuild <code>post_build</code>-এ যায়। <code>CODEBUILD_BUILD_SUCCEEDING</code> দেখা, <code>on-failure: ABORT</code> দেওয়া, বা test <code>pre_build</code>-এ চালানো তা ঠেকায়। কোন phase চলবে, তা Region, permission বা artifact store ঠিক করে না।</p></div><div class="key"><h3>প্রশ্ন 2: C</h3><p>Canary আগে ছোট একটি অংশ সরায়, অপেক্ষার পর বাকিটা, আর alarm rollback চালু করে। Linear deployment অনেকগুলো সমান ধাপে traffic সরায়। All at once সবাইকে একসঙ্গে প্রভাবিত করে, আর dashboard দেখার জন্য মানুষ লাগে। অন্য Region traffic ভাগ করে না।</p></div><div class="key"><h3>প্রশ্ন 3: A</h3><p>Alias-এর পরিবর্তন কয়েক মুহূর্তেই কাজ করে, আর কিছু build করতে হয় না। <code>$LATEST</code>-এ upload করলে alias কোন দিকে তাকায় তা বদলায় না। কোনো alias ব্যবহার করলে সেই version মোছা যায় না। সব client বদলানো ধীর, আর alias ঠিক এটিই এড়ায়।</p></div><div class="key"><h3>প্রশ্ন 4: D</h3><p>Build-এর ভেতরের command চলে project-এর service role দিয়ে। Pipeline-এর role শুধু build শুরু করে। Execution role চলমান function-এর, আর build-এ developer-এর কোনো ভূমিকাই নেই।</p></div><div class="key"><h3>প্রশ্ন 5: B</h3><p>Request না থাকলে metric খালি থাকে, আর alarm চুপ থাকে। Canary চলার সময় test request, বা একটি <code>BeforeAllowTraffic</code> hook, ভুলটি ধরতে পারত। Canary নতুন version-এও traffic-এর একটি অংশ পাঠায়। Alarm-এর জন্য memory বা দিনের সময়ের কোনো গুরুত্ব নেই।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

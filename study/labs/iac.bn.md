@@ -486,7 +486,7 @@ perl -pi -e 's/AttributeName: id/AttributeName: page/' stack.yaml
 ./preview.sh
 ```
 
-`Visits`-এর line-এ লেখা `True`। **Replacement** মানে একটি নতুন, খালি table, আর আপনার function সেটিই ব্যবহার করবে। এতদিনের দর্শনের হিসাব পড়ে থাকবে পুরোনোটিতে। Key জায়গায় রেখে বদলানো যায় না।
+`Visits`-এর line-এ লেখা `Conditional`: table replace **হতে পারে**, CloudFormation আগে থেকে নিশ্চিত বলতে পারে না। একে `True` ধরে নিন। আমরা একটি কপিতে এই পরিবর্তন execute করলে table সত্যিই replace হয়েছে। **Replacement** মানে একটি নতুন, খালি table, আর আপনার function সেটিই ব্যবহার করবে। এতদিনের দর্শনের হিসাব পড়ে থাকবে পুরোনোটিতে। Key জায়গায় রেখে বদলানো যায় না।
 
 আপনি সময়মতো দেখে ফেলেছেন, তাই পরিবর্তনটি ফিরিয়ে নিন:
 
@@ -500,7 +500,7 @@ perl -pi -e 's/AttributeName: page/AttributeName: id/' stack.yaml
 - **`UpdateReplacePolicy: Retain`** replace হওয়ার সময় পুরোনো table রেখে দেয়।
 - **`DeletionPolicy: RetainExceptOnCreate`** stack মুছলেও table রেখে দেয়, কিন্তু একেবারে প্রথমবার তৈরি করতে গিয়ে ব্যর্থ হলে রাখে না। সাধারণ `Retain` তখনও একটি খালি table ফেলে রাখত।
 
-- [ ] Change set-এ `True` খুঁজে পেয়েছেন, আর সেটি execute করেননি
+- [ ] Change set-এ সম্ভাব্য replacement খুঁজে পেয়েছেন, আর সেটি execute করেননি
 
 > **পরীক্ষার জন্য:** "কিছু ঘটার আগেই দেখা দরকার, update কোনো resource replace করবে কি না", এর মানে **change set**।
 
@@ -727,6 +727,10 @@ aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
 
 - `--resolve-s3` দিলে SAM নিজের একটি bucket তৈরি করে ব্যবহার করে, তাই `package` লাগে না।
 - Dependency সহ আসল code-এর ক্ষেত্রে আগে `sam build` চালাতে হয়। এখানে সেই কাজ করে `build.sh`।
+
+- **`sam sync --watch`** code-এর প্রতিটি পরিবর্তন কয়েক সেকেন্ডে একটি development stack-এ পাঠায়। Code-এর ক্ষেত্রে এটি CloudFormation-কে পাশ কাটায়, তাই stack-এ drift হয়। Production-এ কখনো ব্যবহার করবেন না।
+- Template খুব বড় হয়ে গেলে **nested stack**-এ ভাগ করা যায়: একটি মূল stack-এর ভেতরে অন্যগুলো থাকে `AWS::CloudFormation::Stack` হিসেবে। এগুলো একসঙ্গে তৈরি হয় ও মোছে। যে অংশের নিজস্ব জীবন আছে, তার জন্য লেভেল 6-এর মতো export ব্যবহার করুন।
+- **`cfn-lint`** আপনার computer-এই template যাচাই করে। `sam validate --lint`-ও এটি ব্যবহার করে।
 
 - [ ] যে resource আপনি লেখেননি, তার নাম বলতে পারেন
 

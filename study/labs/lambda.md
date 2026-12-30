@@ -1796,6 +1796,15 @@ done
 - `ApplicationLogLevel=INFO` hides debug messages without a code change.
 - `Mode=Active` sends traces to AWS X-Ray, which is why the role needed another policy.
 
+A **trace** follows one request through all services. In your code, you can add two kinds of notes to it:
+
+| | Annotation | Metadata |
+| --- | --- | --- |
+| Can you search for it? | Yes, for example `annotation.orderId = "M1"` | No |
+| For | Order numbers, customer types | Large details that you only want to read |
+
+X-Ray doesn't keep every request. By default, it records the first request of each second and 5% of the rest. This is **sampling**, and it keeps the cost low. So don't be surprised when a request has no trace.
+
 ### Step 11.3: Search the logs
 
 Each language places the fields a little differently, so the **Logs Insights** query differs too.
@@ -1865,6 +1874,25 @@ aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
 ```
 
 It should say `ALARM`, then return to `OK` a few minutes later. `notBreaching` means that quiet periods count as healthy. A real alarm would also notify someone through an SNS topic.
+
+### Step 11.5: One alarm out of two
+
+Whoever is on call at night wants one message, not five. A **composite alarm** watches other alarms:
+
+```bash
+aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
+  --namespace AWS/Lambda --metric-name Throttles \
+  --dimensions Name=FunctionName,Value=dva-lab-orders \
+  --statistic Sum --period 60 --evaluation-periods 1 \
+  --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching
+aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
+  --alarm-rule 'ALARM("dva-lab-errors") OR ALARM("dva-lab-throttles")'
+aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
+  --alarm-names dva-lab-unhealthy --query "CompositeAlarms[0].AlarmRule"
+```
+
+Only `dva-lab-unhealthy` would notify somebody. With `AND`, it would stay quiet until both have fired. A metric with a daily rhythm has no good fixed limit. For that, an alarm can use **anomaly detection**, which learns the usual range.
 
 - [ ] Your query found three orders
 - [ ] The alarm went off
@@ -2067,7 +2095,8 @@ aws dynamodb delete-table --table-name dva-lab-orders
 for url in "$FAILURES_URL" "$JOBS_URL" "$JOBS_DLQ_URL"; do
   aws sqs delete-queue --queue-url "$url"
 done
-aws cloudwatch delete-alarms --alarm-names dva-lab-errors
+aws cloudwatch delete-alarms --alarm-names dva-lab-unhealthy
+aws cloudwatch delete-alarms --alarm-names dva-lab-errors dva-lab-throttles
 ```
 
 ### Step 4: Delete the role

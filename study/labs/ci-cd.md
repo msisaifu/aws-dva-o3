@@ -1119,6 +1119,15 @@ Hooks:
 - The strategy has a name such as `CodeDeployDefault.LambdaCanary10Percent5Minutes`.
 - On EC2, hooks are scripts, such as `ApplicationStop`, `BeforeInstall`, `ApplicationStart` and `ValidateService`. `ApplicationStop` comes from the **previous** release.
 
+### Two more tools around the pipeline
+
+You don't need to run these, but the exam names them:
+
+| Tool | What it does | Remember |
+| --- | --- | --- |
+| **AWS CodeArtifact** | Stores packages for pip, npm, Maven and others, your own and copies of public ones | `aws codeartifact login --tool pip …` signs in for up to 12 hours. In a build, run it in `pre_build`, and give the build's role the permission. |
+| **AWS AppConfig** | Changes settings and feature flags **without** a new release, step by step, and goes back when an alarm fires | With a flag, the coupon could have been released today and switched on next week |
+
 - [ ] The old price is back, with a new version number
 - [ ] You can say which file belongs to which service
 

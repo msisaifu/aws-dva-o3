@@ -30,7 +30,7 @@ Lambda নতুন লাগছে? আগে Lambda ল্যাবটি ক�
 ### যা যা লাগবে
 
 - শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।
-- এমন একটি IAM identity, যা SQS, SNS, EventBridge, Step Functions, Lambda, IAM, CloudWatch ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
+- এমন একটি IAM identity, যা SQS, SNS, EventBridge, Kinesis, Step Functions, Lambda, IAM, CloudWatch ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - AWS CLI version 2, `zip`, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 - শুধু লেভেল 9-এর জন্য [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 
@@ -48,7 +48,7 @@ Lambda নতুন লাগছে? আগে Lambda ল্যাবটি ক�
 [Rust](https://www.rust-lang.org/tools/install) এবং [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html) install করুন। `cargo lambda --version` চালিয়ে দুটিই যাচাই করুন।
 :::
 
-> **খরচ:** এই service-গুলো request, event ও workflow-র ধাপের জন্য চার্জ করে। এই ল্যাবে সেগুলো বড়জোর কয়েকশো, তাই খরচ খুব সামান্য। কিছু না ঘটলেও event source mapping queue দেখতেই থাকে, আর সেগুলোও request। তাই শেষে অবশ্যই পরিষ্কার করুন, আর আগে একটি AWS Budgets alert সেট করুন।
+> **খরচ:** এই service-গুলো request, event ও workflow-র ধাপের জন্য চার্জ করে। এই ল্যাবে সেগুলো বড়জোর কয়েকশো, তাই খরচ খুব সামান্য। কিছু না ঘটলেও event source mapping queue দেখতেই থাকে, আর সেগুলোও request। তাই শেষে অবশ্যই পরিষ্কার করুন, আর আগে একটি AWS Budgets alert সেট করুন। শুধু ধাপ 5.4-এর stream-এর খরচ ঘণ্টা হিসেবে, কয়েক US cent, আর সেটি আপনি একই ধাপে মুছে ফেলেন।
 
 ### ধাপ 0.1: একটি folder ও একটি settings file তৈরি করুন
 
@@ -783,6 +783,8 @@ aws sqs purge-queue --queue-url "$DLQ_URL"
 
 SNS subscriber-দের একটি তালিকায় পাঠায়। **EventBridge** প্রতিটি event-এর ভেতরে দেখে, আর যে যে rule মেলে সবগুলোতে পাঠায়। এটি AWS service ও partner-দের event-ও নেয়।
 
+> **দুই ধরনের bus:** 2026 সালের সেপ্টেম্বর থেকে EventBridge-এ একটি নতুন custom event bus-ও আছে, যেখানে rule-এর বদলে subscriber থাকে। `aws events` command পুরোনো ধরনটি তৈরি করে, console এখন যাকে **classic** বলে। এটি আগের মতোই কাজ করে, আর rule ও target এতেই থাকে।
+
 ### ধাপ 5.1: একটি bus ও একটি rule তৈরি করুন
 
 এটি `order-pattern.json` নামে সেভ করুন:
@@ -883,7 +885,46 @@ aws sqs receive-message --queue-url "$AUDIT_URL" --wait-time-seconds 3 \
 
 Code আবার দেখুন। **কিছু entry ব্যর্থ হলেও** `PutEvents` **200** ফেরত দিতে পারে, তাই function প্রতিটি entry-তে `ErrorCode` খোঁজে। Entry-গুলো যে ক্রমে পাঠিয়েছেন সেই ক্রমেই ফেরে। একটি request-এ সর্বোচ্চ 10টি থাকে।
 
+### ধাপ 5.4: একটি stream, যার data কয়েকটি system পড়ে
+
+কাজ শেষে queue message মুছে ফেলে। **Kinesis data stream** প্রতিটি record রেখে দেয়, default-এ 24 ঘণ্টা, তাই অনেক system একই data পড়তে পারে, আবারও পড়তে পারে। একটি তৈরি করুন, তিনটি click লিখুন, দুবার পড়ুন, আর মুছে ফেলুন:
+
+```bash
+aws kinesis create-stream --stream-name dva-lab-clicks --shard-count 1 \
+  --stream-mode-details StreamMode=PROVISIONED
+aws kinesis wait stream-exists --stream-name dva-lab-clicks
+for page in home mug cart; do
+  aws kinesis put-record --stream-name dva-lab-clicks --partition-key ana \
+    --data "$page" --cli-binary-format raw-in-base64-out --query ShardId
+done
+sleep 3
+for reader in one two; do
+  ITERATOR=$(aws kinesis get-shard-iterator --stream-name dva-lab-clicks \
+    --shard-id shardId-000000000000 --shard-iterator-type TRIM_HORIZON \
+    --query ShardIterator --output text)
+  echo "Reader $reader:"
+  aws kinesis get-records --shard-iterator "$ITERATOR" \
+    --query "Records[].[PartitionKey, Data]" --output text
+done
+aws kinesis delete-stream --stream-name dva-lab-clicks
+```
+
+দুজন পাঠকই তিনটি click একই ক্রমে দেখে। পড়লে কিছুই মোছে না। Data অদ্ভুত দেখায়, কারণ CLI তা Base64-এ দেখায়।
+
+- একটি stream তৈরি হয় **shard** দিয়ে। প্রতিটি shard সেকেন্ডে সর্বোচ্চ 1 MB বা 1,000 record নেয়, আর সর্বোচ্চ 2 MB দেয়।
+- **Partition key** ঠিক করে কোন shard। একই key-র record ক্রম মেনে থাকে। একটি key খুব ব্যস্ত হলে অন্যগুলো বসে থাকলেও তার shard throttle হয়।
+- সব পাঠক ওই 2 MB ভাগ করে নেয়। **Enhanced fan-out** দিলে প্রতিটি পাঠক প্রতি shard-এ নিজের আলাদা 2 MB পায়।
+
+| আপনার দরকার | বেছে নিন |
+| --- | --- |
+| প্রতিটি কাজ একবার, যেকোনো worker করবে | SQS |
+| একই message একসঙ্গে কয়েকটি system-এর জন্য | SNS |
+| ভেতরের তথ্য দেখে পাঠানো, বা AWS service-এর event | EventBridge |
+| ক্রম মেনে অনেক data, কয়েকজন পাঠক, আবার পড়া | Kinesis Data Streams |
+| Code ছাড়াই S3 বা data warehouse-এ data পৌঁছানো | Amazon Data Firehose |
+
 - [ ] শুধু মিলে যাওয়া event পৌঁছেছে
+- [ ] দুজন পাঠক stream-এ একই record দেখেছে
 - [ ] 200 পাওয়ার পরেও `PutEvents` কেন যাচাই করতে হয়, জানেন
 
 > **পরীক্ষার জন্য:** EventBridge একটি target-এ **24 ঘণ্টা** পর্যন্ত আবার চেষ্টা করে, তারপর target-এর dead-letter queue না থাকলে event ফেলে দেয়। Bug ঠিক করার পরে পুরোনো event আবার চালাতে **archive** ও **replay** ব্যবহার করুন।

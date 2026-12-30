@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ Container ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/containers-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="containers-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="containers-console.html" lang="en" data-lang="en">English</a><a href="containers-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: আপনার প্রথম image</a></li><li><a href="#s3">লেভেল 2: ভেতরে দেখুন</a></li><li><a href="#s4">লেভেল 3: Amazon ECR-এ রাখুন</a></li><li><a href="#s5">লেভেল 4: Amazon ECS-এ একটি রেসিপি ও একটি service</a></li><li><a href="#s6">লেভেল 5: আপনার code-এর permission</a></li><li><a href="#s7">লেভেল 6: একটি secret দিন</a></li><li><a href="#s8">লেভেল 7: Release ও rollback</a></li><li><a href="#s9">লেভেল 8: Scale, সেরে ওঠা ও বাছাই</a></li><li><a href="#s10">লেভেল 9: CloudFormation দিয়ে আবার তৈরি করুন</a></li><li><a href="#s11">কোনো সমস্যা হলে</a></li><li><a href="#s12">পরিষ্কার করা</a></li><li><a href="#s13">ফ্ল্যাশকার্ড</a></li><li><a href="#s14">অনুশীলনী প্রশ্ন</a></li><li><a href="#s15">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ Container ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="containers.bn.html">AWS CLI</a><a href="containers-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Testing and Deployment, Development with AWS Services, Security, Troubleshooting and Optimization</p>
+<p>এটি container ল্যাবের console সংস্করণ। আপনি একটি ছোট web app-কে container-এ ভরবেন, Amazon ECR-এ রাখবেন, আর সেটি চালাতে Amazon ECS-এর যা যা লাগে সব তৈরি করবেন: দুটি role, একটি secret, একটি task definition ও একটি service। আপনার লাগবে শুধু একটি browser, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 3:</strong> একটি image বানানো, ভেতরে দেখা, আর রাখা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4:</strong> Amazon ECS-এ একটি রেসিপি ও একটি service</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5 থেকে 6:</strong> দুটি role ও একটি secret, বিনামূল্যে পরীক্ষা করা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 7 থেকে 8:</strong> release, rollback, scale, আর বাছাই</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 9:</strong> সবকিছু একটি template-এ</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="containers.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Write a Dockerfile with more than one stage, and run the image"><span>একাধিক stage-এর একটি Dockerfile লেখা, আর image চালানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Push an image to Amazon ECR, with tags that can&#x27;t change"><span>Amazon ECR-এ image push করা, এমন tag দিয়ে যা বদলানো যায় না</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain task definition, task, service and cluster"><span>Task definition, task, service ও cluster ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Tell the task role and the task execution role apart"><span>Task role ও task execution role আলাদা করে চেনা</span></label></li><li class="task"><label><input type="checkbox" data-key="Give a container a secret without writing it into the image"><span>Image-এ না লিখে container-কে একটি secret দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Say what a rolling update and the circuit breaker do"><span>Rolling update ও circuit breaker কী করে, বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find out why a task stopped"><span>একটি task কেন থেমেছে, খুঁজে বের করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা ECS, ECR, DynamoDB, Parameter Store, security group, IAM role, log ও CloudFormation পরিচালনা করতে পারে, আর CloudShell ব্যবহার করতে পারে। Root user ব্যবহার করবেন না।</li><li>Singapore-এ একটি default VPC। নতুন account-এ এটি থাকে।</li><li>একটি web browser। কিছু install করতে হয় না। Console-এর ভেতরের terminal, CloudShell-এ Docker আগে থেকেই আছে।</li></ul>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> প্রায় শূন্য। ECS নিজে বিনামূল্যে, আর <strong>0টি task</strong> সহ একটি service-ও তাই। দাম দিতে হয় চলমান task-এর জন্য, আর এই ল্যাবে একটিও চালু হয় না: আপনার container চলে CloudShell-এ। Image-গুলো এক দিন রাখার খরচ এক US cent-এরও কম। <strong>ঐচ্ছিক</strong> লেখা একটি ধাপে আসল একটি Fargate task চালু হয়, ঘণ্টায় প্রায় US$0.02।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<ol><li>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</li></ol>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number। <strong>এর জায়গায় নিজেরটি বসান।</strong></p>
+<h3>ধাপ 0.2: CloudShell খুলুন</h3>
+<ol><li>পাতার ওপরের CloudShell icon-এ চাপুন, আর prompt আসা পর্যন্ত অপেক্ষা করুন।</li><li>এই block-টি paste করুন। কয়েক লাইন paste করা নিয়ে CloudShell জিজ্ঞেস করলে <strong>Paste</strong> চাপুন:</li></ol>
+<pre><code>mkdir -p ~/dva-cont-lab
+cd ~/dva-cont-lab
+cat &gt; lab.env &lt;&lt;&#x27;EOF&#x27;
+export AWS_REGION=ap-southeast-1 AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export REGISTRY=&quot;$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com&quot;
+EOF
+source lab.env
+docker --version
+uname -m</code></pre>
+<p>শেষ লাইনে আসে <code>x86_64</code>। এটি গুরুত্বপূর্ণ, কারণ একটি image <strong>এক ধরনের processor</strong>-এর জন্য বানানো হয়। পরে ECS-এও একই ধরনটি বেছে নেবেন।</p>
+<blockquote><strong>বিরতির পরে</strong> CloudShell নতুন করে শুরু হয়: আপনার file থাকে, কিন্তু image থাকে না। <code>cd ~/dva-cont-lab</code> ও <code>source lab.env</code> চালান, আর image আবার build করুন।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="Docker answers"><span>Docker সাড়া দেয়</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: আপনার প্রথম image</h2><p><strong>লক্ষ্য:</strong> app-টি একটি container-এ চালানো।</p>
+<h3>তত্ত্ব: image, container ও Dockerfile</h3>
+<ul><li><strong>Image</strong> হলো একটি প্যাকেট, যাতে আপনার app, তার ভাষা ও library থাকে। এটি কখনো বদলায় না।</li><li><strong>Container</strong> হলো image-এর একটি চলমান কপি। একই image থেকে একশটিও চালু করা যায়।</li><li><strong>Dockerfile</strong> হলো image-এর রেসিপি। প্রতিটি লাইন একটি <strong>layer</strong> বানায়, আর যে layer বদলায়নি, Docker সেটি রেখে দেয়।</li></ul>
+<p>যে Dockerfile-এ দুটি <code>FROM</code> লাইন আছে, তার দুটি <strong>stage</strong>। প্রথমটি install বা compile করে, দ্বিতীয়টি শুধু ফলটুকু নেয়। Installer ও compiler শেষ image-এ থাকে না, তাই সেটি ছোট হয়, আর তাতে দুর্বল জায়গাও কম থাকে।</p>
+<h3>ধাপ 1.1: App লিখুন</h3>
+<p>এটি তিনটি request-এর উত্তর দেয়: <code>GET /</code>-এ একটি শুভেচ্ছা, যাচাইয়ের জন্য <code>GET /health</code>, আর <code>POST /visits</code>, যা DynamoDB-তে visit গোনে।</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এই পুরো block-টি CloudShell-এ paste করুন:</p>
+<pre><code>cat &gt; app.py &lt;&lt;&#x27;EOF&#x27;
+import functools
+import json
+import os
+import signal
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
+
+@functools.cache
+def table():
+    database = boto3.resource(&quot;dynamodb&quot;, region_name=os.environ.get(&quot;AWS_REGION&quot;))
+    return database.Table(os.environ[&quot;TABLE_NAME&quot;])
+
+
+def count_visit():
+    reply = table().update_item(
+        Key={&quot;page&quot;: &quot;home&quot;},
+        UpdateExpression=&quot;ADD visits :one&quot;,
+        ExpressionAttributeValues={&quot;:one&quot;: 1},
+        ReturnValues=&quot;UPDATED_NEW&quot;,
+    )
+    return int(reply[&quot;Attributes&quot;][&quot;visits&quot;])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header(&quot;content-type&quot;, &quot;application/json&quot;)
+        self.send_header(&quot;content-length&quot;, str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        if self.path != &quot;/health&quot;:
+            print(self.command, self.path, args[2], flush=True)
+
+    def do_GET(self):
+        if self.path == &quot;/health&quot;:
+            return self.reply(200, {&quot;status&quot;: &quot;ok&quot;})
+        if self.path != &quot;/&quot;:
+            return self.reply(404, {&quot;problem&quot;: &quot;not found&quot;})
+        self.reply(200, {
+            &quot;greeting&quot;: os.environ.get(&quot;GREETING&quot;, &quot;Hello&quot;),
+            &quot;version&quot;: os.environ.get(&quot;VERSION&quot;),
+            &quot;key&quot;: &quot;set&quot; if os.environ.get(&quot;API_KEY&quot;) else &quot;missing&quot;,
+        })
+
+    def do_POST(self):
+        try:
+            self.reply(200, {&quot;visits&quot;: count_visit()})
+        except (BotoCoreError, ClientError) as error:
+            print(error, flush=True)
+            self.reply(500, {&quot;problem&quot;: &quot;can&#x27;t count visits&quot;})
+
+
+server = ThreadingHTTPServer((&quot;&quot;, int(os.environ.get(&quot;PORT&quot;, 8080))), Handler)
+
+
+def stop(*_):
+    print(&quot;stopping&quot;, flush=True)
+    threading.Thread(target=server.shutdown).start()
+
+
+signal.signal(signal.SIGTERM, stop)
+print(&quot;started&quot;, flush=True)
+server.serve_forever()
+EOF
+echo &#x27;boto3&gt;=1.40,&lt;2&#x27; &gt; requirements.txt
+cat &gt; Dockerfile &lt;&lt;&#x27;EOF&#x27;
+FROM public.ecr.aws/docker/library/python:3.13-slim AS build
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir --target=/packages -r requirements.txt
+
+FROM public.ecr.aws/docker/library/python:3.13-slim
+WORKDIR /app
+COPY --from=build /packages /packages
+COPY app.py .
+RUN useradd --no-create-home app
+USER app
+ARG VERSION=dev
+ENV VERSION=$VERSION
+ENV PYTHONPATH=/packages
+EXPOSE 8080
+CMD [&quot;python&quot;, &quot;app.py&quot;]
+EOF
+printf &#x27;.git\nlab.env\n&#x27; &gt; .dockerignore</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এই পুরো block-টি CloudShell-এ paste করুন:</p>
+<pre><code>cat &gt; app.mjs &lt;&lt;&#x27;EOF&#x27;
+import { createServer } from &quot;node:http&quot;;
+import { DynamoDBClient, UpdateItemCommand } from &quot;@aws-sdk/client-dynamodb&quot;;
+
+const { API_KEY, GREETING = &quot;Hello&quot;, PORT = 8080, TABLE_NAME, VERSION } = process.env;
+const database = new DynamoDBClient();
+
+const countVisit = async () =&gt; {
+  const reply = await database.send(
+    new UpdateItemCommand({
+      TableName: TABLE_NAME,
+      Key: { page: { S: &quot;home&quot; } },
+      UpdateExpression: &quot;ADD visits :one&quot;,
+      ExpressionAttributeValues: { &quot;:one&quot;: { N: &quot;1&quot; } },
+      ReturnValues: &quot;UPDATED_NEW&quot;,
+    }),
+  );
+  return Number(reply.Attributes.visits.N);
+};
+
+const answer = async (route) =&gt; {
+  if (route === &quot;GET /health&quot;) return [200, { status: &quot;ok&quot; }];
+  if (route === &quot;GET /&quot;) {
+    return [200, { greeting: GREETING, version: VERSION, key: API_KEY ? &quot;set&quot; : &quot;missing&quot; }];
+  }
+  if (route !== &quot;POST /visits&quot;) return [404, { problem: &quot;not found&quot; }];
+  try {
+    return [200, { visits: await countVisit() }];
+  } catch (error) {
+    console.log(error.message);
+    return [500, { problem: &quot;can&#x27;t count visits&quot; }];
+  }
+};
+
+const server = createServer(async (request, response) =&gt; {
+  const route = `${request.method} ${request.url}`;
+  const [status, body] = await answer(route);
+  if (request.url !== &quot;/health&quot;) console.log(route, status);
+  response.writeHead(status, { &quot;content-type&quot;: &quot;application/json&quot; }).end(JSON.stringify(body));
+});
+
+process.on(&quot;SIGTERM&quot;, () =&gt; {
+  console.log(&quot;stopping&quot;);
+  server.close();
+});
+server.listen(PORT, () =&gt; console.log(&quot;started&quot;));
+EOF
+cat &gt; package.json &lt;&lt;&#x27;EOF&#x27;
+{
+  &quot;name&quot;: &quot;dva-container-lab&quot;,
+  &quot;private&quot;: true,
+  &quot;type&quot;: &quot;module&quot;,
+  &quot;dependencies&quot;: { &quot;@aws-sdk/client-dynamodb&quot;: &quot;^3.900.0&quot; }
+}
+EOF
+cat &gt; Dockerfile &lt;&lt;&#x27;EOF&#x27;
+FROM public.ecr.aws/docker/library/node:24-slim AS build
+WORKDIR /app
+COPY package.json .
+RUN npm install --omit=dev --no-audit --no-fund
+
+FROM public.ecr.aws/docker/library/node:24-slim
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY package.json app.mjs ./
+USER node
+ARG VERSION=dev
+ENV VERSION=$VERSION
+EXPOSE 8080
+CMD [&quot;node&quot;, &quot;app.mjs&quot;]
+EOF
+printf &#x27;.git\nlab.env\nnode_modules\n&#x27; &gt; .dockerignore</code></pre></div>
+<ul><li><strong>Code-এর আগে dependency:</strong> dependency-র তালিকা একই থাকলে Docker ধীর install layer-টি আবার ব্যবহার করে।</li><li><strong><code>USER</code>:</strong> app root হিসেবে চলে না।</li><li><strong><code>.dockerignore</code></strong> আপনার setting ও local file image-এর বাইরে রাখে।</li></ul>
+<h3>ধাপ 1.2: Build করুন ও চালান</h3>
+<pre><code>docker build --provenance=false --build-arg VERSION=1 -t dva-lab-web:1 .
+docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1
+sleep 5
+curl -s http://localhost:8080/; echo
+curl -s http://localhost:8080/health; echo</code></pre>
+<p>Build-এ এক-দুই মিনিট লাগে। আপনি দেখবেন শুভেচ্ছা, version <code>1</code>, আর <code>&quot;key&quot;: &quot;missing&quot;</code>, কারণ এখনো কোনো secret নেই। <code>-p 8080:8080</code> CloudShell-এর port 8080-কে container-এর port 8080-এর সঙ্গে যুক্ত করে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You see the greeting and version 1"><span>শুভেচ্ছা ও version 1 দেখতে পাচ্ছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why the Dockerfile has two FROM lines"><span>Dockerfile-এ দুটি <code>FROM</code> লাইন কেন, ব্যাখ্যা করতে পারেন</span></label></li></ul></section><section id="s3" class="part"><h2>লেভেল 2: ভেতরে দেখুন</h2><p><strong>লক্ষ্য:</strong> আসল image-এ যে তিনটি জিনিস প্রায়ই ভুল হয়, সেগুলো যাচাই করা।</p>
+<h3>তত্ত্ব: অন্যরা কী দেখতে পারে, আর container কীভাবে থামে</h3>
+<p>যে কেউ একটি image pull করতে পারলে তার সব layer পড়তে পারে, আর প্রতিটি <code>ENV</code> ও <code>ARG</code>-ও। কোনো layer-এ password থাকলে তা সেখানেই থেকে যায়, পরের লাইনে মুছে ফেললেও। তাই secret কখনো image-এ রাখতে নেই।</p>
+<p>Docker বা ECS একটি container থামানোর সময় প্রথমে <code>SIGTERM</code> signal পাঠায়: &quot;দয়া করে শেষ করো&quot;। কিছুক্ষণ অপেক্ষার পর container-টি জোর করে বন্ধ করে। Docker 10 সেকেন্ড অপেক্ষা করে, আর ECS default-এ 30 সেকেন্ড। ভালো app এই সময়ে তার চলমান request শেষ করে।</p>
+<h3>ধাপ 2.1: তিনটি যাচাই</h3>
+<pre><code>docker run --rm --entrypoint id dva-lab-web:1
+docker history --no-trunc --format &#x27;{{.CreatedBy}}&#x27; dva-lab-web:1 | cut -c1-90 | head
+docker stop dva-lab-web
+docker logs dva-lab-web
+docker rm dva-lab-web</code></pre>
+<ol><li><strong>App কে চালায়?</strong> <code>id</code> একজন সাধারণ user দেখায়, <code>root</code> নয়।</li><li><strong>অন্যরা কী পড়তে পারে?</strong> <code>docker history</code> প্রতিটি ধাপ দেখায়।</li><li><strong>এটি কি ভদ্রভাবে থামে?</strong> Log-এর শেষে আছে <code>stopping</code>।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The app doesn&#x27;t run as root"><span>App root হিসেবে চলে না</span></label></li><li class="task"><label><input type="checkbox" data-key="The log says stopping"><span>Log-এ <code>stopping</code> আছে</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> bracket-সহ <code>CMD [&quot;python&quot;, &quot;app.py&quot;]</code> লিখুন, <code>CMD python app.py</code> নয়। Bracket না থাকলে একটি shell আপনার app চালু করে, আর সেটি <code>SIGTERM</code> app-কে না-ও পৌঁছে দিতে পারে।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: Amazon ECR-এ রাখুন</h2><p><strong>লক্ষ্য:</strong> image একটি private repository-তে push করা।</p>
+<h3>তত্ত্ব: repository, tag ও scan</h3>
+<p>Amazon <strong>ECR</strong> image রাখে। একটি <strong>repository</strong>-তে একটি image-এর সব version থাকে, আর <code>1</code>-এর মতো একটি <strong>tag</strong> হলো তার একটির নাম। Tag <strong>mutable</strong> হলে কেউ একই tag দিয়ে অন্য image push করতে পারে, আর &quot;version 1&quot; চুপচাপ অন্য কিছু হয়ে যায়। <strong>Immutable</strong> tag তা আটকায়।</p>
+<p>ECR জানা দুর্বলতার জন্য image <strong>scan</strong>-ও করতে পারে। Basic scanning operating system-এর package যাচাই করে। Enhanced scanning Amazon Inspector ব্যবহার করে, আর আপনার ভাষার package-ও যাচাই করে।</p>
+<h3>ধাপ 3.1: Repository তৈরি করুন</h3>
+<ol><li><strong>Elastic Container Registry</strong> খুলুন, <strong>Private registry</strong>-র নিচে <strong>Repositories</strong>, তারপর <strong>Create repository</strong> বেছে নিন।</li><li><strong>Repository name:</strong> <code>dva-lab-web</code>।</li><li><strong>Image tag mutability:</strong> <strong>Immutable</strong>।</li><li>Encryption যেমন আছে তেমনই রেখে <strong>Create</strong> চাপুন।</li></ol>
+<p>এই form-এর scan setting-টি deprecated বলে চিহ্নিত। এখন scan ঠিক করতে হয় পুরো registry-র জন্য, <strong>Features &amp; Settings</strong>-এ। সেগুলো যেমন আছে থাকুক।</p>
+<h3>ধাপ 3.2: Image push করুন</h3>
+<p>Repository-টি খুলে <strong>View push commands</strong> বেছে নিন। Console আপনার নিজের ঠিকানা সহ চারটি command দেখায়: sign in, build, tag, push। নিচেরগুলোও তাই, আমাদের version number সহ:</p>
+<pre><code>aws ecr get-login-password | docker login --username AWS --password-stdin &quot;$REGISTRY&quot;
+docker tag dva-lab-web:1 &quot;$REGISTRY/dva-lab-web:1&quot;
+docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
+<p>Username সবসময় <code>AWS</code>, আর password 12 ঘণ্টা কাজ করে। তারপর console-এ refresh বোতামটি চাপুন:</p>
+<figure><a href="images/containers/images.webp"><img src="images/containers/images.webp" alt="Repository ও তার image। এখানে Python ও Node.js দুটি version-ই আছে, তাই দুটি tag। আপনারটিতে শুধু 1 tag থাকবে।" loading="lazy"></a><figcaption>Repository ও তার image। এখানে Python ও Node.js দুটি version-ই আছে, তাই দুটি tag। আপনারটিতে শুধু 1 tag থাকবে।</figcaption></figure>
+<p><code>docker images</code>-এর তুলনায় এখানে image কম জায়গা নেয়, কারণ ECR এটি compress করে রাখে।</p>
+<h3>ধাপ 3.3: একটি tag বদলানোর চেষ্টা করুন</h3>
+<pre><code>docker build -q --provenance=false --build-arg VERSION=other -t &quot;$REGISTRY/dva-lab-web:1&quot; .
+docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
+<p>Push ফিরিয়ে দেওয়া হয়:</p>
+<pre class=output><code>tag invalid: The image tag &#x27;1&#x27; already exists in the &#x27;dva-lab-web&#x27; repository
+and cannot be overwritten because the tag is immutable.</code></pre>
+<p>Version 1 হিসেবে যা test করেছেন, version 1 হিসেবে তা-ই চলে। <code>latest</code>-এর মতো tag সেই নিশ্চয়তা দিতে পারে না।</p>
+<h3>ধাপ 3.4: পুরোনো image নিজে নিজে মুছতে দিন</h3>
+<ol><li>Repository-তে <strong>Lifecycle policy</strong> tab খুলে <strong>Create rule</strong> বেছে নিন।</li><li><strong>Rule description:</strong> <code>Keep the newest 5 images</code>।</li><li><strong>Image tag status:</strong> <strong>Any</strong>। <strong>Match criteria:</strong> <strong>Image count</strong>। <strong>Image count before action:</strong> <code>5</code>।</li><li><strong>Rule action</strong> <strong>Expire</strong>-ই রাখুন, <strong>Save</strong> চাপুন, JSON-টি দেখে নিন, তারপর <strong>Confirm</strong> চাপুন।</li></ol>
+<figure><a href="images/containers/lifecycle.webp"><img src="images/containers/lifecycle.webp" alt="Lifecycle rule: যেকোনো tag, পাঁচটির বেশি image।" loading="lazy"></a><figcaption>Lifecycle rule: যেকোনো tag, পাঁচটির বেশি image।</figcaption></figure>
+<p>Rule-টি 24 ঘণ্টার মধ্যে চলে। আসল repository-তে আগে <strong>Preview rules</strong> বেছে নিন। কোন কোন image মুছে যাবে, এটি তা দেখায়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The image is in ECR, and its tag can&#x27;t be overwritten"><span>Image ECR-এ আছে, আর তার tag বদলানো যায় না</span></label></li><li class="task"><label><input type="checkbox" data-key="The lifecycle rule is in the list"><span>Lifecycle rule-টি তালিকায় আছে</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>denied: Your authorization token has expired</code> মানে আবার <code>get-login-password</code> চালান।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: Amazon ECS-এ একটি রেসিপি ও একটি service</h2><p><strong>লক্ষ্য:</strong> AWS আপনার container কীভাবে চালাবে, তা বর্ণনা করা।</p>
+<h3>তত্ত্ব: চারটি শব্দ, আর server কার</h3>
+<div class="scroll"><table><thead><tr><th>শব্দ</th><th>অর্থ</th></tr></thead><tbody><tr><td>Task definition</td><td>রেসিপি: image, CPU, memory, port, role ও setting। প্রতিটি বদলে একটি নতুন <strong>revision</strong> হয়।</td></tr><tr><td>Task</td><td>রেসিপির একটি চলমান কপি</td></tr><tr><td>Service</td><td>যতগুলো task চান, ততগুলো চালু রাখে</td></tr><tr><td>Cluster</td><td>কিছু service ও task-এর একটি দল</td></tr></tbody></table></div>
+<p><strong>AWS Fargate</strong>-এ server থাকে AWS-এর, আর আপনি দাম দেন প্রতিটি task-এর CPU ও memory-র জন্য। <strong>EC2</strong> launch type-এ server হলো আপনার account-এর instance, আর সেগুলোর দেখাশোনা আপনার।</p>
+<p>Fargate সবসময় <strong><code>awsvpc</code></strong> network mode ব্যবহার করে: প্রতিটি task-এর নিজের network interface ও নিজের security group থাকে।</p>
+<h3>ধাপ 4.1: দুটি role</h3>
+<p>ECS <strong>দুটি</strong> role নিয়ে কাজ করে। <strong>Execution role</strong> হলো ECS-এর জন্য: এটি image pull করে, log লেখে ও secret আনে। <strong>Task role</strong> হলো <strong>আপনার code-এর</strong> জন্য।</p>
+<ol><li><strong>IAM</strong>-এ <strong>Roles</strong>, <strong>Create role</strong>, তারপর <strong>Custom trust policy</strong> বেছে নিন।</li><li>লেখাটির জায়গায় এটি বসান, নিজের account number সহ:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: {
+        &quot;Service&quot;: &quot;ecs-tasks.amazonaws.com&quot;,
+        &quot;AWS&quot;: &quot;arn:aws:iam::111122223333:root&quot;
+      },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}</code></pre>
+<ol start="3"><li><strong>Next</strong> চাপুন। প্রথম role-এর জন্য কোনো permission বেছে নেবেন না। নাম দিন <code>dva-lab-web-task-role</code>, আর তৈরি করুন।</li><li>দ্বিতীয় role-এর জন্য আবার একই কাজ করুন। এবার <code>AmazonECSTaskExecutionRolePolicy</code> policy-তে টিক দিন, আর নাম দিন <code>dva-lab-web-execution-role</code>।</li></ol>
+<p>ECS-এর লাগে শুধু <code>Service</code> লাইনটি। <code>AWS</code> লাইনটি <strong>আপনার নিজের account</strong>-এর identity-কে role-টি ধার নিতে দেয়, যদি তাদের সেই permission থাকে। লেভেল 5-এ বিনামূল্যে role পরীক্ষা করতে এটি কাজে লাগবে। আসল project-এ লাইনটি বাদ দিন।</p>
+<h3>ধাপ 4.2: একটি table, একটি log group ও একটি secret</h3>
+<pre><code>aws dynamodb create-table --table-name dva-lab-visits \
+  --attribute-definitions AttributeName=page,AttributeType=S \
+  --key-schema AttributeName=page,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+aws logs create-log-group --log-group-name /ecs/dva-lab-web
+aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1
+aws ssm put-parameter --name /dva-lab/web-key --type SecureString \
+  --value &quot;$(openssl rand -hex 16)&quot; --query Version</code></pre>
+<h3>ধাপ 4.3: Task definition তৈরি করুন</h3>
+<ol><li><strong>Elastic Container Service</strong> খুলুন, <strong>Task definitions</strong>, তারপর <strong>Create new task definition</strong> বেছে নিন।</li><li><strong>Task definition family:</strong> <code>dva-lab-web</code>। <strong>AWS Fargate</strong>-এর টিক রাখুন, আর operating system <strong>Linux/X86_64</strong>-ই রাখুন।</li><li><strong>CPU:</strong> <code>.25 vCPU</code>। <strong>Memory:</strong> <code>.5 GB</code>। Form-টি এর চার গুণ বা তারও বেশি দিয়ে শুরু হয়, আর Fargate-এর দাম আকার অনুযায়ী।</li><li>আপনার দুটি role বেছে নিন। দুবার দেখুন, কারণ নাম দুটি কাছাকাছি।</li></ol>
+<figure><a href="images/containers/roles.webp"><img src="images/containers/roles.webp" alt="Task definition: সবচেয়ে ছোট আকার, আর দুটি role।" loading="lazy"></a><figcaption>Task definition: সবচেয়ে ছোট আকার, আর দুটি role।</figcaption></figure>
+<ol start="5"><li><strong>Container – 1</strong>-এ নাম <code>web</code>। Image হলো ECR-এর ঠিকানাটি: <code>111122223333.dkr.ecr.ap-southeast-1.amazonaws.com/dva-lab-web:1</code>। <strong>Browse ECR images</strong> এটি খুঁজে দেয়।</li><li><strong>Container port:</strong> <code>8080</code>।</li><li><strong>Environment variables</strong>-এ এই চারটি যোগ করুন:</li></ol>
+<div class="scroll"><table><thead><tr><th>Key</th><th>Value type</th><th>Value</th></tr></thead><tbody><tr><td><code>AWS_REGION</code></td><td>Value</td><td><code>ap-southeast-1</code></td></tr><tr><td><code>GREETING</code></td><td>Value</td><td><code>Hello from Fargate</code></td></tr><tr><td><code>TABLE_NAME</code></td><td>Value</td><td><code>dva-lab-visits</code></td></tr><tr><td><code>API_KEY</code></td><td><strong>ValueFrom</strong></td><td><code>arn:aws:ssm:ap-southeast-1:111122223333:parameter/dva-lab/web-key</code></td></tr></tbody></table></div>
+<figure><a href="images/containers/secret.webp"><img src="images/containers/secret.webp" alt="Secret-টি শুধু একটি নির্দেশনা: ValueFrom, সঙ্গে parameter-এর ARN।" loading="lazy"></a><figcaption>Secret-টি শুধু একটি নির্দেশনা: ValueFrom, সঙ্গে parameter-এর ARN।</figcaption></figure>
+<ol start="8"><li><strong>Logging</strong>-এ <strong>Use log collection</strong> চালু রাখুন। Log group আগে থেকেই <code>/ecs/dva-lab-web</code>। <code>awslogs-create-group</code> সারিটি <strong>Remove</strong> করুন, কারণ group-টি আছে, আর execution role-এর নতুন group বানানোর permission নেই।</li><li><strong>Create</strong> চাপুন।</li></ol>
+<figure><a href="images/containers/task-definition.webp"><img src="images/containers/task-definition.webp" alt="Revision 1। এতে কোনো খরচ নেই, কারণ এটি শুধু একটি রেসিপি।" loading="lazy"></a><figcaption>Revision 1। এতে কোনো খরচ নেই, কারণ এটি শুধু একটি রেসিপি।</figcaption></figure>
+<h3>ধাপ 4.4: একটি cluster ও একটি service</h3>
+<p>আগে একটি security group বানান। <strong>VPC</strong>-তে <strong>Security groups</strong>, তারপর <strong>Create security group</strong> বেছে নিন: নাম <code>dva-lab-web</code>, description <code>DVA lab</code>, আপনার default VPC, আর একটি inbound rule: <strong>Custom TCP</strong>, port <code>8080</code>, source <strong>My IP</strong>।</p>
+<ol><li><strong>ECS</strong>-এ <strong>Clusters</strong>, তারপর <strong>Create cluster</strong> বেছে নিন। নাম দিন <code>dva-lab</code>, <strong>Fargate only</strong> রাখুন, আর তৈরি করুন। খালি cluster বিনামূল্যে।</li><li>Cluster-টি খুলুন। <strong>Services</strong> tab-এ <strong>Create</strong> চাপুন।</li><li><strong>Task definition family:</strong> <code>dva-lab-web</code>। <strong>Service name:</strong> <code>web</code>।</li><li><strong>Desired tasks:</strong> <code>0</code>। <strong>এটি যেন চোখ এড়িয়ে না যায়।</strong> <code>1</code> থাকলে একটি task চালু হয়, আর আপনি না থামানো পর্যন্ত খরচ চলে।</li><li><strong>Networking</strong> খুলুন: আপনার default VPC, তার subnet, default-টির বদলে <code>dva-lab-web</code> security group, আর <strong>Public IP</strong> চালু।</li><li>বাকি সব যেমন আছে রেখে <strong>Create</strong> চাপুন।</li></ol>
+<p>একটু পরে service-টি <strong>Active</strong> হয়, 0টি চলমান task সহ। একটি task চালু করতে যা লাগে, সবই তার আছে।</p>
+<p>Public address শুধু আপনার দর্শকদের জন্য নয়। Image pull করতে task-এর ECR পর্যন্ত একটি পথ লাগে। আমাদের subnet-গুলোতে NAT gateway নেই, তাই task নিজের public address ব্যবহার করে। আসল system-এ task-গুলো load balancer-এর পেছনে private subnet-এ থাকে।</p>
+<h3>ধাপ 4.5: সত্যি সত্যি চালান (ঐচ্ছিক, ঘণ্টায় প্রায় US$0.02)</h3>
+<p>এই পাতার জন্য ধাপটি চালানো হয়নি, কারণ শুধু এটিরই ঘণ্টা হিসেবে খরচ হয়। পরের লেভেলগুলোর জন্য এটি লাগে না।</p>
+<ol><li>আগে লেভেল 6 করুন, যাতে execution role secret-টি পড়তে পারে। নইলে task চালু হতে পারে না।</li><li>Service-টি খুলুন, <strong>Update service</strong> বেছে নিন, <strong>Desired tasks</strong> <code>1</code> করুন, আর <strong>Update</strong> চাপুন।</li><li>এক-দুই মিনিট পরে <strong>Tasks</strong> tab-এ task-টি খুলুন। তার <strong>Public IP</strong> কপি করে browser-এ <code>http://THE-ADDRESS:8080/</code> খুলুন।</li><li><strong>Logs</strong> tab-এ নিজের request-টি পাবেন।</li><li><strong>Desired tasks আবার <code>0</code> করুন</strong>, আর task-এর তালিকা খালি হওয়া পর্যন্ত অপেক্ষা করুন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain the four terms in the table"><span>সারণির চারটি শব্দ ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="The service shows 0 running tasks"><span>Service-এ 0টি চলমান task দেখাচ্ছে</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: আপনার code-এর permission</h2><p><strong>লক্ষ্য:</strong> দুটি role-এর পার্থক্য দেখা।</p>
+<h3>তত্ত্ব: container তার permission কোথা থেকে পায়</h3>
+<p>আপনার image-এ কোনো access key নেই, আর কখনো থাকাও উচিত নয়। ECS-এ SDK task-এর ভেতরের একটি address-এর কাছে temporary credentials চায়, আর পায় <strong>task role</strong>-এর credentials। সেগুলো সে নিজেই নবায়ন করে। Code বদলায় না।</p>
+<div class="scroll"><table><thead><tr><th>যা ঘটে</th><th>যে role দেখবেন</th></tr></thead><tbody><tr><td>Task কখনো শুরু হয় না: image pull করতে বা secret আনতে পারে না</td><td>Execution role</td></tr><tr><td>App চলে, কিন্তু তার AWS call <code>AccessDenied</code> পায়</td><td>Task role</td></tr></tbody></table></div>
+<p>এই লেভেলে আপনার container CloudShell-এ চলে, task role-এর ধার করা credentials নিয়ে। Code-এর কাছে এটি ECS-এ চলার মতোই।</p>
+<h3>ধাপ 5.1: Role ছাড়া</h3>
+<pre><code>docker run -d --name visits -p 8080:8080 -e AWS_REGION -e TABLE_NAME=dva-lab-visits \
+  dva-lab-web:1
+sleep 5
+curl -s -X POST http://localhost:8080/visits; echo
+docker logs visits
+docker rm -f visits</code></pre>
+<p>উত্তর আসে <code>can&#x27;t count visits</code>, আর log বলে যে কোনো credentials নেই। এটি ভালো খবর: এই image থেকে কেউ key চুরি করতে পারবে না।</p>
+<h3>ধাপ 5.2: Task role সহ</h3>
+<p>এই script একটি command-এর জন্য একটি role ধার নেয়। এটি paste করুন:</p>
+<pre><code>cat &gt; as-role.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+# as-role.sh task|execution COMMAND...   runs the command with the permissions of that role
+keys=$(aws sts assume-role --role-session-name practice \
+  --role-arn &quot;arn:aws:iam::$ACCOUNT_ID:role/dva-lab-web-$1-role&quot; \
+  --query &quot;Credentials.[AccessKeyId, SecretAccessKey, SessionToken]&quot; --output text) || exit 1
+read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN &lt;&lt;&lt; &quot;$keys&quot;
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+shift
+&quot;$@&quot;
+EOF
+cat &gt; visit.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+docker run -d --name visits -p 8080:8080 -e AWS_REGION -e TABLE_NAME=dva-lab-visits \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN dva-lab-web:1 &gt; /dev/null
+until curl -s http://localhost:8080/health &gt; /dev/null; do sleep 1; done
+curl -s -X POST http://localhost:8080/visits
+echo
+docker logs visits
+docker rm -f visits &gt; /dev/null
+EOF
+chmod +x as-role.sh visit.sh
+./as-role.sh task ./visit.sh</code></pre>
+<p>আবার <code>can&#x27;t count visits</code>, কিন্তু এবার কারণ আলাদা। Log-এ role-টির নাম আছে: <code>assumed-role/dva-lab-web-task-role/… is not authorized to perform: dynamodb:UpdateItem</code>। App-এর এখন পরিচয় আছে, কিন্তু permission নেই।</p>
+<h3>ধাপ 5.3: ঠিক একটি action-এর অনুমতি দিন</h3>
+<ol><li><strong>IAM</strong>-এ <code>dva-lab-web-task-role</code> role-টি খুলুন।</li><li><strong>Add permissions</strong>, <strong>Create inline policy</strong>, তারপর <strong>JSON</strong> বেছে নিন। নিজের account number সহ এটি paste করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:UpdateItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:ap-southeast-1:111122223333:table/dva-lab-visits&quot;
+    }
+  ]
+}</code></pre>
+<ol start="3"><li>নাম দিন <code>count-visits</code>, আর তৈরি করুন। প্রায় 20 সেকেন্ড অপেক্ষা করে দুবার চেষ্টা করুন:</li></ol>
+<pre><code>./as-role.sh task ./visit.sh
+./as-role.sh task ./visit.sh</code></pre>
+<p>এবার visit গোনা হয়: <code>1</code>, তারপর <code>2</code>। Image বা code, কোনোটিই বদলাননি।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You saw both errors: no credentials, and no permission"><span>দুটি error-ই দেখেছেন: credentials নেই, আর permission নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say which role your code uses"><span>আপনার code কোন role ব্যবহার করে, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;container-এর application DynamoDB থেকে <code>AccessDenied</code> পায়&quot; মানে: <strong>task role</strong> বাড়ান, execution role নয়, আর image-এ কখনো key রাখবেন না।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: একটি secret দিন</h2><p><strong>লক্ষ্য:</strong> app-কে একটি secret দেওয়া, আর একটি task কেন শুরু হয় না তা জানা।</p>
+<h3>তত্ত্ব: Value নাকি ValueFrom</h3>
+<p><strong>Value</strong> দিলে লেখাটি task definition-এর ভেতরেই থাকে, আর যে কেউ task definition দেখতে পারে, সে তা পড়তে পারে। <strong>ValueFrom</strong> দিলে থাকে শুধু Parameter Store বা Secrets Manager-এর একটি secret-এর ঠিকানা। App শুরু হওয়ার <strong>আগে</strong> ECS মানটি আনে, আর environment variable হিসেবে দেয়। তাই এটি <strong>execution role</strong>-এর কাজ।</p>
+<p>তা না পারলে task <strong><code>ResourceInitializationError</code></strong> দিয়ে থেমে যায়। কারণটি console-এ পাবেন: cluster, <strong>Tasks</strong> tab, থেমে যাওয়া task-এর filter, task-টি খুলে <strong>Stopped reason</strong> পড়ুন। ECS থেমে যাওয়া task মাত্র প্রায় এক ঘণ্টা রাখে।</p>
+<h3>ধাপ 6.1: Execution role হয়ে secret আনুন</h3>
+<p>শুরুর আগে ECS যা করে, আপনিও তা-ই করছেন। Command-টি শুধু নাম দেখায়, মান কখনো নয়:</p>
+<pre><code>./as-role.sh execution aws ssm get-parameters --names /dva-lab/web-key \
+  --with-decryption --query &quot;Parameters[].Name&quot;</code></pre>
+<p><code>AccessDeniedException</code>: execution role-এর <code>ssm:GetParameters</code> call করার permission নেই। ঠিক এই ভুলে একটি task কখনোই চালু হতো না।</p>
+<h3>ধাপ 6.2: ঠিক করুন</h3>
+<ol><li><code>dva-lab-web-execution-role</code> role-টি খুলে <code>read-key</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;ssm:GetParameters&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:ssm:ap-southeast-1:111122223333:parameter/dva-lab/web-key&quot;
+    }
+  ]
+}</code></pre>
+<ol start="2"><li>প্রায় 20 সেকেন্ড অপেক্ষা করে ধাপ 6.1-এর command-টি আবার চালান। এটি parameter-এর নাম দেখায়।</li></ol>
+<p>Parameter-টি নিজের KMS key দিয়ে encrypt করলে role-টির <code>kms:Decrypt</code>-ও লাগে।</p>
+<h3>ধাপ 6.3: Secret-টি খুঁজুন</h3>
+<ol><li>Task definition খুলে <strong>JSON</strong> tab বেছে নিন।</li><li><code>secrets</code> খুঁজুন। সেখানে শুধু ARN আছে, কোনো মান নেই।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="You know where to read why a task stopped"><span>একটি task কেন থেমেছে, কোথায় পড়তে হয় জানেন</span></label></li><li class="task"><label><input type="checkbox" data-key="The secret isn&#x27;t in the image or the task definition"><span>Secret-টি image বা task definition-এ নেই</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> secret পড়া হয় <strong>task শুরু হওয়ার সময়</strong>। সেটি বদলালে নতুন task চালু করুন: <strong>Update service</strong>, সঙ্গে <strong>Force new deployment</strong>।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: Release ও rollback</h2><p><strong>লক্ষ্য:</strong> version 2 ছাড়া, আর ভাঙা version-এ কী ঘটে তা জানা।</p>
+<h3>তত্ত্ব: release-এর চারটি উপায়</h3>
+<div class="scroll"><table><thead><tr><th>কৌশল</th><th>কী করে</th><th>যখন বেছে নেবেন</th></tr></thead><tbody><tr><td>Rolling</td><td>ধাপে ধাপে task বদলায়</td><td>সহজ default</td></tr><tr><td>Blue/green</td><td>পুরোনোর পাশে নতুন version চালু করে, তারপর সব traffic সরায়</td><td>বদলের আগে পরীক্ষা, আর দ্রুত ফেরার পথ</td></tr><tr><td>Canary</td><td>আগে traffic-এর ছোট একটি অংশ পাঠায়, তারপর বাকিটা</td><td>আসল user নিয়ে কম ঝুঁকি</td></tr><tr><td>Linear</td><td>সমান সমান ধাপে traffic সরায়</td><td>ধীর, স্থির পরিবর্তন</td></tr></tbody></table></div>
+<p>দুটি সংখ্যা rolling update নিয়ন্ত্রণ করে। <strong>Min running tasks</strong> 100% মানে: যতগুলো চেয়েছেন, তার কম কখনো নয়। <strong>Max running tasks</strong> 200% মানে: কিছুক্ষণের জন্য সর্বোচ্চ দ্বিগুণ। তাই ECS আগে নতুন task চালু করে, তারপর পুরোনোটি থামায়।</p>
+<p><strong>Deployment circuit breaker</strong> চালু হতে না পারা task গোনে। বেশি হলে deployment থামিয়ে দেয়। <strong>Rollback on failures</strong> থাকলে শেষ যে version কাজ করেছিল, তাতে ফিরেও যায়।</p>
+<h3>ধাপ 7.1: দ্বিতীয় version</h3>
+<pre><code>docker build -q --provenance=false --build-arg VERSION=2 -t &quot;$REGISTRY/dva-lab-web:2&quot; .
+docker push -q &quot;$REGISTRY/dva-lab-web:2&quot;</code></pre>
+<ol><li><code>dva-lab-web</code> task definition খুলে <strong>Create new revision</strong> বেছে নিন।</li><li>Image-এর ঠিকানার শেষে <code>1</code> বদলে <code>2</code> করুন। <strong>Create</strong> চাপুন। একটি revision বদলানো যায় না, তাই এটি <strong>revision 2</strong>।</li></ol>
+<h3>ধাপ 7.2: Release করুন</h3>
+<ol><li><code>web</code> service খুলে <strong>Update service</strong> বেছে নিন।</li><li>Revision <code>2</code> বেছে নিন। <strong>Desired tasks</strong> <code>0</code>-ই রাখুন।</li><li><strong>Deployment options</strong> ও <strong>Deployment failure detection</strong> খুলে তত্ত্বের setting-গুলো খুঁজুন:</li></ol>
+<figure><a href="images/containers/breaker.webp"><img src="images/containers/breaker.webp" alt="Default: 100% ও 200%, আর rollback সহ একটি circuit breaker।" loading="lazy"></a><figcaption>Default: 100% ও 200%, আর rollback সহ একটি circuit breaker।</figcaption></figure>
+<ol start="4"><li><strong>Update</strong> চাপুন, আর <strong>Deployments</strong> tab দেখুন। Revision 2-এর deployment অল্প সময়েই শেষ হয়।</li></ol>
+<figure><a href="images/containers/service.webp"><img src="images/containers/service.webp" alt="Service এখন revision 2 ব্যবহার করে। এটি 0টি task চায়, তাই কিছুই চলে না।" loading="lazy"></a><figcaption>Service এখন revision 2 ব্যবহার করে। এটি 0টি task চায়, তাই কিছুই চলে না।</figcaption></figure>
+<p>0টি task-এ বদলানোর কিছু নেই, তাই এতে শুধু পথটি দেখা যায়, task-এর জায়গা বদল নয়।</p>
+<h3>ধাপ 7.3: ভাঙা release দেখতে কেমন</h3>
+<p>এটি পড়ুন। <a href="containers.bn.html">CLI সংস্করণে</a> চলমান একটি task নিয়ে তা দেখতে পারবেন।</p>
+<p>ধরুন revision 3-এ আছে <code>3</code> tag, যা কখনো push করা হয়নি। নতুন task-গুলো <strong><code>CannotPullContainerError</code></strong> দিয়ে থেমে যায়। পুরো সময় পুরোনো task উত্তর দিতে থাকে, কারণ নতুন একটি ঠিকমতো না চলা পর্যন্ত ECS সেটি থামায় না। তিনটি task ব্যর্থ হলে circuit breaker হাল ছেড়ে দেয়, আর service revision 2-তে ফিরে যায়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The service uses revision 2"><span>Service revision 2 ব্যবহার করছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why users don&#x27;t notice a broken release"><span>User কেন ভাঙা release টের পায় না, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> 4টি task, সর্বনিম্ন 50% ও সর্বোচ্চ 200% হলে update-এর সময় ECS অন্তত 2টি রাখে এবং সর্বোচ্চ 8টি চালায়।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: Scale, সেরে ওঠা ও বাছাই</h2><p><strong>লক্ষ্য:</strong> একটি service কীভাবে বাড়ে, আর কখন অন্য কিছু ব্যবহার করবেন তা জানা।</p>
+<h3>তত্ত্ব: যা চান, আর যা চলছে</h3>
+<p>আপনি যতগুলো task <strong>চান</strong> আর যতগুলো <strong>চলছে</strong>, service সারাক্ষণ তা মিলিয়ে দেখে। একটি task শেষ হলে নতুন একটি শুরু হয়। তিনটি চাইলে আরও দুটি শুরু হয়।</p>
+<p><strong>Service auto scaling</strong> আপনার হয়ে এই চাওয়া সংখ্যাটি বদলায়। <strong>Target tracking</strong>-এ আপনি একটি মান বলে দেন, যেমন গড়ে 50% CPU। এর ওপরে গেলে ECS task বাড়ায়, আর ব্যবহার অনেকটা কমে গেলে কমায়।</p>
+<h3>ধাপ 8.1: Setting-গুলো খুঁজুন</h3>
+<ol><li>Service খুলে <strong>Update service</strong> বেছে নিন, আর <strong>Service auto scaling</strong> খুলুন।</li><li>এটি চালু করে field-গুলো দেখুন: একটি সর্বনিম্ন, একটি সর্বোচ্চ, আর একটি policy, যাতে metric ও target value থাকে।</li><li><strong>Cancel</strong> চাপুন। <strong>এটি save করবেন না।</strong> সর্বনিম্ন 1 হলে auto scaling একটি task চালু করে দিত।</li></ol>
+<h3>ধাপ 8.2: Code-এর জন্য সঠিক জায়গা বেছে নিন</h3>
+<div class="scroll"><table><thead><tr><th>আপনার আছে</th><th>বেছে নিন</th></tr></thead><tbody><tr><td>কোনো event-এর পরে ছোট কাজ, সর্বোচ্চ 30 মিনিট</td><td>AWS Lambda। এটি 10 GB পর্যন্ত container image-ও চালায়।</td></tr><tr><td>Server ছাড়া container-এ একটি web service বা লম্বা কাজ</td><td>Fargate-এ ECS</td></tr><tr><td>বিশেষ instance type বা host-এর পুরো নিয়ন্ত্রণ লাগে এমন container</td><td>EC2-তে ECS</td></tr><tr><td>আগে থেকেই Kubernetes ব্যবহার করে এমন team</td><td>Amazon EKS</td></tr><tr><td>এমন container, যা অল্প সিদ্ধান্তে public website হবে</td><td>ECS Express Mode, যা service ও তার load balancer বানিয়ে দেয়</td></tr></tbody></table></div>
+<p>AWS App Runner, যার কথা পুরোনো course-এ আছে, <strong>নতুন গ্রাহকদের জন্য বন্ধ</strong>।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain target tracking in one sentence"><span>Target tracking এক বাক্যে বোঝাতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say when Lambda is the better choice"><span>কখন Lambda বেশি ভালো, বলতে পারেন</span></label></li></ul></section><section id="s10" class="part"><h2>লেভেল 9: CloudFormation দিয়ে আবার তৈরি করুন</h2><p><strong>লক্ষ্য:</strong> একটি file-এ role, network, table, task ও service-এর বর্ণনা দেওয়া।</p>
+<h3>তত্ত্ব: অংশগুলো একে অন্যের সঙ্গে যুক্ত</h3>
+<p>হাতে প্রায় দশটি জিনিস বানিয়েছেন, আর প্রতিটির অন্য একটির নাম লাগে। Template-এ <code>!Ref</code> ও <code>!GetAtt</code> এই সংযোগ তৈরি করে, আর CloudFormation সঠিক ক্রম খুঁজে নেয়। নতুন version-এর জন্য শুধু <code>Image</code> parameter বদলাবেন।</p>
+<p><code>Tasks</code> parameter-এর default <code>0</code>, তাই এই stack-ও কোনো task চালু করে না।</p>
+<h3>ধাপ 9.1: Stack তৈরি করুন</h3>
+<p>এই block-টি paste করুন:</p>
+<pre><code>cat &gt; template.yaml &lt;&lt;&#x27;EOF&#x27;
+AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Description: DVA lab - a web app on Fargate
+
+Parameters:
+  Image:
+    Type: String
+  Cpu:
+    Type: String
+    AllowedValues: [ARM64, X86_64]
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+  Subnets:
+    Type: List&lt;AWS::EC2::Subnet::Id&gt;
+  AllowedAddress:
+    Type: String
+  Tasks:
+    Type: Number
+    Default: 0
+
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+
+  Visits:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: page, AttributeType: S }
+      KeySchema:
+        - { AttributeName: page, KeyType: HASH }
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 1
+
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: DVA lab
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, CidrIp: !Ref AllowedAddress }
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: count-visits
+          PolicyDocument:
+            Version: &quot;2012-10-17&quot;
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt Visits.Arn
+
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: dva-lab-stack
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform:
+        CpuArchitecture: !Ref Cpu
+        OperatingSystemFamily: LINUX
+      Cpu: &quot;256&quot;
+      Memory: &quot;512&quot;
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: web
+          Image: !Ref Image
+          PortMappings:
+            - ContainerPort: 8080
+          Environment:
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+            - { Name: TABLE_NAME, Value: !Ref Visits }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: web
+
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref Task
+      DesiredCount: !Ref Tasks
+      LaunchType: FARGATE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref Subnets
+          SecurityGroups: [!GetAtt Firewall.GroupId]
+
+Outputs:
+  Cluster:
+    Value: !Ref Cluster
+EOF
+VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
+  --query &quot;Vpcs[0].VpcId&quot; --output text)
+SUBNETS=$(aws ec2 describe-subnets --filters &quot;Name=vpc-id,Values=$VPC_ID&quot; \
+  --query &quot;Subnets[].SubnetId&quot; --output text | tr &#x27;\t&#x27; &#x27;,&#x27;)
+aws cloudformation deploy --stack-name dva-lab-containers \
+  --template-file template.yaml --capabilities CAPABILITY_IAM \
+  --parameter-overrides &quot;Image=$REGISTRY/dva-lab-web:2&quot; Cpu=X86_64 \
+  &quot;Vpc=$VPC_ID&quot; &quot;Subnets=$SUBNETS&quot; AllowedAddress=192.0.2.1/32</code></pre>
+<p><code>192.0.2.1</code> উদাহরণের জন্য রাখা একটি address, তাই app-এ কেউ পৌঁছাতে পারে না। নিজের জন্য খুলতে চাইলে <code>/32</code> সহ নিজের address দিন।</p>
+<h3>ধাপ 9.2: দেখে নিন</h3>
+<ol><li><strong>CloudFormation</strong>-এ <code>dva-lab-containers</code> stack খুলে <strong>Resources</strong> tab বেছে নিন। সেখানে আটটি resource আছে।</li><li>Service-এর link-এ যান। তার নিজের cluster আছে, আর 0টি চলমান task।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The stack is created"><span>Stack তৈরি হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know which parameter to change for a new version"><span>নতুন version-এর জন্য কোন parameter বদলাতে হয়, জানেন</span></label></li></ul></section><section id="s11" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>No such image: dva-lab-web:1</code></td><td>CloudShell নতুন করে শুরু হয়েছে</td><td>Image আবার build করুন</td></tr><tr><td><code>no space left on device</code></td><td>পুরোনো image-এ CloudShell ভরে গেছে</td><td><code>docker system prune</code> সেগুলো মোছে, যা কোনো container ব্যবহার করে না</td></tr><tr><td><code>no basic auth credentials</code> বা <code>authorization token has expired</code></td><td>ECR-এ sign in করা নেই</td><td>আবার <code>get-login-password</code> চালান</td></tr><tr><td><code>tag … already exists … cannot be overwritten</code></td><td>Tag immutable</td><td>নতুন একটি tag দিন</td></tr><tr><td><code>as-role.sh</code>-এ <code>sts:AssumeRole</code>-এর <code>AccessDenied</code></td><td>Trust policy-তে অন্য account number, বা আপনার role নেওয়ার permission নেই</td><td>Trust policy-র <code>AWS</code> লাইনটি দেখুন</td></tr><tr><td>Log-এ <code>exec format error</code></td><td>Image অন্য processor-এর জন্য</td><td>Task definition-এ একই architecture বেছে নিন</td></tr><tr><td><code>CannotPullContainerError</code></td><td>ভুল tag, ECR-এ যাওয়ার পথ নেই, বা execution role</td><td>Image, public address বা NAT, তারপর role দেখুন</td></tr><tr><td><code>ResourceInitializationError</code></td><td>ECS secret আনতে বা service-এ পৌঁছাতে পারছে না</td><td>Execution role, তারপর network দেখুন</td></tr><tr><td><code>OutOfMemoryError</code>, বা exit code 137</td><td>Container অনুমতির চেয়ে বেশি memory নিয়েছে</td><td>Memory বাড়ান, বা leak ঠিক করুন</td></tr><tr><td><code>Unable to assume the service linked role</code></td><td>এই account-এ ECS নতুন</td><td>এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>পরিষ্কার করা</h2><p>একই দিনে করুন। ঐচ্ছিক ধাপ 4.5 করে থাকলে service আগে মুছুন, কারণ চলমান task-এর খরচ হয়।</p>
+<ol><li><strong>CloudFormation:</strong> <code>dva-lab-containers</code> stack মুছুন, আর সেটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন।</li><li><strong>ECS:</strong> <code>dva-lab</code> cluster খুলে <code>web</code> service বেছে নিন, আর <strong>Force delete</strong> সহ <strong>Delete service</strong> দিন। তারপর cluster মুছুন।</li><li><strong>ECS, Task definitions:</strong> <code>dva-lab-web</code> খুলে সব revision বেছে <strong>Actions</strong>, <strong>Deregister</strong> দিন। <code>dva-lab-stack</code>-এর ক্ষেত্রেও তাই করুন।</li><li><strong>ECR:</strong> <code>dva-lab-web</code> repository তার image সহ মুছুন।</li><li><strong>IAM:</strong> <code>dva-lab-web-task-role</code> ও <code>dva-lab-web-execution-role</code> role মুছুন।</li><li><strong>VPC:</strong> <code>dva-lab-web</code> security group মুছুন।</li><li>বাকিটা CloudShell-এ দ্রুত হয়:</li></ol>
+<pre><code>aws logs delete-log-group --log-group-name /ecs/dva-lab-web
+aws dynamodb delete-table --table-name dva-lab-visits --query TableDescription.TableName
+aws ssm delete-parameter --name /dva-lab/web-key
+docker system prune --all --force
+rm -r ~/dva-cont-lab</code></pre>
+<ol start="8"><li>কিছু বাকি আছে কি না যাচাই করুন। পাঁচটি তালিকাই খালি আসার কথা, যদি না অন্য ল্যাবের resource থেকে থাকে:</li></ol>
+<pre><code>aws ecs list-clusters --query &quot;clusterArns[?contains(@, &#x27;dva-lab&#x27;)]&quot;
+aws ecr describe-repositories \
+  --query &quot;repositories[?starts_with(repositoryName, &#x27;dva-lab&#x27;)].repositoryName&quot;
+aws dynamodb list-tables --query &quot;TableNames[?starts_with(@, &#x27;dva-lab&#x27;)]&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;
+aws cloudformation describe-stacks \
+  --query &quot;Stacks[?contains(StackName, &#x27;dva-lab&#x27;)].StackName&quot;</code></pre>
+<p>প্রথম cluster-এর সঙ্গে AWS <code>AWSServiceRoleForECS</code> role-ও তৈরি করেছে, যাতে ECS আপনার account-এ কাজ করতে পারে। এতে কোনো খরচ নেই, আর এটি রেখে দিতে পারেন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="No lab clusters, repositories, tables, roles or stacks are left"><span>ল্যাবের কোনো cluster, repository, table, role বা stack বাকি নেই</span></label></li></ul></section><section id="s13" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Task execution role কীসের জন্য?</span><span class="back">ECS এটি দিয়ে image pull করে, log লেখে ও secret আনে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Task role কীসের জন্য?</span><span class="back">Container-এর ভেতরে আপনার code এটি দিয়ে AWS call করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Dockerfile-এ দুটি stage কেন?</span><span class="back">Build tool শেষ image-এ থাকে না, তাই সেটি ছোট ও নিরাপদ হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Immutable tag কী ঠেকায়?</span><span class="back">একই tag দিয়ে অন্য image push করা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECR login কতক্ষণ থাকে?</span><span class="back">12 ঘণ্টা।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Fargate কোন network mode ব্যবহার করে?</span><span class="back"><code>awsvpc</code>: প্রতিটি task-এর নিজের network interface থাকে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Task কেন থেমেছে, কোথায় পড়বেন?</span><span class="back"><code>aws ecs describe-tasks</code>-এর <code>stoppedReason</code>-এ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Container কখন secret-এর মান পায়?</span><span class="back">Task শুরু হওয়ার সময়। বদলালে নতুন task চালু করুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Deployment circuit breaker কী করে?</span><span class="back">যে deployment-এর task বারবার ব্যর্থ হয় তা থামায়, আর rollback করতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS service কী করে?</span><span class="back">যত task চান তত চালু রাখে, আর ব্যর্থ হলে বদলি দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Container বন্ধ করার আগে ECS কোন signal পাঠায়?</span><span class="back"><code>SIGTERM</code>, default-এ 30 সেকেন্ড আগে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Task definition কীভাবে বদলান?</span><span class="back">বদলানো যায় না। নতুন revision নিবন্ধন করে service update করেন।</span></button></div></section><section id="s14" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="D"><h3>প্রশ্ন 1</h3><p>AWS Fargate দিয়ে Amazon ECS-এ চলা একটি containerised application স্বাভাবিকভাবে শুরু হয়। কিন্তু Amazon S3 bucket-এ লিখতে গেলে <code>AccessDenied</code> পায়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Task execution role-এ <code>s3:PutObject</code> যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Cluster-এর EC2 instance-গুলোর role-এ <code>s3:PutObject</code> যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Image-এ environment variable হিসেবে একটি access key রাখা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Task role-এ <code>s3:PutObject</code> যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Container-এর ভেতরের code task role ব্যবহার করে। Execution role হলো ECS-এর জন্য, image pull করতে, log লিখতে ও secret আনতে। Fargate-এ আপনার কোনো instance নেই। Image-এ key রাখলে image pull করতে পারে এমন যে কেউ তা পড়তে পারে।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>প্রতিটি ত্রুটিপূর্ণ release-এর পরে একটি ECS service এমন task চালু করতেই থাকে যা ব্যর্থ হয়, যতক্ষণ না কেউ খেয়াল করে। Team rolling update ব্যবহার করে, আর চায় service নিজেই শেষ কার্যকর version-এ ফিরে যাক।</p>
+<p>কোন সমাধানে পরিশ্রম সবচেয়ে কম?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Rollback-সহ deployment circuit breaker চালু করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. <code>minimumHealthyPercent</code> 0 করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. এমন একটি Lambda function লেখা, যা প্রতি মিনিটে service দেখে ও update করে</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. প্রতিটি release-এ <code>latest</code> image tag ব্যবহার করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Circuit breaker ব্যর্থ task গোনে, deployment থামায় এবং শেষ সম্পন্ন deployment-এ ফিরে যায়। সর্বনিম্ন 0% হলে ECS সব পুরোনো task থামাতে পারে, তাতে service বন্ধ হওয়ার সম্ভাবনা বাড়ে। নিজের function মানে বেশি কাজ। <code>latest</code> দিলে শেষ ভালো version কোনটি, কেউ জানে না।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 3</h3><p>একটি Fargate task definition-এর নতুন revision <code>secrets</code> দিয়ে AWS Secrets Manager থেকে একটি database password নেয়। তার task-গুলো <code>ResourceInitializationError</code> দিয়ে থেমে যায়, আর message-এ আছে <code>AccessDeniedException</code>। Application-এর log খালি।</p>
+<p>সবচেয়ে সম্ভাব্য কারণ কী?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Application environment variable-টি পড়ে না</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Execution role secret-টি পড়তে পারে না</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Task role secret-টি পড়তে পারে না</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Container-এর memory খুব কম</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Container শুরু হওয়ার আগে ECS execution role দিয়ে secret আনে, তাই log খালি। Code নিজে Secrets Manager call করলেই শুধু task role-এর প্রশ্ন আসত। Variable উপেক্ষা করে এমন app তবুও শুরু হতো। Memory কম হলে <code>OutOfMemoryError</code> বা exit code 137 আসে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একটি team নিশ্চিত হতে চায় যে <code>web:1.4</code> হিসেবে test করা image-টিই হুবহু production-এ চলছে। আগে একজন developer একই tag দিয়ে অন্য একটি image push করেছিলেন।</p>
+<p>Team-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Repository-তে scan on push চালু করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. সবচেয়ে নতুন image রাখে এমন একটি lifecycle policy যোগ করা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Repository-তে tag immutability চালু করা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Production cluster-কে নিজের execution role দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Tag immutable হলে ECR একই tag-এর দ্বিতীয় image ফিরিয়ে দেয়। Task definition-এ image-এর digest ব্যবহার করলেও কাজ হতো। Scanning দুর্বলতা খোঁজে, আর lifecycle policy পুরোনো image মোছে। আলাদা role দিলে tag কোন image দেখায় তা বদলায় না।</p></div></section><section class="question" data-answer="B,E"><h3>প্রশ্ন 5</h3><p>একজন developer-এর Node.js service-এর image 1.6 GB। এতে compiler ও test tool আছে, আর application root হিসেবে চলে।</p>
+<p>কোন দুটি পরিবর্তনে এটি ভালো হয়? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. শেষ একটি <code>RUN</code> ধাপে compiler মুছে ফেলা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Multi-stage build ব্যবহার করা, আর slim base image-এ শুধু ফলটুকু কপি করা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Image একটি public repository-তে রাখা</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Task definition-এ memory বাড়ানো</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Root নয় এমন user দিয়ে একটি <code>USER</code> instruction যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Multi-stage build tool-গুলো আগের stage-এই রেখে আসে। App আক্রান্ত হলে সাধারণ user ক্ষতি সীমিত রাখে। পরের ধাপে মোছা file আগের layer-এ থেকেই যায়, তাই image ছোট হয় না। Repository-র ধরন ও task-এর memory image-এ কিছুই বদলায় না।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html">Task IAM role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html">Task execution IAM role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-tasks-services.html">Fargate CPU and memory</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data.html">Secrets in environment variables</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html">Deployment circuit breaker</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html">Stopped task errors</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html">Amazon ECS Express Mode</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html">Immutable image tags</a></li><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html">ECR lifecycle policies</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/images-create.html">Lambda container images</a></li><li><a href="https://docs.docker.com/build/building/best-practices/">Dockerfile best practices</a></li><li><a href="https://aws.amazon.com/fargate/pricing/">AWS Fargate pricing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: D</h3><p>Container-এর ভেতরের code task role ব্যবহার করে। Execution role হলো ECS-এর জন্য, image pull করতে, log লিখতে ও secret আনতে। Fargate-এ আপনার কোনো instance নেই। Image-এ key রাখলে image pull করতে পারে এমন যে কেউ তা পড়তে পারে।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p>Circuit breaker ব্যর্থ task গোনে, deployment থামায় এবং শেষ সম্পন্ন deployment-এ ফিরে যায়। সর্বনিম্ন 0% হলে ECS সব পুরোনো task থামাতে পারে, তাতে service বন্ধ হওয়ার সম্ভাবনা বাড়ে। নিজের function মানে বেশি কাজ। <code>latest</code> দিলে শেষ ভালো version কোনটি, কেউ জানে না।</p></div><div class="key"><h3>প্রশ্ন 3: B</h3><p>Container শুরু হওয়ার আগে ECS execution role দিয়ে secret আনে, তাই log খালি। Code নিজে Secrets Manager call করলেই শুধু task role-এর প্রশ্ন আসত। Variable উপেক্ষা করে এমন app তবুও শুরু হতো। Memory কম হলে <code>OutOfMemoryError</code> বা exit code 137 আসে।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>Tag immutable হলে ECR একই tag-এর দ্বিতীয় image ফিরিয়ে দেয়। Task definition-এ image-এর digest ব্যবহার করলেও কাজ হতো। Scanning দুর্বলতা খোঁজে, আর lifecycle policy পুরোনো image মোছে। আলাদা role দিলে tag কোন image দেখায় তা বদলায় না।</p></div><div class="key"><h3>প্রশ্ন 5: B, E</h3><p>Multi-stage build tool-গুলো আগের stage-এই রেখে আসে। App আক্রান্ত হলে সাধারণ user ক্ষতি সীমিত রাখে। পরের ধাপে মোছা file আগের layer-এ থেকেই যায়, তাই image ছোট হয় না। Repository-র ধরন ও task-এর memory image-এ কিছুই বদলায় না।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

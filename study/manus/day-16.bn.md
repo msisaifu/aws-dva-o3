@@ -224,7 +224,7 @@ curl -s -X POST "YOUR_URL" -d '{"text": "revise SAM"}'
 ```
 
 - [ ] একটি নিরাপদ পরিবর্তন করুন: `dev`-এর memory 256 করুন। Build ও deploy করে change set পড়ুন। Function-এ দেখা যাবে `Modify`, replacement `False`।
-- [ ] এবার একটি বিপজ্জনক পরিবর্তন ভাবুন: table-এর `noteId` key-র নাম বদলান। Deploy করুন, `Replacement: True` পড়ুন, আর **উত্তর দিন no**।
+- [ ] এবার একটি বিপজ্জনক পরিবর্তন ভাবুন: table-এর `noteId` key-র নাম বদলান। Deploy করুন, Replacement-এর নিচে `Conditional` পড়ুন (মানে "replace হতে পারে", তাই একে `True` ধরে নিন), আর **উত্তর দিন no**।
 - [ ] Console-এ function-এর timeout বদলান। তারপর drift খুঁজুন:
 
 ```bash

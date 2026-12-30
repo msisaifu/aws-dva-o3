@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ Cognito ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/cognito-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="cognito-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="cognito-console.html" lang="en" data-lang="en">English</a><a href="cognito-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: Sign-up ও sign-in</a></li><li><a href="#s3">লেভেল 2: Token-এর ভেতরে দেখুন</a></li><li><a href="#s4">লেভেল 3: Token যাচাই করে এমন API</a></li><li><a href="#s5">লেভেল 4: বৈধ token-ই যথেষ্ট নয়</a></li><li><a href="#s6">লেভেল 5: Group ও scope</a></li><li><a href="#s7">লেভেল 6: Sign-up-এ আপনার নিজের নিয়ম</a></li><li><a href="#s8">লেভেল 7: User-দের জন্য AWS credentials</a></li><li><a href="#s9">লেভেল 8: Sign-out, আর সঠিক tool বাছাই</a></li><li><a href="#s10">লেভেল 9: একটি template থেকে আবার বানান</a></li><li><a href="#s11">কোনো সমস্যা হলে</a></li><li><a href="#s12">পরিষ্কার করা</a></li><li><a href="#s13">ফ্ল্যাশকার্ড</a></li><li><a href="#s14">অনুশীলনী প্রশ্ন</a></li><li><a href="#s15">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ Cognito ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="cognito.bn.html">AWS CLI</a><a href="cognito-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Security, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>এটি Cognito ল্যাবের console সংস্করণ। ছোট একটি notes service-এ আপনি sign-up ও sign-in যোগ করবেন। Ana ও Ben শুধু নিজের নিজের note দেখবেন, administrator সবগুলো দেখবেন, আর অচেনা কেউ কিছুই দেখবে না। সবকিছু click করে বানাবেন, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 2:</strong> user, sign-in, আর token-এর ভেতরে কী আছে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 3 থেকে 5:</strong> এমন API, যা token, মালিক ও group যাচাই করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 6:</strong> sign-up-এ আপনার নিজের নিয়ম</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 7 থেকে 9:</strong> user-দের AWS credentials, sign-out, আর একটি template</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="cognito.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Create a user pool and an app client, and sign users up and in"><span>User pool ও app client তৈরি করা, এবং user-দের sign-up ও sign-in করানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Tell the ID, access and refresh tokens apart"><span>ID, access ও refresh token আলাদা করে চেনা</span></label></li><li class="task"><label><input type="checkbox" data-key="Protect an HTTP API with a JWT authoriser"><span>JWT authoriser দিয়ে HTTP API সুরক্ষিত করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Take the user&#x27;s identity from verified claims, never from the request"><span>User-এর পরিচয় যাচাই করা claim থেকে নেওয়া, কখনো request থেকে নয়</span></label></li><li class="task"><label><input type="checkbox" data-key="Use groups and scopes to limit what a user may do"><span>Group ও scope দিয়ে user কী করতে পারবে তা সীমিত করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Run a Lambda trigger during sign-up"><span>Sign-up-এর সময় একটি Lambda trigger চালানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Exchange a token for temporary AWS credentials with an identity pool"><span>Identity pool দিয়ে token-এর বদলে temporary AWS credentials নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain what signing out does, and what it doesn&#x27;t"><span>Sign-out কী করে আর কী করে না, ব্যাখ্যা করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা Cognito, Lambda, API Gateway, DynamoDB, S3, IAM ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। User-কে sign-in করায় একটি app, console নয়। সেই app-এর ভূমিকা আপনি নেবেন <strong>AWS CloudShell</strong>-এ, যা console-এর ভেতরের একটি terminal।</li><li>লেভেল 9-এর জন্য zip file বানানোর একটি উপায়</li></ul>
+<p>Lambda বা API Gateway নতুন লাগছে? আগে <a href="lambda-console.bn.html">Lambda</a> ও <a href="api-gateway-console.bn.html">API Gateway</a> console ল্যাব দুটি করুন। এই ল্যাবে function ও route-এর অংশ দ্রুত এগিয়েছে।</p>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> প্রায় শূন্য। Lite ও Essentials plan-এ যারা সরাসরি sign-in করেন, মাসে এমন প্রথম 10,000 সক্রিয় user-এর জন্য Cognito ফ্রি। নতুন user pool Essentials ব্যবহার করে। এখানে Plus plan বেছে নেবেন না, কারণ তাতে কোনো free tier নেই।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<p>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</p>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number। <strong>এর জায়গায় নিজেরটি বসান।</strong> ছবির অন্য ID-গুলোও আপনার থেকে আলাদা হবে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You are in the Singapore Region"><span>আপনি Singapore Region-এ আছেন</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: Sign-up ও sign-in</h2><p><strong>লক্ষ্য:</strong> একটি user pool তৈরি করা, এবং তাতে প্রথম user আনা।</p>
+<h3>তত্ত্ব: User pool ও app client</h3>
+<p><strong>User pool</strong> হলো user-দের একটি তালিকা, যা তাদের sign-in-ও করায়। <strong>App client</strong> হলো এর সঙ্গে একটি application-এর সংযোগ, যেখানে user কীভাবে sign-in করতে পারবে তার নিজস্ব নিয়ম থাকে।</p>
+<ul><li>Web বা mobile app কোনো <strong>client secret</strong> লুকিয়ে রাখতে পারে না, তাই তার client-এ secret নেই। Server-এর client-এ থাকতে পারে।</li><li>আসল app ব্যবহার করে Cognito-র sign-in পাতা, যার নাম <strong>managed login</strong>, সঙ্গে <strong>authorisation code flow ও PKCE</strong>। অথবা SRP, যা কখনো password পাঠায় না।</li><li><code>USER_PASSWORD_AUTH</code> HTTPS দিয়ে password Cognito-তে পাঠায়। Terminal থেকে এটিই সবচেয়ে সহজে চালানো যায়, তাই এই ল্যাবে এটি ব্যবহার করছি।</li></ul>
+<h3>ধাপ 1.1: Pool ও client তৈরি করুন</h3>
+<ol><li><strong>Cognito</strong>-তে <strong>User pools</strong>, তারপর <strong>Create user pool</strong> চাপুন।</li><li><strong>Single-page application (SPA)</strong> বেছে নিন, আর নাম দিন <code>dva-lab-app</code>।</li><li><strong>Options for sign-in identifiers</strong>-এ <strong>Email</strong>-এ টিক দিন।</li><li><strong>Enable self-registration</strong> চালু রাখুন। <strong>Required attributes for sign-up</strong>-এ <strong>email</strong> select করুন।</li></ol>
+<figure><a href="images/cognito/define-app.webp"><img src="images/cognito/define-app.webp" alt="Application-এর ধরন, নাম ও sign-in-এর পরিচয়।" loading="lazy"></a><figcaption>Application-এর ধরন, নাম ও sign-in-এর পরিচয়।</figcaption></figure>
+<ol start="5"><li>Return URL যেমন আছে রেখে <strong>Create user directory</strong> চাপুন।</li></ol>
+<p>আপনি শুধু app-এর নাম দিয়েছেন। Pool-এর নামটি console নিজেই বানিয়েছে। <strong>User pools</strong> খুলে নতুন pool-টিতে যান, <strong>Rename</strong> চাপুন, আর নাম দিন <code>dva-lab-users</code>।</p>
+<blockquote><strong>Console যা যোগ করেছে:</strong> sign-in পাতার জন্য একটি domain, প্রতিটি email ঠিকানা যাচাই, আর <strong>deletion protection</strong>। CLI দিয়ে বানানো pool-এ না চাইলে এগুলোর কোনোটিই থাকে না।</blockquote>
+<h3>ধাপ 1.2: Password দিয়ে sign-in চালু করুন</h3>
+<ol><li>Pool-এ <strong>App clients</strong>, তারপর <code>dva-lab-app</code>, তারপর <strong>Edit</strong> চাপুন।</li><li><strong>Sign in with username and password: ALLOW_USER_PASSWORD_AUTH</strong>-এ টিক দিন।</li></ol>
+<figure><a href="images/cognito/client-flows.webp"><img src="images/cognito/client-flows.webp" alt="App client-এর sign-in flow। টিক না দেওয়া পর্যন্ত password flow বন্ধ থাকে।" loading="lazy"></a><figcaption>App client-এর sign-in flow। টিক না দেওয়া পর্যন্ত password flow বন্ধ থাকে।</figcaption></figure>
+<ol start="3"><li><strong>Save changes</strong> চাপুন। পাতায় কোনো client secret নেই, কারণ আপনি single-page application বেছে নিয়েছেন।</li></ol>
+<h3>ধাপ 1.3: App হিসেবে sign-up করুন</h3>
+<p>ওপরের terminal icon দিয়ে <strong>CloudShell</strong> খুলুন, আর এটি paste করুন:</p>
+<pre><code>mkdir -p ~/dva-cognito &amp;&amp; cd ~/dva-cognito
+umask 077
+cat &gt; lab.env &lt;&lt;&#x27;END&#x27;
+export AWS_REGION=ap-southeast-1 AWS_PAGER=&quot;&quot;
+export POOL_ID=$(aws cognito-idp list-user-pools --max-results 60 \
+  --query &quot;UserPools[?Name==&#x27;dva-lab-users&#x27;].Id&quot; --output text)
+export CLIENT_ID=$(aws cognito-idp list-user-pool-clients --user-pool-id $POOL_ID \
+  --query &quot;UserPoolClients[0].ClientId&quot; --output text)
+END
+echo &quot;export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9&quot; &gt;&gt; lab.env
+source lab.env
+for name in ana ben; do
+  aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+    --username $name@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
+done</code></pre>
+<p>এটি দুইবার <code>false</code> দেখায়। পরীক্ষার দুজন user একই random password ব্যবহার করেন, যা এই folder-এই থাকে। <code>sign-up</code> একটি public operation: app এটি AWS credentials ছাড়াই call করে।</p>
+<blockquote><strong>CloudShell আবার সংযুক্ত হলে</strong> <code>cd ~/dva-cognito</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
+<h3>ধাপ 1.4: User-দের confirm করুন</h3>
+<ol><li>Pool-এ <strong>Users</strong> চাপুন। নতুন user <strong>Unconfirmed</strong> থাকেন, তাই এখনো sign-in করতে পারেন না।</li></ol>
+<figure><a href="images/cognito/users.webp"><img src="images/cognito/users.webp" alt="Ana অপেক্ষায় আছেন, Ben confirm হয়েছেন। User name একটি লম্বা ID, email ঠিকানা নয়।" loading="lazy"></a><figcaption>Ana অপেক্ষায় আছেন, Ben confirm হয়েছেন। User name একটি লম্বা ID, email ঠিকানা নয়।</figcaption></figure>
+<ol start="2"><li>আসল user-কে Cognito email-এ একটি code পাঠায়। <code>example.com</code>-এ কেউ mail পড়ে না, তাই কাজটি administrator হিসেবে করুন: user-টি খুলে <strong>Actions</strong>, তারপর <strong>Confirm account</strong>, তারপর <strong>Confirm</strong> চাপুন।</li><li>অন্য user-এর জন্যও তা-ই করুন।</li></ol>
+<p>লম্বা ID-টিই user-এর <strong><code>sub</code></strong>। Ana email ঠিকানা বদলালেও এটি কখনো বদলায় না, তাই তাঁর data-র key হিসেবে এটিই ব্যবহার করুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Both users are Confirmed"><span>দুজন user-ই <strong>Confirmed</strong></span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain what an app client is"><span>App client কী, ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>Admin</code> দিয়ে শুরু হওয়া operation-এ IAM permission লাগে, আর সেগুলোর জায়গা আপনার server-এ। <code>SignUp</code> ও <code>InitiateAuth</code> একটি app call করতে পারে।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: Token-এর ভেতরে দেখুন</h2><p><strong>লক্ষ্য:</strong> sign-in-এর পরে Cognito একটি app-কে কী দেয়, তা দেখা।</p>
+<h3>তত্ত্ব: তিনটি token</h3>
+<div class="scroll"><table><thead><tr><th></th><th>ID token</th><th>Access token</th><th>Refresh token</th></tr></thead><tbody><tr><td>কাজ</td><td>কে sign-in করেছে, app-কে তা বলা</td><td>API call করা</td><td>নতুন token আনা</td></tr><tr><td><code>token_use</code></td><td><code>id</code></td><td><code>access</code></td><td>App পড়তে পারে না</td></tr><tr><td>Email ঠিকানা</td><td>আছে</td><td>নেই</td><td></td></tr><tr><td>App client</td><td><code>aud</code></td><td><code>client_id</code></td><td></td></tr><tr><td>Scope</td><td>নেই</td><td>আছে</td><td></td></tr></tbody></table></div>
+<p>JSON Web Token (JWT) <strong>signed, encrypted নয়</strong>। সবাই পড়তে পারে, কিন্তু ধরা না পড়ে কেউ বদলাতে পারে না। এতে কখনো গোপন কিছু রাখবেন না।</p>
+<p>ID ও access token default-এ 1 ঘণ্টা টেকে, আর আপনি 5 মিনিট থেকে 1 দিন পর্যন্ত বেছে নিতে পারেন। Refresh token default-এ 30 দিন টেকে, তবে console-এর এই পাতা আমাদের app-এর জন্য 5 দিন দিয়েছে।</p>
+<h3>ধাপ 2.1: Sign-in করে claim পড়ুন</h3>
+<p>এটি CloudShell-এ paste করুন। এতে ছোট দুটি tool তৈরি হয়:</p>
+<pre><code>cat &gt; sign-in.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+umask 077
+tokens=$(aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; \
+  --auth-flow USER_PASSWORD_AUTH --output text \
+  --auth-parameters &quot;USERNAME=$1@example.com,PASSWORD=$PASSWORD&quot; \
+  --query &quot;AuthenticationResult.[IdToken, AccessToken, RefreshToken]&quot;) || exit 1
+read -r id access refresh &lt;&lt;&lt; &quot;$tokens&quot;
+cat &gt; &quot;$1.tokens&quot; &lt;&lt;EOF
+ID_TOKEN=&quot;$id&quot;
+ACCESS_TOKEN=&quot;$access&quot;
+REFRESH_TOKEN=&quot;$refresh&quot;
+EOF
+echo &quot;signed in: $1&quot;
+END
+cat &gt; show.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+source &quot;$1.tokens&quot; || exit 1
+[ &quot;$2&quot; = id ] &amp;&amp; token=$ID_TOKEN || token=$ACCESS_TOKEN
+claims=$(echo &quot;$token&quot; | cut -d. -f2 | tr &#x27;_-&#x27; &#x27;/+&#x27;)
+while [ $(( ${#claims} % 4 )) -ne 0 ]; do claims=&quot;$claims=&quot;; done
+echo &quot;$claims&quot; | openssl base64 -d -A | tr &#x27;,&#x27; &#x27;\n&#x27;
+echo
+END
+chmod +x *.sh
+./sign-in.sh ana
+./show.sh ana id
+./show.sh ana access</code></pre>
+<p>কোনো key ছাড়াই দুটি token পড়লেন। প্রতিটিতে <code>token_use</code>, <code>sub</code>, <code>iss</code> ও <code>exp</code> খুঁজুন। Access token-এ <code>aws.cognito.signin.user.admin</code> scope-ও আছে, যা দিয়ে Ana Cognito-তে নিজের profile পড়তে ও বদলাতে পারেন।</p>
+<blockquote><strong>Token-কে password-এর মতোই আগলে রাখুন।</strong> মেয়াদ শেষ না হওয়া পর্যন্ত যার কাছে এটি আছে, সে ওই user হয়ে কাজ করতে পারে। আসল token কোনো website-এ paste করে খুলবেন না।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the claim that tells the two tokens apart"><span>কোন claim দুটি token আলাদা করে, খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why a token must not contain secrets"><span>Token-এ কেন গোপন কিছু রাখা যায় না, বলতে পারেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: Token যাচাই করে এমন API</h2><p><strong>লক্ষ্য:</strong> আপনার code চলার আগেই API Gateway-কে দিয়ে অচেনা কাউকে ফিরিয়ে দেওয়া।</p>
+<h3>তত্ত্ব: JWT authoriser কী কী যাচাই করে</h3>
+<div class="flow"><div class="flow-row"><div><code>Authorization: Bearer …</code> নিয়ে request আসে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>API Gateway <strong>signature, issuer, audience ও মেয়াদ</strong> যাচাই করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>একটি যাচাই ব্যর্থ: 401</div><div>সব ঠিক: claim নিয়ে function চলে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function <code>sub</code> পড়ে, আর শুধু সেই user-এর item-এ হাত দেয়</div></div></div>
+<p>Authoriser-এর দুটি setting জরুরি। <strong>Issuer</strong> বলে কার signature মানা হবে, আর API Gateway সেখান থেকেই public key আনে। <strong>Audience</strong> বলে token কোন app client-এর জন্য তৈরি হতে হবে।</p>
+<h3>ধাপ 3.1: Table ও role তৈরি করুন</h3>
+<ol><li><strong>DynamoDB</strong>-তে <code>dva-lab-user-notes</code> table তৈরি করুন। Partition key <code>owner</code>, sort key <code>id</code>, দুটিই <strong>String</strong>।</li><li><strong>IAM</strong>-এ <strong>AWS service</strong>, <strong>Lambda</strong>-র জন্য একটি role তৈরি করুন। <code>AWSLambdaBasicExecutionRole</code> যুক্ত করুন, আর নাম দিন <code>dva-lab-user-notes-role</code>।</li><li>Role-এ <code>notes</code> নামে এই inline policy যোগ করুন। নিজের account number বসান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:Query&quot;, &quot;dynamodb:Scan&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:ap-southeast-1:111122223333:table/dva-lab-user-notes&quot;
+    }
+  ]
+}</code></pre>
+<h3>ধাপ 3.2: Function তৈরি করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol><li><strong>Lambda</strong>-তে <code>dva-lab-user-notes</code> function তৈরি করুন, runtime <strong>Python 3.13</strong>, architecture <strong>arm64</strong>।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol><li><strong>Lambda</strong>-তে <code>dva-lab-user-notes</code> function তৈরি করুন, runtime <strong>Node.js 24.x</strong>, architecture <strong>arm64</strong>।</li></ol></div>
+<ol start="2"><li><strong>Custom execution role</strong> চালু করুন, আর আগের তৈরি <code>dva-lab-user-notes-role</code> বেছে নিন।</li><li>Code-এর জায়গায় এটি বসান, আর <strong>Deploy</strong> চাপুন:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import json
+import os
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE_NAME&quot;])
+
+
+def reply(status, body):
+    return {
+        &quot;statusCode&quot;: status,
+        &quot;headers&quot;: {&quot;content-type&quot;: &quot;application/json&quot;},
+        &quot;body&quot;: json.dumps(body),
+    }
+
+
+def lambda_handler(event, context):
+    claims = event[&quot;requestContext&quot;][&quot;authorizer&quot;][&quot;jwt&quot;][&quot;claims&quot;]
+    owner = claims[&quot;sub&quot;]
+    route = event[&quot;routeKey&quot;]
+
+    if route == &quot;POST /notes&quot;:
+        text = json.loads(event[&quot;body&quot;])[&quot;text&quot;]
+        table.put_item(Item={&quot;owner&quot;: owner, &quot;id&quot;: event[&quot;requestContext&quot;][&quot;requestId&quot;], &quot;text&quot;: text})
+        return reply(201, {&quot;saved&quot;: text})
+
+    if route == &quot;GET /all-notes&quot;:
+        groups = claims.get(&quot;cognito:groups&quot;, &quot;&quot;).strip(&quot;[]&quot;).split()
+        if &quot;admins&quot; not in groups:
+            return reply(403, {&quot;message&quot;: &quot;Only for administrators&quot;})
+        items = table.scan()[&quot;Items&quot;]
+    else:
+        items = table.query(KeyConditionExpression=Key(&quot;owner&quot;).eq(owner))[&quot;Items&quot;]
+    return reply(200, {&quot;notes&quot;: sorted(item[&quot;text&quot;] for item in items)})</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, PutCommand, QueryCommand, ScanCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const table = DynamoDBDocumentClient.from(new DynamoDBClient());
+const TableName = process.env.TABLE_NAME;
+
+const reply = (statusCode, body) =&gt; ({
+  statusCode,
+  headers: { &quot;content-type&quot;: &quot;application/json&quot; },
+  body: JSON.stringify(body),
+});
+
+export const handler = async (event) =&gt; {
+  const { claims } = event.requestContext.authorizer.jwt;
+  const owner = claims.sub;
+
+  if (event.routeKey === &quot;POST /notes&quot;) {
+    const { text } = JSON.parse(event.body);
+    const Item = { owner, id: event.requestContext.requestId, text };
+    await table.send(new PutCommand({ TableName, Item }));
+    return reply(201, { saved: text });
+  }
+
+  let command = new QueryCommand({
+    TableName,
+    KeyConditionExpression: &quot;#owner = :owner&quot;,
+    ExpressionAttributeNames: { &quot;#owner&quot;: &quot;owner&quot; },
+    ExpressionAttributeValues: { &quot;:owner&quot;: owner },
+  });
+  if (event.routeKey === &quot;GET /all-notes&quot;) {
+    const groups = (claims[&quot;cognito:groups&quot;] ?? &quot;&quot;).replace(/^\[|\]$/g, &quot;&quot;).split(&quot; &quot;);
+    if (!groups.includes(&quot;admins&quot;)) return reply(403, { message: &quot;Only for administrators&quot; });
+    command = new ScanCommand({ TableName });
+  }
+  const { Items } = await table.send(command);
+  return reply(200, { notes: Items.map(({ text }) =&gt; text).sort() });
+};</code></pre></div>
+<ol start="4"><li><strong>Configuration</strong>, <strong>Environment variables</strong>-এ <code>TABLE_NAME</code> যোগ করুন, মান <code>dva-lab-user-notes</code>। <strong>General configuration</strong>-এ timeout 15 সেকেন্ড করুন।</li></ol>
+<p>Function নিজে কোনো token যাচাই করে না। API Gateway তা করে ফেলেছে, আর <strong>claim</strong>-গুলো পাঠিয়ে দেয়। একটি note-এর মালিক সবসময় <code>sub</code> claim।</p>
+<h3>ধাপ 3.3: API তৈরি করুন</h3>
+<ol><li><strong>API Gateway</strong>-তে <strong>Create API</strong> চাপুন, আর <code>dva-lab-user-notes</code> নামে একটি <strong>HTTP API</strong> বানান।</li><li><code>dva-lab-user-notes</code> function দিয়ে একটি <strong>Lambda</strong> integration যোগ করুন।</li><li>এতে তিনটি route যোগ করুন: <code>POST /notes</code>, <code>GET /notes</code> ও <code>GET /all-notes</code>। স্বয়ংক্রিয় deployment-সহ <code>$default</code> stage রাখুন।</li></ol>
+<h3>ধাপ 3.4: Authoriser যোগ করুন</h3>
+<ol><li>API-তে <strong>Authorization</strong>, তারপর <strong>Manage authorizers</strong>, তারপর <strong>Create</strong> চাপুন। <strong>JWT</strong> রাখুন।</li><li>নাম দিন <code>dva-lab-users</code>, আর identity source যেমন আছে রাখুন।</li><li>Issuer URL হলো <code>https://cognito-idp.ap-southeast-1.amazonaws.com/</code>, তার পরে আপনার <strong>user pool ID</strong>।</li><li><strong>Add audience</strong> চাপুন, আর আপনার app client-এর <strong>client ID</strong> দিন।</li></ol>
+<figure><a href="images/cognito/authorizer.webp"><img src="images/cognito/authorizer.webp" alt="Authoriser। Issuer আপনার user pool, আর audience আপনার app client।" loading="lazy"></a><figcaption>Authoriser। Issuer আপনার user pool, আর audience আপনার app client।</figcaption></figure>
+<ol start="5"><li><strong>Create</strong> চাপুন। এখনো কিছুই সুরক্ষিত নয়: <strong>Attach authorizers to routes</strong> খুলুন, <code>/all-notes</code>-এর নিচের <strong>GET</strong> বেছে নিন, <code>dva-lab-users</code> select করুন, আর <strong>Attach authorizer</strong> চাপুন।</li></ol>
+<figure><a href="images/cognito/attached.webp"><img src="images/cognito/attached.webp" alt="সুরক্ষিত route-এ JWT Auth লেখা থাকে।" loading="lazy"></a><figcaption>সুরক্ষিত route-এ JWT Auth লেখা থাকে।</figcaption></figure>
+<ol start="6"><li><code>/notes</code>-এর দুটি route-এও এটি যুক্ত করুন। <strong>যে route-এ লেখাটি নেই, সেটি সবার জন্য খোলা।</strong></li></ol>
+<h3>ধাপ 3.5: Call করুন</h3>
+<p>এটি CloudShell-এ paste করুন:</p>
+<pre><code>cat &gt;&gt; lab.env &lt;&lt;&#x27;END&#x27;
+export API_URL=$(aws apigatewayv2 get-apis \
+  --query &quot;Items[?Name==&#x27;dva-lab-user-notes&#x27;].ApiEndpoint&quot; --output text)
+END
+source lab.env
+cat &gt; call.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+source &quot;$1.tokens&quot; || exit 1
+[ &quot;$4&quot; = id ] &amp;&amp; token=$ID_TOKEN || token=$ACCESS_TOKEN
+curl -s -w &#x27; [%{http_code}]\n&#x27; -X &quot;$2&quot; &quot;$API_URL$3&quot; \
+  -H &quot;authorization: Bearer $token&quot; -H &quot;content-type: application/json&quot; ${5:+-d &quot;$5&quot;}
+END
+chmod +x call.sh
+curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot;
+curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;authorization: Bearer not.a.token&quot;
+./call.sh ana POST /notes access &#x27;{&quot;text&quot;: &quot;Buy tea&quot;}&#x27;
+./call.sh ana GET /notes</code></pre>
+<p>প্রথম দুটি <code>401</code> ফেরত দেয়, আর function চলেইনি, তাই তার খরচও হয়নি। এরপর Ana নিজের note সেভ করেন ও পড়েন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="All three routes have the label JWT Auth"><span>তিনটি route-এই <strong>JWT Auth</strong> লেখা আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="Requests without a valid token get 401, and Ana can save a note"><span>বৈধ token ছাড়া request 401 পায়, আর Ana একটি note সেভ করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> HTTP API-এর <strong>JWT authoriser</strong> যেকোনো OpenID Connect provider-এর সঙ্গে কাজ করে। REST API-তে প্রচলিত পছন্দ হলো <strong>Cognito user pool authoriser</strong>।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: বৈধ token-ই যথেষ্ট নয়</h2><p><strong>লক্ষ্য:</strong> Ben যেন Ana-র note-এ পৌঁছাতে না পারেন, তা নিশ্চিত করা।</p>
+<h3>তত্ত্ব: কে কী যাচাই করে</h3>
+<p>API Gateway জানে Ben একজন আসল user। কোন data তাঁর, সেটি জানে শুধু আপনার code। Code যদি request থেকে মালিক বা customer ID বিশ্বাস করে, তাহলে sign-in করা যে কেউ অন্যের data পড়তে পারে। ভুলটি এত সাধারণ যে এর আলাদা নাম আছে: <strong>broken object level authorisation</strong>, বা insecure direct object reference।</p>
+<h3>ধাপ 4.1: ঠকানোর চেষ্টা করুন</h3>
+<p>Ben চেষ্টা করছেন Ana-র নামে একটি note সেভ করতে:</p>
+<pre><code>./sign-in.sh ben
+ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;&quot;&#x27; -f4)
+./call.sh ben POST /notes access &quot;{\&quot;text\&quot;: \&quot;Ben was here\&quot;, \&quot;owner\&quot;: \&quot;$ANA_SUB\&quot;}&quot;
+./call.sh ana GET /notes
+./call.sh ben GET /notes</code></pre>
+<p>Ana-র তালিকা বদলায়নি, আর note-টি Ben-এর হয়েছে। Function body-র <code>owner</code> উপেক্ষা করে claim ব্যবহার করেছে। Table-এ দেখতে চাইলে DynamoDB-তে <strong>Explore table items</strong> খুলুন: প্রতিটি item-এ আছে যিনি আসলে পাঠিয়েছেন তাঁর <code>sub</code>।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Ben&#x27;s note is in Ben&#x27;s list only"><span>Ben-এর note শুধু Ben-এর তালিকায় আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say who checks what: API Gateway the token, your code the owner"><span>কে কী যাচাই করে, বলতে পারেন: API Gateway token, আপনার code মালিক</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: Group ও scope</h2><p><strong>লক্ষ্য:</strong> একজন user-কে বেশি অধিকার দেওয়া, আর শুধু সঠিক ধরনের token গ্রহণ করা।</p>
+<h3>তত্ত্ব: Token-এর ভেতরের অধিকার</h3>
+<p>User pool-এর একটি <strong>group</strong> user-এর token-এ <code>cognito:groups</code> claim হিসেবে দেখা দেয়। Token কখনো বদলায় না, তাই নতুন group দেখা যায় শুধু পরের sign-in বা refresh-এর পরে। অধিকার <strong>সরিয়ে নিলে</strong> একই দেরি আপনার বিপক্ষে যায়।</p>
+<p><strong>Scope</strong> বলে একটি token কী কাজে ব্যবহার করা যাবে। Scope থাকে শুধু access token-এ। তাই যে route scope চায়, সে ID token ফিরিয়ে দেয়।</p>
+<h3>ধাপ 5.1: Ana-কে administrator করুন</h3>
+<ol><li>User pool-এ <strong>Groups</strong>, তারপর <strong>Create group</strong> চাপুন। <code>admins</code> নাম দিয়ে তৈরি করুন।</li><li>Group-টি খুলে <strong>Add user to group</strong> চাপুন, Ana-কে select করুন, আর <strong>Add</strong> চাপুন।</li></ol>
+<figure><a href="images/cognito/add-to-group.webp"><img src="images/cognito/add-to-group.webp" alt="Ana admins group-এ যোগ দিচ্ছেন।" loading="lazy"></a><figcaption>Ana admins group-এ যোগ দিচ্ছেন।</figcaption></figure>
+<ol start="3"><li>CloudShell-এ চালিয়ে দেখুন:</li></ol>
+<pre><code>./call.sh ana GET /all-notes
+./sign-in.sh ana
+./show.sh ana access | grep groups
+./call.sh ana GET /all-notes
+./call.sh ben GET /all-notes</code></pre>
+<p>Ana-র প্রথম call <code>403</code> ফেরত দেয়, যদিও তিনি ততক্ষণে group-এ আছেন: তাঁর token তার চেয়ে পুরোনো। নতুন করে sign-in করলে কাজ করে। Ben এখনো <code>403</code> পান।</p>
+<p>HTTP API তালিকাটি function-কে <code>[admins]</code> text হিসেবে পাঠায়, তাই code bracket সরিয়ে নেয়।</p>
+<h3>ধাপ 5.2: শুধু access token গ্রহণ করুন</h3>
+<p>আগে <code>./call.sh ana GET /notes id</code> চালান। API ID token মেনে নেয়, অথচ নেওয়া উচিত নয়।</p>
+<ol><li>API Gateway-তে <strong>Authorization</strong> চাপুন, আর <code>/all-notes</code>-এর নিচের <strong>GET</strong> বেছে নিন।</li><li><strong>Authorization scopes</strong>-এ <strong>Add scope</strong> চাপুন, <code>aws.cognito.signin.user.admin</code> দিন, আর <strong>Save</strong> চাপুন।</li></ol>
+<figure><a href="images/cognito/scope.webp"><img src="images/cognito/scope.webp" alt="Route এখন এমন একটি scope চায়, যা শুধু access token-এ আছে।" loading="lazy"></a><figcaption>Route এখন এমন একটি scope চায়, যা শুধু access token-এ আছে।</figcaption></figure>
+<ol start="3"><li><code>/notes</code>-এর দুটি route-এও তা-ই করুন, আর দুটি token দিয়েই চেষ্টা করুন:</li></ol>
+<pre><code>./call.sh ana GET /notes id
+./call.sh ana GET /notes access</code></pre>
+<p>এখন ID token পায় <code>403</code>, আর access token কাজ করে। আসল system user pool-এর <strong>Resource servers</strong>-এ <code>notes/read</code>-এর মতো নিজের scope বানায়। Token সেগুলো পায় managed login বা OAuth endpoint দিয়ে, <code>InitiateAuth</code> দিয়ে নয়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You know why a new group needs a new token"><span>নতুন group-এর জন্য কেন নতুন token লাগে, জানেন</span></label></li><li class="task"><label><input type="checkbox" data-key="An ID token is refused"><span>ID token ফিরিয়ে দেওয়া হয়</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>401</code> মানে &quot;আপনার token মানছি না&quot;। <code>403</code> মানে &quot;token মানছি, কিন্তু আপনি এটি করতে পারেন না&quot;।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Sign-up-এ আপনার নিজের নিয়ম</h2><p><strong>লক্ষ্য:</strong> sign-up-এর সময় নিজের code চালিয়ে শুধু সহকর্মীদের গ্রহণ করা।</p>
+<h3>তত্ত্ব: Lambda trigger</h3>
+<p>নির্দিষ্ট কিছু মুহূর্তে user pool Lambda function call করতে পারে। Function একটি event পায়, তার <code>response</code> অংশ বদলাতে পারে, আর পুরো event-টি ফেরত দিতে হয়। Cognito সর্বোচ্চ 5 সেকেন্ড অপেক্ষা করে।</p>
+<div class="scroll"><table><thead><tr><th>Trigger</th><th>যে কাজে লাগে</th></tr></thead><tbody><tr><td>Pre sign-up</td><td>নতুন user-কে গ্রহণ, প্রত্যাখ্যান বা confirm করা</td></tr><tr><td>Post confirmation</td><td>Profile তৈরি করা, বা স্বাগত message পাঠানো</td></tr><tr><td>Pre token generation</td><td>Claim যোগ করা, বদলানো বা সরানো</td></tr><tr><td>Migrate user</td><td>Sign-in-এর সময় পুরোনো system থেকে user আনা</td></tr><tr><td>Define, create ও verify auth challenge</td><td>Sign-in-এর নিজস্ব ধাপ বানানো</td></tr></tbody></table></div>
+<h3>ধাপ 6.1: Function তৈরি করুন</h3>
+<ol><li>IAM-এ Lambda-র জন্য <code>dva-lab-user-check-sign-up-role</code> তৈরি করুন, শুধু <code>AWSLambdaBasicExecutionRole</code> দিয়ে।</li><li>Lambda-তে আগের runtime দিয়েই <code>dva-lab-check-sign-up</code> function তৈরি করুন। <strong>Custom execution role</strong> চালু করে নতুন role-টি বেছে নিন।</li><li>Code-এর জায়গায় এটি বসান, আর <strong>Deploy</strong> চাপুন:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>def lambda_handler(event, context):
+    email = event[&quot;request&quot;][&quot;userAttributes&quot;].get(&quot;email&quot;, &quot;&quot;)
+    if not email.endswith(&quot;@example.com&quot;):
+        raise ValueError(&quot;Please use your work email address&quot;)
+    event[&quot;response&quot;][&quot;autoConfirmUser&quot;] = True
+    return event</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>export const handler = async (event) =&gt; {
+  const { email = &quot;&quot; } = event.request.userAttributes;
+  if (!email.endsWith(&quot;@example.com&quot;)) {
+    throw new Error(&quot;Please use your work email address&quot;);
+  }
+  event.response.autoConfirmUser = true;
+  return event;
+};</code></pre></div>
+<h3>ধাপ 6.2: Pool-এর সঙ্গে যুক্ত করুন</h3>
+<ol><li>User pool-এ <strong>Extensions</strong>, তারপর <strong>Add Lambda trigger</strong> চাপুন।</li><li><strong>Sign-up</strong> ও <strong>Pre sign-up trigger</strong> রাখুন। <strong>Assign Lambda function</strong>-এ <code>dva-lab-check-sign-up</code> select করুন।</li></ol>
+<figure><a href="images/cognito/trigger.webp"><img src="images/cognito/trigger.webp" alt="Trigger। নীল বাক্সে লেখা আছে যে console আপনার হয়ে permission যোগ করে।" loading="lazy"></a><figcaption>Trigger। নীল বাক্সে লেখা আছে যে console আপনার হয়ে permission যোগ করে।</figcaption></figure>
+<ol start="3"><li><strong>Add Lambda trigger</strong> চাপুন। CLI-তে permission নিজেকেই যোগ করতে হতো।</li></ol>
+<h3>ধাপ 6.3: চালিয়ে দেখুন</h3>
+<pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username eve@other.example --password &quot;$PASSWORD&quot;
+aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username cara@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
+./sign-in.sh cara</code></pre>
+<p>Eve-কে <code>UserLambdaValidationException</code> ও আপনার message দিয়ে ফিরিয়ে দেওয়া হয়। Cara সঙ্গে সঙ্গে confirm হয়ে যান ও sign-in করতে পারেন।</p>
+<blockquote><strong>শুধু ল্যাবে:</strong> ঠিকানাটি Cara-র কি না, তা যাচাই না করেই তাঁকে confirm করছি। তাই যে কেউ যেকোনো <code>@example.com</code> ঠিকানা নিজের বলে দাবি করতে পারত। আসল pool-এ <code>autoConfirmUser</code> বন্ধ রাখুন, আর Cognito-কে code পাঠাতে দিন।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="Eve can&#x27;t sign up, and Cara can"><span>Eve sign-up করতে পারে না, Cara পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know what a trigger must return"><span>Trigger-কে কী ফেরত দিতে হয়, জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;add a tenant ID to the token&quot; মানে <strong>pre token generation</strong> trigger।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: User-দের জন্য AWS credentials</h2><p><strong>লক্ষ্য:</strong> প্রত্যেক user-কে আপনার API-র মধ্য দিয়ে না গিয়ে সরাসরি S3-তে file রাখতে দেওয়া।</p>
+<h3>তত্ত্ব: Identity pool</h3>
+<p>User pool উত্তর দেয় &quot;আপনি কে?&quot; <strong>Identity pool</strong> উত্তর দেয় &quot;কোন AWS resource আপনি ব্যবহার করতে পারেন?&quot; এটি ID token-এর বদলে একটি IAM role-এর temporary credentials দেয়।</p>
+<ul><li>Role-এর <strong>trust policy</strong>-র শুধু এই identity pool (<code>aud</code>) এবং শুধু sign-in করা user (<code>amr</code>) মেনে নেওয়া উচিত।</li><li>Role-এর permission-এ <code>${cognito-identity.amazonaws.com:sub}</code>-এর জায়গায় প্রতিটি request-এ user-এর <strong>identity ID</strong> বসে। একটি role-এই সবার কাজ চলে, আর প্রত্যেকে নিজের folder পান।</li><li>Identity pool <strong>অতিথিদেরও</strong> credentials দিতে পারে। এখানে আমরা তা চালু করছি না।</li></ul>
+<h3>ধাপ 7.1: Identity pool তৈরি করুন</h3>
+<ol><li><strong>S3</strong>-তে একটি bucket তৈরি করুন। নাম দিন <code>dva-lab-files-</code> আর এলোমেলো কিছু অক্ষর ও সংখ্যা। বাকি সব setting যেমন আছে রাখুন।</li><li><strong>Cognito</strong>-তে <strong>Identity pools</strong>, তারপর <strong>Create identity pool</strong> চাপুন। <strong>Authenticated access</strong> ও <strong>Amazon Cognito user pool</strong>-এ টিক দিয়ে <strong>Next</strong> চাপুন।</li></ol>
+<figure><a href="images/cognito/identity-trust.webp"><img src="images/cognito/identity-trust.webp" alt="শুধু sign-in করা user, আর শুধু একটি user pool থেকে। অতিথিদের প্রবেশ বন্ধই থাকে।" loading="lazy"></a><figcaption>শুধু sign-in করা user, আর শুধু একটি user pool থেকে। অতিথিদের প্রবেশ বন্ধই থাকে।</figcaption></figure>
+<ol start="3"><li><strong>Role-এর জায়গায় থামুন।</strong> Console হয়তো role-কে নিজে থেকেই permission দিতে চাইবে। এই পাতায় লেখা ছিল, এমন role &quot;most other AWS services&quot; ব্যবহার করতে পারে, আর আপনার app-এর প্রত্যেক user সেটি পেয়ে যেত। <strong>Customize</strong>, তারপর <strong>Create new role</strong> চাপুন, আর নাম দিন <code>dva-lab-user-files-role</code>।</li></ol>
+<figure><a href="images/cognito/identity-role.webp"><img src="images/cognito/identity-role.webp" alt="আপনার নিজের একটি role। App-এর user-দের জন্য automatic permission অনেক বেশি হয়ে যেত।" loading="lazy"></a><figcaption>আপনার নিজের একটি role। App-এর user-দের জন্য automatic permission অনেক বেশি হয়ে যেত।</figcaption></figure>
+<ol start="4"><li>নামের নিচে <strong>Define parameters</strong> চাপুন। Trust policy-তে identity pool-এর ID লাগে, অথচ সেটি এখনো তৈরিই হয়নি। এই ID দিন, যা কারও নয়, আর <strong>Save</strong> চাপুন:</li></ol>
+<pre class=output><code>ap-southeast-1:00000000-0000-0000-0000-000000000000</code></pre>
+<figure><a href="images/cognito/identity-param.webp"><img src="images/cognito/identity-param.webp" alt="Identity pool-এর ID-র জায়গায় সাময়িক একটি মান। আপনি ঠিক না করা পর্যন্ত role-টি কেউ ব্যবহার করতে পারে না।" loading="lazy"></a><figcaption>Identity pool-এর ID-র জায়গায় সাময়িক একটি মান। আপনি ঠিক না করা পর্যন্ত role-টি কেউ ব্যবহার করতে পারে না।</figcaption></figure>
+<ol start="5"><li>Panel-এর শেষে গিয়ে <strong>Create role</strong> চাপুন। তারপর <strong>Next</strong> চাপুন।</li><li>আপনার user pool ও app client select করুন। <strong>Use default authenticated role</strong> রেখে <strong>Next</strong> চাপুন।</li></ol>
+<figure><a href="images/cognito/identity-provider.webp"><img src="images/cognito/identity-provider.webp" alt="Identity pool একটি user pool ও একটি app client-কে বিশ্বাস করে।" loading="lazy"></a><figcaption>Identity pool একটি user pool ও একটি app client-কে বিশ্বাস করে।</figcaption></figure>
+<ol start="7"><li>নাম দিন <code>dva-lab-identities</code>, <strong>Next</strong>, তারপর <strong>Create identity pool</strong> চাপুন। তালিকা থেকে <strong>identity pool ID</strong> কপি করুন।</li></ol>
+<h3>ধাপ 7.2: Role ঠিক করুন</h3>
+<ol><li><strong>IAM</strong>-এ <code>dva-lab-user-files-role</code> খুলুন, <strong>Trust relationships</strong>, তারপর <strong>Edit trust policy</strong> চাপুন। শূন্যে ভরা ID-র জায়গায় আপনার identity pool ID বসিয়ে <strong>Update policy</strong> চাপুন।</li></ol>
+<figure><a href="images/cognito/trust.webp"><img src="images/cognito/trust.webp" alt="App-এর user-দের role-এর trust policy।" loading="lazy"></a><figcaption>App-এর user-দের role-এর trust policy।</figcaption></figure>
+<ol start="2"><li><strong>Permissions</strong> tab-এ <code>own-files</code> নামে এই inline policy যোগ করুন। আপনার bucket-এর নাম বসান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:GetObject&quot;, &quot;s3:PutObject&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/private/${cognito-identity.amazonaws.com:sub}/*&quot;
+    }
+  ]
+}</code></pre>
+<h3>ধাপ 7.3: Token-এর বদলে credentials নিন</h3>
+<p>এটি CloudShell-এ paste করুন। প্রথম লাইনে আপনার bucket-এর নাম দিন:</p>
+<pre><code>echo &quot;export BUCKET=YOUR-BUCKET&quot; &gt;&gt; lab.env
+cat &gt;&gt; lab.env &lt;&lt;&#x27;END&#x27;
+export PROVIDER=cognito-idp.ap-southeast-1.amazonaws.com/$POOL_ID
+export IDENTITY_POOL_ID=$(aws cognito-identity list-identity-pools --max-results 60 \
+  --query &quot;IdentityPools[?IdentityPoolName==&#x27;dva-lab-identities&#x27;].IdentityPoolId&quot; --output text)
+END
+source lab.env
+cat &gt; get-keys.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+umask 077
+source &quot;$1.tokens&quot; || exit 1
+login=&quot;$PROVIDER=$ID_TOKEN&quot;
+identity=$(aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot; \
+  --logins &quot;$login&quot; --query IdentityId --output text) || exit 1
+keys=$(aws cognito-identity get-credentials-for-identity --identity-id &quot;$identity&quot; \
+  --logins &quot;$login&quot; --output text \
+  --query &quot;Credentials.[AccessKeyId, SecretKey, SessionToken]&quot;) || exit 1
+read -r key secret token &lt;&lt;&lt; &quot;$keys&quot;
+cat &gt; &quot;$1.keys&quot; &lt;&lt;EOF
+export IDENTITY_ID=&quot;$identity&quot;
+export AWS_ACCESS_KEY_ID=&quot;$key&quot;
+export AWS_SECRET_ACCESS_KEY=&quot;$secret&quot;
+export AWS_SESSION_TOKEN=&quot;$token&quot;
+EOF
+echo &quot;$1 has the identity $identity&quot;
+END
+cat &gt; files.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+source &quot;$2.keys&quot; || exit 1
+folder=$IDENTITY_ID
+source &quot;$1.keys&quot; || exit 1
+unset AWS_PROFILE
+if [ &quot;$3&quot; = put ]; then
+  aws s3api put-object --bucket &quot;$BUCKET&quot; --key &quot;private/$folder/hello.txt&quot; \
+    --body hello.txt &gt; /dev/null &amp;&amp; echo saved
+else
+  aws s3api get-object --bucket &quot;$BUCKET&quot; --key &quot;private/$folder/hello.txt&quot; \
+    copy.txt &gt; /dev/null &amp;&amp; cat copy.txt
+fi
+END
+chmod +x *.sh
+echo &quot;Hello from S3&quot; &gt; hello.txt</code></pre>
+<p><code>files.sh ben ana get</code> মানে: Ben হিসেবে Ana-র folder থেকে পড়া।</p>
+<pre><code>aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;
+for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done
+./files.sh ana ana put
+./files.sh ana ana get
+./files.sh ben ana get</code></pre>
+<p>প্রথম command-এ token নেই। এই pool অতিথি মানে না, তাই ফিরিয়ে দেওয়া হয়। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান <code>AccessDenied</code>। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The trust policy contains your real identity pool ID"><span>Trust policy-তে আপনার আসল identity pool ID আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="Ana can save and read her file, and Ben can&#x27;t read it"><span>Ana নিজের file সেভ করতে ও পড়তে পারেন, Ben সেটি পড়তে পারেন না</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;users upload directly to S3 or DynamoDB with temporary credentials&quot; ও &quot;guest access&quot; দুটিরই মানে <strong>identity pool</strong>।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: Sign-out, আর সঠিক tool বাছাই</h2><p><strong>লক্ষ্য:</strong> sign-out-এর পরে token-এর কী হয়, তা দেখা।</p>
+<h3>তত্ত্ব: Sign-out যা পারে না</h3>
+<p>User-কে sign-out করালে <strong>refresh token</strong> বাতিল হয়। কিন্তু API Gateway-র যা যা দরকার, সবই access token-এর ভেতরে আছে, তাই Cognito-কে কেউ জিজ্ঞেস করে না। মেয়াদ শেষ না হওয়া পর্যন্ত সেটি কাজ করতেই থাকে।</p>
+<p>Access token-এর মেয়াদ কম রাখুন, যেমন 15 মিনিট, আর app-কে refresh করতে দিন। কাউকে সঙ্গে সঙ্গে আটকাতে হলে আপনার code-কে নিজের একটি তালিকা দেখতে হবে।</p>
+<h3>ধাপ 8.1: Refresh করুন, তারপর sign-out</h3>
+<ol><li>এটি CloudShell-এ paste করুন। Refresh password ছাড়াই নতুন token আনে:</li></ol>
+<pre><code>cat &gt; refresh.sh &lt;&lt;&#x27;END&#x27;
+#!/bin/bash
+source &quot;$1.tokens&quot; || exit 1
+aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; \
+  --auth-flow REFRESH_TOKEN_AUTH --auth-parameters &quot;REFRESH_TOKEN=$REFRESH_TOKEN&quot; \
+  --query &quot;AuthenticationResult.[TokenType, ExpiresIn]&quot; --output text
+END
+chmod +x refresh.sh
+./sign-in.sh ana
+./refresh.sh ana</code></pre>
+<ol start="2"><li>User pool-এ Ana-র পাতা খুলুন। <strong>Actions</strong>, তারপর <strong>Sign out user</strong> চাপুন ও নিশ্চিত করুন।</li></ol>
+<figure><a href="images/cognito/user-actions.webp"><img src="images/cognito/user-actions.webp" alt="একজন user-এর জন্য administrator যা যা করতে পারেন।" loading="lazy"></a><figcaption>একজন user-এর জন্য administrator যা যা করতে পারেন।</figcaption></figure>
+<ol start="3"><li>দুটিই আবার চেষ্টা করুন:</li></ol>
+<pre><code>./refresh.sh ana
+./call.sh ana GET /notes</code></pre>
+<p>Refresh ব্যর্থ হয় <code>Refresh Token has been revoked</code> দিয়ে। API call <strong>এখনো কাজ করে</strong>।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You saw a token work after a sign-out"><span>Sign-out-এর পরেও একটি token কাজ করতে দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why short access tokens are safer"><span>কম মেয়াদের access token কেন নিরাপদ, ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<h3>ধাপ 8.2: সঠিক tool বেছে নিন</h3>
+<div class="scroll"><table><thead><tr><th>যা দরকার</th><th>যা বেছে নেবেন</th></tr></thead><tbody><tr><td>App-এর sign-up ও sign-in</td><td>User pool</td></tr><tr><td>App-এর user বা অতিথিদের AWS credentials</td><td>Identity pool</td></tr><tr><td>HTTP API-তে token যাচাই</td><td>JWT authoriser</td></tr><tr><td>REST API-তে token যাচাই</td><td>Cognito user pool authoriser</td></tr><tr><td>নিজের নিয়ম, বা JWT নয় এমন token</td><td>Lambda authoriser</td></tr><tr><td>যেসব caller-এর AWS credentials আছে</td><td>IAM authorisation</td></tr><tr><td>একাধিক AWS account-এ আপনার কর্মীদের sign-in</td><td>IAM Identity Center</td></tr><tr><td>SQL injection, খারাপ IP address বা request-এর বন্যা আটকানো</td><td>AWS WAF</td></tr></tbody></table></div>
+<p>AWS WAF একটি REST API ও একটি user pool সুরক্ষিত করতে পারে, কিন্তু HTTP API-তে যুক্ত হয় না। এখানে সেটি তৈরি করছি না, কারণ web ACL-এর মাসিক খরচ আছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can choose between the four authorisers"><span>চার ধরনের authoriser-এর মধ্যে বেছে নিতে পারেন</span></label></li></ul></section><section id="s10" class="part"><h2>লেভেল 9: একটি template থেকে আবার বানান</h2><p><strong>লক্ষ্য:</strong> একটি file-এ user, trigger, API ও function-এর বর্ণনা দেওয়া।</p>
+<h3>তত্ত্ব: Template-এ নিরাপদ default</h3>
+<ul><li><code>DefaultAuthorizer</code> <strong>প্রতিটি</strong> route সুরক্ষিত করে, তাই ভুল করে নতুন কোনো route খোলা থেকে যায় না।</li><li><code>Cognito</code> event trigger-টি যুক্ত করে, আর function call করার permission-ও দেয়।</li><li><code>AccessTokenValidity: 15</code> ও একক <code>minutes</code> access token-এর মেয়াদ কম রাখে।</li><li><code>UsernameAttributes</code>-এর মতো কিছু পরিবর্তন pool-টিকেই <strong>বদলে ফেলে</strong>, আর user হারিয়ে যায়। আসল pool-এ <code>DeletionPolicy: Retain</code> দিন ও deletion protection চালু করুন।</li></ul>
+<h3>ধাপ 9.1: File-গুলো প্রস্তুত করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>আপনার computer-এ ধাপ 3.2 ও 6.1-এর code দিয়ে <code>notes.zip</code> ও <code>check_sign_up.zip</code> বানান। প্রতিটিতে <code>lambda_function.py</code> নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>আপনার computer-এ ধাপ 3.2 ও 6.1-এর code দিয়ে <code>notes.zip</code> ও <code>check_sign_up.zip</code> বানান। প্রতিটিতে <code>index.mjs</code> নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।</p></div>
+<p>এটি <code>template.yaml</code> নামে সেভ করুন:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - notes with users
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues: [python3.13, nodejs24.x]
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues: [lambda_function.lambda_handler, index.handler]
+  CodeBucket:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: !Ref Runtime
+    Handler: !Ref Handler
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 5
+
+Resources:
+  Users:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+
+  App:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      AccessTokenValidity: 15
+      TokenValidityUnits:
+        AccessToken: minutes
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: owner, AttributeType: S }
+        - { AttributeName: id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: owner, KeyType: HASH }
+        - { AttributeName: id, KeyType: RANGE }
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: Users
+        Authorizers:
+          Users:
+            IdentitySource: $request.header.Authorization
+            AuthorizationScopes: [aws.cognito.signin.user.admin]
+            JwtConfiguration:
+              issuer: !Sub &quot;https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}&quot;
+              audience: [!Ref App]
+
+  Notes:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: notes.zip
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: [&quot;dynamodb:PutItem&quot;, &quot;dynamodb:Query&quot;, &quot;dynamodb:Scan&quot;]
+              Resource: !GetAtt Table.Arn
+      Events:
+        Save:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /notes }
+        List:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /notes }
+        ListAll:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /all-notes }
+
+  CheckSignUp:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: check_sign_up.zip
+      Events:
+        SignUp:
+          Type: Cognito
+          Properties:
+            UserPool: !Ref Users
+            Trigger: PreSignUp
+
+Outputs:
+  ApiUrl:
+    Value: !Sub &quot;https://${Api}.execute-api.${AWS::Region}.amazonaws.com&quot;
+  ClientId:
+    Value: !Ref App</code></pre>
+<p>তিনটি file-ই আপনার <code>dva-lab-files-</code> bucket-এর একেবারে ওপরে upload করুন। App-এর user-রা এগুলো পড়তে পারেন না, কারণ তাঁদের role শুধু নিজের folder-এর অনুমতি দেয়।</p>
+<h3>ধাপ 9.2: CloudFormation-এর জন্য role তৈরি করুন</h3>
+<p>নিজের role না থাকলে stack আপনার সব permission ব্যবহার করত। আগে আরও সীমিত একটি role বানান।</p>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>AWS service</strong> রাখুন, <strong>CloudFormation</strong> বেছে নিন, আর এর নিচের <strong>CloudFormation</strong> use case select করুন। নাম দিন <code>dva-lab-cfn-role</code>।</li><li><code>build-users</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadTheCode&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-files-*/*.zip&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UseTheSamTransform&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudformation:CreateChangeSet&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudformation:ap-southeast-1:aws:transform/Serverless-2016-10-31&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheUserPool&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;cognito-idp:CreateUserPool&quot;, &quot;cognito-idp:DescribeUserPool&quot;,
+        &quot;cognito-idp:UpdateUserPool&quot;, &quot;cognito-idp:DeleteUserPool&quot;,
+        &quot;cognito-idp:GetUserPoolMfaConfig&quot;, &quot;cognito-idp:SetUserPoolMfaConfig&quot;,
+        &quot;cognito-idp:CreateUserPoolClient&quot;, &quot;cognito-idp:DescribeUserPoolClient&quot;,
+        &quot;cognito-idp:UpdateUserPoolClient&quot;, &quot;cognito-idp:DeleteUserPoolClient&quot;,
+        &quot;cognito-idp:ListTagsForResource&quot;, &quot;cognito-idp:TagResource&quot;
+      ],
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheApi&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;apigateway:GET&quot;, &quot;apigateway:POST&quot;, &quot;apigateway:PUT&quot;,
+        &quot;apigateway:PATCH&quot;, &quot;apigateway:DELETE&quot;, &quot;apigateway:TagResource&quot;
+      ],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:apigateway:ap-southeast-1::/apis&quot;,
+        &quot;arn:aws:apigateway:ap-southeast-1::/apis/*&quot;,
+        &quot;arn:aws:apigateway:ap-southeast-1::/tags/*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheTableAndFunctions&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:*&quot;, &quot;lambda:*&quot;],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:dynamodb:ap-southeast-1:*:table/dva-lab-users-*&quot;,
+        &quot;arn:aws:lambda:ap-southeast-1:*:function:dva-lab-users-*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheRoles&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;iam:CreateRole&quot;, &quot;iam:DeleteRole&quot;, &quot;iam:GetRole&quot;, &quot;iam:PassRole&quot;,
+        &quot;iam:AttachRolePolicy&quot;, &quot;iam:DetachRolePolicy&quot;, &quot;iam:GetRolePolicy&quot;,
+        &quot;iam:PutRolePolicy&quot;, &quot;iam:DeleteRolePolicy&quot;, &quot;iam:TagRole&quot;, &quot;iam:UntagRole&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:iam::*:role/dva-lab-users-*&quot;
+    }
+  ]
+}</code></pre>
+<p>Table, function ও role নাম দিয়ে সীমিত করা হয়েছে। User pool-এর ARN-এ নামের বদলে এলোমেলো একটি ID থাকে, তাই ওই অংশটি একইভাবে সীমিত করা যায় না। ল্যাব শেষ হলেই role-টি মুছে ফেলুন।</p>
+<h3>ধাপ 9.3: Stack তৈরি করুন</h3>
+<ol><li>এই <strong>quick create</strong> link-টি খুলুন। <code>YOUR-BUCKET</code> দুইবার বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml&amp;stackName=dva-lab-users&amp;param_CodeBucket=YOUR-BUCKET</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>Bucket আগে থেকে বসানো আছে। <code>lambda_function.lambda_handler</code> ও <code>python3.13</code> রাখুন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>Bucket আগে থেকে বসানো আছে। <code>index.handler</code> ও <code>nodejs24.x</code> বেছে নিন।</li></ol></div>
+<ol start="3"><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> select করুন।</li><li>শেষের বাক্সগুলো পড়ে টিক দিন, আর <strong>Create stack</strong> চাপুন। প্রায় দুই মিনিট লাগে।</li></ol>
+<h3>ধাপ 9.4: চালিয়ে দেখুন</h3>
+<p><strong>Outputs</strong> tab থেকে দুটি মান নিন, আর এটি CloudShell-এ paste করুন:</p>
+<pre><code>export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID
+aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username sam@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
+./sign-in.sh sam
+./call.sh sam POST /notes access &#x27;{&quot;text&quot;: &quot;From the stack&quot;}&#x27;
+./call.sh sam GET /notes
+./call.sh sam GET /notes id
+source lab.env</code></pre>
+<p>Trigger Sam-কে confirm করে, access token কাজ করে, আর ID token পায় <code>403</code>। শেষ লাইনটি প্রথম system-এ ফিরিয়ে নেয়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The stack is complete, and Sam can save a note"><span>Stack complete, আর Sam একটি note সেভ করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why a default authoriser is safer"><span>Default authoriser কেন বেশি নিরাপদ, জানেন</span></label></li></ul></section><section id="s11" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>UserNotConfirmedException</code></td><td>User ঠিকানা confirm করেননি</td><td>Code দিয়ে, বা administrator হিসেবে confirm করুন</td></tr><tr><td><code>NotAuthorizedException: Incorrect username or password</code></td><td>ভুল password, বা অজানা user</td><td>কোনটি, pool ইচ্ছা করেই বলে না</td></tr><tr><td><code>InvalidParameterException: USER_PASSWORD_AUTH flow not enabled</code></td><td>App client এই flow অনুমোদন করে না</td><td>ধাপ 1.2-এ টিক দিন</td></tr><tr><td>নতুন token দিয়েও API থেকে <code>401</code></td><td>Authoriser-এ ভুল issuer বা audience</td><td>Token-এর <code>iss</code> ও <code>client_id</code>-র সঙ্গে মেলান</td></tr><tr><td>এক ঘণ্টা পরে <code>401</code></td><td>Token-এর মেয়াদ শেষ</td><td>আবার sign-in বা refresh করুন</td></tr><tr><td>API থেকে <code>500</code>, আর log-এ <code>jwt</code> বা <code>authorizer</code></td><td>Route-এ authoriser নেই, তাই claim-ও নেই</td><td>ওই route-এ সেটি যুক্ত করুন</td></tr><tr><td><code>Forbidden</code>-সহ <code>403</code></td><td>Token-এ route-এর scope নেই</td><td>ID token নয়, access token পাঠান</td></tr><tr><td>Group-এ যোগ দেওয়ার পরে <code>403</code></td><td>Token পরিবর্তনের আগের</td><td>আবার sign-in বা refresh করুন</td></tr><tr><td><code>UserLambdaValidationException</code></td><td>আপনার trigger user-কে ফিরিয়ে দিয়েছে</td><td>Message ও function-এর log পড়ুন</td></tr><tr><td><code>Policy parameters incomplete</code></td><td>নতুন role-এ identity pool ID নেই</td><td>ধাপ 7.1-এর <strong>Define parameters</strong> চাপুন</td></tr><tr><td><code>InvalidIdentityPoolConfigurationException</code></td><td>Role-এর trust policy-তে অন্য pool-এর নাম</td><td>ধাপ 7.2-এ ID ঠিক করুন</td></tr><tr><td>User pool মোছা যাচ্ছে না</td><td>Deletion protection চালু, বা domain রয়ে গেছে</td><td>Clean up-এর ধাপ 4 অনুসরণ করুন</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে যা তৈরি হয়েছে, তা-ই মুছুন। নিশ্চিত করার আগে প্রতিটি পাতার নাম পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। কোনো লেভেল বাদ দিয়ে থাকলে এখানেও সেটির জিনিস বাদ দিন।</p>
+<ol><li><strong>Stack:</strong> CloudFormation-এ <code>dva-lab-users</code> stack খুলে <strong>Delete stack</strong> চাপুন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর জন্য <code>dva-lab-cfn-role</code> লাগে, তাই সেই role আগে মুছবেন না।</li><li><strong>API:</strong> API Gateway-তে <code>dva-lab-user-notes</code> মুছুন।</li><li><strong>Identity pool:</strong> Cognito-তে <code>dva-lab-identities</code> মুছুন।</li><li><strong>User pool:</strong> Cognito-তে <code>dva-lab-users</code> খুলে <strong>Delete user pool</strong> চাপুন। Domain ও deletion protection, দুটি বাক্সেই টিক দিন, আর pool-এর নাম লিখুন।</li><li><strong>Function ও table:</strong> Lambda-তে <code>dva-lab-user-notes</code> ও <code>dva-lab-check-sign-up</code> function, আর DynamoDB-তে <code>dva-lab-user-notes</code> table মুছুন।</li><li><strong>Bucket:</strong> S3-তে আপনার <code>dva-lab-files-</code> bucket select করুন। <strong>Empty</strong>, তারপর <strong>Delete</strong> চাপুন।</li><li><strong>Role ও policy:</strong> IAM-এ <code>dva-lab-user-notes-role</code>, <code>dva-lab-user-check-sign-up-role</code>, <code>dva-lab-user-files-role</code> ও <code>dva-lab-cfn-role</code> মুছুন। <strong>Policies</strong>-এ <code>dva-lab-user-files-rolePolicy</code> মুছুন, যা console role-টির সঙ্গে বানিয়েছিল। API Gateway হয়তো <code>AWSServiceRoleForAPIGateway</code>-ও বানিয়েছে। এর কোনো খরচ নেই, তাই রেখে দিতে পারেন।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-</code> দিয়ে শুরু log group-গুলো মুছুন, যদি সেগুলো এই ল্যাবের হয়।</li><li><strong>Token ও password:</strong> CloudShell-এ <code>rm -r ~/dva-cognito</code> চালান। CloudShell আপনার file রেখে দেয়, তাই এটি জরুরি।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="No dva-lab pool, API, function, table, bucket, role, policy or stack is left"><span>কোনো <code>dva-lab</code> pool, API, function, table, bucket, role, policy বা stack বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="The folder with the tokens is gone"><span>Token-এর folder-টি আর নেই</span></label></li></ul></section><section id="s13" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">User pool কী করে?</span><span class="back">User-দের রাখে, sign-in করায়, আর app-কে token দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Identity pool কী করে?</span><span class="back">Token-এর বদলে একটি IAM role-এর temporary AWS credentials দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">API-র কোন token গ্রহণ করা উচিত?</span><span class="back">Access token।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন claim ID token ও access token আলাদা করে?</span><span class="back"><code>token_use</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">JWT কি encrypted?</span><span class="back">না। এটি signed: সবাই পড়তে পারে, কিন্তু ধরা না পড়ে কেউ বদলাতে পারে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">User-এর data-র key কোন claim হওয়া উচিত?</span><span class="back"><code>sub</code>, কারণ এটি কখনো বদলায় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">JWT authoriser কী যাচাই করে?</span><span class="back">Signature, issuer, audience বা client ID, সময়, আর route যে scope চায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">নতুন group সঙ্গে সঙ্গে কাজ করে না কেন?</span><span class="back">পুরোনো token-এ সেটি নেই। User-এর নতুন token লাগে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন trigger নতুন user-কে ফিরিয়ে দিতে পারে?</span><span class="back">Pre sign-up।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন trigger token-এ claim যোগ করে?</span><span class="back">Pre token generation।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Sign-out করলে কি API Gateway-তে access token থেমে যায়?</span><span class="back">না। মেয়াদ শেষ না হওয়া পর্যন্ত কাজ করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন policy variable প্রত্যেক identity pool user-কে নিজের folder দেয়?</span><span class="back"><code>${cognito-identity.amazonaws.com:sub}</code></span></button></div></section><section id="s14" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="A"><h3>প্রশ্ন 1</h3><p>একটি mobile app-এ user-দের email ও password দিয়ে sign-up করতে দিতে হবে। Sign-in-এর পরে প্রত্যেক user সরাসরি একটি Amazon S3 bucket-এ নিজের prefix-এ ছবি upload করেন।</p>
+<p>Developer-এর কোন সমন্বয়টি ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Sign-in-এর জন্য user pool, আর temporary AWS credentials-এর জন্য identity pool</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Sign-in-এর জন্য identity pool, আর temporary AWS credentials-এর জন্য user pool</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. শুধু user pool, কারণ Amazon S3 তার access token গ্রহণ করে</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. প্রত্যেকের জন্য একটি IAM user, যা একটি Lambda trigger তৈরি করে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Sign-up ও sign-in সামলায় user pool। Identity pool ID token-এর বদলে একটি role-এর temporary credentials দেয়, আর সেই role-এর policy identity ID-কে prefix হিসেবে ব্যবহার করতে পারে। S3 user pool-এর token গ্রহণ করে না। IAM user আপনার account-এর মানুষ ও tool-এর জন্য, app-এর user-দের জন্য নয়।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 2</h3><p>একটি HTTP API Amazon Cognito user pool-সহ JWT authoriser ব্যবহার করে। পরীক্ষায় দেখা গেল, sign-in করা user query string-এর <code>customerId</code> বদলে অন্য গ্রাহকের order পড়তে পারে।</p>
+<p>Developer কীভাবে এটি ঠিক করবেন?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Access token-এর মেয়াদ কমিয়ে 5 মিনিট করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Token-এর সঙ্গে API key-ও বাধ্যতামূলক করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Request context-এর <code>sub</code> claim-কে customer ID হিসেবে ব্যবহার করা, আর query string উপেক্ষা করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. User pool-এ MFA চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Authoriser প্রমাণ করে caller কে, কিন্তু কোন data তার, সেটি code-কে ঠিক করতে হয়। যাচাই করা claim caller বদলাতে পারে না। কম মেয়াদের token, API key বা MFA আসল একজন user-কে অন্যের data চাওয়া থেকে আটকায় না।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 3</h3><p>একটি SaaS application-এর Amazon Cognito user pool যত token দেয়, তার প্রতিটিতে <code>tenant_id</code> claim দরকার। মানটি একটি DynamoDB table-এ আছে।</p>
+<p>Developer-এর কোন সমাধান ব্যবহার করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Token-এ claim লেখে এমন একটি pre sign-up trigger</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Table পড়ে claim যোগ করে এমন একটি pre token generation trigger</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. <code>tenant_id</code> দিয়ে <code>AdminUpdateUserAttributes</code> call করে এমন একটি post confirmation trigger</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Token-এ claim যোগ করে এমন একটি Lambda authoriser</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Pre token generation trigger প্রতিবার token তৈরির সময় চলে, আর claim যোগ করতে, বদলাতে বা সরাতে পারে। Pre sign-up চলে user তৈরির আগে, token বদলাতে পারে না। User attribute শুধু ID token-এ custom attribute হিসেবে আসে, সব token-এ নয়। Authoriser context পাঠাতে পারে, কিন্তু signed token বদলাতে পারে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 4</h3><p>একজন administrator <code>AdminUserGlobalSignOut</code> দিয়ে একজন user-কে সব device থেকে sign-out করান। User তারপরও কিছুক্ষণ company-র HTTP API call করতে পারেন। API-তে একটি JWT authoriser আছে।</p>
+<p>এর ব্যাখ্যা কী?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Authoriser token-এর signature ও মেয়াদ দেখে, কিন্তু সেটি বাতিল হয়েছে কি না তা দেখে না</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. API Gateway function-এর response 1 ঘণ্টা cache করে</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. User-এর refresh token এখনো বৈধ</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Global sign-out শুধু identity pool-এ খাটে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Authoriser-এর যা দরকার সব token-এই আছে, তাই কেউ Cognito-কে জিজ্ঞেস করে না। মেয়াদ শেষ না হওয়া পর্যন্ত এটি কাজ করে, তাই access token-এর মেয়াদ কম রাখা ভালো। HTTP API response cache করে না। Global sign-out refresh token বাতিল করে, আর এটি user pool-এরই বিষয়।</p></div></section><section class="question" data-answer="B,D"><h3>প্রশ্ন 5</h3><p>একজন developer একটি HTTP API-তে JWT authoriser যোগ করেন। এক মিনিট আগে পাওয়া token দিয়েও প্রতিটি request <code>401</code> ফেরত দেয়। Function-এর log খালি।</p>
+<p>কোন দুটি কারণ সম্ভব? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Function-এর role user pool পড়তে পারে না</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Authoriser-এর audience-এ app client-এর ID নেই</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. User সঠিক group-এ নেই</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Authoriser-এর issuer URL অন্য একটি user pool-এর</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Function একটি error ফেরত দিয়েছে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>API Gateway token-এর সঙ্গে issuer এবং audience বা client ID মেলায়, আর না মিললে function চলার আগেই <code>401</code> দেয়। Log-ও সে কারণেই খালি। এই যাচাইয়ে function-এর role-এর কোনো ভূমিকা নেই। Group যাচাই করে আপনার code, আর function-এর error হলে <code>500</code> আসত।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools.html">Amazon Cognito user pools</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-authentication-flow-methods.html">Authentication flows</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-id-token.html">ID tokens</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html">Access tokens</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html">Ending sessions with token revocation</a></li><li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html">JWT authorisers for HTTP APIs</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-working-with-lambda-triggers.html">Lambda triggers</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-sign-up.html">Pre sign-up trigger</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/iam-roles.html">Identity pools and IAM roles</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/authentication-flow.html">Identity pool authentication flow</a></li><li><a href="https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-sign-in-feature-plans.html">Feature plans</a></li><li><a href="https://aws.amazon.com/cognito/pricing/">Amazon Cognito pricing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: A</h3><p>Sign-up ও sign-in সামলায় user pool। Identity pool ID token-এর বদলে একটি role-এর temporary credentials দেয়, আর সেই role-এর policy identity ID-কে prefix হিসেবে ব্যবহার করতে পারে। S3 user pool-এর token গ্রহণ করে না। IAM user আপনার account-এর মানুষ ও tool-এর জন্য, app-এর user-দের জন্য নয়।</p></div><div class="key"><h3>প্রশ্ন 2: C</h3><p>Authoriser প্রমাণ করে caller কে, কিন্তু কোন data তার, সেটি code-কে ঠিক করতে হয়। যাচাই করা claim caller বদলাতে পারে না। কম মেয়াদের token, API key বা MFA আসল একজন user-কে অন্যের data চাওয়া থেকে আটকায় না।</p></div><div class="key"><h3>প্রশ্ন 3: B</h3><p>Pre token generation trigger প্রতিবার token তৈরির সময় চলে, আর claim যোগ করতে, বদলাতে বা সরাতে পারে। Pre sign-up চলে user তৈরির আগে, token বদলাতে পারে না। User attribute শুধু ID token-এ custom attribute হিসেবে আসে, সব token-এ নয়। Authoriser context পাঠাতে পারে, কিন্তু signed token বদলাতে পারে না।</p></div><div class="key"><h3>প্রশ্ন 4: A</h3><p>Authoriser-এর যা দরকার সব token-এই আছে, তাই কেউ Cognito-কে জিজ্ঞেস করে না। মেয়াদ শেষ না হওয়া পর্যন্ত এটি কাজ করে, তাই access token-এর মেয়াদ কম রাখা ভালো। HTTP API response cache করে না। Global sign-out refresh token বাতিল করে, আর এটি user pool-এরই বিষয়।</p></div><div class="key"><h3>প্রশ্ন 5: B, D</h3><p>API Gateway token-এর সঙ্গে issuer এবং audience বা client ID মেলায়, আর না মিললে function চলার আগেই <code>401</code> দেয়। Log-ও সে কারণেই খালি। এই যাচাইয়ে function-এর role-এর কোনো ভূমিকা নেই। Group যাচাই করে আপনার code, আর function-এর error হলে <code>500</code> আসত।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

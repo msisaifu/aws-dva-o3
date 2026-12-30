@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ Amazon S3 ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/s3-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="s3-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="s3-console.html" lang="en" data-lang="en">English</a><a href="s3-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: Bucket, object ও key</a></li><li><a href="#s3">লেভেল 2: Private রাখুন</a></li><li><a href="#s4">লেভেল 3: ভুল শুধরে নিন</a></li><li><a href="#s5">লেভেল 4: মেয়াদ শেষ হয় এমন link</a></li><li><a href="#s6">লেভেল 5: নতুন file-এ সাড়া দিন</a></li><li><a href="#s7">লেভেল 6: Web page থেকে upload করুন</a></li><li><a href="#s8">লেভেল 7: বড় file ভাগে ভাগে</a></li><li><a href="#s9">লেভেল 8: Bucket নিজেই গুছিয়ে নিক</a></li><li><a href="#s10">লেভেল 9: একটি 403-এর কারণ খুঁজুন</a></li><li><a href="#s11">লেভেল 10: Template থেকে আবার তৈরি করুন</a></li><li><a href="#s12">কোনো সমস্যা হলে</a></li><li><a href="#s13">পরিষ্কার করা</a></li><li><a href="#s14">ফ্ল্যাশকার্ড</a></li><li><a href="#s15">অনুশীলনী প্রশ্ন</a></li><li><a href="#s16">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ Amazon S3 ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="s3.bn.html">AWS CLI</a><a href="s3-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization</p>
+<p>এটি S3 ল্যাবের console সংস্করণ। আপনি খরচের file জমা দেওয়ার একটি inbox বানাবেন। মানুষ AWS account ছাড়াই সরাসরি একটি private bucket-এ spreadsheet upload করবে। একটি function প্রতিটি file-এর যোগফল বের করে একটি report রাখবে। সবকিছু click করে বানাবেন, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 3:</strong> file রাখা, private রাখা, আর ভুল শুধরে নেওয়া</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4:</strong> কয়েক মিনিটের জন্য যে কাউকে upload বা download করতে দেয় এমন link</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5:</strong> file এলেই চলে এমন একটি function</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 6 থেকে 7:</strong> web page থেকে upload</div><div>বড় file ভাগে ভাগে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 8 থেকে 10:</strong> নিজে থেকে পরিষ্কার হওয়া, access সমস্যা, আর একটি template</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="s3.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Store objects, and explain keys, prefixes and metadata"><span>Object রাখা, এবং key, prefix ও metadata ব্যাখ্যা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Keep a bucket private and require encrypted connections"><span>Bucket private রাখা এবং encrypted connection বাধ্যতামূলক করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Recover overwritten and deleted objects with versioning"><span>Versioning দিয়ে overwrite হওয়া ও মুছে যাওয়া object ফিরিয়ে আনা</span></label></li><li class="task"><label><input type="checkbox" data-key="Make presigned links in code, and say when they stop working"><span>Code দিয়ে presigned link বানানো, এবং কখন সেটি কাজ করা বন্ধ করে তা বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Process new files with Lambda, without loops or duplicates"><span>Loop বা duplicate ছাড়া Lambda দিয়ে নতুন file process করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Configure CORS, multipart upload and lifecycle rules"><span>CORS, multipart upload ও lifecycle rule কনফিগার করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find the cause of a 403"><span>একটি 403-এর কারণ খুঁজে বের করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা S3, Lambda, IAM, CloudWatch Logs ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। কয়েকটি ধাপে command লাগে। সেগুলো চালাবেন <strong>AWS CloudShell</strong>-এ, যা console-এর ভেতরের একটি terminal।</li><li>লেভেল 6-এর জন্য আপনার computer-এ যেকোনো ছোট web server। Python-এর সঙ্গে আসা server-ই যথেষ্ট।</li><li>লেভেল 10-এর জন্য zip file বানানোর একটি উপায়</li></ul>
+<p>Lambda নতুন লাগছে? আগে <a href="lambda-console.bn.html">Lambda console ল্যাবটি</a> করুন। এই ল্যাবে S3 বিস্তারিত বোঝানো হয়েছে, আর role ও function-এর অংশ দ্রুত এগিয়েছে।</p>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> S3-তে storage, request ও download-এর জন্য টাকা লাগে। এই ল্যাবে প্রায় 20 MB রাখা হয় আর কয়েকশো request হয়, তাই খরচ খুবই কম। Bucket পুরোনো version-ও রেখে দেয়, আর সেগুলোর খরচও আপনার, তাই শেষে অবশ্যই পরিষ্কার করুন। আগে একটি AWS Budgets alert বানান।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন ও দুটি file বানান</h3>
+<ol><li>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</li><li>আপনার computer-এ এটি <code>march.csv</code> নামে সেভ করুন:</li></ol>
+<pre class=output><code>date,item,cents
+2026-03-02,Train ticket,1250
+2026-03-02,Lunch with client,3480
+2026-03-05,Taxi,2215</code></pre>
+<ol start="3"><li>এটি <code>broken.csv</code> নামে সেভ করুন:</li></ol>
+<pre class=output><code>date,item,cents
+2026-03-09,Parking,900
+2026-03-09,Snacks,about ten dollars</code></pre>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number, আর <code>YOUR-BUCKET</code> মানে আপনার bucket-এর নাম। <strong>দুটির জায়গাতেই নিজেরটি বসান।</strong></p>
+<ul><li class="task"><label><input type="checkbox" data-key="You are in the Singapore Region"><span>আপনি Singapore Region-এ আছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="Both files are saved"><span>দুটি file-ই সেভ করেছেন</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: Bucket, object ও key</h2><p><strong>লক্ষ্য:</strong> file রাখা, এবং দেখা যে S3-তে folder বলে কিছু নেই।</p>
+<h3>তত্ত্ব: S3 কী রাখে</h3>
+<p>একটি <strong>bucket</strong>-এ থাকে <strong>object</strong>। Object হলো একটি file, সঙ্গে তার <strong>key</strong> ও কিছু তথ্য।</p>
+<ul><li><strong>Key</strong> হলো object-এর পুরো নাম, যেমন <code>demo/2026/march.csv</code>। Slash এখানে সাধারণ অক্ষরমাত্র।</li><li><code>Content-Type</code>-এর মতো <strong>system metadata</strong> browser-কে বলে file-টি কী ধরনের।</li><li><strong>User metadata</strong> আপনি নিজে ঠিক করেন, আর এর নাম <code>x-amz-meta-</code> দিয়ে শুরু হয়। পরে এটি সম্পাদনা করা যায় না, বদলাতে হলে object কপি করতে হয়।</li></ul>
+<p>Console-এ folder দেখা যায়, কিন্তু তা শুধু <strong>prefix</strong> ও <strong>delimiter</strong> দিয়ে key-গুলো দলে ভাগ করে।</p>
+<h3>ধাপ 1.1: Bucket তৈরি করুন</h3>
+<ol><li><strong>S3</strong>-তে <strong>Create bucket</strong> চাপুন। <strong>General purpose</strong> ও <strong>Global namespace</strong> রাখুন।</li><li>Global namespace-এ নাম <strong>সব AWS account</strong> মিলিয়ে একটিই হতে পারে, তাই শেষে এলোমেলো কিছু অক্ষর লাগবে। <code>dva-lab-files-</code> লিখে প্রায় দশটি এলোমেলো অক্ষর ও সংখ্যা দিন।</li></ol>
+<figure><a href="images/s3/bucket-name.webp"><img src="images/s3/bucket-name.webp" alt="ছবির নামটি নেওয়া হয়ে গেছে। শেষের অংশ নিজের মতো দিন।" loading="lazy"></a><figcaption>ছবির নামটি নেওয়া হয়ে গেছে। শেষের অংশ নিজের মতো দিন।</figcaption></figure>
+<ol start="3"><li>বাকি সব যেমন আছে রেখে <strong>Create bucket</strong> চাপুন।</li></ol>
+<blockquote><strong>AWS যেটি সুপারিশ করে:</strong> <strong>Account Regional namespace</strong>-এ bucket-এর নাম শুধু আপনার account-ই ব্যবহার করতে পারে। AWS নামের সঙ্গে আপনার account number ও Region যোগ করে। এতে আপনার মুছে ফেলা নাম অন্য কেউ নিতে পারে না। এই ল্যাবে global namespace ব্যবহার করা হয়েছে, যাতে প্রতিটি link-এ আপনার account number দেখা না যায়।</blockquote>
+<h3>ধাপ 1.2: Metadata-সহ একটি file upload করুন</h3>
+<ol><li>Bucket খুলে <strong>Create folder</strong> চাপুন। নাম দিন <code>demo</code>, সেটি খুলুন, আর ভেতরে <code>2026</code> folder তৈরি করুন।</li><li><code>2026</code> খুলে <strong>Upload</strong>, তারপর <strong>Add files</strong> চাপুন, আর <code>march.csv</code> বেছে নিন।</li><li>নিচের দিকে <strong>Properties</strong> খুলুন। <strong>Metadata</strong>-তে <strong>Add metadata</strong> চাপুন, type হিসেবে <strong>User defined</strong> নিন। <code>x-amz-meta-</code>-এর পরে <code>owner</code> আর value হিসেবে <code>sam</code> লিখুন।</li></ol>
+<figure><a href="images/s3/metadata.webp"><img src="images/s3/metadata.webp" alt="x-amz-meta- অংশটি console নিজেই লেখে।" loading="lazy"></a><figcaption>x-amz-meta- অংশটি console নিজেই লেখে।</figcaption></figure>
+<ol start="4"><li><strong>Upload</strong>, তারপর <strong>Close</strong> চাপুন।</li><li>একইভাবে, তবে metadata ছাড়া, <code>demo</code> folder-এ <code>march.csv</code> upload করুন।</li></ol>
+<h3>ধাপ 1.3: Object-টি দেখুন</h3>
+<p><code>demo/2026/march.csv</code> খুলে তার <strong>Properties</strong> ধরে নিচে নামুন।</p>
+<figure><a href="images/s3/object-encryption.webp"><img src="images/s3/object-encryption.webp" alt="আপনি কোনো encryption বাছেননি, তবু object encrypted। S3 একটি checksum-ও রেখেছে।" loading="lazy"></a><figcaption>আপনি কোনো encryption বাছেননি, তবু object encrypted। S3 একটি checksum-ও রেখেছে।</figcaption></figure>
+<p>S3 default-এ প্রতিটি নতুন object নিজের key দিয়ে encrypt করে (<strong>SSE-S3</strong>)। তার নিচে <code>Content-Type</code> আর আপনার দেওয়া <code>x-amz-meta-owner</code> পাবেন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say what a prefix is"><span>Prefix কী, বলতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You found the encryption and the metadata"><span>Encryption ও metadata খুঁজে পেয়েছেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> S3 <strong>strongly consistent</strong>। সফল write বা delete-এর পরের read বা list-এই সেটি দেখা যায়। অনেক পুরোনো প্রশ্নে অন্য কথা লেখা থাকে।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: Private রাখুন</h2><p><strong>লক্ষ্য:</strong> প্রমাণ করা যে অপরিচিত কেউ file পড়তে পারে না, এবং encrypted নয় এমন connection ফিরিয়ে দেওয়া।</p>
+<h3>তত্ত্ব: দরজা কে খুলতে পারে</h3>
+<p>নতুন bucket private থাকে। <strong>Block Public Access</strong> হলো দ্বিতীয় তালা: কেউ ভুল করে public setting দিলেও এটি তা আটকে দেয়। চারটি switch-ই চালু রাখুন।</p>
+<p><strong>Bucket policy</strong> সরাসরি bucket-এর সঙ্গে যুক্ত থাকে। এতে দুটি resource থাকে: list করার মতো action-এর জন্য <strong>bucket</strong>, আর তার <strong>object</strong>-এর জন্য <code>/*</code>-সহ bucket। একটি বাদ পড়া খুব সাধারণ ভুল।</p>
+<div class="scroll"><table><thead><tr><th>Encryption</th><th>Key কে সামলায়</th><th>কখন বেছে নেবেন</th></tr></thead><tbody><tr><td>SSE-S3</td><td>S3</td><td>Default-ই যথেষ্ট</td></tr><tr><td>SSE-KMS</td><td>AWS KMS</td><td>Key-র নিয়ন্ত্রণ বা audit দরকার</td></tr><tr><td>DSSE-KMS</td><td>AWS KMS, দুই স্তর</td><td>নিয়মে দুই স্তর বাধ্যতামূলক</td></tr><tr><td>SSE-C</td><td>প্রতিবার আপনি key পাঠান</td><td>Key নিজের কাছেই রাখতে হবে; নতুন bucket-এ এখন default-এ বন্ধ</td></tr></tbody></table></div>
+<h3>ধাপ 2.1: অপরিচিত হয়ে চেষ্টা করুন</h3>
+<ol><li>Object-এর পাতা থেকে <strong>Object URL</strong> কপি করুন।</li><li>একটি private browser window-তে সেটি খুলুন। সেখানে আপনি AWS-এ sign in করা নেই, আর S3 উত্তর দেয়:</li></ol>
+<pre class=output><code>&lt;Error&gt;&lt;Code&gt;AccessDenied&lt;/Code&gt;&lt;Message&gt;Access Denied&lt;/Message&gt;...&lt;/Error&gt;</code></pre>
+<ol start="3"><li>Bucket-এর <strong>Permissions</strong> tab খুলুন।</li></ol>
+<figure><a href="images/s3/block-public.webp"><img src="images/s3/block-public.webp" alt="Block all public access চালু আছে, আপনাকে কিছুই করতে হয়নি।" loading="lazy"></a><figcaption>Block all public access চালু আছে, আপনাকে কিছুই করতে হয়নি।</figcaption></figure>
+<p>Object-এর পাতার <strong>Open</strong> বোতাম কিন্তু কাজ করে, কারণ console link-এ একটি signature যোগ করে। কীভাবে, তা লেভেল 4-এ আছে।</p>
+<h3>ধাপ 2.2: HTTPS ছাড়া connection ফিরিয়ে দিন</h3>
+<ol><li>একই tab-এ <strong>Bucket policy</strong> খুঁজে <strong>Edit</strong> চাপুন।</li><li>দুই জায়গাতেই আপনার bucket-এর নাম বসিয়ে এই policy দিন, তারপর <strong>Save changes</strong> চাপুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;HttpsOnly&quot;,
+      &quot;Effect&quot;: &quot;Deny&quot;,
+      &quot;Principal&quot;: &quot;*&quot;,
+      &quot;Action&quot;: &quot;s3:*&quot;,
+      &quot;Resource&quot;: [&quot;arn:aws:s3:::YOUR-BUCKET&quot;, &quot;arn:aws:s3:::YOUR-BUCKET/*&quot;],
+      &quot;Condition&quot;: { &quot;Bool&quot;: { &quot;aws:SecureTransport&quot;: &quot;false&quot; } }
+    }
+  ]
+}</code></pre>
+<figure><a href="images/s3/bucket-policy.webp"><img src="images/s3/bucket-policy.webp" alt="সবার জন্য deny, তবে শুধু connection encrypted না হলে।" loading="lazy"></a><figcaption>সবার জন্য deny, তবে শুধু connection encrypted না হলে।</figcaption></figure>
+<p>এটি HTTPS ব্যবহার না করা request ফিরিয়ে দেয়, আপনার হলেও। Console নিজে সবসময় HTTPS ব্যবহার করে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="A stranger gets AccessDenied"><span>অপরিচিত কেউ <code>AccessDenied</code> পায়</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the policy has two resources"><span>Policy-তে দুটি resource কেন, জানেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: ভুল শুধরে নিন</h2><p><strong>লক্ষ্য:</strong> overwrite হওয়া একটি file ও মুছে যাওয়া একটি file ফিরিয়ে আনা।</p>
+<h3>তত্ত্ব: Version ও delete marker</h3>
+<p><strong>Versioning</strong> চালু থাকলে overwrite করলে file বদলায় না, নতুন version যোগ হয়। পুরোনোটি রয়ে যায়, আর দুটি রাখার খরচই আপনার।</p>
+<div class="flow"><div class="flow-row"><div>Version ID <strong>ছাড়া</strong> delete: S3 একটি delete marker যোগ করে</div><div>Version ID <strong>দিয়ে</strong> delete: সেই version চিরতরে চলে যায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Marker সরালে object ফিরে আসে</div><div>সেই version আর কোনোভাবেই ফেরে না</div></div></div>
+<h3>ধাপ 3.1: Versioning চালু করে একটি file overwrite করুন</h3>
+<ol><li>Bucket-এর <strong>Properties</strong> tab-এ <strong>Bucket Versioning</strong> খুঁজে <strong>Edit</strong> চাপুন। <strong>Enable</strong> বেছে সেভ করুন।</li></ol>
+<figure><a href="images/s3/versioning-on.webp"><img src="images/s3/versioning-on.webp" alt="Versioning পরে suspend করা যায়, কিন্তু কখনো সরানো যায় না।" loading="lazy"></a><figcaption>Versioning পরে suspend করা যায়, কিন্তু কখনো সরানো যায় না।</figcaption></figure>
+<ol start="2"><li>আপনার computer-এ <code>first draft</code> লেখা একটি <code>note.txt</code> file বানান। <code>demo</code> folder-এ upload করুন।</li><li>লেখাটি বদলে <code>oops</code> করুন, আর একই জায়গায় আবার upload করুন।</li><li><code>demo</code> folder-এ <strong>Show versions</strong> চালু করুন।</li></ol>
+<figure><a href="images/s3/versions.webp"><img src="images/s3/versions.webp" alt="একই key-র দুটি version। পুরোনোটি বর্তমানটির নিচে দেখানো হয়।" loading="lazy"></a><figcaption>একই key-র দুটি version। পুরোনোটি বর্তমানটির নিচে দেখানো হয়।</figcaption></figure>
+<p>পুরোনো version-এ টিক দিয়ে <strong>Download</strong> চাপুন। তাতে এখনো <code>first draft</code> লেখা।</p>
+<h3>ধাপ 3.2: মুছে ফেলুন</h3>
+<ol><li><strong>Show versions</strong> বন্ধ করুন। <code>note.txt</code>-এ টিক দিয়ে <strong>Delete</strong> চাপুন।</li></ol>
+<figure><a href="images/s3/delete-page.webp"><img src="images/s3/delete-page.webp" alt="নীল বাক্সটি জানায়, আসলে কিছুই মুছছে না।" loading="lazy"></a><figcaption>নীল বাক্সটি জানায়, আসলে কিছুই মুছছে না।</figcaption></figure>
+<ol start="2"><li><code>delete</code> লিখে <strong>Delete objects</strong> চাপুন। তালিকা থেকে file চলে গেছে।</li><li>আবার <strong>Show versions</strong> চালু করে নতুন সারিতে টিক দিন।</li></ol>
+<figure><a href="images/s3/delete-marker.webp"><img src="images/s3/delete-marker.webp" alt="Delete marker-এর নিজের version ID আছে, কিন্তু কোনো content নেই।" loading="lazy"></a><figcaption>Delete marker-এর নিজের version ID আছে, কিন্তু কোনো content নেই।</figcaption></figure>
+<h3>ধাপ 3.3: ফিরিয়ে আনুন</h3>
+<p>শুধু marker-এ টিক রেখে <strong>Delete</strong> চাপুন। এবার পাতাটি বেশি কিছু চায়:</p>
+<figure><a href="images/s3/delete-permanent.webp"><img src="images/s3/delete-permanent.webp" alt="Version ID দিয়ে মুছলে আর ফেরানো যায় না, তাই console দুটি শব্দ লিখতে বলে।" loading="lazy"></a><figcaption>Version ID দিয়ে মুছলে আর ফেরানো যায় না, তাই console দুটি শব্দ লিখতে বলে।</figcaption></figure>
+<p>Type যে <strong>Delete marker</strong>, তা দেখে নিন। <code>permanently delete</code> লিখে <strong>Delete objects</strong> চাপুন। <strong>Show versions</strong> বন্ধ করুন: note ফিরে এসেছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You read an old version"><span>একটি পুরোনো version পড়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You restored a deleted file"><span>মুছে যাওয়া একটি file ফিরিয়ে এনেছেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> versioning <strong>suspend</strong> করা যায়, কিন্তু কখনো সরানো যায় না। &quot;Protect against accidental deletes and overwrites&quot; মানে versioning।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: মেয়াদ শেষ হয় এমন link</h2><p><strong>লক্ষ্য:</strong> AWS access নেই এমন কাউকে একটি file upload ও একটি report download করতে দেওয়া।</p>
+<h3>তত্ত্ব: Presigned URL</h3>
+<p><strong>Presigned URL</strong>-এ আপনার credentials দিয়ে করা একটি signature থাকে। Link যার কাছে আছে, সে মেয়াদ শেষ হওয়া পর্যন্ত <strong>একটি object-এ একটি action</strong> করতে পারে। File আপনার function দিয়ে না গিয়ে সরাসরি S3-তে যায়, তাই Lambda-র 6 MB সীমায় আটকায় না।</p>
+<p>Link কখনো তার signer-এর চেয়ে বেশি কিছু করতে পারে না। তাই function-এর role-এর permission-ই তার link-গুলোর সীমা।</p>
+<div class="scroll"><table><thead><tr><th>যা দিয়ে বানানো</th><th>সর্বোচ্চ মেয়াদ</th></tr></thead><tbody><tr><td>S3 console</td><td>12 ঘণ্টা</td></tr><tr><td>CLI বা SDK</td><td>7 দিন</td></tr><tr><td>যেকোনো temporary credentials, যেমন role-এর</td><td>Credentials-এর মেয়াদ পর্যন্ত, সেটি আগে শেষ হলে</td></tr></tbody></table></div>
+<h3>ধাপ 4.1: হাতে একটি link বানান</h3>
+<ol><li><code>demo/note.txt</code> খুলুন। <strong>Object actions</strong>, তারপর <strong>Share with a presigned URL</strong> চাপুন।</li></ol>
+<figure><a href="images/s3/share-link.webp"><img src="images/s3/share-link.webp" alt="Console শুধু download-এর link দেয়, সর্বোচ্চ 720 মিনিটের জন্য।" loading="lazy"></a><figcaption>Console শুধু download-এর link দেয়, সর্বোচ্চ 720 মিনিটের জন্য।</figcaption></figure>
+<ol start="2"><li>2 মিনিট লিখে <strong>Create presigned URL</strong> চাপুন। Link এখন আপনার clipboard-এ।</li><li>লেভেল 2-এর private window-তে সেটি খুলুন। এখন কাজ করে, দুই মিনিট পরে আর করে না।</li></ol>
+<p>Application click করতে পারে না, আর তার <strong>upload</strong>-এর link-ও লাগে। তাই link বানানোর কাজটি একটি function-কে দিন।</p>
+<h3>ধাপ 4.2: একটি role তৈরি করুন</h3>
+<ol><li><strong>IAM</strong>-এ <strong>Lambda</strong> service-এর জন্য একটি role তৈরি করুন। <code>AWSLambdaBasicExecutionRole</code> policy যোগ করুন, আর নাম দিন <code>dva-lab-link-role</code>।</li><li>Role খুলে <strong>Add permissions</strong>, তারপর <strong>Create inline policy</strong>, তারপর <strong>JSON</strong> চাপুন। এটি দিন, আর নাম দিন <code>use-files</code>:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:PutObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/incoming/*&quot; },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:GetObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/reports/*&quot; }
+  ]
+}</code></pre>
+<h3>ধাপ 4.3: Function তৈরি করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol><li><strong>Lambda</strong>-তে <strong>Create function</strong>, তারপর <strong>Author from scratch</strong> চাপুন। নাম দিন <code>dva-lab-make-link</code>, runtime <strong>Python 3.13</strong> আর architecture <strong>arm64</strong>।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol><li><strong>Lambda</strong>-তে <strong>Create function</strong>, তারপর <strong>Author from scratch</strong> চাপুন। নাম দিন <code>dva-lab-make-link</code>, runtime <strong>Node.js 24.x</strong> আর architecture <strong>arm64</strong>।</li></ol></div>
+<ol start="2"><li><strong>Custom execution role</strong> চালু করে <code>dva-lab-link-role</code> বেছে নিন। তারপর function তৈরি করুন।</li><li>Code-এর জায়গায় এটি বসিয়ে <strong>Deploy</strong> চাপুন:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import os
+import re
+
+import boto3
+from botocore.config import Config
+
+BUCKET = os.environ[&quot;BUCKET&quot;]
+s3 = boto3.client(&quot;s3&quot;, config=Config(signature_version=&quot;s3v4&quot;, s3={&quot;addressing_style&quot;: &quot;virtual&quot;}))
+
+
+def lambda_handler(event, context):
+    if event[&quot;action&quot;] == &quot;upload&quot;:
+        if not re.fullmatch(r&quot;[A-Za-z0-9 _.-]+\.csv&quot;, event[&quot;name&quot;]):
+            return {&quot;problem&quot;: &quot;use a simple name that ends in .csv&quot;}
+        operation, key, extra = &quot;put_object&quot;, f&quot;incoming/{event[&#x27;name&#x27;]}&quot;, {&quot;ContentType&quot;: &quot;text/csv&quot;}
+    else:
+        if not event[&quot;key&quot;].startswith(&quot;reports/&quot;):
+            return {&quot;problem&quot;: &quot;only reports can be downloaded&quot;}
+        operation, key, extra = &quot;get_object&quot;, event[&quot;key&quot;], {}
+    url = s3.generate_presigned_url(
+        operation,
+        Params={&quot;Bucket&quot;: BUCKET, &quot;Key&quot;: key, **extra},
+        ExpiresIn=event.get(&quot;seconds&quot;, 300),
+    )
+    return {&quot;key&quot;: key, &quot;url&quot;: url}</code></pre>
+<p><code>Config</code> লাইনটি গুরুত্বপূর্ণ। এটি না থাকলে <code>boto3</code> পুরোনো ধরনে sign করতে পারে এবং S3-এর global address ব্যবহার করতে পারে, যা নতুন bucket-এ upload redirect করে ব্যর্থ করে দিতে পারে।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { GetObjectCommand, PutObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { getSignedUrl } from &quot;@aws-sdk/s3-request-presigner&quot;;
+
+const Bucket = process.env.BUCKET;
+const s3 = new S3Client({ requestChecksumCalculation: &quot;WHEN_REQUIRED&quot; });
+
+export const handler = async ({ action, name, key, seconds = 300 }) =&gt; {
+  if (action === &quot;upload&quot;) {
+    if (!/^[A-Za-z0-9 _.-]+\.csv$/.test(name)) return { problem: &quot;use a simple name that ends in .csv&quot; };
+    const Key = `incoming/${name}`;
+    const command = new PutObjectCommand({ Bucket, Key, ContentType: &quot;text/csv&quot; });
+    const url = await getSignedUrl(s3, command, {
+      expiresIn: seconds,
+      signableHeaders: new Set([&quot;content-type&quot;]),
+    });
+    return { key: Key, url };
+  }
+  if (!key.startsWith(&quot;reports/&quot;)) return { problem: &quot;only reports can be downloaded&quot; };
+  return { key, url: await getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: seconds }) };
+};</code></pre>
+<p>এখানে দুটি setting গুরুত্বপূর্ণ। Default-এ এই SDK request-এ file-এর checksum বসায়, কিন্তু sign করার সময় কোনো file থাকে না, তাই link-এ একটি <strong>খালি</strong> file-এর checksum চলে যেত। <code>WHEN_REQUIRED</code> সেটি বাদ দেয়। <code>signableHeaders</code> content type-কে signature-এর অংশ করে।</p></div>
+<ol start="4"><li><strong>Configuration</strong> tab-এ <strong>Environment variables</strong> খুলে <code>BUCKET</code> যোগ করুন, value আপনার bucket-এর নাম। <strong>General configuration</strong>-এ memory 256 MB আর timeout 30 সেকেন্ড দিন।</li></ol>
+<p>Prefix বেছে নেয় function নিজেই, আর নামও যাচাই করে, তাই caller অন্য কারও object-এর link চাইতে পারে না। আসল system-এ key-তে sign in করা user-এর ID-ও রাখতেন।</p>
+<h3>ধাপ 4.4: Link দিয়ে upload করুন</h3>
+<ol><li><strong>Test</strong> tab-এ এই event দিয়ে <strong>Test</strong> চাপুন:</li></ol>
+<pre><code>{ &quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;march trip.csv&quot; }</code></pre>
+<ol start="2"><li>Details খুলে <code>url</code>-এর মান কপি করুন, উদ্ধৃতি চিহ্ন ছাড়া।</li><li>ওপরের icon দিয়ে <strong>CloudShell</strong> খুলুন। সেখানে file-টি বানান, আর single quote-এর মাঝখানে আপনার link বসান:</li></ol>
+<pre><code>mkdir -p ~/dva-s3 &amp;&amp; cd ~/dva-s3
+printf &#x27;date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n&#x27; &gt; march.csv
+URL=&#x27;PASTE-YOUR-LINK-HERE&#x27;
+curl -s -w &#x27;HTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; &quot;$URL&quot;</code></pre>
+<p><strong>200</strong> পাবেন, আর <code>curl</code> কোনো AWS credentials ব্যবহার করেনি। File-টি নতুন <code>incoming</code> folder-এ আছে। Link-টি দেখুন: <code>X-Amz-Expires</code> হলো সেকেন্ডে এর মেয়াদ, <code>X-Amz-SignedHeaders</code> বলে কী কী sign করা হয়েছে, আর <code>X-Amz-Signature</code> সবকিছু সুরক্ষিত রাখে।</p>
+<h3>ধাপ 4.5: Link-এর অপব্যবহার করে দেখুন</h3>
+<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/html&quot; &quot;$URL&quot;
+curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; \
+  &quot;$(echo &quot;$URL&quot; | sed &#x27;s/march/other/&#x27;)&quot;</code></pre>
+<p>তারপর এই event-গুলোর প্রতিটি দিয়ে function পরীক্ষা করুন। প্রথমটির link দশ সেকেন্ড পরে ব্যবহার করুন:</p>
+<pre><code>{ &quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;late.csv&quot;, &quot;seconds&quot;: 5 }</code></pre>
+<pre><code>{ &quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;../secret.csv&quot; }</code></pre>
+<pre><code>{ &quot;action&quot;: &quot;download&quot;, &quot;key&quot;: &quot;demo/note.txt&quot; }</code></pre>
+<div class="scroll"><table><thead><tr><th>যা চেষ্টা করলেন</th><th>উত্তর</th></tr></thead><tbody><tr><td>অন্য content type বা অন্য নাম</td><td>403, <code>SignatureDoesNotMatch</code></td></tr><tr><td>মেয়াদ শেষের পরে link</td><td>403, <code>Request has expired</code></td></tr><tr><td><code>../secret.csv</code></td><td><code>use a simple name that ends in .csv</code></td></tr><tr><td><code>reports/</code>-এর বাইরের file</td><td><code>only reports can be downloaded</code></td></tr></tbody></table></div>
+<blockquote><strong>সাধারণ ফাঁদ:</strong> এখানকার মতো <strong>role</strong> দিয়ে sign করা link role-এর temporary credentials শেষ হলেই অচল হয়, অনেক সময় কয়েক ঘণ্টাতেই। 7 দিন চাইলেও তা-ই হয়। ততক্ষণ link বারবার ব্যবহার করা যায়, তাই একে password-এর মতো সামলান।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="You uploaded without AWS credentials"><span>AWS credentials ছাড়াই upload করেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name three reasons why a link returns 403"><span>Link থেকে 403 আসার তিনটি কারণ বলতে পারেন</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: নতুন file-এ সাড়া দিন</h2><p><strong>লক্ষ্য:</strong> প্রতিটি file এলেই তার যোগফল বের করা, ঠিক একবার।</p>
+<h3>তত্ত্ব: Event বারবার আসতে পারে</h3>
+<div class="flow"><div class="flow-row"><div>কেউ <code>incoming/</code>-এ upload করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>S3 function-কে একটি <strong>event</strong> পাঠায়, অন্তত একবার</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Function ঠিক সেই <strong>version</strong> পড়ে অঙ্কগুলো যোগ করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>reports/</code>-এ লেখে, যদি report আগে থেকে না থাকে</div></div></div>
+<p>তিনটি বিষয় আসল সমস্যা থেকে বাঁচায়:</p>
+<ul><li><strong>Key আসে URL-encoded হয়ে।</strong> <code>march trip.csv</code> আসে <code>march+trip.csv</code> হয়ে। Decode না করলে নামে space থাকা প্রতিটি file-এ &quot;no such key&quot; পাবেন।</li><li><strong>Event বারবার আসতে পারে, ক্রম বদলেও আসতে পারে।</strong> Report-এর নামে version ID থাকে, আর <code>IfNoneMatch: &quot;*&quot;</code> মানে &quot;কিছু না থাকলে তবেই লেখো&quot;। একই event আবার এলে <strong>412</strong> আসে, কিছুই বদলায় না।</li><li><strong>খারাপ file কোনো exception নয়।</strong> Exception হলে Lambda আবার চেষ্টা করত, আর একইভাবে ব্যর্থ হতো। সমস্যা বুঝিয়ে বলা একটি report বেশি কাজের।</li></ul>
+<h3>ধাপ 5.1: Function তৈরি করুন</h3>
+<ol><li>ধাপ 4.2-এর মতো Lambda-র জন্য দ্বিতীয় একটি role তৈরি করুন। নাম দিন <code>dva-lab-add-up-role</code>, আর <code>use-files</code> নামে এই inline policy দিন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:GetObjectVersion&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/incoming/*&quot; },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:PutObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/reports/*&quot; }
+  ]
+}</code></pre>
+<ol start="2"><li>ধাপ 4.3-এর মতো এই role দিয়ে <code>dva-lab-add-up</code> function তৈরি করুন। এরও 256 MB ও 30 সেকেন্ড লাগে, তবে কোনো environment variable লাগে না। এর code:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import csv
+import io
+import json
+import logging
+from urllib.parse import unquote_plus
+
+import boto3
+from botocore.exceptions import ClientError
+
+log = logging.getLogger()
+log.setLevel(&quot;INFO&quot;)
+s3 = boto3.client(&quot;s3&quot;)
+
+
+def add_up(text):
+    total = rows = 0
+    for number, row in enumerate(csv.DictReader(io.StringIO(text)), start=1):
+        cents = row.get(&quot;cents&quot;) or &quot;&quot;
+        if not cents.isdecimal():
+            return {&quot;problem&quot;: f&quot;row {number}: cents must be a whole number&quot;}
+        total += int(cents)
+        rows = number
+    return {&quot;rows&quot;: rows, &quot;totalCents&quot;: total}
+
+
+def report_on(bucket, key, version):
+    file = s3.get_object(Bucket=bucket, Key=key, VersionId=version)
+    report = {&quot;file&quot;: key, **add_up(file[&quot;Body&quot;].read().decode(&quot;utf-8-sig&quot;))}
+    name = key.removeprefix(&quot;incoming/&quot;)
+    try:
+        s3.put_object(
+            Bucket=bucket,
+            Key=f&quot;reports/{name}/{version}.json&quot;,
+            Body=json.dumps(report),
+            ContentType=&quot;application/json&quot;,
+            IfNoneMatch=&quot;*&quot;,
+        )
+    except ClientError as error:
+        if error.response[&quot;Error&quot;][&quot;Code&quot;] != &quot;PreconditionFailed&quot;:
+            raise
+        return &quot;already done&quot;
+    return &quot;reported&quot;
+
+
+def lambda_handler(event, context):
+    results = []
+    for record in event[&quot;Records&quot;]:
+        file = record[&quot;s3&quot;][&quot;object&quot;]
+        key = unquote_plus(file[&quot;key&quot;])
+        result = report_on(record[&quot;s3&quot;][&quot;bucket&quot;][&quot;name&quot;], key, file[&quot;versionId&quot;])
+        log.info(&quot;%s: %s&quot;, key, result)
+        results.append({&quot;key&quot;: key, &quot;result&quot;: result})
+    return results</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { GetObjectCommand, PutObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+
+const s3 = new S3Client({});
+
+function addUp(text) {
+  const [header, ...rows] = text.trim().split(/\r?\n/).map((line) =&gt; line.split(&quot;,&quot;));
+  const column = header.indexOf(&quot;cents&quot;);
+  let totalCents = 0;
+  for (const [index, row] of rows.entries()) {
+    if (!/^\d+$/.test(row[column] ?? &quot;&quot;)) {
+      return { problem: `row ${index + 1}: cents must be a whole number` };
+    }
+    totalCents += Number(row[column]);
+  }
+  return { rows: rows.length, totalCents };
+}
+
+async function reportOn(Bucket, Key, VersionId) {
+  const file = await s3.send(new GetObjectCommand({ Bucket, Key, VersionId }));
+  const report = { file: Key, ...addUp(await file.Body.transformToString()) };
+  try {
+    await s3.send(new PutObjectCommand({
+      Bucket,
+      Key: `reports/${Key.replace(/^incoming\//, &quot;&quot;)}/${VersionId}.json`,
+      Body: JSON.stringify(report),
+      ContentType: &quot;application/json&quot;,
+      IfNoneMatch: &quot;*&quot;,
+    }));
+  } catch (error) {
+    if (error.name !== &quot;PreconditionFailed&quot;) throw error;
+    return &quot;already done&quot;;
+  }
+  return &quot;reported&quot;;
+}
+
+export const handler = async ({ Records }) =&gt; {
+  const results = [];
+  for (const { s3: { bucket, object } } of Records) {
+    const key = decodeURIComponent(object.key.replaceAll(&quot;+&quot;, &quot; &quot;));
+    const result = await reportOn(bucket.name, key, object.versionId);
+    console.log(`${key}: ${result}`);
+    results.push({ key, result });
+  }
+  return results;
+};</code></pre>
+<p><code>decodeURIComponent</code> <code>+</code> বদলায় না, তাই code আগে সেটিকে space বানায়। এই সরল reader quote-এর ভেতরের comma বোঝে না। আসল spreadsheet-এর file-এর জন্য একটি CSV library ব্যবহার করুন।</p></div>
+<h3>ধাপ 5.2: S3-কে function-এর সঙ্গে যুক্ত করুন</h3>
+<ol><li>Bucket-এর <strong>Properties</strong> tab-এ <strong>Event notifications</strong> খুঁজে <strong>Create event notification</strong> চাপুন।</li><li>নাম দিন <code>new-expense-file</code>। Prefix <code>incoming/</code> ও suffix <code>.csv</code> দিন, আর <strong>All object create events</strong>-এ টিক দিন।</li></ol>
+<figure><a href="images/s3/event-types.webp"><img src="images/s3/event-types.webp" alt="কোন file function-কে চালাবে, তা prefix ও suffix ঠিক করে।" loading="lazy"></a><figcaption>কোন file function-কে চালাবে, তা prefix ও suffix ঠিক করে।</figcaption></figure>
+<ol start="3"><li>শেষে destination হিসেবে <strong>Lambda function</strong> রাখুন, আর <code>dva-lab-add-up</code> বেছে নিন।</li></ol>
+<figure><a href="images/s3/event-destination.webp"><img src="images/s3/event-destination.webp" alt="S3 একটি SNS topic বা SQS queue-কেও জানাতে পারে।" loading="lazy"></a><figcaption>S3 একটি SNS topic বা SQS queue-কেও জানাতে পারে।</figcaption></figure>
+<ol start="4"><li><strong>Save changes</strong> চাপুন।</li></ol>
+<figure><a href="images/s3/event-added.webp"><img src="images/s3/event-added.webp" alt="Notification সেভ হয়েছে। নিচে EventBridge-এর আলাদা switch আছে।" loading="lazy"></a><figcaption>Notification সেভ হয়েছে। নিচে EventBridge-এর আলাদা switch আছে।</figcaption></figure>
+<p>নীল বাক্সে লেখা ছিল, function call করতে S3-এর permission লাগে। Console এইমাত্র সেটি দিয়ে দিয়েছে। Function-এর <strong>Configuration</strong>, <strong>Permissions</strong>-এ <strong>resource-based policy</strong> দেখুন। এতে আপনার bucket <strong>ও</strong> account দুটিরই নাম আছে, কারণ bucket-এর ARN-এ account number থাকে না। Code বা CLI দিয়ে করলে এই permission নিজে যোগ করতে হয়, আর তা notification-এর আগেই।</p>
+<blockquote><strong>অন্তহীন loop এড়িয়ে চলুন।</strong> যে bucket function-কে চালায়, function সেই bucket-এই লেখে। শুধু <code>incoming/</code> filter-ই তাকে নিজেকে বারবার চালানো থেকে আটকায়, নইলে খরচ আপনারই হতো। সম্ভব হলে দ্বিতীয় একটি bucket ব্যবহার করুন।</blockquote>
+<h3>ধাপ 5.3: Upload করে report পড়ুন</h3>
+<p><strong>আগে পাঁচ মিনিট অপেক্ষা করুন।</strong> নতুন বা বদলানো notification সঙ্গে সঙ্গে কাজ করে না। আমাদের পরীক্ষায় সেভ করার এক-দুই মিনিট পরে upload করা file-এর report কখনোই আসেনি, আর target বদলালে প্রায় পাঁচ মিনিট লেগেছে। S3 সেই event-গুলো পরে আর পাঠায় না।</p>
+<ol><li>Bucket-এ <code>incoming</code> খুলে সেখানে <code>march.csv</code> ও <code>broken.csv</code> upload করুন।</li><li>ফিরে গিয়ে নতুন <code>reports</code> folder খুলুন। প্রতিটি file-এর একটি folder আছে, আর তাতে একটি report। দুটিই খুলুন:</li></ol>
+<pre class=output><code>{&quot;file&quot;: &quot;incoming/march.csv&quot;, &quot;rows&quot;: 3, &quot;totalCents&quot;: 6945}
+{&quot;file&quot;: &quot;incoming/broken.csv&quot;, &quot;problem&quot;: &quot;row 2: cents must be a whole number&quot;}</code></pre>
+<p>Report নেই? আরেকটু অপেক্ষা করে file-গুলো আবার upload করুন।</p>
+<h3>ধাপ 5.4: একই event দুবার পাঠান</h3>
+<ol><li><code>incoming</code>-এ <strong>Show versions</strong> চালু করে <code>march.csv</code>-এর version ID কপি করুন।</li><li>এই event দিয়ে function পরীক্ষা করুন। আপনার bucket-এর নাম ও version ID বসান:</li></ol>
+<pre><code>{ &quot;Records&quot;: [{ &quot;s3&quot;: {
+  &quot;bucket&quot;: { &quot;name&quot;: &quot;YOUR-BUCKET&quot; },
+  &quot;object&quot;: { &quot;key&quot;: &quot;incoming/march.csv&quot;, &quot;versionId&quot;: &quot;YOUR-VERSION-ID&quot; }
+} }] }</code></pre>
+<p>উত্তর আসে <code>already done</code>। Report আবার লেখা হয়নি।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Both files have a report"><span>দুটি file-এরই report আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="A repeated event did nothing"><span>একই event আবার এলে কিছুই হয়নি</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> S3 জানাতে পারে Lambda, SQS, SNS ও EventBridge-কে। SQS ও SNS অবশ্যই <strong>standard</strong> হতে হবে, FIFO নয়। একাধিক target, উন্নত filter বা archive লাগলে <strong>EventBridge</strong> বেছে নিন।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Web page থেকে upload করুন</h2><p><strong>লক্ষ্য:</strong> page-এর origin-কে অনুমতি দিয়ে browser থেকে upload চালু করা।</p>
+<h3>তত্ত্ব: CORS</h3>
+<p><strong>Origin</strong> হলো একটি page-এর scheme, host ও port। এক origin-এর page ইচ্ছামতো অন্য origin-কে call করতে পারে না। Upload-এর আগে browser একটি <strong>preflight</strong> request দিয়ে S3-কে জিজ্ঞেস করে, এই origin অনুমোদিত কি না। <strong>CORS</strong> হলো S3-এর সেই উত্তর।</p>
+<p>CORS কাউকে access দেয় না। এটি শুধু <strong>browser</strong>-কে request পাঠাতে দেয়, আর তার জন্য বৈধ link তবু লাগে।</p>
+<h3>ধাপ 6.1: ব্যর্থ হতে দেখুন</h3>
+<ol><li>আপনার computer-এ একটি খালি folder-এ এটি <code>page.html</code> নামে সেভ করুন:</li></ol>
+<pre><code>&lt;!doctype html&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;title&gt;Expense upload&lt;/title&gt;
+&lt;p&gt;&lt;label&gt;Upload link &lt;input id=&quot;link&quot; size=&quot;60&quot;&gt;&lt;/label&gt;&lt;/p&gt;
+&lt;p&gt;&lt;label&gt;File &lt;input id=&quot;file&quot; type=&quot;file&quot; accept=&quot;.csv&quot;&gt;&lt;/label&gt;&lt;/p&gt;
+&lt;button id=&quot;send&quot;&gt;Upload&lt;/button&gt;
+&lt;p id=&quot;result&quot; role=&quot;status&quot;&gt;&lt;/p&gt;
+&lt;script&gt;
+  document.getElementById(&quot;send&quot;).onclick = async () =&gt; {
+    const result = document.getElementById(&quot;result&quot;);
+    const file = document.getElementById(&quot;file&quot;).files[0];
+    try {
+      const reply = await fetch(document.getElementById(&quot;link&quot;).value, {
+        method: &quot;PUT&quot;,
+        headers: { &quot;Content-Type&quot;: &quot;text/csv&quot; },
+        body: file,
+      });
+      result.textContent = reply.ok ? &quot;Uploaded&quot; : `S3 refused it: ${reply.status}`;
+    } catch (error) {
+      result.textContent = `The browser blocked it: ${error.message}`;
+    }
+  };
+&lt;/script&gt;</code></pre>
+<ol start="2"><li>সেই folder-এ একটি ছোট web server চালু করুন। যেমন <code>python3 -m http.server 8000 --bind 127.0.0.1</code>, বা <code>npx http-server -p 8000 -a 127.0.0.1</code>।</li><li>এই event দিয়ে <code>dva-lab-make-link</code> পরীক্ষা করুন, আর link কপি করুন:</li></ol>
+<pre><code>{ &quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;from page.csv&quot; }</code></pre>
+<ol start="4"><li><code>http://localhost:8000/page.html</code> খুলুন। Link বসান, <code>march.csv</code> বেছে নিন, আর <strong>Upload</strong> চাপুন।</li></ol>
+<figure><a href="images/s3/page-blocked.webp"><img src="images/s3/page-blocked.webp" alt="Link ঠিক আছে, কিন্তু browser file-টি পাঠায়ই না।" loading="lazy"></a><figcaption>Link ঠিক আছে, কিন্তু browser file-টি পাঠায়ই না।</figcaption></figure>
+<h3>ধাপ 6.2: Origin-কে অনুমতি দিন</h3>
+<ol><li>Bucket-এর <strong>Permissions</strong> tab-এর শেষে <strong>Cross-origin resource sharing (CORS)</strong> খুঁজে <strong>Edit</strong> চাপুন।</li><li>এই rule দিয়ে সেভ করুন:</li></ol>
+<pre><code>[
+  {
+    &quot;AllowedOrigins&quot;: [&quot;http://localhost:8000&quot;],
+    &quot;AllowedMethods&quot;: [&quot;PUT&quot;, &quot;GET&quot;],
+    &quot;AllowedHeaders&quot;: [&quot;content-type&quot;],
+    &quot;MaxAgeSeconds&quot;: 600
+  }
+]</code></pre>
+<figure><a href="images/s3/cors-rule.webp"><img src="images/s3/cors-rule.webp" alt="এখানে তারকা না দিয়ে নিজের site-এর নাম দিন।" loading="lazy"></a><figcaption>এখানে তারকা না দিয়ে নিজের site-এর নাম দিন।</figcaption></figure>
+<ol start="3"><li>নতুন link বানিয়ে বসান, আর আবার <strong>Upload</strong> চাপুন।</li></ol>
+<figure><a href="images/s3/page-uploaded.webp"><img src="images/s3/page-uploaded.webp" alt="একই page এবার কাজ করে, আর নতুন একটি report আসে।" loading="lazy"></a><figcaption>একই page এবার কাজ করে, আর নতুন একটি report আসে।</figcaption></figure>
+<p>Ctrl+C দিয়ে web server থামান।</p>
+<blockquote><strong>দুই ধরনের format:</strong> console শুধু তালিকাটি চায়। CLI একই তালিকা চায় <code>{ &quot;CORSRules&quot;: [ … ] }</code>-এর ভেতরে।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="The page uploads a file"><span>Page থেকে file upload হয়</span></label></li></ul></section><section id="s8" class="part"><h2>লেভেল 7: বড় file ভাগে ভাগে</h2><p><strong>লক্ষ্য:</strong> একটি file ভাগে ভাগে upload করা, এবং মাঝপথে থেমে যাওয়া upload কী রেখে যায় তা খুঁজে বের করা।</p>
+<h3>তত্ত্ব: Multipart upload</h3>
+<p><strong>Multipart upload</strong> ভাগগুলো আলাদা করে পাঠায়, একই সময়েও পাঠাতে পারে, আর শুধু ব্যর্থ ভাগগুলোই আবার পাঠায়। AWS প্রায় 100 MB থেকে এটি ব্যবহারের পরামর্শ দেয়, আর <strong>5 GB-র ওপরে এটি বাধ্যতামূলক</strong>। Console ও <code>aws s3 cp</code> নিজেরাই এটি করে।</p>
+<div class="scroll"><table><thead><tr><th>সীমা</th><th>মান</th></tr></thead><tbody><tr><td>একটি PUT-এ সর্বোচ্চ</td><td>5 GB</td></tr><tr><td>ভাগ</td><td>সর্বোচ্চ 10,000টি, প্রতিটি 5 MiB থেকে 5 GiB; শেষটি ছোট হতে পারে</td></tr><tr><td>Console-এ সর্বোচ্চ upload</td><td>160 GB</td></tr><tr><td>সবচেয়ে বড় object</td><td>প্রায় 50 TB (পুরোনো উপকরণে 5 TB)</td></tr></tbody></table></div>
+<h3>ধাপ 7.1: 12 MB upload করুন</h3>
+<p>CloudShell-এ চালান, দ্বিতীয় লাইনে আপনার bucket-এর নাম বসিয়ে:</p>
+<pre><code>cd ~/dva-s3; export AWS_PAGER=&quot;&quot;
+BUCKET=YOUR-BUCKET
+head -c 12000000 /dev/urandom &gt; video.bin
+aws s3 cp video.bin &quot;s3://$BUCKET/demo/video.bin&quot;
+aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/video.bin --query &#x27;[ETag, ContentLength]&#x27;</code></pre>
+<p>ETag শেষ হয় <code>-2</code> দিয়ে, যা ভাগের সংখ্যা, তাই এটি file-এর <strong>MD5 নয়</strong>। File-এর বিষয়বস্তু যাচাই করতে SHA-256-এর মতো S3 checksum ব্যবহার করুন।</p>
+<h3>ধাপ 7.2: একটি upload অসমাপ্ত রাখুন</h3>
+<pre><code>head -c 6000000 video.bin &gt; part
+UPLOAD=$(aws s3api create-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bin \
+  --query UploadId --output text)
+aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot; \
+  --part-number 1 --body part --query ETag</code></pre>
+<p>এবার console-এ <code>lost.bin</code> খুঁজুন।</p>
+<figure><a href="images/s3/no-lost-file.webp"><img src="images/s3/no-lost-file.webp" alt="তালিকায় lost.bin নেই, কিন্তু তার 6 MB জমা আছে।" loading="lazy"></a><figcaption>তালিকায় lost.bin নেই, কিন্তু তার 6 MB জমা আছে।</figcaption></figure>
+<p>Upload abort না করা পর্যন্ত <strong>তার খরচ আপনার</strong>। শুধু এই command-ই সেটি দেখায়:</p>
+<pre><code>aws s3api list-multipart-uploads --bucket &quot;$BUCKET&quot; --query &quot;Uploads[].[Key, Initiated]&quot; --output text</code></pre>
+<p>পরের লেভেলে এমন upload নিজে থেকেই সরে যাবে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The ETag ends in -2"><span>ETag শেষ হয়েছে <code>-2</code> দিয়ে</span></label></li><li class="task"><label><input type="checkbox" data-key="You found the unfinished upload"><span>অসমাপ্ত upload খুঁজে পেয়েছেন</span></label></li></ul></section><section id="s9" class="part"><h2>লেভেল 8: Bucket নিজেই গুছিয়ে নিক</h2><p><strong>লক্ষ্য:</strong> পুরোনো version, অসমাপ্ত upload ও পুরোনো file নিজে থেকেই সরানো।</p>
+<h3>তত্ত্ব: Lifecycle rule ও storage class</h3>
+<p><strong>Lifecycle rule</strong> নির্দিষ্ট কয়েক দিন পরে object সরায় বা মোছে। S3 দিনে একবার rule-গুলো চালায়। এটি না থাকলে versioning চালু bucket শুধু বড়ই হতে থাকে।</p>
+<div class="scroll"><table><thead><tr><th>Storage class</th><th>কখন বেছে নেবেন</th><th>ন্যূনতম চার্জের সময়</th></tr></thead><tbody><tr><td>Standard</td><td>ঘন ঘন ব্যবহার</td><td>নেই</td></tr><tr><td>Intelligent-Tiering</td><td>ব্যবহার অজানা বা বদলায়</td><td>নেই</td></tr><tr><td>Standard-IA, One Zone-IA</td><td>কম ব্যবহার, কিন্তু সঙ্গে সঙ্গে চাই; আবার তৈরি করা যায় এমন data-র জন্য One Zone</td><td>30 দিন</td></tr><tr><td>Glacier Instant Retrieval</td><td>মিলিসেকেন্ডে চাই এমন archive</td><td>90 দিন</td></tr><tr><td>Glacier Flexible Retrieval</td><td>কয়েক মিনিট থেকে কয়েক ঘণ্টা অপেক্ষা চলে এমন archive</td><td>90 দিন</td></tr><tr><td>Glacier Deep Archive</td><td>কয়েক ঘণ্টা অপেক্ষা চলে এমন দীর্ঘমেয়াদি archive</td><td>180 দিন</td></tr></tbody></table></div>
+<h3>ধাপ 8.1: সবকিছু গুছিয়ে রাখুন</h3>
+<ol><li>Bucket-এর <strong>Management</strong> tab-এ <strong>Create lifecycle rule</strong> চাপুন। নাম দিন <code>tidy-everything</code>।</li><li><strong>Apply to all objects in the bucket</strong> বেছে নিন, আর নিশ্চিত করার বাক্সে টিক দিন।</li><li><strong>Permanently delete noncurrent versions of objects</strong> আর <strong>Delete expired object delete markers or incomplete multipart uploads</strong>-এ টিক দিন।</li></ol>
+<figure><a href="images/s3/lifecycle-actions.webp"><img src="images/s3/lifecycle-actions.webp" alt="পাঁচটি action-এর দুটি। প্রতিটির setting নিচে খোলে।" loading="lazy"></a><figcaption>পাঁচটি action-এর দুটি। প্রতিটির setting নিচে খোলে।</figcaption></figure>
+<ol start="4"><li>Object noncurrent হওয়ার <strong>30</strong> দিন পরে দিন। <strong>Delete incomplete multipart uploads</strong>-এ টিক দিয়ে <strong>7</strong> দিন দিন।</li><li><strong>Create rule</strong> চাপুন।</li></ol>
+<h3>ধাপ 8.2: পুরোনো upload সরান ও মেয়াদ শেষ করুন</h3>
+<ol><li><code>old-expenses</code> নামে দ্বিতীয় একটি rule তৈরি করুন। Filter রেখে prefix দিন <code>incoming/</code>।</li><li><strong>Transition current versions of objects between storage classes</strong> আর <strong>Expire current versions of objects</strong>-এ টিক দিন। Object সরাতে টাকা লাগে, তা নিশ্চিত করুন।</li><li><strong>30</strong> দিন পরে <strong>Standard-IA</strong>-তে সরান, আর <strong>365</strong> দিন পরে মেয়াদ শেষ করুন।</li></ol>
+<figure><a href="images/s3/lifecycle-review.webp"><img src="images/s3/lifecycle-review.webp" alt="সেভ করার আগে timeline পড়ুন। Rule যাচাইয়ের এটিই সেরা উপায়।" loading="lazy"></a><figcaption>সেভ করার আগে timeline পড়ুন। Rule যাচাইয়ের এটিই সেরা উপায়।</figcaption></figure>
+<ol start="4"><li><strong>Create rule</strong> চাপুন।</li></ol>
+<figure><a href="images/s3/lifecycle-rules.webp"><img src="images/s3/lifecycle-rules.webp" alt="দুটি rule-ই চালু। পাতাটিতে 128K সীমাও দেখা যায়।" loading="lazy"></a><figcaption>দুটি rule-ই চালু। পাতাটিতে 128K সীমাও দেখা যায়।</figcaption></figure>
+<ul><li>Versioning চালু bucket-এ মেয়াদ শেষ হলে একটি <strong>delete marker</strong> যোগ হয়। তারপর প্রথম rule পুরোনো version সরায়।</li><li>Default-এ <strong>128 KB-র ছোট object সরানো হয় না</strong>, কারণ সরানোর খরচ সাশ্রয়ের চেয়ে বেশি হতো। আমাদের ছোট file-গুলো Standard-এই থাকে।</li></ul>
+<ul><li class="task"><label><input type="checkbox" data-key="Both rules are enabled"><span>দুটি rule-ই চালু আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why a versioned bucket needs a lifecycle rule"><span>Versioning চালু bucket-এ lifecycle rule কেন লাগে, বলতে পারেন</span></label></li></ul></section><section id="s10" class="part"><h2>লেভেল 9: একটি 403-এর কারণ খুঁজুন</h2><p><strong>লক্ষ্য:</strong> S3-এর সবচেয়ে সাধারণ error-এর কারণ খোঁজার একটি পদ্ধতি জানা।</p>
+<h3>তত্ত্ব: ঠিক ক্রমে প্রশ্ন</h3>
+<div class="flow"><div class="flow-row"><div><strong>Error message</strong>-এ কি &quot;expired&quot; বা &quot;signature&quot; আছে? Link ঠিক করুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>কোনো <strong>explicit deny</strong> আছে কি? Bucket policy ও পুরো organisation-এর নিয়ম দেখুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ঠিক এই ARN-এ এই action-এর <strong>allow</strong> আছে কি? Bucket আর <code>/*</code> আলাদা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Object কি <strong>SSE-KMS</strong> দিয়ে encrypted? Caller-এর <code>kms:Decrypt</code>-ও লাগে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Object কি <strong>আছে</strong>? <code>s3:ListBucket</code> ছাড়া না থাকা key-র উত্তরও 403</div></div></div>
+<h3>ধাপ 9.1: নেই এমন একটি report চান</h3>
+<ol><li>এই event দিয়ে <code>dva-lab-make-link</code> পরীক্ষা করুন:</li></ol>
+<pre><code>{ &quot;action&quot;: &quot;download&quot;, &quot;key&quot;: &quot;reports/nothing.json&quot; }</code></pre>
+<ol start="2"><li>Private window-তে link-টি খুলুন।</li></ol>
+<p><code>AccessDenied</code> পাবেন, &quot;not found&quot; নয়। Role-এর <code>s3:ListBucket</code> নেই, তাই object-টি আছে কি না S3 সেটিও বলে না। এটি ইচ্ছা করেই করা, কিন্তু মানুষকে বিভ্রান্ত করে। Role-কে bucket-এর ওপর <code>s3:ListBucket</code> দিলে উত্তর 404 হতো।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain a 403 for an object that doesn&#x27;t exist"><span>যে object নেই, তার জন্য কেন 403 আসে ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;<code>s3:GetObject</code> is allowed but access is still denied&quot; আর &quot;encrypted with a customer managed key&quot; একসঙ্গে থাকলে মানে <code>kms:Decrypt</code> নেই।</blockquote></section><section id="s11" class="part"><h2>লেভেল 10: Template থেকে আবার তৈরি করুন</h2><p><strong>লক্ষ্য:</strong> একটি file-এ bucket, দুটি function ও সব setting-এর বর্ণনা দেওয়া।</p>
+<h3>তত্ত্ব: চক্র ভাঙুন</h3>
+<p><strong>AWS SAM</strong> একটি template-এ system-এর বর্ণনা দেয়, আর <strong>AWS CloudFormation</strong> সেটি একটি <strong>stack</strong> হিসেবে তৈরি করে। <code>S3</code> event notification <strong>এবং</strong> permission, দুটিই যোগ করে।</p>
+<p>Notification-এর জন্য bucket-এর function লাগে। Function-এর setting-এ <code>!Ref Files</code> থাকলে function-এরও bucket লাগত, আর CloudFormation <strong>circular dependency</strong> দেখিয়ে থেমে যেত। দুই জায়গায় নামটি parameter হিসেবে ব্যবহার করলে সেই চক্র ভাঙে।</p>
+<p><code>S3</code> event শুধু <strong>একই template</strong>-এর bucket-এর সঙ্গে কাজ করে। আগে থেকে থাকা bucket-এর জন্য EventBridge ব্যবহার করুন।</p>
+<h3>ধাপ 10.1: File-গুলো প্রস্তুত করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>আপনার computer-এ ধাপ 4.3-এর code দিয়ে <code>make_link.zip</code> আর ধাপ 5.1-এর code দিয়ে <code>add_up.zip</code> বানান। প্রতিটিতে <code>lambda_function.py</code> নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>আপনার computer-এ ধাপ 4.3-এর code দিয়ে <code>make_link.zip</code> আর ধাপ 5.1-এর code দিয়ে <code>add_up.zip</code> বানান। প্রতিটিতে <code>index.mjs</code> নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।</p></div>
+<p>এটি <code>template.yaml</code> নামে সেভ করুন:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - an inbox for expense files
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues: [python3.13, nodejs24.x]
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues: [lambda_function.lambda_handler, index.handler]
+  CodeBucket:
+    Type: String
+  BucketName:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: !Ref Runtime
+    Handler: !Ref Handler
+    Architectures: [arm64]
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        BUCKET: !Ref BucketName
+
+Resources:
+  Files:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      VersioningConfiguration:
+        Status: Enabled
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [&quot;http://localhost:8000&quot;]
+            AllowedMethods: [PUT, GET]
+            AllowedHeaders: [content-type]
+            MaxAge: 600
+      LifecycleConfiguration:
+        Rules:
+          - Id: tidy-everything
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  HttpsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Files
+      PolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Deny
+            Principal: &quot;*&quot;
+            Action: s3:*
+            Resource:
+              - !GetAtt Files.Arn
+              - !Sub &quot;${Files.Arn}/*&quot;
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  MakeLink:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: make_link.zip
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub &quot;arn:aws:s3:::${BucketName}/incoming/*&quot;
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub &quot;arn:aws:s3:::${BucketName}/reports/*&quot;
+
+  AddUp:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: add_up.zip
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: s3:GetObjectVersion
+              Resource: !Sub &quot;arn:aws:s3:::${BucketName}/incoming/*&quot;
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub &quot;arn:aws:s3:::${BucketName}/reports/*&quot;
+      Events:
+        NewExpenses:
+          Type: S3
+          Properties:
+            Bucket: !Ref Files
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - { Name: prefix, Value: incoming/ }
+                  - { Name: suffix, Value: .csv }
+
+Outputs:
+  MakeLink:
+    Value: !Ref MakeLink</code></pre>
+<p><strong>S3</strong>-তে আরেকটি bucket তৈরি করুন। নাম দিন <code>dva-lab-files-code-</code> আর এলোমেলো কিছু অক্ষর ও সংখ্যা, তারপর তিনটি file-ই এতে upload করুন। নিচে <code>YOUR-CODE-BUCKET</code> মানে এই bucket-এর নাম।</p>
+<h3>ধাপ 10.2: CloudFormation-এর জন্য role তৈরি করুন</h3>
+<p>নিজের role না থাকলে stack আপনার সব permission ব্যবহার করত। আগে একটি সীমিত role বানান।</p>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>AWS service</strong> রাখুন, <strong>CloudFormation</strong> বেছে নিন, আর এর নিচের <strong>CloudFormation</strong> use case select করুন। নাম দিন <code>dva-lab-cfn-role</code>।</li><li><code>build-files-stack</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadTheCode&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-files-code-*/*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UseTheSamTransform&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudformation:CreateChangeSet&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudformation:ap-southeast-1:aws:transform/Serverless-2016-10-31&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheBucket&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:CreateBucket&quot;, &quot;s3:DeleteBucket&quot;, &quot;s3:ListBucket&quot;, &quot;s3:GetBucket*&quot;, &quot;s3:PutBucket*&quot;,
+        &quot;s3:DeleteBucketPolicy&quot;, &quot;s3:GetLifecycleConfiguration&quot;, &quot;s3:PutLifecycleConfiguration&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-files-*-stack&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheFunctions&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;lambda:*&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:lambda:ap-southeast-1:*:function:dva-lab-files-*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheFunctionRoles&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;iam:CreateRole&quot;, &quot;iam:DeleteRole&quot;, &quot;iam:GetRole&quot;, &quot;iam:PassRole&quot;,
+        &quot;iam:AttachRolePolicy&quot;, &quot;iam:DetachRolePolicy&quot;, &quot;iam:GetRolePolicy&quot;,
+        &quot;iam:PutRolePolicy&quot;, &quot;iam:DeleteRolePolicy&quot;, &quot;iam:TagRole&quot;, &quot;iam:UntagRole&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:iam::*:role/dva-lab-files-*&quot;
+    }
+  ]
+}</code></pre>
+<p>এটি শুধু <code>-stack</code> দিয়ে শেষ হওয়া bucket পরিচালনা করতে পারে, তাই আপনার প্রথম bucket এর হাত থেকে নিরাপদ।</p>
+<h3>ধাপ 10.3: Stack তৈরি করুন</h3>
+<ol><li>এই <strong>quick create</strong> link-টি খুলুন। <code>YOUR-CODE-BUCKET</code> দুইবার আর <code>YOUR-BUCKET</code> একবার বদলান। এর পরের <code>-stack</code> রেখে দিন:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-CODE-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml&amp;stackName=dva-lab-files&amp;param_CodeBucket=YOUR-CODE-BUCKET&amp;param_BucketName=YOUR-BUCKET-stack</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>দুটি bucket-ই আগে থেকে বসানো আছে। <code>lambda_function.lambda_handler</code> ও <code>python3.13</code> রাখুন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>দুটি bucket-ই আগে থেকে বসানো আছে। <code>index.handler</code> ও <code>nodejs24.x</code> বেছে নিন।</li></ol></div>
+<ol start="3"><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> select করুন।</li><li>শেষের বাক্সগুলো পড়ে টিক দিন, আর <strong>Create stack</strong> চাপুন।</li><li><strong>Resources</strong> tab খুলে সব complete না হওয়া পর্যন্ত refresh করুন। প্রায় দুই মিনিট লাগে।</li></ol>
+<figure><a href="images/s3/stack-resources.webp"><img src="images/s3/stack-resources.webp" alt="সাতটি resource। Role আর S3-এর permission যোগ করেছে SAM।" loading="lazy"></a><figcaption>সাতটি resource। Role আর S3-এর permission যোগ করেছে SAM।</figcaption></figure>
+<h3>ধাপ 10.4: চালিয়ে দেখুন</h3>
+<p>ধাপ 5.3-এর মতো পাঁচ মিনিট অপেক্ষা করুন। তারপর নতুন bucket-এর <code>incoming</code> folder-এ <code>march.csv</code> upload করুন। <code>reports</code>-এ একটি report আসবে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The stack is complete, and a report was written"><span>Stack complete, আর একটি report লেখা হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain the circular dependency"><span>Circular dependency ব্যাখ্যা করতে পারেন</span></label></li></ul></section><section id="s12" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>BucketAlreadyExists</code></td><td>নামটি অন্য কারও</td><td>শেষে অন্য এলোমেলো অক্ষর দিন</td></tr><tr><td>403 <code>AccessDenied</code></td><td>অনুমতি নেই, deny আছে, বা object নেই</td><td>লেভেল 9-এর প্রশ্নগুলো ধরে এগোন</td></tr><tr><td>403 <code>SignatureDoesNotMatch</code></td><td>Method, key বা sign করা header আলাদা</td><td>যে <code>Content-Type</code> sign করা হয়েছে ঠিক সেটিই পাঠান</td></tr><tr><td>403 <code>Request has expired</code></td><td>Link বা signer-এর credentials পুরোনো</td><td>নতুন link বানান</td></tr><tr><td>412 <code>PreconditionFailed</code></td><td>Object আগে থেকেই আছে</td><td>একই event আবার এলে এটিই প্রত্যাশিত</td></tr><tr><td>নামে space থাকলে function-এ <code>NoSuchKey</code></td><td>Key decode করা হয়নি</td><td>Decode করুন, <code>+</code>-কে space ধরে</td></tr><tr><td><code>Unable to validate the following destination configurations</code></td><td>S3 function-কে call করতে পারে না</td><td>তালিকা থেকে function বেছে নিন, যাতে console permission যোগ করে</td></tr><tr><td>Function কখনো চলে না</td><td>Notification মাত্র কয়েক মিনিটের পুরোনো, বা filter মেলে না</td><td>পাঁচ মিনিট অপেক্ষা করে আবার upload করুন, আর key-র সঙ্গে filter মেলান</td></tr><tr><td>Browser-এ CORS error</td><td>Origin, method বা header অনুমোদিত নয়</td><td>ধাপ 6.2-এর rule-এর সঙ্গে মেলান</td></tr><tr><td>Console CORS rule নেয় না</td><td>সেটি <code>CORSRules</code>-এর ভেতরে আছে</td><td>শুধু তালিকাটি দিন</td></tr><tr><td><code>BucketNotEmpty</code></td><td>File, পুরোনো version বা delete marker রয়ে গেছে</td><td>আগে <strong>Empty</strong> চাপুন</td></tr></tbody></table></div></section><section id="s13" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে যা তৈরি হয়েছে, তা-ই মুছুন। নিশ্চিত করার আগে প্রতিটি পাতার নাম পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। কোনো লেভেল বাদ দিয়ে থাকলে এখানেও সেটির জিনিস বাদ দিন।</p>
+<ol><li><strong>Bucket খালি করুন:</strong> S3-তে আপনার <code>dva-lab-files-</code> bucket select করে <strong>Empty</strong> চাপুন। <code>-stack</code> দিয়ে শেষ হওয়া bucket ও <code>dva-lab-files-code-</code> bucket-এও একই কাজ করুন।</li></ol>
+<figure><a href="images/s3/empty-bucket.webp"><img src="images/s3/empty-bucket.webp" alt="Empty শুধু এই একটি bucket-এর সব object, পুরোনো version ও delete marker সরায়।" loading="lazy"></a><figcaption>Empty শুধু এই একটি bucket-এর সব object, পুরোনো version ও delete marker সরায়।</figcaption></figure>
+<ol start="2"><li><strong>Stack:</strong> CloudFormation-এ <code>dva-lab-files</code> খুলে <strong>Delete stack</strong> চাপুন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর জন্য <code>dva-lab-cfn-role</code> লাগে, তাই সেই role আগে মুছবেন না।</li><li><strong>Bucket:</strong> আপনার প্রথম bucket ও code bucket মুছুন। অসমাপ্ত upload-ও bucket-এর সঙ্গে চলে যায়।</li><li><strong>Function:</strong> Lambda-তে <code>dva-lab-make-link</code> ও <code>dva-lab-add-up</code> মুছুন।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-</code> দিয়ে শুরু log group-গুলো মুছুন, যদি সেগুলো এই ল্যাবের হয়।</li><li><strong>Role:</strong> IAM-এ <code>dva-lab-link-role</code>, <code>dva-lab-add-up-role</code> ও <code>dva-lab-cfn-role</code> মুছুন।</li><li><strong>CloudShell:</strong> <code>rm -rf ~/dva-s3</code> চালান।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="No dva-lab bucket, function, role or stack is left"><span>কোনো <code>dva-lab</code> bucket, function, role বা stack বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="You checked the billing page a day later"><span>একদিন পরে billing page দেখেছেন</span></label></li></ul></section><section id="s14" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3-তে কি folder আছে?</span><span class="back">না। Slash হলো key-র অংশ, আর tool-গুলো prefix দিয়ে key দলে ভাগ করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">নতুন object default-এ কীভাবে encrypt হয়?</span><span class="back">SSE-S3 দিয়ে, যার key S3 নিজে সামলায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Versioning চালু bucket-এ version ID ছাড়া object মুছলে কী হয়?</span><span class="back">একটি delete marker যোগ হয়। পুরোনো version থেকে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Presigned URL কী করতে পারে?</span><span class="back">মেয়াদ শেষ হওয়া পর্যন্ত একটি object-এ একটি action, signer-এর permission দিয়ে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">7 দিনের জন্য বানানো link কয়েক ঘণ্টা পরেই ব্যর্থ হলো। কেন?</span><span class="back">Temporary credentials দিয়ে sign করা হয়েছিল, যার মেয়াদ শেষ হয়ে গেছে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3 event-এর key কেন decode করতে হয়?</span><span class="back">এটি URL-encoded হয়ে আসে, space হয়ে যায় <code>+</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Object না থাকলে তবেই write সফল হবে, কীভাবে?</span><span class="back"><code>If-None-Match: *</code> পাঠান। নইলে S3 412 ফেরত দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">S3 দিয়ে function যেন নিজেকেই বারবার না চালায়, কীভাবে?</span><span class="back">Prefix filter দিন, বা অন্য bucket-এ লিখুন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Multipart upload কখন বাধ্যতামূলক?</span><span class="back">5 GB-র বড় object-এ। প্রায় 100 MB থেকে পরামর্শ দেওয়া হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">অসমাপ্ত upload-এর ভাগগুলো কীসে সরে?</span><span class="back"><code>AbortIncompleteMultipartUpload</code>-সহ একটি lifecycle rule।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">CORS কি bucket-এ access দেয়?</span><span class="back">না। এটি শুধু browser-কে request পাঠাতে দেয়, permission তবু লাগে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">যে object নেই, সেটি কেন 403 দিতে পারে?</span><span class="back">Caller-এর <code>s3:ListBucket</code> নেই, তাই object না থাকার কথা S3 জানায় না।</span></button></div></section><section id="s15" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি Lambda function এমন presigned download link বানায়, যা 3 দিন কাজ করার কথা। User-রা বলছেন link সেদিনই কাজ করা বন্ধ করে দেয়। Link-গুলোতে 259,200 সেকেন্ডের মেয়াদ দেওয়া আছে।</p>
+<p>কারণ কী?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Presigned URL 12 ঘণ্টার বেশি টিকতে পারে না</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Bucket-এর CORS configuration-এ <code>MaxAgeSeconds</code> কম</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Link-গুলো function role-এর temporary credentials দিয়ে sign করা, যার মেয়াদ আগেই শেষ হয়</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Presigned URL একবারই ব্যবহার করা যায়</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Link-এর নিজের মেয়াদ যা-ই হোক, যে credentials দিয়ে sign করা হয়েছে তার মেয়াদ শেষ হলে link-ও অচল হয়। SDK দিয়ে সীমা 7 দিন; 12 ঘণ্টা হলো console-এর সীমা। <code>MaxAgeSeconds</code> ঠিক করে browser preflight-এর উত্তর কতক্ষণ মনে রাখবে। মেয়াদ শেষ হওয়া পর্যন্ত link বারবার ব্যবহার করা যায়।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 2</h3><p>একটি function bucket-এ upload হওয়া প্রতিটি ছবির thumbnail বানিয়ে একই bucket-এ সেভ করে। Release-এর কিছু পরেই invocation ও বিল হঠাৎ বেড়ে যায়, যদিও অল্প ছবি upload হয়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Function-এর timeout কমানো</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Notification শুধু <code>uploads/</code> prefix-এ সীমাবদ্ধ করা, আর thumbnail অন্য prefix-এ লেখা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Bucket-এ versioning চালু করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Notification একটি SQS FIFO queue-তে পাঠানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>প্রতিটি thumbnail নতুন একটি object, তাই এটি function-কে আবার চালায়, অন্তহীন loop-এ। Prefix filter বা আলাদা bucket সেই loop ভাঙে। কম timeout-এ প্রতিবারের খরচ কমতে পারে, কিন্তু চলা থামে না। কোন event পাঠানো হবে, versioning তা বদলায় না। FIFO queue S3-এর destination হিসেবে সমর্থিত নয়, আর queue দিয়ে loop-ও থামত না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি application-এর role <code>arn:aws:s3:::invoices/*</code>-এ <code>s3:GetObject</code> অনুমোদন করে। এটি কিছু object পড়তে পারে, কিন্তু customer managed KMS key দিয়ে encrypt করা object-এ <code>AccessDenied</code> পায়। কোনো bucket policy access আটকায় না।</p>
+<p>কী নেই?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Object-গুলোতে <code>s3:GetObjectAcl</code></span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Bucket-এ <code>s3:ListBucket</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Key-তে <code>kms:Encrypt</code></span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Key-তে <code>kms:Decrypt</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SSE-KMS object ফেরত দিতে S3 caller-এর হয়ে KMS-কে তার data key decrypt করতে বলে, তাই caller-এর <code>kms:Decrypt</code> লাগে, আর key policy-তেও তার অনুমতি থাকতে হয়। <code>kms:Encrypt</code> পড়ার কাজে লাগে না। Object পড়তে তার ACL লাগে না। <code>s3:ListBucket</code> ঠিক করে না-থাকা object-এ 404 আসবে নাকি 403, কিন্তু এই object-গুলো আছে।</p></div></section><section class="question" data-answer="A,C"><h3>প্রশ্ন 4</h3><p>একটি mobile app অনির্ভরযোগ্য network-এ 8 GB video S3-তে upload করে। Upload প্রায়ই শেষের দিকে ব্যর্থ হয়ে আবার শুরু থেকে চলে। Storage-এর বিলও সম্পন্ন video-র সংখ্যার চেয়ে দ্রুত বাড়ছে।</p>
+<p>Developer-এর কোন দুটি কাজ করা উচিত? (Select TWO.)</p><label class="option"><input type="checkbox" name="q4" value="A"><span>A. Multipart upload ব্যবহার করা, আর শুধু ব্যর্থ ভাগ আবার পাঠানো</span></label><label class="option"><input type="checkbox" name="q4" value="B"><span>B. বেশি timeout দিয়ে একটিমাত্র PUT request ব্যবহার করা</span></label><label class="option"><input type="checkbox" name="q4" value="C"><span>C. অসমাপ্ত multipart upload abort করে এমন lifecycle rule যোগ করা</span></label><label class="option"><input type="checkbox" name="q4" value="D"><span>D. Video-গুলো S3 Glacier Deep Archive-এ রাখা</span></label><label class="option"><input type="checkbox" name="q4" value="E"><span>E. Block Public Access চালু করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>5 GB-র ওপরে multipart upload বাধ্যতামূলক, আর এতে শুধু ব্যর্থ অংশ আবার পাঠাতে হয়। পরিত্যক্ত upload-এর ভাগগুলো abort না করা পর্যন্ত জমা থাকে ও চার্জ হয়, lifecycle rule সেটি করতে পারে। একটি PUT-এর সীমা 5 GB। অন্য storage class upload-কে নির্ভরযোগ্য করে না, পরিত্যক্ত ভাগও সরায় না। Block Public Access হলো access-এর বিষয়।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 5</h3><p>S3 কখনো কখনো একই event দুবার পাঠায়, আর তখন একটি function-এর দুটি copy একই file-এর জন্য ফলাফল তৈরি করে। Developer চান সবচেয়ে কম বাড়তি infrastructure দিয়ে দ্বিতীয় write ফিরিয়ে দেওয়া হোক।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. File ও তার version দিয়ে তৈরি key ব্যবহার করে <code>If-None-Match: *</code> header-সহ ফলাফল লেখা</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. <code>HeadObject</code> দিয়ে ফলাফল নেই দেখে নিয়ে তারপর লেখা</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Function-এর reserved concurrency 1 করা</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. প্রতিটি file-এর lock রাখে এমন একটি DynamoDB table যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Conditional write S3 নিজেই যাচাই করে, তাই একটি write-ই সফল হয়, অন্যটি error পায়। <code>HeadObject</code> দিয়ে দুটি copy-ই দেখতে পারে কিছু নেই, তারপর দুটিই লেখে। Concurrency 1 হলে একসঙ্গে চলা বন্ধ হয়, কিন্তু একই event আবার চলে ফলাফল overwrite করত। Lock table কাজ করতে পারে, কিন্তু তাতে infrastructure বাড়ে।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s16" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html">Creating a bucket</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/empty-bucket.html">Emptying a bucket</a></li><li><a href="https://docs.aws.amazon.com/cloudshell/latest/userguide/welcome.html">AWS CloudShell</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html">Presigned URLs</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html">Uploading with presigned URLs</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html">Conditional writes</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html">Delete markers</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html">Event notifications</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-content-structure.html">Event message structure</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html">Using Lambda with S3</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html">CORS</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html">Multipart upload</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html">Multipart upload limits</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html">Lifecycle transitions</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerSideEncryptionCustomerKeys.html">Encryption with customer-provided keys</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html">Bucket naming rules</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html">GetObject permissions</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-s3.html">SAM S3 event</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>Link-এর নিজের মেয়াদ যা-ই হোক, যে credentials দিয়ে sign করা হয়েছে তার মেয়াদ শেষ হলে link-ও অচল হয়। SDK দিয়ে সীমা 7 দিন; 12 ঘণ্টা হলো console-এর সীমা। <code>MaxAgeSeconds</code> ঠিক করে browser preflight-এর উত্তর কতক্ষণ মনে রাখবে। মেয়াদ শেষ হওয়া পর্যন্ত link বারবার ব্যবহার করা যায়।</p></div><div class="key"><h3>প্রশ্ন 2: B</h3><p>প্রতিটি thumbnail নতুন একটি object, তাই এটি function-কে আবার চালায়, অন্তহীন loop-এ। Prefix filter বা আলাদা bucket সেই loop ভাঙে। কম timeout-এ প্রতিবারের খরচ কমতে পারে, কিন্তু চলা থামে না। কোন event পাঠানো হবে, versioning তা বদলায় না। FIFO queue S3-এর destination হিসেবে সমর্থিত নয়, আর queue দিয়ে loop-ও থামত না।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>SSE-KMS object ফেরত দিতে S3 caller-এর হয়ে KMS-কে তার data key decrypt করতে বলে, তাই caller-এর <code>kms:Decrypt</code> লাগে, আর key policy-তেও তার অনুমতি থাকতে হয়। <code>kms:Encrypt</code> পড়ার কাজে লাগে না। Object পড়তে তার ACL লাগে না। <code>s3:ListBucket</code> ঠিক করে না-থাকা object-এ 404 আসবে নাকি 403, কিন্তু এই object-গুলো আছে।</p></div><div class="key"><h3>প্রশ্ন 4: A, C</h3><p>5 GB-র ওপরে multipart upload বাধ্যতামূলক, আর এতে শুধু ব্যর্থ অংশ আবার পাঠাতে হয়। পরিত্যক্ত upload-এর ভাগগুলো abort না করা পর্যন্ত জমা থাকে ও চার্জ হয়, lifecycle rule সেটি করতে পারে। একটি PUT-এর সীমা 5 GB। অন্য storage class upload-কে নির্ভরযোগ্য করে না, পরিত্যক্ত ভাগও সরায় না। Block Public Access হলো access-এর বিষয়।</p></div><div class="key"><h3>প্রশ্ন 5: A</h3><p>Conditional write S3 নিজেই যাচাই করে, তাই একটি write-ই সফল হয়, অন্যটি error পায়। <code>HeadObject</code> দিয়ে দুটি copy-ই দেখতে পারে কিছু নেই, তারপর দুটিই লেখে। Concurrency 1 হলে একসঙ্গে চলা বন্ধ হয়, কিন্তু একই event আবার চলে ফলাফল overwrite করত। Lock table কাজ করতে পারে, কিন্তু তাতে infrastructure বাড়ে।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

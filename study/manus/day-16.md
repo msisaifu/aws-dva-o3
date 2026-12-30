@@ -224,7 +224,7 @@ curl -s -X POST "YOUR_URL" -d '{"text": "revise SAM"}'
 ```
 
 - [ ] Make a safe change: set the memory for `dev` to 256. Build, deploy, and read the change set. The function shows `Modify` with replacement `False`.
-- [ ] Now plan a dangerous change: rename the key `noteId` in the table. Deploy, read `Replacement: True`, and **answer no**.
+- [ ] Now plan a dangerous change: rename the key `noteId` in the table. Deploy, read `Conditional` under Replacement (it means "may be replaced", so treat it like `True`), and **answer no**.
 - [ ] Change the function's timeout in the console. Then detect the drift:
 
 ```bash

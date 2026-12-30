@@ -323,10 +323,10 @@ def plan(stack, template, parameters, revert=False):
             differ = sorted({*differ, *drifted(stack, name, old)})
         if differ:
             swap = [k for k in differ if k in REPLACE.get(r["Type"], [])]
-            details = [{"Target": {"Attribute": "Properties", "Name": k, "RequiresRecreation": "Always" if k in swap else "Never"},
+            details = [{"Target": {"Attribute": "Properties", "Name": k, "RequiresRecreation": ("Conditionally" if k in ("KeySchema", "AttributeDefinitions") else "Always") if k in swap else "Never"},
                         "Evaluation": "Static", "ChangeSource": "DirectModification"} for k in differ]
             changes.append({"Type": "Resource", "ResourceChange": {**entry, "Action": "Modify", "PhysicalResourceId": old["id"],
-                            "Replacement": "True" if swap else "False", "Scope": ["Properties"], "Details": details}})
+                            "Replacement": ("Conditional" if set(swap) <= {"KeySchema", "AttributeDefinitions"} else "True") if swap else "False", "Scope": ["Properties"], "Details": details}})
     for name, old in stack["made"].items():
         if name not in new:
             changes.append({"Type": "Resource", "ResourceChange": {"LogicalResourceId": name, "ResourceType": old["type"], "Action": "Remove",

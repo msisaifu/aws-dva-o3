@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ Messaging ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/messaging-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="messaging-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="messaging-console.html" lang="en" data-lang="en">English</a><a href="messaging-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: একটি queue</a></li><li><a href="#s3">লেভেল 2: যখন ক্রম জরুরি</a></li><li><a href="#s4">লেভেল 3: একটি message, কয়েকজন পাঠক</a></li><li><a href="#s5">লেভেল 4: খারাপ message সামলানো worker</a></li><li><a href="#s6">লেভেল 5: ভেতরের তথ্য দেখে event পাঠানো</a></li><li><a href="#s7">লেভেল 6: Retry-সহ workflow</a></li><li><a href="#s8">লেভেল 7: মানুষের জন্য অপেক্ষা</a></li><li><a href="#s9">লেভেল 8: সব জোড়া লাগান</a></li><li><a href="#s10">লেভেল 9: একটি template থেকে আবার বানান</a></li><li><a href="#s11">কোনো সমস্যা হলে</a></li><li><a href="#s12">পরিষ্কার করা</a></li><li><a href="#s13">ফ্ল্যাশকার্ড</a></li><li><a href="#s14">অনুশীলনী প্রশ্ন</a></li><li><a href="#s15">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ Messaging ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="messaging.bn.html">AWS CLI</a><a href="messaging-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Development with AWS Services, Troubleshooting and Optimization</p>
+<p>এটি messaging ল্যাবের console সংস্করণ। SQS, SNS, EventBridge ও Step Functions দিয়ে আপনি একটি online shop-এর back office বানাবেন। একটি order ঘোষণা হয়, অনুমোদন পায়, টাকা কাটা হয় ও প্যাক হয়, আর একটি খারাপ order কখনো বাকিগুলোকে আটকায় না। সবকিছু click করে বানাবেন, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>place-order</strong> একটি <strong>EventBridge</strong> bus-এ order-এর কথা জানায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>একটি rule একটি <strong>Step Functions</strong> workflow চালু করে: অনুমোদন, টাকা কাটা, আবার চেষ্টা বা বাতিল</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SNS</strong> সবাইকে জানায় যে order-এর টাকা দেওয়া হয়েছে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SQS</strong> packing queue, এটি পড়ে <strong>pack</strong> function</div><div><strong>SQS</strong> express queue</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>যে message বারবার ব্যর্থ হয়, তা <strong>dead-letter queue</strong>-তে অপেক্ষা করে</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="messaging.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Send, receive, hide and delete messages in a queue"><span>Queue-তে message পাঠানো, নেওয়া, লুকানো ও মোছা</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose between standard and FIFO queues"><span>Standard ও FIFO queue-এর মধ্যে বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Copy one message to several queues, and filter it"><span>একটি message কয়েকটি queue-তে কপি করা, এবং filter করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Process batches with Lambda, and isolate bad messages"><span>Lambda দিয়ে batch process করা, এবং খারাপ message আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Route events by their content"><span>Event-এর ভেতরের তথ্য দেখে তা ঠিক জায়গায় পাঠানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Build a workflow with choices, retries and a human approval"><span>Choice, retry ও মানুষের অনুমোদনসহ একটি workflow বানানো</span></label></li><li class="task"><label><input type="checkbox" data-key="Choose the right service for a question in the exam"><span>পরীক্ষার প্রশ্নের জন্য সঠিক service বেছে নেওয়া</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা SQS, SNS, EventBridge, Step Functions, Lambda, IAM, CloudWatch, S3 ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। একটি ধাপে command লাগে। সেটি চালাবেন <strong>AWS CloudShell</strong>-এ, যা console-এর ভেতরের একটি terminal।</li><li>লেভেল 9-এর জন্য zip file বানানোর একটি উপায়</li></ul>
+<p>Lambda নতুন লাগছে? আগে <a href="lambda-console.bn.html">Lambda console ল্যাবটি</a> করুন। এই ল্যাবে messaging বিস্তারিত বোঝানো হয়েছে, আর role ও function-এর অংশ দ্রুত এগিয়েছে।</p>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> এই service-গুলোতে request, event ও workflow-এর ধাপের জন্য টাকা লাগে। এই ল্যাবে বড়জোর কয়েকশো লাগে, তাই খরচ খুবই কম। কিছু না ঘটলেও Lambda trigger তার queue দেখতে থাকে, আর সেই দেখাগুলোও request। শেষে অবশ্যই পরিষ্কার করুন, আর আগে একটি AWS Budgets alert বানান।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<p>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</p>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number। <strong>এর জায়গায় নিজেরটি বসান।</strong></p>
+<ul><li class="task"><label><input type="checkbox" data-key="You are in the Singapore Region"><span>আপনি Singapore Region-এ আছেন</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: একটি queue</h2><p><strong>লক্ষ্য:</strong> queue-তে একটি message রাখা, এবং দেখা কেন সেটি নিলেই তা মুছে যায় না।</p>
+<h3>তত্ত্ব: Queue কীভাবে কাজ করে</h3>
+<p>Worker কাজ শেষ না করা পর্যন্ত <strong>Amazon SQS</strong> message রেখে দেয়। Sender ও worker-কে একই সময়ে চলতে হয় না।</p>
+<div class="flow"><div class="flow-row"><div><strong>Receive:</strong> message লুকিয়ে যায়, আর worker একটি receipt handle পায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Worker সময়মতো শেষ করে: সে message <strong>মুছে দেয়</strong></div><div>Worker crash করে বা বেশি দেরি করে: message <strong>আবার দেখা দেয়</strong></div></div></div>
+<ul><li>নেওয়ার পর message যতক্ষণ লুকানো থাকে, সেটি <strong>visibility timeout</strong>। Default 30 সেকেন্ড, সর্বোচ্চ 12 ঘণ্টা।</li><li><strong>Receipt handle</strong> একটি নির্দিষ্ট delivery-কে বোঝায়। Message মুছতে worker-এর এটি লাগে।</li><li><strong>Long polling</strong>-এ একটি request খালি হাতে সঙ্গে সঙ্গে না ফিরে 20 সেকেন্ড পর্যন্ত message-এর জন্য অপেক্ষা করতে পারে। এতে request কমে, bill-ও কমে।</li></ul>
+<p>Standard queue message পৌঁছে দেয় <strong>অন্তত একবার</strong>। তাই একই message দুইবার এলেও আপনার code-কে তা সামলাতে হবে।</p>
+<h3>ধাপ 1.1: Queue তৈরি করুন</h3>
+<ol><li><strong>SQS</strong>-এ <strong>Create queue</strong> চাপুন। <strong>Standard</strong> রাখুন, আর নাম দিন <code>dva-lab-packing</code>।</li><li><strong>Receive message wait time</strong>-এ 10 দিন। এতে long polling চালু হয়।</li></ol>
+<figure><a href="images/messaging/queue-settings.webp"><img src="images/messaging/queue-settings.webp" alt="Queue-এর setting। Wait time 0-এর বেশি মানেই long polling।" loading="lazy"></a><figcaption>Queue-এর setting। Wait time 0-এর বেশি মানেই long polling।</figcaption></figure>
+<ol start="3"><li>বাকি সব যেমন আছে রেখে <strong>Create queue</strong> চাপুন।</li></ol>
+<blockquote><strong>অনেক পরীক্ষার প্রশ্নের চেয়ে নতুন:</strong> একটি message এখন 1 MiB (1,024 KiB) পর্যন্ত হতে পারে। আগে সীমা ছিল 256 KB। এর চেয়ে বড় data এখনও S3-তেই রাখুন, আর message-এ শুধু তার link দিন।</blockquote>
+<h3>ধাপ 1.2: পাঠান ও নিন</h3>
+<ol><li><strong>Send and receive messages</strong> চাপুন। এই body দিয়ে <strong>Send message</strong> চাপুন:</li></ol>
+<pre><code>{&quot;orderId&quot;: &quot;o-1&quot;, &quot;shipping&quot;: &quot;standard&quot;}</code></pre>
+<ol start="2"><li>একটু নিচে <strong>Poll for messages</strong> চাপুন। Message-টি আসে, <strong>Receive count</strong> 1।</li><li>Polling শেষ হওয়া পর্যন্ত 30 সেকেন্ড অপেক্ষা করুন। তারপর আবার <strong>Poll for messages</strong> চাপুন।</li></ol>
+<figure><a href="images/messaging/receive-again.webp"><img src="images/messaging/receive-again.webp" alt="একই message আবার, এবার receive count 2।" loading="lazy"></a><figcaption>একই message আবার, এবার receive count 2।</figcaption></figure>
+<p>কেউ message মোছেনি, তাই visibility timeout শেষ হতেই সেটি ফিরে এসেছে।</p>
+<h3>ধাপ 1.3: কাজ শেষ করুন</h3>
+<p>Message-এ টিক দিয়ে দুইবার <strong>Delete</strong> চাপুন। আরেকবার poll করুন: queue খালি।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You saw the receive count go up"><span>Receive count বাড়তে দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why a worker has to delete a message"><span>Worker-কে কেন message মুছতে হয় তা ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;messages are processed twice&quot; মানে সাধারণত কাজের চেয়ে visibility timeout ছোট। সেটি বাড়ান, বা কাজ চলার সময় <code>ChangeMessageVisibility</code> call করুন।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: যখন ক্রম জরুরি</h2><p><strong>লক্ষ্য:</strong> দেখা, FIFO queue কীভাবে duplicate বাদ দেয় ও ক্রম ঠিক রাখে।</p>
+<h3>তত্ত্ব: FIFO queue</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Standard</th><th>FIFO</th></tr></thead><tbody><tr><td>ক্রম</td><td>যতটা সম্ভব</td><td>একটি <strong>message group</strong>-এর ভেতরে ঠিক থাকে</td></tr><tr><td>Duplicate</td><td>আসতে পারে</td><td>5 মিনিটের জন্য বাদ যায়</td></tr><tr><td>নাম</td><td>যেকোনো</td><td>শেষে <code>.fifo</code></td></tr></tbody></table></div>
+<p>Group-গুলো একে অন্যের ওপর নির্ভর করে না। সবকিছুর জন্য একটি group না রেখে order-এর ID-কে group করুন, নইলে সব কাজ এক লাইনে দাঁড়িয়ে থাকবে।</p>
+<p>Queue duplicate চেনে তার <strong>deduplication ID</strong> দিয়ে। <strong>Content-based deduplication</strong> চালু থাকলে সেই ID body থেকে তৈরি হয়। দুটি আসল message দেখতে এক হতে পারলে নিজের ID পাঠান।</p>
+<h3>ধাপ 2.1: চারটি পাঠান, তিনটি পান</h3>
+<ol><li>আরেকটি queue তৈরি করুন। <strong>FIFO</strong> বেছে নিন, নাম দিন <code>dva-lab-steps.fifo</code>, <strong>Content-based deduplication</strong> চালু করুন, আর <strong>Create queue</strong> চাপুন।</li><li><strong>Send and receive messages</strong> চাপুন। এই চারটি body একটি একটি করে পাঠান, প্রতিটির <strong>Message group ID</strong> হবে <code>order-1</code>। Console আগের লেখা রেখে দিলে তা বদলে দিন:</li></ol>
+<pre class=output><code>order-1 paid
+order-1 paid
+order-1 packed
+order-1 shipped</code></pre>
+<ol start="3"><li><strong>Poll for messages</strong> চাপুন। আসে মাত্র তিনটি। দ্বিতীয় <code>order-1 paid</code> SQS গ্রহণ করেছে, কিন্তু আবার জমা রাখেনি।</li><li>Queue-এর পাতায় ফিরে <strong>Delete</strong> চাপুন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The duplicate was dropped"><span>Duplicate-টি বাদ গেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the group ID matters for speed"><span>গতির জন্য group ID কেন জরুরি তা জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> standard queue-ও এখন message group ID নেয়। সেখানে এটি শুধু group-গুলোর মধ্যে queue ন্যায্যভাবে ভাগ করে। ক্রম ঠিক রাখে না।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: একটি message, কয়েকজন পাঠক</h2><p><strong>লক্ষ্য:</strong> টাকা দেওয়া প্রতিটি order দুটি queue-তে কপি করা, যার একটিতে যাবে শুধু express order।</p>
+<h3>তত্ত্ব: Fan-out</h3>
+<p>একটি queue-তে দুটি worker থাকলে তারা message <strong>ভাগ করে</strong> নেয়। প্রতিটি system-কে নিজের কপি দিতে একটি <strong>SNS topic</strong>-এ publish করুন, আর প্রতিটি system-এর জন্য একটি queue subscribe করুন। একে বলে <strong>fan-out</strong>।</p>
+<ul><li><strong>Filter policy</strong> ঠিক করে একজন subscriber কোন message পাবে। Default-এ এটি message-এর <strong>attribute</strong> দেখে, চাইলে body-ও দেখানো যায়।</li><li><strong>Raw message delivery</strong> queue-তে শুধু আপনার message রাখে। এটি না থাকলে body হয় SNS-এর একটি বড় JSON document, যার ভেতরে আপনার message থাকে লেখা হিসেবে।</li><li>Queue-এর <strong>access policy</strong> অনুমতি না দেওয়া পর্যন্ত সে topic-এর message নেয় না।</li></ul>
+<h3>ধাপ 3.1: Topic ও দ্বিতীয় queue তৈরি করুন</h3>
+<ol><li><strong>SQS</strong>-এ default setting দিয়ে <code>dva-lab-express</code> নামে standard queue তৈরি করুন।</li><li><strong>SNS</strong>-এ <strong>Topics</strong>, তারপর <strong>Create topic</strong> চাপুন। <strong>Standard</strong> বেছে নিন, নাম দিন <code>dva-lab-paid-orders</code>, আর <strong>Create topic</strong> চাপুন।</li></ol>
+<h3>ধাপ 3.2: দুটি queue-ই subscribe করুন</h3>
+<ol><li>Topic-এর পাতায় <strong>Create subscription</strong> চাপুন। Protocol <strong>Amazon SQS</strong> ও endpoint <code>dva-lab-packing</code> বেছে নিন। <strong>Enable raw message delivery</strong>-তে টিক দিয়ে <strong>Create subscription</strong> চাপুন।</li><li><code>dva-lab-express</code>-এর জন্য দ্বিতীয় subscription তৈরি করুন, এবারও raw message delivery সহ। <strong>Subscription filter policy</strong> খুলে চালু করুন, <strong>Message attributes</strong> রাখুন, আর এটি দিন:</li></ol>
+<pre><code>{
+  &quot;shipping&quot;: [&quot;express&quot;]
+}</code></pre>
+<figure><a href="images/messaging/subscription-filter.webp"><img src="images/messaging/subscription-filter.webp" alt="Express queue শুধু সেই message পায়, যার shipping attribute express।" loading="lazy"></a><figcaption>Express queue শুধু সেই message পায়, যার shipping attribute express।</figcaption></figure>
+<ol start="3"><li><strong>Create subscription</strong> চাপুন। Status সঙ্গে সঙ্গেই <strong>Confirmed</strong>।</li></ol>
+<h3>ধাপ 3.3: যে permission আপনি লেখেননি তা খুঁজুন</h3>
+<p>SQS-এ <code>dva-lab-express</code> খুলে <strong>Access policy</strong> দেখুন। সেখানে একটি statement আছে, যা <code>sns.amazonaws.com</code>-কে message পাঠাতে দেয়, তবে শুধু আপনার topic থেকে। <strong>SNS console আপনার হয়ে এটি লিখে দিয়েছে।</strong></p>
+<p>CLI, SDK বা template তা করে না। তখন message হারিয়ে যায়: SNS সেটি নেয়, queue ফিরিয়ে দেয়, আর কেউ আপনাকে error দেখায় না। পরে policy যোগ করলেও সেই message ফেরে না।</p>
+<h3>ধাপ 3.4: দুটি order publish করুন</h3>
+<ol><li>Topic-এর পাতায় <strong>Publish message</strong> চাপুন। এই body দিন:</li></ol>
+<pre><code>{&quot;orderId&quot;: &quot;o-2&quot;, &quot;shipping&quot;: &quot;express&quot;}</code></pre>
+<ol start="2"><li><strong>Message attributes</strong>-এ type <strong>String</strong>, নাম <code>shipping</code> ও value <code>express</code> যোগ করুন। <strong>Publish message</strong> চাপুন।</li><li>দ্বিতীয় একটি message publish করুন। Body-তে থাকবে <code>o-3</code> ও <code>standard</code>, আর attribute-এ <code>standard</code>।</li><li><code>dva-lab-express</code> poll করুন। সেখানে শুধু <code>o-2</code> আছে। Packing queue আপাতত ছোঁবেন না। সেখানে দুটি order-ই আছে।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="Only the express order is in the express queue"><span>Express queue-তে শুধু express order আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know the two reasons why a subscribed queue can stay empty: its policy and the filter"><span>Subscribe করা queue খালি থাকার দুটি কারণ জানেন: তার policy ও filter</span></label></li></ul></section><section id="s5" class="part"><h2>লেভেল 4: খারাপ message সামলানো worker</h2><p><strong>লক্ষ্য:</strong> Lambda দিয়ে order process করা, এবং একটি খারাপ message যেন বাকিগুলোকে না আটকায় তা নিশ্চিত করা।</p>
+<h3>তত্ত্ব: Batch, ব্যর্থতা ও dead-letter queue</h3>
+<p>SQS-এর জন্য Lambda <strong>trigger</strong> হলো একটি <strong>event source mapping</strong>। Lambda function-এর role ব্যবহার করে <strong>আপনার হয়ে</strong> queue পড়ে, আর message-গুলো batch ধরে function-কে দেয়। Function সফল হলে Lambda সেগুলো মুছে দেয়।</p>
+<div class="scroll"><table><thead><tr><th>আপনার function</th><th>যা ঘটে</th></tr></thead><tbody><tr><td>Error তোলে</td><td><strong>পুরো batch</strong> ফিরে আসে, ভালো order-ও আবার প্যাক হয়</td></tr><tr><td>Error লুকায়</td><td>খারাপ message মুছে যায়, আপনি জানতেও পারেন না</td></tr><tr><td>ব্যর্থ ID-গুলো <code>batchItemFailures</code>-এ ফেরত দেয়</td><td>শুধু সেই message-গুলো ফিরে আসে</td></tr></tbody></table></div>
+<p>যে message বেশিবার নেওয়া হয়েছে, তা <strong>dead-letter queue</strong>-তে জমা হয়। সীমা ঠিক করে <code>maxReceiveCount</code>।</p>
+<h3>ধাপ 4.1: Dead-letter queue তৈরি করুন</h3>
+<ol><li><strong>SQS</strong>-এ <code>dva-lab-packing-dlq</code> নামে standard queue তৈরি করুন। <strong>Message retention period</strong> দিন 14 দিন।</li><li><code>dva-lab-packing</code> খুলে <strong>Edit</strong> চাপুন। <strong>Visibility timeout</strong> দিন 60 সেকেন্ড।</li><li><strong>Dead-letter queue</strong>-এর নিচে <strong>Enabled</strong> বেছে নিন। <code>dva-lab-packing-dlq</code> বেছে নিন, আর <strong>Maximum receives</strong>-এ 2 দিন। <strong>Save</strong> চাপুন।</li></ol>
+<ul><li>AWS-এর পরামর্শ, visibility timeout function-এর timeout-এর অন্তত <strong>ছয় গুণ</strong> হোক। এখানে function-এর timeout হবে 10 সেকেন্ড।</li><li>2 দিলে ফল তাড়াতাড়ি দেখা যায়। আসল system-এর জন্য AWS অন্তত 5 দিতে বলে।</li><li>Standard queue-এর message সরানো হলেও তার পুরোনো তারিখই থাকে। তাই dead-letter queue-কে প্রথম queue-এর চেয়ে বেশি দিন message রাখতে হবে।</li></ul>
+<h3>ধাপ 4.2: Role ও function তৈরি করুন</h3>
+<ol><li><strong>IAM</strong>-এ <strong>Lambda</strong> service-এর জন্য একটি role তৈরি করুন। <code>AWSLambdaBasicExecutionRole</code> policy যোগ করুন, আর নাম দিন <code>dva-lab-pack-role</code>।</li><li>Role খুলে <strong>Add permissions</strong>, তারপর <strong>Create inline policy</strong>, তারপর <strong>JSON</strong> চাপুন। এটি দিন, আর নাম দিন <code>read-queue</code>:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;sqs:ReceiveMessage&quot;, &quot;sqs:DeleteMessage&quot;, &quot;sqs:GetQueueAttributes&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:sqs:ap-southeast-1:111122223333:dva-lab-packing&quot;
+    }
+  ]
+}</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="3"><li><strong>Lambda</strong>-তে <strong>Python 3.13</strong> দিয়ে <code>dva-lab-pack</code> function তৈরি করুন। <strong>Custom execution role</strong> চালু করে <code>dva-lab-pack-role</code> বেছে নিন।</li><li>Code-এর জায়গায় এটি দিন, আর <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>import json
+
+
+def pack(order):
+    print(f&quot;packed {order[&#x27;orderId&#x27;]} ({order[&#x27;shipping&#x27;]})&quot;)
+
+
+def lambda_handler(event, context):
+    failures = []
+    for message in event[&quot;Records&quot;]:
+        try:
+            pack(json.loads(message[&quot;body&quot;]))
+        except Exception as error:
+            print(f&quot;failed {message[&#x27;messageId&#x27;]}: {error!r}&quot;)
+            failures.append({&quot;itemIdentifier&quot;: message[&quot;messageId&quot;]})
+    return {&quot;batchItemFailures&quot;: failures}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="3"><li><strong>Lambda</strong>-তে <strong>Node.js 24.x</strong> দিয়ে <code>dva-lab-pack</code> function তৈরি করুন। <strong>Custom execution role</strong> চালু করে <code>dva-lab-pack-role</code> বেছে নিন।</li><li>Code-এর জায়গায় এটি দিন, আর <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>const pack = (order) =&gt; {
+  if (!order.orderId) throw new Error(&quot;the order has no orderId&quot;);
+  console.log(`packed ${order.orderId} (${order.shipping})`);
+};
+
+export const handler = async ({ Records }) =&gt; {
+  const batchItemFailures = [];
+  for (const { messageId, body } of Records) {
+    try {
+      pack(JSON.parse(body));
+    } catch (error) {
+      console.log(`failed ${messageId}: ${error.message}`);
+      batchItemFailures.push({ itemIdentifier: messageId });
+    }
+  }
+  return { batchItemFailures };
+};</code></pre></div>
+<ol start="5"><li><strong>Configuration</strong>-এর <strong>General configuration</strong>-এ timeout দিন 10 সেকেন্ড।</li></ol>
+<p>আপনার code নিজে কখনো message নেয় না বা মোছে না, তবু role-এর সেই permission লাগে। ওই role দিয়ে কাজটি করে Lambda।</p>
+<h3>ধাপ 4.3: Trigger যোগ করুন</h3>
+<ol><li>Function-এর পাতার ওপরে <strong>Function overview</strong> খুলে <strong>Add trigger</strong> চাপুন। <strong>SQS</strong> ও <code>dva-lab-packing</code> queue বেছে নিন।</li><li><strong>Provisioned mode</strong> ও <strong>Enable EventCount metrics</strong> বন্ধ রাখুন, কারণ দুটিতেই বাড়তি খরচ।</li><li><strong>Maximum concurrency</strong> দিন 2, আর <strong>Report batch item failures</strong>-এ টিক দিন। <strong>Add</strong> চাপুন।</li></ol>
+<figure><a href="images/messaging/trigger-settings.webp"><img src="images/messaging/trigger-settings.webp" alt="Maximum concurrency function-এর পেছনের ধীর system-কে রক্ষা করে। টিকটি আংশিক ব্যর্থতা চালু করে।" loading="lazy"></a><figcaption>Maximum concurrency function-এর পেছনের ধীর system-কে রক্ষা করে। টিকটি আংশিক ব্যর্থতা চালু করে।</figcaption></figure>
+<h3>ধাপ 4.4: ভালো ও খারাপ message পাঠান</h3>
+<ol><li><code>dva-lab-packing</code> খুলে <strong>Send and receive messages</strong> চাপুন, আর এই তিনটি body একটি একটি করে পাঠান:</li></ol>
+<pre class=output><code>{&quot;orderId&quot;: &quot;o-4&quot;, &quot;shipping&quot;: &quot;standard&quot;}
+{&quot;note&quot;: &quot;this is not an order&quot;}
+{&quot;orderId&quot;: &quot;o-5&quot;, &quot;shipping&quot;: &quot;express&quot;}</code></pre>
+<ol start="2"><li>তিন মিনিট অপেক্ষা করুন। Function-এর পাতায় <strong>Monitor</strong>, তারপর <strong>View CloudWatch logs</strong> চাপুন, আর সবচেয়ে নতুন log stream খুলুন।</li></ol>
+<p>ভালো order-গুলো একবার করে প্যাক হয়েছে, লেভেল 3-এর <code>o-2</code> ও <code>o-3</code>-ও তার মধ্যে আছে। খারাপ message <strong>দুইবার</strong> ব্যর্থ হয়েছে। তারপর সেটি <code>dva-lab-packing-dlq</code>-তে গেছে, সেখানে poll করে দেখতে পারেন। একবারই poll করুন, বা দুই poll-এর মাঝে 30 সেকেন্ড অপেক্ষা করুন।</p>
+<h3>ধাপ 4.5: ঠিক করার পর ফেরত পাঠান</h3>
+<p>ব্যর্থতার কারণ ঠিক করার পর message-গুলো আগের queue-তে ফেরত পাঠানো যায়। একে বলে <strong>redrive</strong>।</p>
+<ol><li><code>dva-lab-packing-dlq</code> খুলে <strong>Start DLQ redrive</strong> চাপুন। <strong>Redrive to source queue(s)</strong> রাখুন।</li></ol>
+<figure><a href="images/messaging/redrive.webp"><img src="images/messaging/redrive.webp" alt="কোন message কোথা থেকে এসেছে, SQS তা মনে রাখে।" loading="lazy"></a><figcaption>কোন message কোথা থেকে এসেছে, SQS তা মনে রাখে।</figcaption></figure>
+<ol start="2"><li><strong>DLQ redrive</strong> চাপুন, আর তিন মিনিট অপেক্ষা করুন।</li></ol>
+<p>আপনি কিছুই ঠিক করেননি, তাই message আরও দুইবার ব্যর্থ হয়ে dead-letter queue-তে ফিরে যায়। Log-এ তার message ID এবার নতুন। সেই queue খালি করতে সেখানে <strong>Purge</strong> চাপুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The good orders were packed, and only the bad message was moved"><span>ভালো order-গুলো প্যাক হয়েছে, সরানো হয়েছে শুধু খারাপ message</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what an empty batchItemFailures list means"><span>খালি <code>batchItemFailures</code> list-এর মানে বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> খালি list মানে <strong>সবকিছু</strong> সফল। FIFO queue-এর বেলায় প্রথম ব্যর্থতাতেই থামুন, আর সেই message ও তার পরের সবগুলো ফেরত দিন, নইলে ক্রম নষ্ট হবে।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: ভেতরের তথ্য দেখে event পাঠানো</h2><p><strong>লক্ষ্য:</strong> কে শুনছে তা না জেনেই জানিয়ে দেওয়া যে একটি order এসেছে।</p>
+<h3>তত্ত্ব: Bus, rule ও pattern</h3>
+<p>SNS পাঠায় subscriber-এর একটি তালিকায়। <strong>EventBridge</strong> প্রতিটি event-এর ভেতরে দেখে, আর যে <strong>rule</strong> মেলে তার প্রতিটিতে পাঠায়। এটি AWS service ও partner-দের event-ও নেয়।</p>
+<p><strong>Event pattern</strong>-এ শুধু আপনার দরকারি field-গুলো থাকে। Value সবসময় একটি list-এ থাকে, যার মানে &quot;এর যেকোনো একটি&quot;, আর আলাদা field-গুলোর <strong>সবকটি</strong> মিলতে হয়। কোনো rule-এর সঙ্গে না মিললে event-টি কোনো চিহ্ন না রেখেই হারিয়ে যায়।</p>
+<p>2026 সালের সেপ্টেম্বরে AWS দ্বিতীয় এক ধরনের event bus এনেছে:</p>
+<div class="scroll"><table><thead><tr><th>Console-এর নাম</th><th>কীভাবে কাজ করে</th></tr></thead><tbody><tr><td><strong>Custom event bus - classic</strong></td><td>Rule event-কে target-এ পাঠায়। পরীক্ষার guide, CLI-এর <code>aws events</code> command ও <code>AWS::Events::EventBus</code> এই bus-এর কথাই বলে।</td></tr><tr><td><strong>Custom event bus (recommended)</strong></td><td>Rule-এর বদলে subscriber থাকে। এটি event জমা রাখতে, ক্রম ঠিক রেখে পাঠাতে ও organisation-এর মধ্যে share করতে পারে।</td></tr></tbody></table></div>
+<p>এই ল্যাবে <strong>classic</strong> ব্যবহার করা হয়েছে। এটি ঠিক আগের মতোই কাজ করে।</p>
+<h3>ধাপ 5.1: একটি classic bus তৈরি করুন</h3>
+<ol><li><strong>SQS</strong>-এ <code>dva-lab-audit</code> নামে standard queue তৈরি করুন। এতে প্রতিটি event-এর একটি কপি থাকবে, যাতে একটি খুলে দেখতে পারেন।</li><li><strong>EventBridge</strong>-এ <strong>Event buses</strong>, তারপর <strong>Create</strong> চাপুন।</li><li><strong>Custom event bus - classic</strong> বেছে নিন। <strong>শুরুতে নতুন ধরনটি select করা থাকে</strong>, তাই এটি বাদ দেবেন না। নাম দিন <code>dva-lab-shop</code>, আর <strong>Create</strong> চাপুন।</li></ol>
+<figure><a href="images/messaging/bus-classic.webp"><img src="images/messaging/bus-classic.webp" alt="Classic বেছে নিন। নতুন ধরনে কোনো rule নেই।" loading="lazy"></a><figcaption>Classic বেছে নিন। নতুন ধরনে কোনো rule নেই।</figcaption></figure>
+<h3>ধাপ 5.2: Rule তৈরি করুন, আগে পরীক্ষা করুন</h3>
+<ol><li>Bus-এর পাতায় <strong>Create rule</strong>, তারপর <strong>Advanced builder</strong> চাপুন। নাম দিন <code>dva-lab-orders</code>, আর <strong>Next</strong> চাপুন।</li><li><strong>Event source</strong>-এ <strong>Other</strong> বেছে নিন। <strong>Sample event</strong> খুলে <strong>Enter my own</strong> বেছে নিন। বাক্সে আগে থেকেই একটি উদাহরণ থাকে। <strong>আগে সেটি মুছুন</strong>, তারপর এটি দিন:</li></ol>
+<pre><code>{
+  &quot;id&quot;: &quot;1&quot;,
+  &quot;account&quot;: &quot;123456789012&quot;,
+  &quot;region&quot;: &quot;ap-southeast-1&quot;,
+  &quot;time&quot;: &quot;2026-01-01T00:00:00Z&quot;,
+  &quot;resources&quot;: [],
+  &quot;source&quot;: &quot;dva.shop&quot;,
+  &quot;detail-type&quot;: &quot;OrderPlaced&quot;,
+  &quot;detail&quot;: { &quot;orderId&quot;: &quot;o-6&quot;, &quot;totalCents&quot;: 0 }
+}</code></pre>
+<ol start="3"><li><strong>Event pattern</strong>-এ <strong>Custom pattern (JSON editor)</strong> রাখুন, আর এটি দিন:</li></ol>
+<pre><code>{
+  &quot;source&quot;: [&quot;dva.shop&quot;],
+  &quot;detail-type&quot;: [&quot;OrderPlaced&quot;],
+  &quot;detail&quot;: { &quot;totalCents&quot;: [{ &quot;numeric&quot;: [&quot;&gt;&quot;, 0] }] }
+}</code></pre>
+<ol start="4"><li><strong>Test pattern</strong> চাপুন। Sample মেলে না, কারণ এর total 0।</li></ol>
+<figure><a href="images/messaging/pattern-test.webp"><img src="images/messaging/pattern-test.webp" alt="ঠিক উত্তর: 0 cent-এর order সামনে পাঠানো হয় না।" loading="lazy"></a><figcaption>ঠিক উত্তর: 0 cent-এর order সামনে পাঠানো হয় না।</figcaption></figure>
+<ol start="5"><li><strong>Next</strong> চাপুন। Target হিসেবে <strong>SQS queue</strong> ও <code>dva-lab-audit</code> queue বেছে নিন। <strong>Use execution role</strong>-এর টিক তুলে দিন।</li></ol>
+<figure><a href="images/messaging/rule-target.webp"><img src="images/messaging/rule-target.webp" alt="Console queue-এর access policy-ও লিখে দেয়, যাতে rule সেখানে পাঠাতে পারে।" loading="lazy"></a><figcaption>Console queue-এর access policy-ও লিখে দেয়, যাতে rule সেখানে পাঠাতে পারে।</figcaption></figure>
+<ol start="6"><li><strong>Skip to Review and create</strong>, তারপর <strong>Create rule</strong> চাপুন।</li></ol>
+<blockquote><strong>এরপর IAM-এ একবার দেখুন।</strong> আমাদের পরীক্ষায় টিক না থাকলেও console <code>EventBridge-Rules-PowerUser-ap-southeast-1</code> নামে একটি role তৈরি করেছিল। এতে <code>PowerUserAccess</code> আছে, যা একটি queue-এর জন্য দরকারের চেয়ে অনেক বেশি। Clean up-এ এটি মুছে ফেলা হয়। আসল system-এ template ও সীমিত permission দিয়ে rule তৈরি করুন।</blockquote>
+<h3>ধাপ 5.3: Code থেকে publish করুন</h3>
+<ol><li>IAM-এ <strong>Lambda</strong>-র জন্য <code>dva-lab-place-order-role</code> নামে role তৈরি করুন। সঙ্গে দিন <code>AWSLambdaBasicExecutionRole</code> আর <code>put-events</code> নামে এই inline policy:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;events:PutEvents&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:events:ap-southeast-1:111122223333:event-bus/dva-lab-shop&quot;
+    }
+  ]
+}</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li><strong>Python 3.13</strong> ও ওই role দিয়ে <code>dva-lab-place-order</code> function তৈরি করুন। এই code দিয়ে <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>import json
+import os
+
+import boto3
+
+events = boto3.client(&quot;events&quot;)
+
+
+def lambda_handler(event, context):
+    orders = event[&quot;orders&quot;]
+    reply = events.put_events(
+        Entries=[
+            {
+                &quot;EventBusName&quot;: os.environ[&quot;BUS&quot;],
+                &quot;Source&quot;: &quot;dva.shop&quot;,
+                &quot;DetailType&quot;: &quot;OrderPlaced&quot;,
+                &quot;Detail&quot;: json.dumps(order),
+            }
+            for order in orders
+        ]
+    )
+    failed = [order[&quot;orderId&quot;] for order, entry in zip(orders, reply[&quot;Entries&quot;]) if &quot;ErrorCode&quot; in entry]
+    return {&quot;sent&quot;: len(orders) - len(failed), &quot;failed&quot;: failed}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li><strong>Node.js 24.x</strong> ও ওই role দিয়ে <code>dva-lab-place-order</code> function তৈরি করুন। এই code দিয়ে <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>import { EventBridgeClient, PutEventsCommand } from &quot;@aws-sdk/client-eventbridge&quot;;
+
+const events = new EventBridgeClient();
+
+export const handler = async ({ orders }) =&gt; {
+  const { Entries } = await events.send(
+    new PutEventsCommand({
+      Entries: orders.map((order) =&gt; ({
+        EventBusName: process.env.BUS,
+        Source: &quot;dva.shop&quot;,
+        DetailType: &quot;OrderPlaced&quot;,
+        Detail: JSON.stringify(order),
+      })),
+    }),
+  );
+  const failed = orders.filter((_, i) =&gt; Entries[i].ErrorCode).map(({ orderId }) =&gt; orderId);
+  return { sent: orders.length - failed.length, failed };
+};</code></pre></div>
+<ol start="3"><li><strong>Configuration</strong>-এর <strong>Environment variables</strong>-এ <code>BUS</code> যোগ করুন, value <code>dva-lab-shop</code>। Timeout দিন 10 সেকেন্ড।</li><li><strong>Test</strong> tab-এ এই event দিয়ে চালান:</li></ol>
+<pre><code>{
+  &quot;orders&quot;: [
+    {&quot;orderId&quot;: &quot;o-7&quot;, &quot;totalCents&quot;: 4500, &quot;shipping&quot;: &quot;standard&quot;},
+    {&quot;orderId&quot;: &quot;o-8&quot;, &quot;totalCents&quot;: 0, &quot;shipping&quot;: &quot;standard&quot;}
+  ]
+}</code></pre>
+<ol start="5"><li><code>dva-lab-audit</code> poll করে message-টি খুলুন।</li></ol>
+<p>দুটি event-ই পাঠানো হয়েছে, কিন্তু queue-তে পৌঁছেছে শুধু <code>o-7</code>। EventBridge order-টিকে একটি <strong>envelope</strong>-এ ভরেছে, যাতে <code>source</code>, <code>detail-type</code>, <code>time</code> ইত্যাদি আছে। আপনার data আছে <code>detail</code>-এ।</p>
+<p>Code-টি আবার দেখুন। <strong>কিছু entry ব্যর্থ হলেও</strong> <code>PutEvents</code> <strong>200 ফেরত দিতে পারে</strong>, তাই function প্রতিটি entry-তে <code>ErrorCode</code> আছে কি না দেখে। একটি request-এ সর্বোচ্চ 10টি entry থাকে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Only the matching event arrived"><span>শুধু মিলে যাওয়া event-টিই এসেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why PutEvents needs a check after a 200"><span>200 পাওয়ার পরও <code>PutEvents</code> কেন যাচাই করতে হয় তা জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> EventBridge একটি target-এ <strong>24 ঘণ্টা</strong> পর্যন্ত আবার চেষ্টা করে, তারপর event ফেলে দেয়, যদি না target-এর dead-letter queue থাকে। Bug ঠিক করার পর পুরোনো event আবার চালাতে <strong>archive</strong> ও <strong>replay</strong> ব্যবহার করুন।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Retry-সহ workflow</h2><p><strong>লক্ষ্য:</strong> কয়েক ধাপে card থেকে টাকা কাটা, retry রাখা, আর ব্যর্থ হলে সুন্দরভাবে শেষ করা।</p>
+<h3>তত্ত্ব: State machine</h3>
+<p>এটি একটি function-এও লেখা যেত, কিন্তু তখন অপেক্ষা করা, চেষ্টার সংখ্যা গোনা আর কতদূর হয়েছে মনে রাখা, সবই আপনার code-কে করতে হতো। <strong>Step Functions</strong> সেটি আপনার হয়ে করে। ধাপগুলোর বর্ণনা হলো <strong>state machine</strong>, আর একবার চালানো হলো একটি <strong>execution</strong>।</p>
+<ul><li><strong><code>Retry</code></strong> ব্যর্থ ধাপ আবার চেষ্টা করে, প্রতিবার আরও বেশি বিরতি দিয়ে।</li><li>মিলে যাওয়া retry না থাকলে বা retry শেষ হয়ে গেলে <strong><code>Catch</code></strong> অন্য পথে নিয়ে যায়।</li><li><strong><code>{% … %}</code></strong>-এর ভেতরে থাকে <strong>JSONata</strong> expression। পুরোনো workflow-তে এর বদলে JSONPath থাকে, <code>InputPath</code> ও <code>ResultPath</code>-এর মতো field-সহ।</li></ul>
+<div class="scroll"><table><thead><tr><th></th><th>Standard</th><th>Express</th></tr></thead><tbody><tr><td>সবচেয়ে লম্বা run</td><td>1 বছর</td><td>5 মিনিট</td></tr><tr><td>প্রতিটি ধাপ চলে</td><td>ঠিক একবার, আপনার retry বাদে</td><td>Asynchronous হলে অন্তত একবার, synchronous হলে বড়জোর একবার</td></tr><tr><td>Callback-এর জন্য অপেক্ষা করতে পারে</td><td>হ্যাঁ</td><td>না</td></tr><tr><td>যার জন্য টাকা দেন</td><td>State transition</td><td>Run, সময় ও memory</td></tr></tbody></table></div>
+<p>পরে type বদলানো যায় না। এই workflow-এর জন্য <strong>Standard</strong> মানানসই, কারণ এটি card থেকে টাকা কাটে ও মানুষের জন্য অপেক্ষা করে।</p>
+<h3>ধাপ 6.1: Charge function তৈরি করুন</h3>
+<p>এটি payment provider-এর জায়গায় কাজ করে, আর চাইলে দুইভাবে ব্যর্থ হয়।</p>
+<ol><li>IAM-এ <strong>Lambda</strong>-র জন্য <code>dva-lab-charge-role</code> নামে role তৈরি করুন, সঙ্গে শুধু <code>AWSLambdaBasicExecutionRole</code>।</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li><strong>Python 3.13</strong> ও ওই role দিয়ে <code>dva-lab-charge</code> function তৈরি করুন। এই code দিয়ে <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>class CardDeclined(Exception):
+    pass
+
+
+class BankBusy(Exception):
+    pass
+
+
+def lambda_handler(event, context):
+    order, attempt = event[&quot;order&quot;], event[&quot;attempt&quot;]
+    if order.get(&quot;card&quot;) == &quot;declined&quot;:
+        raise CardDeclined(&quot;the bank refused the card&quot;)
+    if order.get(&quot;card&quot;) == &quot;busy&quot; and attempt &lt; 2:
+        raise BankBusy(f&quot;no answer on attempt {attempt + 1}&quot;)
+    print(f&quot;charged {order[&#x27;totalCents&#x27;]} cents for {order[&#x27;orderId&#x27;]}&quot;)
+    return {&quot;paymentId&quot;: f&quot;pay-{order[&#x27;orderId&#x27;]}&quot;}</code></pre>
+<p>Step Functions error-এর নাম হিসেবে <strong>exception class-এর নাম</strong> ব্যবহার করে।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li><strong>Node.js 24.x</strong> ও ওই role দিয়ে <code>dva-lab-charge</code> function তৈরি করুন। এই code দিয়ে <strong>Deploy</strong> চাপুন:</li></ol>
+<pre><code>class PaymentError extends Error {
+  constructor(name, message) {
+    super(message);
+    this.name = name;
+  }
+}
+
+export const handler = async ({ order, attempt }) =&gt; {
+  if (order.card === &quot;declined&quot;) throw new PaymentError(&quot;CardDeclined&quot;, &quot;the bank refused the card&quot;);
+  if (order.card === &quot;busy&quot; &amp;&amp; attempt &lt; 2) {
+    throw new PaymentError(&quot;BankBusy&quot;, `no answer on attempt ${attempt + 1}`);
+  }
+  console.log(`charged ${order.totalCents} cents for ${order.orderId}`);
+  return { paymentId: `pay-${order.orderId}` };
+};</code></pre>
+<p>Step Functions error-এর <code>name</code> ব্যবহার করে। সাধারণ <code>Error</code>-এর নাম সবসময় <code>Error</code>-ই থাকত, তাই নামটি নিজে দিন।</p></div>
+<ol start="3"><li><strong>SQS</strong>-এ <code>dva-lab-approvals</code> নামে standard queue তৈরি করুন। লেভেল 7-এ এটি লাগবে।</li></ol>
+<h3>ধাপ 6.2: Workflow-এর জন্য role তৈরি করুন</h3>
+<p>IAM-এ <strong>Step Functions</strong> service-এর জন্য একটি role তৈরি করুন, নাম দিন <code>dva-lab-workflow-role</code>। Console যদি Lambda-র জন্য কোনো managed policy যোগ করে, পরে সেটি সরিয়ে দিন। <code>run-steps</code> নামে এই inline policy যোগ করুন:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;lambda:InvokeFunction&quot;, &quot;Resource&quot;: &quot;arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-charge&quot; },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;sqs:SendMessage&quot;, &quot;Resource&quot;: &quot;arn:aws:sqs:ap-southeast-1:111122223333:dva-lab-approvals&quot; },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;sns:Publish&quot;, &quot;Resource&quot;: &quot;arn:aws:sns:ap-southeast-1:111122223333:dva-lab-paid-orders&quot; }
+  ]
+}</code></pre>
+<h3>ধাপ 6.3: State machine তৈরি করুন</h3>
+<ol><li><strong>Step Functions</strong>-এ <strong>State machines</strong>, তারপর <strong>Create state machine</strong> চাপুন। <strong>Create from blank</strong> ও <strong>Standard</strong> রাখুন, নাম দিন <code>dva-lab-order</code>, আর <strong>Continue</strong> চাপুন।</li><li>ওপরে <strong>Code</strong> চাপুন। সবকিছু মুছে এটি দিন, আর <code>111122223333</code> লেখা তিন জায়গায় আপনার account number বসান:</li></ol>
+<pre><code>{
+  &quot;Comment&quot;: &quot;DVA lab - approve and charge an order&quot;,
+  &quot;QueryLanguage&quot;: &quot;JSONata&quot;,
+  &quot;StartAt&quot;: &quot;ReadOrder&quot;,
+  &quot;States&quot;: {
+    &quot;ReadOrder&quot;: {
+      &quot;Type&quot;: &quot;Pass&quot;,
+      &quot;Assign&quot;: { &quot;order&quot;: &quot;{% $states.input.detail %}&quot; },
+      &quot;Next&quot;: &quot;IsLarge&quot;
+    },
+    &quot;IsLarge&quot;: {
+      &quot;Type&quot;: &quot;Choice&quot;,
+      &quot;Choices&quot;: [
+        { &quot;Condition&quot;: &quot;{% $order.totalCents &gt;= 50000 %}&quot;, &quot;Next&quot;: &quot;AskForApproval&quot; }
+      ],
+      &quot;Default&quot;: &quot;ChargeCard&quot;
+    },
+    &quot;AskForApproval&quot;: {
+      &quot;Type&quot;: &quot;Task&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:states:::sqs:sendMessage.waitForTaskToken&quot;,
+      &quot;Arguments&quot;: {
+        &quot;QueueUrl&quot;: &quot;https://sqs.ap-southeast-1.amazonaws.com/111122223333/dva-lab-approvals&quot;,
+        &quot;MessageBody&quot;: {
+          &quot;orderId&quot;: &quot;{% $order.orderId %}&quot;,
+          &quot;totalCents&quot;: &quot;{% $order.totalCents %}&quot;,
+          &quot;token&quot;: &quot;{% $states.context.Task.Token %}&quot;
+        }
+      },
+      &quot;TimeoutSeconds&quot;: 3600,
+      &quot;Catch&quot;: [
+        {
+          &quot;ErrorEquals&quot;: [&quot;States.ALL&quot;],
+          &quot;Assign&quot;: { &quot;reason&quot;: &quot;{% $states.errorOutput.Error %}&quot; },
+          &quot;Next&quot;: &quot;Cancelled&quot;
+        }
+      ],
+      &quot;Next&quot;: &quot;ChargeCard&quot;
+    },
+    &quot;ChargeCard&quot;: {
+      &quot;Type&quot;: &quot;Task&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:states:::lambda:invoke&quot;,
+      &quot;Arguments&quot;: {
+        &quot;FunctionName&quot;: &quot;arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-charge&quot;,
+        &quot;Payload&quot;: {
+          &quot;order&quot;: &quot;{% $order %}&quot;,
+          &quot;attempt&quot;: &quot;{% $states.context.State.RetryCount %}&quot;
+        }
+      },
+      &quot;Assign&quot;: { &quot;paymentId&quot;: &quot;{% $states.result.Payload.paymentId %}&quot; },
+      &quot;Retry&quot;: [
+        {
+          &quot;ErrorEquals&quot;: [
+            &quot;BankBusy&quot;,
+            &quot;Lambda.ServiceException&quot;,
+            &quot;Lambda.AWSLambdaException&quot;,
+            &quot;Lambda.SdkClientException&quot;,
+            &quot;Lambda.TooManyRequestsException&quot;
+          ],
+          &quot;IntervalSeconds&quot;: 1,
+          &quot;BackoffRate&quot;: 2,
+          &quot;MaxAttempts&quot;: 3,
+          &quot;JitterStrategy&quot;: &quot;FULL&quot;
+        }
+      ],
+      &quot;Catch&quot;: [
+        {
+          &quot;ErrorEquals&quot;: [&quot;States.ALL&quot;],
+          &quot;Assign&quot;: { &quot;reason&quot;: &quot;{% $states.errorOutput.Error %}&quot; },
+          &quot;Next&quot;: &quot;Cancelled&quot;
+        }
+      ],
+      &quot;Next&quot;: &quot;AnnouncePayment&quot;
+    },
+    &quot;AnnouncePayment&quot;: {
+      &quot;Type&quot;: &quot;Task&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:states:::sns:publish&quot;,
+      &quot;Arguments&quot;: {
+        &quot;TopicArn&quot;: &quot;arn:aws:sns:ap-southeast-1:111122223333:dva-lab-paid-orders&quot;,
+        &quot;Message&quot;: &quot;{% $string($order) %}&quot;,
+        &quot;MessageAttributes&quot;: {
+          &quot;shipping&quot;: { &quot;DataType&quot;: &quot;String&quot;, &quot;StringValue&quot;: &quot;{% $order.shipping %}&quot; }
+        }
+      },
+      &quot;Output&quot;: { &quot;orderId&quot;: &quot;{% $order.orderId %}&quot;, &quot;paymentId&quot;: &quot;{% $paymentId %}&quot; },
+      &quot;End&quot;: true
+    },
+    &quot;Cancelled&quot;: {
+      &quot;Type&quot;: &quot;Fail&quot;,
+      &quot;Error&quot;: &quot;OrderCancelled&quot;,
+      &quot;Cause&quot;: &quot;{% $reason %}&quot;
+    }
+  }
+}</code></pre>
+<ol start="3"><li>একই workflow আঁকা অবস্থায় দেখতে <strong>Design</strong> চাপুন।</li></ol>
+<figure><a href="images/messaging/workflow-graph.webp"><img src="images/messaging/workflow-graph.webp" alt="বড় order অনুমোদনের জন্য অপেক্ষা করে। Card প্রত্যাখ্যাত হলে Cancelled-এ শেষ হয়।" loading="lazy"></a><figcaption>বড় order অনুমোদনের জন্য অপেক্ষা করে। Card প্রত্যাখ্যাত হলে Cancelled-এ শেষ হয়।</figcaption></figure>
+<ol start="4"><li><strong>Config</strong> চাপুন। <strong>Permissions</strong>-এ <strong>Customize</strong>, তারপর <strong>Use existing role</strong> চাপুন, আর <code>dva-lab-workflow-role</code> select করুন। <strong>Save</strong> চাপুন।</li></ol>
+<figure><a href="images/messaging/workflow-role.webp"><img src="images/messaging/workflow-role.webp" alt="Automatic permissions দিলে workflow বেশিরভাগ AWS service-এ access পেত।" loading="lazy"></a><figcaption>Automatic permissions দিলে workflow বেশিরভাগ AWS service-এ access পেত।</figcaption></figure>
+<ol start="5"><li><strong>Create</strong> চাপুন।</li></ol>
+<ul><li>একটি state যা পেয়েছে তা <code>$states.input</code>, আর task যা ফেরত দিয়েছে তা <code>$states.result</code>। <strong><code>Assign</code></strong> একটি মান পরের সব state-এর জন্য রেখে দেয়।</li><li><code>CardDeclined</code> আমরা কখনো retry করি না, কারণ উত্তর বদলাবে না।</li><li><code>JitterStrategy</code> সীমার মধ্যে এলোমেলো একটি বিরতি বেছে নেয়, যাতে অনেক workflow একই মুহূর্তে আবার চেষ্টা না করে।</li><li><strong>দুটি task-এ কোনো code লাগে না।</strong> Step Functions নিজেই SQS-এ পাঠায় ও SNS-এ publish করে।</li></ul>
+<h3>ধাপ 6.4: তিনটি order চালান</h3>
+<p><strong>Execute</strong> চাপুন, input দিন, আর <strong>Start execution</strong> চাপুন। প্রতিটি লাইনের জন্য একবার করে করুন:</p>
+<pre class=output><code>{&quot;detail&quot;: {&quot;orderId&quot;: &quot;o-10&quot;, &quot;totalCents&quot;: 4500, &quot;shipping&quot;: &quot;express&quot;}}
+{&quot;detail&quot;: {&quot;orderId&quot;: &quot;o-11&quot;, &quot;totalCents&quot;: 4500, &quot;shipping&quot;: &quot;standard&quot;, &quot;card&quot;: &quot;declined&quot;}}
+{&quot;detail&quot;: {&quot;orderId&quot;: &quot;o-12&quot;, &quot;totalCents&quot;: 4500, &quot;shipping&quot;: &quot;standard&quot;, &quot;card&quot;: &quot;busy&quot;}}</code></pre>
+<ul><li><code>o-10</code> সফল হয় ও payment ID ফেরত দেয়।</li><li><code>o-11</code> শেষ হয় <strong>Failed</strong> হয়ে, cause <code>CardDeclined</code>। Workflow আপনার পরিকল্পনামতোই শেষ হয়েছে।</li><li><code>o-12</code>-ও সফল হয়, দুইবার ব্যর্থ হওয়ার পর। এর graph-এ <strong>ChargeCard</strong> চেপে <strong>Retry</strong> খুলুন।</li></ul>
+<figure><a href="images/messaging/run-step.webp"><img src="images/messaging/run-step.webp" alt="একটি ধাপ বেছে নিলে তার input, output, retry ও event দেখা যায়।" loading="lazy"></a><figcaption>একটি ধাপ বেছে নিলে তার input, output, retry ও event দেখা যায়।</figcaption></figure>
+<blockquote><strong>Retry-তে দুইবার টাকা কাটা যেতে পারে।</strong> ব্যাংক টাকা নিয়েছে কিন্তু উত্তর হারিয়ে গেছে, এমন হলে retry আবার চাইবে। আমাদের payment ID আসে order ID থেকে, তাই আসল provider এটিকে <strong>idempotency key</strong> হিসেবে ব্যবহার করে দ্বিতীয়বার টাকা কাটা আটকাতে পারত।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="All three runs ended as described"><span>তিনটি run-ই বর্ণনামতো শেষ হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say when to use Retry and when to use Catch"><span>কখন <code>Retry</code> আর কখন <code>Catch</code> ব্যবহার করতে হয় তা বলতে পারেন</span></label></li></ul></section><section id="s8" class="part"><h2>লেভেল 7: মানুষের জন্য অপেক্ষা</h2><p><strong>লক্ষ্য:</strong> কেউ বড় order অনুমোদন না করা পর্যন্ত workflow থামিয়ে রাখা।</p>
+<h3>তত্ত্ব: Task token</h3>
+<p>যে ধাপের resource <code>.waitForTaskToken</code> দিয়ে শেষ হয়, সেটি একটি <strong>task token</strong> পাঠিয়ে অপেক্ষা করে। অপেক্ষার সময় workflow কোনো computing সময় খরচ করে না। কেউ <code>SendTaskSuccess</code> বা <code>SendTaskFailure</code> দিয়ে token ফেরত দিলে এটি এগোয়।</p>
+<div class="scroll"><table><thead><tr><th>শেষ অংশ</th><th>Step Functions কখন এগোয়</th></tr></thead><tbody><tr><td>কিছু নেই</td><td>Service request গ্রহণ করলে</td></tr><tr><td><code>.sync</code></td><td>AWS-এর একটি job শেষ হলে</td></tr><tr><td><code>.waitForTaskToken</code></td><td>কেউ token ফেরত দিলে</td></tr></tbody></table></div>
+<h3>ধাপ 7.1: একটি বড় order শুরু করুন</h3>
+<p>এই input দিয়ে একটি execution শুরু করুন:</p>
+<pre><code>{&quot;detail&quot;: {&quot;orderId&quot;: &quot;o-13&quot;, &quot;totalCents&quot;: 90000, &quot;shipping&quot;: &quot;express&quot;}}</code></pre>
+<figure><a href="images/messaging/run-waiting.webp"><img src="images/messaging/run-waiting.webp" alt="নীল মানে চলছে। Run-টি এক ঘণ্টা পর্যন্ত অপেক্ষা করে।" loading="lazy"></a><figcaption>নীল মানে চলছে। Run-টি এক ঘণ্টা পর্যন্ত অপেক্ষা করে।</figcaption></figure>
+<h3>ধাপ 7.2: অনুমোদন দিন</h3>
+<ol><li><code>dva-lab-approvals</code> poll করে message খুলুন, আর <code>token</code>-এর লম্বা value কপি করুন, উদ্ধৃতি চিহ্ন ছাড়া।</li><li><strong>CloudShell</strong> খুলে এটি চালান। Command অপেক্ষা করলে token paste করে Enter চাপুন:</li></ol>
+<pre><code>read -r TOKEN
+aws stepfunctions send-task-success --task-token &quot;$TOKEN&quot; --task-output &#x27;{&quot;approved&quot;: true}&#x27;</code></pre>
+<ol start="3"><li>Execution-এ ফিরে যান। Card থেকে টাকা কাটা হয়, আর run সফল হয়। Queue থেকে message-টি মুছুন।</li></ol>
+<h3>ধাপ 7.3: একটি ফিরিয়ে দিন</h3>
+<p>একই input <code>o-14</code> দিয়ে আবার শুরু করুন। নতুন token কপি করে এটি চালান:</p>
+<pre><code>read -r TOKEN
+aws stepfunctions send-task-failure --task-token &quot;$TOKEN&quot; --error Rejected --cause &quot;Refused by a person&quot;</code></pre>
+<p>Run শেষ হয় <strong>Cancelled</strong>-এ, cause <code>Rejected</code>। কেউ উত্তর না দিলে task <code>States.Timeout</code> দিয়ে শেষ হয়, আর একই <code>Catch</code> order বাতিল করে। এই message-টিও মুছুন।</p>
+<p>আসল system-এ message থেকে একটি email বা দুটি বোতামওয়ালা একটি পাতা তৈরি হতো। Token-কে password-এর মতো রাখুন, কারণ যার কাছে এটি আছে আর যে Step Functions call করতে পারে, সে-ই উত্তর দিতে পারে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="One order was approved and one was refused"><span>একটি order অনুমোদন পেয়েছে আর একটি ফেরত গেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the task has a timeout"><span>Task-এর timeout কেন আছে তা জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;wait for human approval&quot; বা &quot;wait for an external system&quot; মানে <strong>Standard</strong> workflow-তে <code>.waitForTaskToken</code>।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: সব জোড়া লাগান</h2><p><strong>লক্ষ্য:</strong> প্রতিটি event দিয়ে workflow চালু করা, আর message ব্যর্থ হলে জানতে পারা।</p>
+<h3>তত্ত্ব: Loose coupling</h3>
+<p>আপনার কোনো function অন্যটির কথা জানে না। প্রত্যেকে শুধু তার পাশের bus, topic বা queue চেনে। Sender না বদলে নতুন পাঠক যোগ করা যায়।</p>
+<div class="scroll"><table><thead><tr><th>বেছে নিন</th><th>যখন</th></tr></thead><tbody><tr><td>SQS</td><td>একটি worker প্রস্তুত না হওয়া পর্যন্ত কাজকে নিরাপদে অপেক্ষা করতে হবে</td></tr><tr><td>SNS</td><td>অনেকের একই message একসঙ্গে দরকার</td></tr><tr><td>EventBridge</td><td>নিয়ম নির্ভর করে ভেতরের তথ্যের ওপর, বা event আসে AWS service বা partner থেকে</td></tr><tr><td>Step Functions</td><td>কয়েকটি ধাপে ক্রম, retry, choice বা অপেক্ষা দরকার</td></tr></tbody></table></div>
+<h3>ধাপ 8.1: Rule থেকে workflow চালু করুন</h3>
+<ol><li>IAM-এ <strong>Custom trust policy</strong> ধরনের trusted entity ও এই policy দিয়ে একটি role তৈরি করুন। নাম দিন <code>dva-lab-start-role</code>:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;events.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}</code></pre>
+<ol start="2"><li><code>start-workflow</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;states:StartExecution&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:states:ap-southeast-1:111122223333:stateMachine:dva-lab-order&quot;
+    }
+  ]
+}</code></pre>
+<ol start="3"><li>EventBridge-এ <code>dva-lab-shop</code> bus, তারপর <code>dva-lab-orders</code> rule খুলুন। <strong>Targets</strong> tab-এ <strong>Edit</strong>, তারপর <strong>Add another target</strong> চাপুন।</li><li><strong>Step Functions state machine</strong> ও <code>dva-lab-order</code> বেছে নিন। <strong>Permissions</strong>-এ <strong>Customize</strong> থাকলে সেটি চাপুন, আর আগে বানানো <code>dva-lab-start-role</code> ব্যবহার করুন। Rule সেভ করুন।</li><li>এই event দিয়ে <code>dva-lab-place-order</code> test করুন:</li></ol>
+<pre><code>{
+  &quot;orders&quot;: [
+    {&quot;orderId&quot;: &quot;o-20&quot;, &quot;totalCents&quot;: 2500, &quot;shipping&quot;: &quot;express&quot;},
+    {&quot;orderId&quot;: &quot;o-21&quot;, &quot;totalCents&quot;: 3500, &quot;shipping&quot;: &quot;standard&quot;, &quot;card&quot;: &quot;declined&quot;}
+  ]
+}</code></pre>
+<ol start="6"><li>আধ মিনিট পর state machine খুলুন। একটি run সফল, একটি ব্যর্থ। <code>dva-lab-pack</code>-এর log-এ আছে শুধু <code>o-20</code>।</li></ol>
+<p>এটি EventBridge, Step Functions, SNS, SQS ও Lambda পার হয়ে এসেছে।</p>
+<h3>ধাপ 8.2: Dead-letter queue-তে alarm বসান</h3>
+<p>কেউ না দেখলে dead-letter queue কোনো কাজে আসে না।</p>
+<ol><li><strong>CloudWatch</strong>-এ <strong>Alarms</strong>, তারপর <strong>Create alarm</strong>, তারপর <strong>Select metric</strong> চাপুন। <strong>SQS</strong>, তারপর <strong>Queue Metrics</strong> বেছে <code>dva-lab-packing-dlq</code>-এর <code>ApproximateNumberOfMessagesVisible</code>-এ টিক দিন।</li><li>Statistic দিন <strong>Maximum</strong>, period 1 মিনিট। মান 0-এর <strong>চেয়ে বেশি</strong> হলে alarm বাজবে।</li><li>Notification সরিয়ে দিন, নাম দিন <code>dva-lab-packing-dlq</code>, আর alarm তৈরি করুন। আসল system-এ এমন একটি SNS topic দিন, যা email পাঠায়।</li></ol>
+<p>আরও দুটি metric নজরে রাখুন:</p>
+<ul><li>Worker কুলিয়ে উঠতে না পারলে <strong><code>ApproximateAgeOfOldestMessage</code></strong> বাড়ে। Message-এর সংখ্যার চেয়ে এটি প্রায়ই বেশি কিছু জানায়।</li><li>State machine-এর <strong><code>ExecutionsFailed</code></strong>। মনে রাখুন, এখানে card প্রত্যাখ্যাত হওয়াও ব্যর্থতা হিসেবে গোনা হয়।</li></ul>
+<ul><li class="task"><label><input type="checkbox" data-key="One event travelled through the whole system"><span>একটি event পুরো system ঘুরে এসেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain the table in your own words"><span>টেবিলটি নিজের ভাষায় ব্যাখ্যা করতে পারেন</span></label></li></ul></section><section id="s10" class="part"><h2>লেভেল 9: একটি template থেকে আবার বানান</h2><p><strong>লক্ষ্য:</strong> পুরো system একটি file-এ লেখা।</p>
+<h3>তত্ত্ব: SAM আপনার হয়ে যা যোগ করে</h3>
+<p><strong>AWS SAM</strong> হলো serverless system-এর CloudFormation template ছোট করে লেখার উপায়। Stack তৈরির সময় CloudFormation একে পূর্ণ রূপ দেয়।</p>
+<ul><li><code>SQS</code> event যোগ করে trigger <strong>ও</strong> queue-এর permission।</li><li><code>EventBridgeRule</code> event যোগ করে rule <strong>ও</strong> workflow চালু করার role।</li><li>SNS-এর জন্য queue policy SAM এখানে লেখে না, কারণ subscription একটি আলাদা resource। এটি ভুলে গেলে message চুপচাপ হারায়, লেভেল 3-এ যেমন পড়েছেন।</li><li><code>DefinitionSubstitutions</code> workflow file-এর <code>${…}</code> চিহ্নগুলোর জায়গায় মান বসায়।</li></ul>
+<h3>ধাপ 9.1: File-গুলো প্রস্তুত করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>আপনার computer-এ ধাপ 4.2, 6.1 ও 5.3-এর code দিয়ে <code>pack.zip</code>, <code>charge.zip</code> ও <code>place_order.zip</code> বানান। প্রতিটিতে <code>lambda_function.py</code> নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>আপনার computer-এ ধাপ 4.2, 6.1 ও 5.3-এর code দিয়ে <code>pack.zip</code>, <code>charge.zip</code> ও <code>place_order.zip</code> বানান। প্রতিটিতে <code>index.mjs</code> নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।</p></div>
+<p>ধাপ 6.3-এর workflow-টি <code>order.asl.json</code> নামে সেভ করুন, আর তিনটি মানের জায়গায় এই চিহ্নগুলো বসান:</p>
+<div class="scroll"><table><thead><tr><th>Field</th><th>নতুন মান</th></tr></thead><tbody><tr><td><code>QueueUrl</code></td><td><code>${ApprovalQueueUrl}</code></td></tr><tr><td><code>FunctionName</code></td><td><code>${ChargeFunctionArn}</code></td></tr><tr><td><code>TopicArn</code></td><td><code>${TopicArn}</code></td></tr></tbody></table></div>
+<p>এটি <code>template.yaml</code> নামে সেভ করুন:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - the back office of an online shop
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues: [python3.13, nodejs24.x]
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues: [lambda_function.lambda_handler, index.handler]
+  CodeBucket:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: !Ref Runtime
+    Handler: !Ref Handler
+    Architectures: [arm64]
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  Bus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub &quot;${AWS::StackName}-shop&quot;
+
+  PaidOrders:
+    Type: AWS::SNS::Topic
+
+  Approvals:
+    Type: AWS::SQS::Queue
+
+  PackingFailures:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  Packing:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt PackingFailures.Arn
+        maxReceiveCount: 5
+
+  PackingPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref Packing]
+      PolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal: { Service: sns.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt Packing.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref PaidOrders
+
+  PackingSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref PaidOrders
+      Protocol: sqs
+      Endpoint: !GetAtt Packing.Arn
+      RawMessageDelivery: true
+
+  Pack:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: pack.zip
+      Events:
+        PaidOrder:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt Packing.Arn
+            BatchSize: 10
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            ScalingConfig:
+              MaximumConcurrency: 2
+
+  Charge:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: charge.zip
+
+  PlaceOrder:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: place_order.zip
+      Environment:
+        Variables:
+          BUS: !Ref Bus
+      Policies:
+        - EventBridgePutEventsPolicy:
+            EventBusName: !Ref Bus
+
+  OrderWorkflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      Name: !Sub &quot;${AWS::StackName}-order&quot;
+      DefinitionUri:
+        Bucket: !Ref CodeBucket
+        Key: order.asl.json
+      DefinitionSubstitutions:
+        ApprovalQueueUrl: !Ref Approvals
+        ChargeFunctionArn: !GetAtt Charge.Arn
+        TopicArn: !Ref PaidOrders
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref Charge
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt Approvals.QueueName
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt PaidOrders.TopicName
+      Events:
+        OrderPlaced:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref Bus
+            Pattern:
+              source: [dva.shop]
+              detail-type: [OrderPlaced]
+
+Outputs:
+  PlaceOrder:
+    Value: !Ref PlaceOrder</code></pre>
+<p><strong>S3</strong>-তে একটি bucket তৈরি করুন। নাম দিন <code>dva-lab-back-office-code-</code> আর এলোমেলো কিছু অক্ষর ও সংখ্যা, তারপর পাঁচটি file-ই এতে upload করুন। নিচে <code>YOUR-CODE-BUCKET</code> মানে এই bucket-এর নাম।</p>
+<h3>ধাপ 9.2: CloudFormation-এর জন্য role তৈরি করুন</h3>
+<p>নিজের role না থাকলে stack আপনার সব permission ব্যবহার করত। আগে একটি সীমিত role বানান।</p>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>AWS service</strong> রাখুন, <strong>CloudFormation</strong> বেছে নিন, আর এর নিচের <strong>CloudFormation</strong> use case select করুন। নাম দিন <code>dva-lab-cfn-role</code>।</li><li><code>build-back-office</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadTheCode&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-back-office-code-*/*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UseTheSamTransform&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudformation:CreateChangeSet&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudformation:ap-southeast-1:aws:transform/Serverless-2016-10-31&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheMessaging&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;events:*&quot;, &quot;sns:*&quot;, &quot;sqs:*&quot;, &quot;states:*&quot;, &quot;lambda:*&quot;],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:events:ap-southeast-1:*:event-bus/dva-lab-back-office-*&quot;,
+        &quot;arn:aws:events:ap-southeast-1:*:rule/dva-lab-back-office-*&quot;,
+        &quot;arn:aws:sns:ap-southeast-1:*:dva-lab-back-office-*&quot;,
+        &quot;arn:aws:sqs:ap-southeast-1:*:dva-lab-back-office-*&quot;,
+        &quot;arn:aws:states:ap-southeast-1:*:stateMachine:dva-lab-back-office-*&quot;,
+        &quot;arn:aws:lambda:ap-southeast-1:*:function:dva-lab-back-office-*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;ConnectTheQueue&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;lambda:CreateEventSourceMapping&quot;, &quot;lambda:UpdateEventSourceMapping&quot;,
+        &quot;lambda:DeleteEventSourceMapping&quot;
+      ],
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: {
+        &quot;ArnLike&quot;: { &quot;lambda:FunctionArn&quot;: &quot;arn:aws:lambda:*:*:function:dva-lab-back-office-*&quot; }
+      }
+    },
+    {
+      &quot;Sid&quot;: &quot;WatchTheConnection&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;lambda:GetEventSourceMapping&quot;, &quot;lambda:ListTags&quot;, &quot;lambda:TagResource&quot;],
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheRoles&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;iam:CreateRole&quot;, &quot;iam:DeleteRole&quot;, &quot;iam:GetRole&quot;, &quot;iam:PassRole&quot;,
+        &quot;iam:AttachRolePolicy&quot;, &quot;iam:DetachRolePolicy&quot;, &quot;iam:GetRolePolicy&quot;,
+        &quot;iam:PutRolePolicy&quot;, &quot;iam:DeleteRolePolicy&quot;, &quot;iam:TagRole&quot;, &quot;iam:UntagRole&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:iam::*:role/dva-lab-back-office-*&quot;
+    }
+  ]
+}</code></pre>
+<p>এটি শুধু <code>dva-lab-back-office-</code> দিয়ে শুরু হওয়া জিনিস বদলাতে পারে, তাই আপনার বানানো বাকি সব এর হাত থেকে নিরাপদ।</p>
+<h3>ধাপ 9.3: Stack তৈরি করুন</h3>
+<ol><li>এই <strong>quick create</strong> link-টি খুলুন। <code>YOUR-CODE-BUCKET</code> দুইবার বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-CODE-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml&amp;stackName=dva-lab-back-office&amp;param_CodeBucket=YOUR-CODE-BUCKET</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>Bucket আগে থেকে বসানো আছে। <code>lambda_function.lambda_handler</code> ও <code>python3.13</code> রাখুন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>Bucket আগে থেকে বসানো আছে। <code>index.handler</code> ও <code>nodejs24.x</code> বেছে নিন।</li></ol></div>
+<ol start="3"><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> select করুন।</li><li>শেষের বাক্সগুলো পড়ে টিক দিন, আর <strong>Create stack</strong> চাপুন। প্রায় তিন মিনিট লাগে।</li></ol>
+<h3>ধাপ 9.4: চালিয়ে দেখুন</h3>
+<ol><li><strong>Outputs</strong> tab-এ নতুন <code>PlaceOrder</code> function-এর নাম খুঁজুন। Lambda-তে সেটি খুলে একটি order দিয়ে test করুন:</li></ol>
+<pre><code>{&quot;orders&quot;: [{&quot;orderId&quot;: &quot;s-1&quot;, &quot;totalCents&quot;: 2500, &quot;shipping&quot;: &quot;express&quot;}]}</code></pre>
+<ol start="2"><li><code>dva-lab-back-office-order</code> state machine-এ একটি সফল run আছে, আর নতুন <code>Pack</code> function-এর log-এ আছে <code>packed s-1 (express)</code>।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The stack is complete, and the order was packed"><span>Stack complete, আর order প্যাক হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can point to the two things that SAM added for each event"><span>প্রতিটি event-এর জন্য SAM কোন দুটি জিনিস যোগ করেছে তা দেখাতে পারেন</span></label></li></ul></section><section id="s11" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td>Subscribe করা queue খালি থাকে</td><td>Queue policy topic-কে অনুমতি দেয় না, বা filter মেলে না</td><td>আগে policy, তারপর message attribute দেখুন</td></tr><tr><td>একই message বারবার process হয়</td><td>সেটি মোছা হয় না, বা visibility timeout খুব ছোট</td><td>Timeout বাড়ান, আর শুধু আসল ব্যর্থতা ফেরত দিন</td></tr><tr><td>খারাপটির সঙ্গে ভালো message-ও আবার আসে</td><td><strong>Report batch item failures</strong> বন্ধ</td><td>চালু করুন ও <code>batchItemFailures</code> ফেরত দিন</td></tr><tr><td>ব্যর্থ message উধাও হয়ে যায়</td><td>Function error লুকিয়েছে</td><td>তার ID <code>batchItemFailures</code>-এ ফেরত দিন</td></tr><tr><td><code>The provided execution role does not have permissions to call ReceiveMessage on SQS</code></td><td>Function-এর role queue পড়তে পারে না</td><td>ধাপ 4.2-এর তিনটি SQS action যোগ করুন</td></tr><tr><td><code>Queue visibility timeout … is less than Function timeout</code></td><td>Queue-এর timeout খুব ছোট</td><td>Function-এর timeout-এর অন্তত ছয় গুণ দিন</td></tr><tr><td>নতুন bus-এ <strong>Create rule</strong> বোতাম নেই</td><td>এটি classic bus নয়</td><td>মুছে ফেলুন, আর ধাপ 5.1-এ <strong>classic</strong> বেছে নিন</td></tr><tr><td><code>The sample event is not valid. Reason: Invalid time</code></td><td>বাক্সে উদাহরণটি রয়ে গেছে</td><td>বাক্স খালি করে event আবার দিন</td></tr><tr><td>Event কারও কাছে পৌঁছায় না</td><td>কোনো rule মেলেনি, বা default bus-এ গেছে</td><td><strong>Test pattern</strong> ব্যবহার করুন, আর <code>BUS</code> দেখুন</td></tr><tr><td>Rule মেলে, কিন্তু target চলে না</td><td>Target-এর policy বা role নেই</td><td>Rule-এর <code>FailedInvocations</code> metric দেখুন</td></tr><tr><td><code>AccessDenied</code>-সহ <code>States.TaskFailed</code></td><td>Workflow-এর role-এ একটি permission নেই</td><td>শুধু ওই resource-এর জন্য action-টি যোগ করুন</td></tr><tr><td><code>Catch</code> আপনার error ধরে না</td><td>Error-এর নাম অন্য</td><td>Run-এর event-এ <code>Error</code> দেখুন</td></tr><tr><td>Workflow <strong>Running</strong> থেকেই যায়</td><td>কেউ task token ফেরত দেয়নি</td><td>ফেরত দিন, আর সবসময় timeout রাখুন</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে যা তৈরি হয়েছে, তা-ই মুছুন। নিশ্চিত করার আগে প্রতিটি পাতার নাম পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। কোনো লেভেল বাদ দিয়ে থাকলে এখানেও সেটির জিনিস বাদ দিন।</p>
+<ol><li><strong>Stack:</strong> CloudFormation-এ <code>dva-lab-back-office</code> খুলে <strong>Delete stack</strong> চাপুন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর জন্য <code>dva-lab-cfn-role</code> লাগে, তাই সেই role আগে মুছবেন না।</li><li><strong>Code bucket:</strong> S3-তে আপনার <code>dva-lab-back-office-code-</code> bucket select করুন। <strong>Empty</strong>, তারপর <strong>Delete</strong> চাপুন।</li><li><strong>Rule ও bus:</strong> EventBridge-এ <code>dva-lab-shop</code> bus খুলে <code>dva-lab-orders</code> rule মুছুন। তারপর bus মুছুন।</li><li><strong>Workflow:</strong> Step Functions-এ <code>dva-lab-order</code>-এর যে run এখনও <strong>Running</strong>, সেগুলো থামান। তারপর state machine মুছুন। একটি run অপেক্ষায় থাকলে state machine <strong>Deleting</strong> অবস্থাতেই আটকে থাকে।</li><li><strong>Function:</strong> Lambda-তে আগে <code>dva-lab-pack</code>-এর trigger মুছুন। তারপর <code>dva-lab-pack</code>, <code>dva-lab-charge</code> ও <code>dva-lab-place-order</code> মুছুন।</li><li><strong>Topic:</strong> SNS-এ দুটি subscription, তারপর <code>dva-lab-paid-orders</code> topic মুছুন।</li><li><strong>Queue:</strong> SQS-এ <code>dva-lab-packing</code>, <code>dva-lab-packing-dlq</code>, <code>dva-lab-express</code>, <code>dva-lab-audit</code> ও <code>dva-lab-approvals</code> মুছুন। <code>dva-lab-steps.fifo</code> রয়ে গেলে সেটিও মুছুন।</li><li><strong>Alarm ও log:</strong> CloudWatch-এ <code>dva-lab-packing-dlq</code> alarm মুছুন। <code>/aws/lambda/dva-lab-</code> দিয়ে শুরু log group-গুলোও মুছুন, যদি সেগুলো এই ল্যাবের হয়।</li><li><strong>Role:</strong> IAM-এ <code>dva-lab-pack-role</code>, <code>dva-lab-place-order-role</code>, <code>dva-lab-charge-role</code>, <code>dva-lab-workflow-role</code>, <code>dva-lab-start-role</code> ও <code>dva-lab-cfn-role</code> মুছুন। তারপর <code>EventBridge-Rules-PowerUser-ap-southeast-1</code> খুঁজুন। সেটি আপনার ল্যাবের দিনে তৈরি হয়ে থাকলে, আর এই Region-এ আপনার অন্য কোনো EventBridge rule না থাকলে, সেটিও মুছুন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="No dva-lab queue, topic, bus, workflow, function, role or stack is left"><span>কোনো <code>dva-lab</code> queue, topic, bus, workflow, function, role বা stack বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="You checked the billing page a day later"><span>একদিন পরে billing page দেখেছেন</span></label></li></ul></section><section id="s13" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">SQS message নেওয়া হলো কিন্তু মোছা হলো না। কী হয়?</span><span class="back">Visibility timeout পর্যন্ত লুকানো থাকে, তারপর আবার দেখা দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Long polling কী করে?</span><span class="back">Message-এর জন্য 20 সেকেন্ড পর্যন্ত অপেক্ষা করে, ফলে খালি উত্তর ও খরচ কমে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">FIFO queue কীসের ক্রম ঠিক রাখে?</span><span class="back">একই message group-এর message-এর।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">FIFO queue কতক্ষণ duplicate বাদ দেয়?</span><span class="back">5 মিনিট।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SNS topic publish করে, কিন্তু subscribe করা queue খালি। সাধারণ দুটি কারণ কী?</span><span class="back">Queue-র access policy topic-কে অনুমতি দেয় না, বা filter policy মেলে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">খালি <code>batchItemFailures</code> তালিকার মানে কী?</span><span class="back">Batch-এর সব message সফল, তাই Lambda সবগুলো মুছে দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda function-এর জন্য queue-র visibility timeout কত হওয়া উচিত?</span><span class="back">Function-এর timeout-এর অন্তত ছয় গুণ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>PutEvents</code> 200 ফেরত দেওয়ার পরে কী দেখতে হবে?</span><span class="back"><code>FailedEntryCount</code>, বা প্রতিটি entry-র <code>ErrorCode</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Retry</code> ও <code>Catch</code>-এর পার্থক্য কী?</span><span class="back"><code>Retry</code> একই ধাপ আবার চালায়। আবার চেষ্টায় লাভ না হলে <code>Catch</code> অন্য ধাপে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Workflow কীভাবে একজন মানুষের জন্য অপেক্ষা করে?</span><span class="back">Standard workflow-এ <code>.waitForTaskToken</code> দিয়ে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন ধরনের workflow এক বছর পর্যন্ত চলতে পারে?</span><span class="back">Standard। Express চলে 5 মিনিট পর্যন্ত।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Dead-letter queue থেকে message কীভাবে ফেরত পাঠাবেন?</span><span class="back">Redrive দিয়ে, <code>StartMessageMoveTask</code>।</span></button></div></section><section id="s14" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="D"><h3>প্রশ্ন 1</h3><p>একটি worker default visibility timeout-সহ একটি SQS standard queue থেকে message পড়ে। প্রতিটি message process করতে প্রায় 2 মিনিট লাগে, আর worker শেষে সেটি মুছে দেয়। অনেক message একাধিকবার process হয়।</p>
+<p>সবচেয়ে সরাসরি সমাধান কী?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Long polling চালু করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Message retention period কমানো</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>maxReceiveCount</code> 1-সহ একটি dead-letter queue যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Visibility timeout process করার সময়ের চেয়ে বেশি করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>30 সেকেন্ড পরে প্রথম worker ব্যস্ত থাকতেই message আবার দেখা দেয়, তাই অন্য worker সেটি নিয়ে নেয়। বেশি timeout মোছা পর্যন্ত message লুকিয়ে রাখে। Long polling খালি উত্তর কমায়। Retention কমালে শুধু অপেক্ষায় থাকা message আগে মুছে যায়। <code>maxReceiveCount</code> 1 হলে process চলতে থাকা message-ও dead-letter queue-তে চলে যেত।</p></div></section><section class="question" data-answer="A,C"><h3>প্রশ্ন 2</h3><p>একটি Lambda function SQS queue থেকে 10টি message-এর batch পড়ে। একটি message process করা না গেলে function error দেয়, আর 10টি message-ই আবার process হয়।</p>
+<p>কোন দুটি পরিবর্তনে Lambda শুধু ব্যর্থ message আবার চালাবে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q2" value="A"><span>A. Event source mapping-এ <code>ReportBatchItemFailures</code> যোগ করা</span></label><label class="option"><input type="checkbox" name="q2" value="B"><span>B. Function-এর reserved concurrency 1 করা</span></label><label class="option"><input type="checkbox" name="q2" value="C"><span>C. প্রতিটি error ধরে ব্যর্থ message-এর ID <code>batchItemFailures</code>-এ ফেরত দেওয়া</span></label><label class="option"><input type="checkbox" name="q2" value="D"><span>D. Batch size 100 করা</span></label><label class="option"><input type="checkbox" name="q2" value="E"><span>E. Function-কে একটি SNS topic-এও subscribe করানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>কোন message ব্যর্থ হলো function-কে তা জানাতে হয়, আর সেই তালিকা পড়তে mapping-কে বলে দিতে হয়। শুধু একটি যথেষ্ট নয়। Concurrency ও batch size ব্যর্থ batch সামলানোর নিয়ম বদলায় না। SNS subscription message-এর আরও কপি যোগ করত।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 3</h3><p>একটি order service-কে প্রতিটি order একটি billing system ও একটি shipping system-এ পাঠাতে হয়। প্রতিটি নিজের গতিতে কাজ করবে, আর এক ঘণ্টা বন্ধ থাকলেও কিছু হারাবে না। Shipping-এর শুধু বাস্তব পণ্যের order দরকার।</p>
+<p>কোন design-এ সবচেয়ে কম code লাগে?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. একটি SQS queue, যা দুটি system-ই পড়ে</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. একটি SNS topic, প্রতিটি system-এর জন্য একটি SQS queue, আর shipping subscription-এ একটি filter policy</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. একটি Lambda function, যা দুটি system-কে একের পর এক call করে</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. একটি SNS topic, প্রতিটি system-এর জন্য একটি HTTP subscription</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Topic প্রতিটি queue-কে নিজের কপি দেয়, system বন্ধ থাকলে queue message ধরে রাখে, আর shipping-এর যা দরকার নেই filter তা বাদ দেয়। এক queue-তে দুটি system থাকলে তারা message ভাগ করে নিত, তাই প্রত্যেকে কিছু হারাত। Function হলে retry ও filter-এর code লিখতে হতো। HTTP subscription-এ retry policy শেষ হলে SNS চেষ্টা থামায়, আর default-এ কিছুই message ধরে রাখে না।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>একটি claims process তিনটি service call করে, তারপর টাকা দেওয়ার আগে manager-এর সিদ্ধান্তের জন্য 5 দিন পর্যন্ত অপেক্ষা করে। Workflow-র type-এর কারণে কিছুতেই দুবার টাকা দেওয়া যাবে না।</p>
+<p>কোন সমাধান মানানসই?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. 5 দিনের <code>Wait</code> state-সহ একটি Express workflow</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. একটি Lambda function, যা loop-এ সিদ্ধান্ত এসেছে কি না দেখে</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. <code>.waitForTaskToken</code> ব্যবহার করে এমন task-সহ একটি Standard workflow</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. <code>.sync</code> ব্যবহার করে এমন task-সহ একটি Express workflow</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Standard workflow এক বছর পর্যন্ত চলে, exactly-once model মানে, আর token-এর জন্য অপেক্ষা করতে পারে। Express workflow 5 মিনিটে শেষ হয় এবং <code>.waitForTaskToken</code> বা <code>.sync</code> কোনোটিই সমর্থন করে না। Lambda function কয়েক দিন চলতে পারে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 5</h3><p>একটি application একবারে 10টি entry দিয়ে <code>PutEvents</code> call করে। প্রতিটি call HTTP 200 ফেরত দেয়, কিন্তু কিছু event কখনো bus-এ পৌঁছায় না।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. <code>FailedEntryCount</code> দেখা, আর ব্যর্থ entry আবার পাঠানো</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Event bus-এ একটি archive যোগ করা</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Rule-এর target-এ একটি dead-letter queue যোগ করা</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. সব event মেলে এমনভাবে rule-এর pattern বদলানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>PutEvents</code> সফল হলেও এক-একটি entry ব্যর্থ হতে পারে, যেমন throttling-এর কারণে। উত্তরে প্রতিটি entry-র ফল ক্রম অনুযায়ী থাকে। Archive শুধু bus-এ পৌঁছানো event রাখে। Target-এর dead-letter queue সেই event-এর জন্য, যা rule-এ মিলেছে কিন্তু পৌঁছানো যায়নি। যে event আসেইনি, pattern বড় করলে তার লাভ নেই।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-what-is.html">What is the EventBridge custom event bus?</a></li><li><a href="https://aws.amazon.com/about-aws/whats-new/2026/09/eventbridge-relaunches-custom-event-buses/">Amazon EventBridge relaunches event buses</a></li><li><a href="https://docs.aws.amazon.com/cloudshell/latest/userguide/welcome.html">AWS CloudShell</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html">SQS visibility timeout</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">SQS dead-letter queues</a></li><li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html">Exactly-once processing in FIFO queues</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html">Configuring a queue for Lambda</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">Partial batch responses</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html">SNS message filtering</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-large-payload-raw-message-delivery.html">SNS raw message delivery</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-patterns.html">EventBridge event patterns</a></li><li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html">EventBridge retries</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html">Standard and Express workflows</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html">Errors in Step Functions</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html">Service integration patterns</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/transforming-data.html">JSONata in Step Functions</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-lambda.html">Lambda tasks in Step Functions</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: D</h3><p>30 সেকেন্ড পরে প্রথম worker ব্যস্ত থাকতেই message আবার দেখা দেয়, তাই অন্য worker সেটি নিয়ে নেয়। বেশি timeout মোছা পর্যন্ত message লুকিয়ে রাখে। Long polling খালি উত্তর কমায়। Retention কমালে শুধু অপেক্ষায় থাকা message আগে মুছে যায়। <code>maxReceiveCount</code> 1 হলে process চলতে থাকা message-ও dead-letter queue-তে চলে যেত।</p></div><div class="key"><h3>প্রশ্ন 2: A, C</h3><p>কোন message ব্যর্থ হলো function-কে তা জানাতে হয়, আর সেই তালিকা পড়তে mapping-কে বলে দিতে হয়। শুধু একটি যথেষ্ট নয়। Concurrency ও batch size ব্যর্থ batch সামলানোর নিয়ম বদলায় না। SNS subscription message-এর আরও কপি যোগ করত।</p></div><div class="key"><h3>প্রশ্ন 3: B</h3><p>Topic প্রতিটি queue-কে নিজের কপি দেয়, system বন্ধ থাকলে queue message ধরে রাখে, আর shipping-এর যা দরকার নেই filter তা বাদ দেয়। এক queue-তে দুটি system থাকলে তারা message ভাগ করে নিত, তাই প্রত্যেকে কিছু হারাত। Function হলে retry ও filter-এর code লিখতে হতো। HTTP subscription-এ retry policy শেষ হলে SNS চেষ্টা থামায়, আর default-এ কিছুই message ধরে রাখে না।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>Standard workflow এক বছর পর্যন্ত চলে, exactly-once model মানে, আর token-এর জন্য অপেক্ষা করতে পারে। Express workflow 5 মিনিটে শেষ হয় এবং <code>.waitForTaskToken</code> বা <code>.sync</code> কোনোটিই সমর্থন করে না। Lambda function কয়েক দিন চলতে পারে না।</p></div><div class="key"><h3>প্রশ্ন 5: A</h3><p><code>PutEvents</code> সফল হলেও এক-একটি entry ব্যর্থ হতে পারে, যেমন throttling-এর কারণে। উত্তরে প্রতিটি entry-র ফল ক্রম অনুযায়ী থাকে। Archive শুধু bus-এ পৌঁছানো event রাখে। Target-এর dead-letter queue সেই event-এর জন্য, যা rule-এ মিলেছে কিন্তু পৌঁছানো যায়নি। যে event আসেইনি, pattern বড় করলে তার লাভ নেই।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

@@ -137,7 +137,7 @@ nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0
 <div class="layout">
 <nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Level 0: Get ready</a></li><li><a href="#s2">Level 1: One table, one item</a></li><li><a href="#s3">Level 2: Keys, Query and Scan</a></li><li><a href="#s4">Level 3: Read from a function</a></li><li><a href="#s5">Level 4: A second way to search</a></li><li><a href="#s6">Level 5: Two people, one order</a></li><li><a href="#s7">Level 6: Sell the last mug once</a></li><li><a href="#s8">Level 7: Load many items</a></li><li><a href="#s9">Level 8: React to changes</a></li><li><a href="#s10">Level 9: Let old items disappear</a></li><li><a href="#s11">Level 10: Capacity, backups and alarms</a></li><li><a href="#s12">Level 11: Rebuild it with AWS SAM</a></li><li><a href="#s13">When something goes wrong</a></li><li><a href="#s14">Clean up</a></li><li><a href="#s15">Flashcards</a></li><li><a href="#s16">Practice questions</a></li><li><a href="#s17">Sources</a></li></ol></nav>
 <main><p class="muted">DVA-C03 · Hands-on lab</p><h1>DynamoDB lab: from zero to advanced</h1>
-<div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization</p>
+<nav class="ways" aria-label="Ways to do this lab"><a href="dynamodb.html" aria-current="page">AWS CLI</a><a href="dynamodb-console.html">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization</p>
 <p>In this lab you build the data layer of a small online shop. You start with one product in one table. By the end you have orders that can be searched in two ways, purchases that never oversell, sales totals that update themselves, and an AWS SAM template for all of it. The code is in <strong>Python, Node.js and Rust</strong>, so choose the one you like.</p>
 <div class="flow"><div class="flow-row"><div><strong>Levels 1 to 2:</strong> items, then keys, Query and Scan</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 3 to 4:</strong> the first function, then a second way to search</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 5 to 7:</strong> safe updates</div><div>all-or-nothing purchases</div><div>bulk loading</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 8 to 9:</strong> react to changes with a stream, and expire old items</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 10 to 11:</strong> capacity, backups and alarms, then infrastructure as code</div></div></div>
 <p>New to Lambda? Do the Lambda lab first. This one explains DynamoDB in full and moves quickly through roles and functions.</p>
@@ -286,7 +286,20 @@ aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:open&quot;: {&quot;S&quot;: &quot;OPEN&quot;}}&#x27; \
   --limit 3 --query &quot;{Found: Count, Read: ScannedCount, Next: LastEvaluatedKey}&quot;</code></pre>
 <p>It read three orders and found one that is open. <code>LastEvaluatedKey</code> says where it stopped. Send that back as <code>ExclusiveStartKey</code> to continue. A page can even be empty and still have more after it: <strong>only a missing <code>LastEvaluatedKey</code> means the end.</strong> DynamoDB also ends a page after reading 1 MB.</p>
-<ul><li class="task"><label><input type="checkbox"><span>You can explain all three rows of the table</span></label></li><li class="task"><label><input type="checkbox"><span>You know why <code>Limit</code> 3 returned fewer than three orders</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: Read from a function</h2><p><strong>Goal:</strong> return a customer&#x27;s orders in pages, newest first.</p>
+<h3>Step 2.6: Several known items at once</h3>
+<p>A Query reads one customer. If you know the full keys of items from different customers, ask for them in one request:</p>
+<pre><code>aws dynamodb batch-get-item --query &quot;[Responses.\&quot;dva-lab-orders\&quot;[].orderId.S, UnprocessedKeys]&quot; \
+  --request-items &#x27;{&quot;dva-lab-orders&quot;: {
+    &quot;Keys&quot;: [
+      {&quot;customerId&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-01#0000&quot;}},
+      {&quot;customerId&quot;: {&quot;S&quot;: &quot;c-2&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-01#0001&quot;}},
+      {&quot;customerId&quot;: {&quot;S&quot;: &quot;c-9&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;nothing&quot;}}
+    ],
+    &quot;ProjectionExpression&quot;: &quot;orderId, totalCents&quot;
+  }}&#x27;</code></pre>
+<p>You get two orders. The third key doesn&#x27;t exist, and that&#x27;s no error: the item is just missing from the answer. The order of the answers isn&#x27;t fixed either.</p>
+<p>One request takes up to <strong>100</strong> items and returns up to 16 MB. If DynamoDB can&#x27;t read some of them, it still answers with success and lists them in <strong><code>UnprocessedKeys</code></strong>. Ask again for those, after a growing pause. It isn&#x27;t a transaction: for items that must belong to the same moment, use <code>TransactGetItems</code>.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain all three rows of the table</span></label></li><li class="task"><label><input type="checkbox"><span>You can say what <code>UnprocessedKeys</code> is for</span></label></li><li class="task"><label><input type="checkbox"><span>You know why <code>Limit</code> 3 returned fewer than three orders</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: Read from a function</h2><p><strong>Goal:</strong> return a customer&#x27;s orders in pages, newest first.</p>
 <h3>Step 3.1: Create a role that can only query</h3>
 <p>Save this as <code>trust.json</code>:</p>
 <pre><code>{
@@ -545,6 +558,7 @@ until [ &quot;$(index_status)&quot; = &quot;ACTIVE&quot; ]; do sleep 15; done
 index_status</code></pre>
 <p>DynamoDB is filling the index from the existing orders, which can take several minutes. The table keeps working meanwhile.</p>
 <p><strong>Projection</strong> says what the index copies. The keys of the index and the table are always included. Here <code>totalCents</code> is added, and the long <code>invoiceText</code> is left out to save storage and writes.</p>
+<p>Each key of a global index can combine up to four attributes. You no longer have to glue values together into one attribute, as older examples do.</p>
 <h3>Step 4.2: Use it</h3>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send \
   --key-condition-expression &quot;warehouse = :w&quot; \
@@ -681,7 +695,7 @@ sleep 15
 <pre class=output><code>{&quot;result&quot;: &quot;shipped&quot;, &quot;version&quot;: 2}
 {&quot;result&quot;: &quot;conflict&quot;, &quot;currentVersion&quot;: 2}
 {&quot;result&quot;: &quot;not found&quot;}</code></pre>
-<p>A refused write still uses write capacity. If the first call still says &quot;not authorized&quot;, wait a minute for the new permission to spread.</p>
+<p>A refused write still uses write capacity. If the first call still says &quot;not authorized&quot;, wait a minute for the new permission to spread. If that doesn&#x27;t help, change a setting, for example with <code>aws lambda update-function-configuration --function-name dva-lab-ship-order --timeout 16</code>. Lambda then starts a fresh environment. In our test, a function that had just been refused stayed refused for more than five minutes without this.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The second call was refused, and nothing was overwritten</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> don&#x27;t retry a <code>ConditionalCheckFailedException</code> unchanged. It would fail again. Read the item, decide, and then write with the new version. The SDKs retry throttling for you, but not this.</blockquote></section><section id="s7" class="part"><h2>Level 6: Sell the last mug once</h2><p><strong>Goal:</strong> save an order <strong>and</strong> reduce the stock, or do neither.</p>
 <p>If the stock were reduced first and the second write failed, a mug would vanish. A <strong>transaction</strong> makes both changes or none.</p>
@@ -1263,7 +1277,7 @@ aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</c
 <h3>Step 10.2: Know why a table is throttled</h3>
 <p>One partition supports up to <strong>3,000 read units and 1,000 write units</strong> a second, in either mode. A key that needs more is a <strong>hot key</strong>, and it is throttled even when the table has plenty left.</p>
 <div class="scroll"><table><thead><tr><th>Sign</th><th>Likely cause</th><th>What helps</th></tr></thead><tbody><tr><td>Throttling across the table</td><td>Too little provisioned capacity</td><td>Auto scaling, or on-demand mode</td></tr><tr><td>Throttling on one key only</td><td>Hot key</td><td>A key with more variety, or a suffix such as <code>SYD#1</code> to <code>SYD#4</code></td></tr><tr><td>Writes throttled, but the table has capacity</td><td>An under-provisioned GSI</td><td>More write capacity for the index</td></tr><tr><td>The same items are read again and again</td><td>Hot reads</td><td>A cache, such as DynamoDB Accelerator (DAX)</td></tr></tbody></table></div>
-<p>In our index, all open orders of one warehouse share a key. That is fine for a shop of this size. For thousands of orders a second you would add a suffix.</p>
+<p>In our index, all open orders of one warehouse share a key. That is fine for a shop of this size. For thousands of orders a second you would add a suffix. This is called <strong>write sharding</strong>. Its price: to read all open orders of Sydney, you then run one Query for each suffix, and combine the results.</p>
 <h3>Step 10.3: Turn on backups and add alarms</h3>
 <pre><code>aws dynamodb update-continuous-backups --table-name dva-lab-orders \
   --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true \
@@ -1434,7 +1448,7 @@ for role in dva-lab-shop-role dva-lab-sales-role; do
     --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
   aws iam delete-role --role-name &quot;$role&quot;
 done</code></pre>
-<p>When a table with point-in-time recovery is deleted, DynamoDB keeps one <strong>system backup</strong> for 35 days, at no charge. It removes that by itself.</p>
+<p>When a table with point-in-time recovery is deleted, DynamoDB keeps one <strong>system backup</strong> for 35 days, at no charge. It removes that by itself. To avoid it, turn point-in-time recovery off before you delete the table.</p>
 <h3>Step 4: Check that nothing is left</h3>
 <pre><code>aws dynamodb list-tables --query &quot;TableNames[?starts_with(@, &#x27;dva-lab&#x27;)]&quot;
 aws lambda list-functions \

@@ -847,7 +847,26 @@ sleep 10
 
 A role that assumes another role is called **role chaining**, and such a session lasts **1 hour at most**. Our code asks STS on every call. A busy function would keep each team's credentials until shortly before they expire.
 
+### Step 7.4: Long lists, and busy services
+
+AWS answers a long list in pages, and may answer a busy client with `Throttling`. The CLI and the SDKs handle both, if you tell them how:
+
+```bash
+aws iam list-policies --scope AWS --max-items 5 \
+  --query "[Policies[].PolicyName, NextToken]"
+aws iam list-policies --scope AWS --page-size 50 --query "length(Policies)"
+AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account
+```
+
+- **`--max-items`** limits what **you** get. The `NextToken` continues the list with `--starting-token`.
+- **`--page-size`** limits each **call to AWS**. You still get everything, in more and smaller calls. That helps when a large call times out.
+- In code, use the SDK's **paginator**. The first page alone looks right in a test, and is wrong with real data.
+- The retry mode **`standard`** tries 3 times by default, and waits a little longer each time, with a random part (**exponential backoff with jitter**). **`adaptive`** also slows the client down when AWS throttles it.
+
+An error such as `AccessDenied` or `ValidationException` isn't tried again, because the answer would be the same.
+
 - [ ] The function read files that its own role can't read
+- [ ] You can tell `--max-items` from `--page-size`
 - [ ] You can name the two permissions that the switch needed
 
 > **For the exam:** an SDK looks for credentials in a fixed order and stops at the first it finds: code, environment variables, then profiles and roles. Old keys in environment variables therefore win over a role on EC2. In your code, never write keys. Let the SDK find the role.

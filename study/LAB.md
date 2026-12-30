@@ -15,7 +15,7 @@ One Markdown file becomes an interactive page and a PDF. `study/labs/lambda.md` 
 
 ## Three languages
 
-Every lab has all its code in **Python, Node.js and Rust**. The reader picks one at the top of the page and sees only that one. The PDF shows all three.
+Every lab has all its code in **Python, Node.js and Rust**, except console versions, which have only Python and Node.js. The reader picks one at the top of the page and sees only that one. The PDF shows all three.
 
 ```text
 ::: python
@@ -34,7 +34,7 @@ Save this as `app.py`:
 ```
 
 - Parts come in threes, in that order, under the same heading. The build fails if a language is missing.
-- If the user asks for a lab without Rust, leave out every `::: rust` part. The page then shows only two buttons, and parts come in pairs.
+- For a console version, or if the user asks for a lab without Rust, leave out every `::: rust` part. The page then shows only two buttons, and parts come in pairs.
 - **Keep everything else shared.** Commands, policies, results and explanations are written once, outside the parts. To make that possible, put the differences in files the reader makes at the start: `lab.env` sets `RUNTIME` and `SOURCE`, and `build.sh` puts one zip per function in `dist/`.
 - All three must behave the same and return the same fields. Write each one the way an experienced developer in that language would, not as a translation of the Python.
 - Say what is different where it matters for the exam: Python and Node.js have managed runtimes that include an AWS SDK, while Rust is compiled for the OS-only runtime `provided.al2023`.
@@ -58,11 +58,15 @@ Save this as `app.py`:
 
 `<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` and `study/labs/api-gateway-console.md` are the models. Both pages get a switch between **AWS CLI** and **AWS console**.
 
-- It needs the reader's own AWS account, so **ask the user** before opening it, creating anything in it or deleting anything. Create only `dva-lab-…` items, and touch nothing else.
+- Always work as **`saiful-admin`** in the user's Chrome. Check the name at the top right first. If it is another user, stop and ask.
+- That user has administrator access to a real account. Create and delete only this lab's `dva-lab-…` items, and touch nothing else. **Ask the user** before anything that is billed by the hour or that changes something the lab didn't create.
+- **Always clear the account at the end**, even if the lab stops early: take the last screenshot, follow the lab's own `## Clean up` steps, which also tests them, then check every list again. Keep a list of what you create as you go. If it isn't certain that the lab created an item, leave it and ask.
+- **No Rust.** Use only `::: python` and `::: node`, and don't mention Rust in the text. `lambda-console.md` still has Rust from before this rule, so don't copy that part.
 - Pictures go in `study/labs/images/<topic>/` as `.webp`, one line each: `![What the picture shows.](images/<topic>/name.webp)`. The words become the caption and the description for people who can't see it.
 - **Look at every picture before publishing.** Hide the account number (use `111122223333`), account and user names, and anything else that belongs to the user, such as lists of their roles or tables.
 - When you create a function, always turn on **Custom execution role** and choose a narrow role. With IAM role manager on, the default is a role with very broad access.
 - Cover every level of the CLI lab, with the same numbers. **Start each level with a `### Theory: …` part**, then do the console steps.
+- **Create nothing that is charged by the hour** (Fargate tasks, EKS clusters, load balancers, NAT gateways, provisioned capacity) for a console lab. Look for a free way first: an ECS service with 0 tasks, a container in CloudShell, a form that you only read. `containers-console.md` and `eks-console.md` are the models. If a paid step is still useful, mark it optional, give its price, and say that it wasn't run for the page.
 - AWS makes some things by itself. Compare the lists of roles, log groups and buckets before and after, remove what the lab caused, and put it in the clean-up. Known ones: opening CloudFormation's stack options makes the admin role `CloudFormationRoleManager-<region>-stack`, API Gateway's log setting makes `/aws/apigateway/welcome`, and deleting only a layer's versions leaves an empty layer.
 - In CloudFormation, choose a narrow role made for the stack, not automatic permissions.
 - The console has no commands to run, so test the code by copying it into a temporary lab file for `study/lab.py`.

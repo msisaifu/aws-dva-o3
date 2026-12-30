@@ -430,7 +430,7 @@ sleep 5
 ./open.sh ana
 ```
 
-- **Rotation** default-এ বছরে একবার নতুন key material বানায়। ID, ARN ও alias একই থাকে, আর KMS পুরোনো material রেখে দেয়, তাই পুরোনো data খোলা যায়। এটি পুরোনো data আবার **encrypt করে না**।
+- **Rotation** default-এ বছরে একবার নতুন key material বানায়। ID, ARN ও alias একই থাকে, আর KMS পুরোনো material রেখে দেয়, তাই পুরোনো data খোলা যায়। এটি পুরোনো data আবার **encrypt করে না**। এক বছর অপেক্ষা করতে না পারলে `aws kms rotate-key-on-demand` একটি symmetric key এখনই rotate করে, প্রতিটি key-তে সর্বোচ্চ 25 বার।
 - **বন্ধ করলে** সব ব্যবহার সঙ্গে সঙ্গে থামে, আর তা ফেরানো যায়। Key বন্ধ থাকলে তা দিয়ে encrypt করা কিছুই পড়া যায় না।
 - **মুছলে** ফেরানো যায় না, তাই KMS আপনাকে 7 থেকে 30 দিন অপেক্ষা করায়। নিশ্চিত না হলে key-টি বন্ধ করে রাখুন।
 

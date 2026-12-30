@@ -486,7 +486,7 @@ perl -pi -e 's/AttributeName: id/AttributeName: page/' stack.yaml
 ./preview.sh
 ```
 
-The line for `Visits` says `True`. **Replacement** means a new, empty table, and your function would use it. The visits so far would be in the old one. A key can't be changed in place.
+The line for `Visits` says `Conditional`: the table **may** be replaced, and CloudFormation can't say for certain in advance. Treat it like `True`. When we executed this change on a copy, the table was replaced. **Replacement** means a new, empty table, and your function would use it. The visits so far would be in the old one. A key can't be changed in place.
 
 You saw it in time, so take the change back:
 
@@ -500,7 +500,7 @@ Two settings protect the data if somebody doesn't look:
 - **`UpdateReplacePolicy: Retain`** keeps the old table when it's replaced.
 - **`DeletionPolicy: RetainExceptOnCreate`** keeps the table when the stack is deleted, but not when its very first creation fails. Plain `Retain` would leave an empty table behind even then.
 
-- [ ] You found `True` in a change set, and you didn't execute it
+- [ ] You found the possible replacement in a change set, and you didn't execute it
 
 > **For the exam:** "check whether an update will replace a resource, before anything happens" means a **change set**.
 
@@ -727,6 +727,10 @@ You described two resources and got **three**: SAM wrote the role with its trust
 
 - `--resolve-s3` lets SAM create and use its own bucket, so `package` isn't needed.
 - For real code with dependencies, `sam build` comes first. Here, `build.sh` does that job.
+
+- **`sam sync --watch`** sends each change of your code to a development stack within seconds. It goes around CloudFormation for code, so the stack drifts. Never use it for production.
+- A template that has become too large can be split into **nested stacks**: one parent stack contains others as `AWS::CloudFormation::Stack`. They are created and deleted together. For parts with a life of their own, use exports, as in Level 6.
+- **`cfn-lint`** checks a template on your computer. `sam validate --lint` uses it too.
 
 - [ ] You can name the resource that you didn't write
 

@@ -1970,6 +1970,17 @@ API_URL="$HTTP_URL" STAGE="" ./signed-call.sh GET "/notes/$NOTE_ID"
 
 Chat বা live dashboard-এর মতো দুই দিকের message-এর জন্য তৃতীয় একটি ধরন আছে: **WebSocket API**।
 
+### আপনার নিজের domain name
+
+Customer-রা লম্বা AWS ঠিকানা নয়, `api.example.com` call করবেন। এর জন্য API Gateway-র লাগে একটি **custom domain name**, আর AWS Certificate Manager (ACM)-এর একটি বিনামূল্যের certificate:
+
+| Endpoint | Certificate কোথায় থাকতে হবে |
+| --- | --- |
+| Regional | API-র **একই Region**-এ |
+| Edge-optimised | **`us-east-1`**-এ, কারণ CloudFront এটি ব্যবহার করে |
+
+এরপর একটি **base path mapping** `/notes`-এর মতো path-কে একটি API ও stage-এর সঙ্গে জুড়ে দেয়। **Private** API internet-এ থাকেই না: client-রা interface VPC endpoint দিয়ে পৌঁছায়, আর এর resource policy-তে তাদের অনুমতি থাকতে হয়।
+
 - [ ] একই function দুটি API দিয়েই উত্তর দিয়েছে
 
 > **পরীক্ষার জন্য:** "lowest cost, simple proxy to Lambda" মানে HTTP API। প্রশ্নে এমন feature থাকলে যা শুধু REST কলামে আছে, REST API বেছে নিন।

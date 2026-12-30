@@ -1119,6 +1119,15 @@ Hooks:
 - কৌশলের একটি নাম থাকে, যেমন `CodeDeployDefault.LambdaCanary10Percent5Minutes`।
 - EC2-তে hook হলো script, যেমন `ApplicationStop`, `BeforeInstall`, `ApplicationStart` ও `ValidateService`। `ApplicationStop` আসে **আগের** release থেকে।
 
+### Pipeline-এর চারপাশের আরও দুটি tool
+
+এগুলো চালাতে হবে না, তবে পরীক্ষায় নাম আসে:
+
+| Tool | কী করে | মনে রাখুন |
+| --- | --- | --- |
+| **AWS CodeArtifact** | pip, npm, Maven ইত্যাদির package রাখে, আপনার নিজের ও public package-এর copy | `aws codeartifact login --tool pip …` সর্বোচ্চ 12 ঘণ্টার জন্য sign in করে। Build-এ এটি `pre_build`-এ চালান, আর build-এর role-কে permission দিন। |
+| **AWS AppConfig** | নতুন release **ছাড়াই** setting ও feature flag বদলায়, ধাপে ধাপে, আর alarm বাজলে ফিরে যায় | Flag থাকলে coupon আজ release করে আগামী সপ্তাহে চালু করা যেত |
+
 - [ ] পুরোনো দাম ফিরে এসেছে, নতুন version নম্বরে
 - [ ] কোন file কোন service-এর, বলতে পারেন
 

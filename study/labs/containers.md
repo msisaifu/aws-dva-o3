@@ -452,7 +452,7 @@ aws ecr describe-images --repository-name dva-lab-web \
   --query "imageDetails[].[imageTags[0], imageDigest]" --output text
 ```
 
-The order is worth learning: create the repository, sign in, tag with the registry's address, push. The username is always `AWS`, and the password works for 12 hours.
+The order is worth learning: create the repository, sign in, tag with the registry's address, push. The username is always `AWS`, and the password works for 12 hours. The console marks the scan setting of a single repository as deprecated: in new projects, set scans for the whole registry instead.
 
 ### Step 3.2: Try to change a tag
 

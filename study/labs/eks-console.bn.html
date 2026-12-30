@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ EKS ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/eks-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="eks-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="eks-console.html" lang="en" data-lang="en">English</a><a href="eks-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: App ও তার image</a></li><li><a href="#s3">লেভেল 2: Manifest</a></li><li><a href="#s4">লেভেল 3: Kubernetes নিজে থেকে যা করে</a></li><li><a href="#s5">লেভেল 4: সাতটি ভুল, সাতটি লক্ষণ</a></li><li><a href="#s6">লেভেল 5: নতুন version, আর ফেরার পথ</a></li><li><a href="#s7">লেভেল 6: আপনার pod-এর permission</a></li><li><a href="#s8">লেভেল 7: সহকর্মীদের permission</a></li><li><a href="#s9">কোনো সমস্যা হলে</a></li><li><a href="#s10">পরিষ্কার করা</a></li><li><a href="#s11">ফ্ল্যাশকার্ড</a></li><li><a href="#s12">অনুশীলনী প্রশ্ন</a></li><li><a href="#s13">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ EKS ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="eks.bn.html">AWS CLI</a><a href="eks-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Troubleshooting and Optimization, Testing and Deployment, Security</p>
+<p>এটি EKS ল্যাবের console সংস্করণ, আর এতে কোনো খরচ নেই। Amazon EKS cluster তৈরির form-টি আপনি দেখবেন, কিন্তু <strong>cluster তৈরি করবেন না</strong>, কারণ cluster-এর খরচ ঘণ্টা হিসেবে। তার বদলে CloudShell-এ ছোট একটি Kubernetes অনুশীলন-cluster চালু করবেন, তার জন্য একটি manifest লিখবেন, আর সাতভাবে ভাঙবেন। প্রতিবার আলাদা একটি লক্ষণ দেখবেন, আর লক্ষণ দেখে ভুলের নাম বলতে শিখবেন। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি হাতে-কলমে করবেন।</strong> App আছে <strong>Python ও Node.js</strong>-এ।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 0:</strong> EKS-এর form, আর বিনামূল্যের একটি অনুশীলন-cluster</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 1 থেকে 2:</strong> একটি app, একটি manifest, চলমান pod</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 3:</strong> Kubernetes নিজে থেকে যা করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4:</strong> সাতটি ভুল, সাতটি লক্ষণ</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5:</strong> নতুন version, আর ফেরার পথ</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 6 থেকে 7:</strong> আপনার pod-এর ও সহকর্মীদের permission</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="eks.bn.html">CLI সংস্করণের</a> মতোই, যেখানে আসল cluster ব্যবহার হয়। আগে এই পাতাটি করুন: তাহলে CLI সংস্করণের দামি ঘণ্টাগুলো ভালো কাজে লাগবে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Read a manifest, and translate it into the words of Amazon ECS"><span>একটি manifest পড়া, আর Amazon ECS-এর ভাষায় অনুবাদ করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Tell a readiness probe from a liveness probe by what happens"><span>কী ঘটে তা দেখে readiness probe আর liveness probe আলাদা করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Name a mistake from the status of a pod"><span>Pod-এর status দেখে ভুলের নাম বলা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find the reason with events, the last state and get endpointslices"><span>Event, শেষ state ও <code>get endpointslices</code> দিয়ে কারণ খোঁজা</span></label></li><li class="task"><label><input type="checkbox" data-key="Roll a release back"><span>একটি release ফিরিয়ে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Explain how a pod gets its own IAM role with EKS Pod Identity"><span>EKS Pod Identity দিয়ে একটি pod কীভাবে নিজের IAM role পায়, বোঝানো</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা CloudShell ব্যবহার করতে, EKS console খুলতে, আর একটি IAM role তৈরি করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। কিছু install করতে হয় না। Console-এর ভেতরের terminal, CloudShell-এ Docker, Python ও <code>kubectl</code> আগে থেকেই আছে।</li></ul>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> শূন্য, যতক্ষণ আপনি EKS-এর form-এ <strong>Create না চাপেন</strong>। আসল cluster-এর খরচ ঘণ্টায় US$0.10, আর সঙ্গে তার node-এর খরচ। ভুলে গেলে শুধু cluster-এর জন্যই মাসে US$70-এর বেশি।</blockquote>
+<h3>তত্ত্ব: কে কী চালায়</h3>
+<p>একটি Kubernetes cluster-এর দুটি অংশ:</p>
+<ul><li><strong>Control plane</strong> হলো মস্তিষ্ক। আপনি কী চান তা এটি রাখে, প্রতিটি pod কোথায় চলবে ঠিক করে, আর চাওয়া ও বাস্তব সারাক্ষণ মিলিয়ে দেখে। EKS-এ এটি চালায় <strong>AWS</strong>।</li><li><strong>Node</strong> হলো সেই server, যেখানে আপনার container চলে। EKS-এ সেগুলো আপনার account-এর EC2 instance, বা AWS Fargate। <strong>EKS Auto Mode</strong>-এ instance-গুলোর দেখাশোনাও AWS করে।</li></ul>
+<p>আপনার অনুশীলন-cluster-এ <strong>আসল control plane</strong> আছে: k3s, ছোট একটি Kubernetes। CloudShell তাকে container চালু করতে দেয় না, তাই ছোট একটি script node-এর অভিনয় করে। এটি কোনো container চালু করে না, আর আসল node যা জানাত, control plane-কে তা-ই জানায়। <code>kubectl</code>-এ যা দেখবেন, সবই আসল Kubernetes থেকে আসে।</p>
+<h3>ধাপ 0.1: EKS-এর form দেখুন</h3>
+<ol><li>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</li><li><strong>Elastic Kubernetes Service</strong> খুলুন, <strong>Clusters</strong>, তারপর <strong>Create cluster</strong> বেছে নিন।</li></ol>
+<figure><a href="images/eks/create.webp"><img src="images/eks/create.webp" alt="নতুন cluster-এর form। Quick configuration EKS Auto Mode ব্যবহার করে।" loading="lazy"></a><figcaption>নতুন cluster-এর form। Quick configuration EKS Auto Mode ব্যবহার করে।</figcaption></figure>
+<ol start="3"><li>Form-টি ওপর থেকে নিচ পর্যন্ত পড়ুন। একটি নাম, একটি Kubernetes version, দুটি IAM role, আর network পাবেন।</li><li><strong>View quick configuration defaults</strong> খুলে তিনটি লাইন খুঁজুন, যা পরীক্ষায় প্রায়ই আসে:</li></ol>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>এর মানে</th></tr></thead><tbody><tr><td>Cluster endpoint access: public and private</td><td>আপনার computer internet দিয়ে API server-এ পৌঁছাতে পারে, আর node-গুলো পৌঁছায় VPC-র ভেতর দিয়ে</td></tr><tr><td>Authentication mode: EKS API</td><td>মানুষ ঢোকে <strong>access entry</strong> দিয়ে, cluster-এর ভেতরের পুরোনো তালিকা (<code>aws-auth</code>) দিয়ে নয়</td></tr><tr><td>Cluster creator has admin access</td><td>যে cluster তৈরি করে, সে ভেতরে সবকিছু করতে পারে, আর শুরুতে অন্য কেউ ঢুকতে পারে না</td></tr></tbody></table></div>
+<ol start="5"><li><strong>Cancel চাপুন।</strong></li></ol>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number।</p>
+<h3>ধাপ 0.2: অনুশীলন-cluster চালু করুন</h3>
+<p>পাতার ওপরের icon দিয়ে <strong>CloudShell</strong> খুলুন। এই block-টি paste করুন। কয়েক লাইন paste করা নিয়ে CloudShell জিজ্ঞেস করলে <strong>Paste</strong> চাপুন:</p>
+<pre><code>mkdir -p ~/dva-eks-lab
+cd ~/dva-eks-lab
+cat &gt; lab.env &lt;&lt;&#x27;EOF&#x27;
+export AWS_REGION=ap-southeast-1 AWS_PAGER=&quot;&quot;
+export IMAGE=dva-lab-pod KUBECONFIG=~/dva-eks-lab/kubeconfig
+EOF
+cat &gt; start.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+docker rm -f dva-lab-k8s &gt; /dev/null 2&gt;&amp;1
+docker run -d --name dva-lab-k8s --init --privileged -p 6443:6443 rancher/k3s:v1.34.1-k3s1 \
+  server --disable-agent --disable-cloud-controller \
+  --disable traefik,metrics-server,coredns,local-storage,servicelb
+until docker exec dva-lab-k8s kubectl get namespace default &gt; /dev/null 2&gt;&amp;1; do sleep 3; done
+docker exec dva-lab-k8s cat /etc/rancher/k3s/k3s.yaml &gt; &quot;$KUBECONFIG&quot;
+chmod 600 &quot;$KUBECONFIG&quot;
+echo &quot;The practice cluster is ready.&quot;
+EOF
+source lab.env
+bash start.sh
+kubectl get nodes
+kubectl get namespaces</code></pre>
+<p>প্রায় এক মিনিট পরে <code>kubectl</code> চারটি namespace দেখায়, আর node-এর বেলায় বলে <code>No resources found</code>। ঠিকই আছে: মস্তিষ্ক আছে, কিন্তু এখনো কোনো server নেই।</p>
+<ul><li><strong>kubeconfig</strong> হলো সেই file, যাতে cluster-এর ঠিকানা ও credentials থাকে। আসল cluster-এর জন্য <code>aws eks update-kubeconfig --name NAME</code> এটি লেখে।</li><li>প্রতিটি <code>kubectl</code> command হলো API server-এর কাছে একটি request।</li></ul>
+<blockquote><strong>বিরতির পরে</strong> CloudShell নতুন করে শুরু হয়, আর অনুশীলন-cluster থাকে না। আপনার file থেকে যায়। <code>cd ~/dva-eks-lab</code>, <code>source lab.env</code> ও <code>bash start.sh</code> চালান, আর ধাপ 2.2 থেকে এগিয়ে যান।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the three settings in the EKS form, and chose Cancel"><span>EKS-এর form-এ তিনটি setting খুঁজে পেয়েছেন, আর Cancel চেপেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="kubectl get namespaces shows four namespaces"><span><code>kubectl get namespaces</code> চারটি namespace দেখায়</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: App ও তার image</h2><p><strong>লক্ষ্য:</strong> app-কে চালু হতে, উত্তর দিতে, আর চালু হতে অস্বীকার করতে দেখা।</p>
+<h3>তত্ত্ব: health check</h3>
+<p>Kubernetes আপনার app-কে বারবার দুটি প্রশ্ন করে:</p>
+<ul><li><strong>Readiness:</strong> &quot;তুমি কি request নিতে পারবে?&quot; না পারলে pod কোনো request পায় না, কিন্তু <strong>চলতে থাকে</strong>।</li><li><strong>Liveness:</strong> &quot;তুমি কি এখনো বেঁচে আছ?&quot; না হলে container-টি <strong>আবার চালু করা হয়</strong>।</li></ul>
+<p>App-এ দুটির জন্য দুটি ঠিকানা আছে: <code>/ready</code> ও <code>/health</code>। দুটি setting পরে কাজে লাগবে: <code>TABLE_NAME</code> ছাড়া এটি চালু হতে রাজি নয়, আর <code>CACHE_MB</code> একে দিয়ে memory খরচ করায়।</p>
+<h3>ধাপ 1.1: লিখুন ও build করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>এই পুরো block-টি CloudShell-এ paste করুন:</p>
+<pre><code>cat &gt; app.py &lt;&lt;&#x27;EOF&#x27;
+import functools
+import json
+import os
+import signal
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
+
+@functools.cache
+def table():
+    database = boto3.resource(&quot;dynamodb&quot;, region_name=os.environ.get(&quot;AWS_REGION&quot;))
+    return database.Table(os.environ[&quot;TABLE_NAME&quot;])
+
+
+def count_visit():
+    reply = table().update_item(
+        Key={&quot;page&quot;: &quot;home&quot;},
+        UpdateExpression=&quot;ADD visits :one&quot;,
+        ExpressionAttributeValues={&quot;:one&quot;: 1},
+        ReturnValues=&quot;UPDATED_NEW&quot;,
+    )
+    return int(reply[&quot;Attributes&quot;][&quot;visits&quot;])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header(&quot;content-type&quot;, &quot;application/json&quot;)
+        self.send_header(&quot;content-length&quot;, str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        if self.path not in (&quot;/health&quot;, &quot;/ready&quot;):
+            print(self.command, self.path, args[2], flush=True)
+
+    def do_GET(self):
+        if self.path in (&quot;/health&quot;, &quot;/ready&quot;):
+            return self.reply(200, {&quot;status&quot;: &quot;ok&quot;})
+        if self.path != &quot;/&quot;:
+            return self.reply(404, {&quot;problem&quot;: &quot;not found&quot;})
+        self.reply(200, {
+            &quot;greeting&quot;: os.environ.get(&quot;GREETING&quot;, &quot;Hello&quot;),
+            &quot;version&quot;: os.environ.get(&quot;VERSION&quot;),
+        })
+
+    def do_POST(self):
+        try:
+            self.reply(200, {&quot;visits&quot;: count_visit()})
+        except (BotoCoreError, ClientError) as error:
+            print(error, flush=True)
+            self.reply(500, {&quot;problem&quot;: &quot;can&#x27;t count visits&quot;})
+
+
+if &quot;TABLE_NAME&quot; not in os.environ:
+    sys.exit(&quot;TABLE_NAME is missing&quot;)
+cache = b&quot;x&quot; * (int(os.environ.get(&quot;CACHE_MB&quot;, 0)) * 1024 * 1024)
+server = ThreadingHTTPServer((&quot;&quot;, int(os.environ.get(&quot;PORT&quot;, 8080))), Handler)
+
+
+def stop(*_):
+    print(&quot;stopping&quot;, flush=True)
+    threading.Thread(target=server.shutdown).start()
+
+
+signal.signal(signal.SIGTERM, stop)
+print(&quot;started&quot;, flush=True)
+server.serve_forever()
+EOF
+echo &#x27;boto3&gt;=1.40,&lt;2&#x27; &gt; requirements.txt
+cat &gt; Dockerfile &lt;&lt;&#x27;EOF&#x27;
+FROM public.ecr.aws/docker/library/python:3.13-slim AS build
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir --target=/packages -r requirements.txt
+
+FROM public.ecr.aws/docker/library/python:3.13-slim
+WORKDIR /app
+COPY --from=build /packages /packages
+COPY app.py .
+RUN useradd --no-create-home app
+USER app
+ARG VERSION=dev
+ENV VERSION=$VERSION
+ENV PYTHONPATH=/packages
+EXPOSE 8080
+CMD [&quot;python&quot;, &quot;app.py&quot;]
+EOF
+docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এই পুরো block-টি CloudShell-এ paste করুন:</p>
+<pre><code>cat &gt; app.mjs &lt;&lt;&#x27;EOF&#x27;
+import { createServer } from &quot;node:http&quot;;
+import { DynamoDBClient, UpdateItemCommand } from &quot;@aws-sdk/client-dynamodb&quot;;
+
+const { CACHE_MB = 0, GREETING = &quot;Hello&quot;, PORT = 8080, TABLE_NAME, VERSION } = process.env;
+if (!TABLE_NAME) {
+  console.log(&quot;TABLE_NAME is missing&quot;);
+  process.exit(1);
+}
+const cache = Buffer.alloc(Number(CACHE_MB) * 1024 * 1024, &quot;x&quot;);
+const database = new DynamoDBClient();
+
+const countVisit = async () =&gt; {
+  const reply = await database.send(
+    new UpdateItemCommand({
+      TableName: TABLE_NAME,
+      Key: { page: { S: &quot;home&quot; } },
+      UpdateExpression: &quot;ADD visits :one&quot;,
+      ExpressionAttributeValues: { &quot;:one&quot;: { N: &quot;1&quot; } },
+      ReturnValues: &quot;UPDATED_NEW&quot;,
+    }),
+  );
+  return Number(reply.Attributes.visits.N);
+};
+
+const answer = async (route) =&gt; {
+  if (route === &quot;GET /health&quot; || route === &quot;GET /ready&quot;) return [200, { status: &quot;ok&quot; }];
+  if (route === &quot;GET /&quot;) {
+    return [200, { greeting: GREETING, version: VERSION }];
+  }
+  if (route !== &quot;POST /visits&quot;) return [404, { problem: &quot;not found&quot; }];
+  try {
+    return [200, { visits: await countVisit() }];
+  } catch (error) {
+    console.log(error.message);
+    return [500, { problem: &quot;can&#x27;t count visits&quot; }];
+  }
+};
+
+const server = createServer(async (request, response) =&gt; {
+  const route = `${request.method} ${request.url}`;
+  const [status, body] = await answer(route);
+  if (![&quot;/health&quot;, &quot;/ready&quot;].includes(request.url)) console.log(route, status);
+  response.writeHead(status, { &quot;content-type&quot;: &quot;application/json&quot; }).end(JSON.stringify(body));
+});
+
+process.on(&quot;SIGTERM&quot;, () =&gt; {
+  console.log(&quot;stopping&quot;);
+  server.close();
+});
+server.listen(PORT, () =&gt; console.log(&quot;started&quot;));
+EOF
+cat &gt; package.json &lt;&lt;&#x27;EOF&#x27;
+{
+  &quot;name&quot;: &quot;dva-eks-lab&quot;,
+  &quot;private&quot;: true,
+  &quot;type&quot;: &quot;module&quot;,
+  &quot;dependencies&quot;: { &quot;@aws-sdk/client-dynamodb&quot;: &quot;^3.900.0&quot; }
+}
+EOF
+cat &gt; Dockerfile &lt;&lt;&#x27;EOF&#x27;
+FROM public.ecr.aws/docker/library/node:24-slim AS build
+WORKDIR /app
+COPY package.json .
+RUN npm install --omit=dev --no-audit --no-fund
+
+FROM public.ecr.aws/docker/library/node:24-slim
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY package.json app.mjs ./
+USER node
+ARG VERSION=dev
+ENV VERSION=$VERSION
+EXPOSE 8080
+CMD [&quot;node&quot;, &quot;app.mjs&quot;]
+EOF
+docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
+<p>Build-এ এক-দুই মিনিট লাগে। আসল cluster হলে এখন image-টি Amazon ECR-এ push করতেন, যেমন <a href="containers-console.bn.html">container ল্যাবে</a> আছে।</p>
+<h3>ধাপ 1.2: দুভাবে চালু করুন</h3>
+<p>প্রথমে setting সহ, তারপর ছাড়া:</p>
+<pre><code>docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION &quot;$IMAGE:1&quot;
+sleep 6
+curl -s http://localhost:8090/; echo
+curl -s http://localhost:8090/ready; echo
+docker rm -f pod
+docker run --name pod &quot;$IMAGE:1&quot;
+docker inspect pod --format &#x27;exit code {{.State.ExitCode}}&#x27;
+docker rm pod</code></pre>
+<p>প্রথম container উত্তর দেয়। দ্বিতীয়টি সঙ্গে সঙ্গে শেষ হয়ে যায়: <code>TABLE_NAME is missing</code>, আর <strong>exit code 1</strong>। এই message মনে রাখুন। Kubernetes-এ আবার এর দেখা পাবেন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The app greets you"><span>App শুভেচ্ছা জানায়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what a failed readiness probe does, and what a failed liveness probe does"><span>Readiness probe ব্যর্থ হলে কী হয়, আর liveness probe ব্যর্থ হলে কী হয়, বলতে পারেন</span></label></li></ul></section><section id="s3" class="part"><h2>লেভেল 2: Manifest</h2><p><strong>লক্ষ্য:</strong> কী চান তা বর্ণনা করা, আর কাজটি cluster-কে করতে দেওয়া।</p>
+<h3>তত্ত্ব: ECS-এর ভাষায় Kubernetes</h3>
+<p>Kubernetes-কে আপনি বলেন না কী <strong>করতে</strong> হবে। Manifest নামের একটি file-এ লিখে দেন কী <strong>থাকতে</strong> হবে।</p>
+<div class="scroll"><table><thead><tr><th>Kubernetes</th><th>Amazon ECS</th><th>এখানে</th></tr></thead><tbody><tr><td><strong>Pod</strong></td><td>Task</td><td>App-এর একটি কপি</td></tr><tr><td><strong>Deployment</strong></td><td>Service</td><td>&quot;সব সময় দুটি কপি চাই&quot;</td></tr><tr><td><code>template</code></td><td>Task definition</td><td>Image, setting, memory</td></tr><tr><td><strong>Service</strong></td><td>Target group, Service Connect</td><td>সব প্রস্তুত pod-এর জন্য একটি ঠিকানা</td></tr><tr><td><strong>ConfigMap</strong></td><td>Parameter Store</td><td>যেসব setting গোপন নয়</td></tr><tr><td><strong>Namespace</strong></td><td>হুবহু কিছু নেই</td><td>আপনার জিনিসের জন্য একটি ঘর</td></tr><tr><td>Pod Identity সহ <strong>Service account</strong></td><td>Task role</td><td>আপনার code-এর permission</td></tr></tbody></table></div>
+<ul><li><strong><code>requests</code></strong> হলো pod-এর যতটুকু দরকার। Scheduler এমন একটি node খোঁজে, যেখানে ততটা জায়গা আছে।</li><li><strong><code>limits</code></strong> হলো container সর্বোচ্চ যতটুকু নিতে পারে। Memory-র সীমা পার হলে সেটি জোর করে বন্ধ করা হয়।</li></ul>
+<h3>ধাপ 2.1: লিখুন</h3>
+<pre><code>cat &gt; app.yaml &lt;&lt;EOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+data:
+  greeting: Hello from Kubernetes
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 60
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      serviceAccountName: web
+      containers:
+        - name: web
+          image: ${IMAGE}:1
+          ports:
+            - containerPort: 8080
+          env:
+            - name: GREETING
+              valueFrom:
+                configMapKeyRef:
+                  name: settings
+                  key: greeting
+            - name: TABLE_NAME
+              value: dva-lab-visits
+            - name: AWS_REGION
+              value: ${AWS_REGION}
+            - name: CACHE_MB
+              value: &quot;0&quot;
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+EOF</code></pre>
+<p><strong>Label</strong>-গুলোর দিকে খেয়াল রাখুন। Service তার pod খুঁজে পায় শুধু <code>app: web</code> দিয়ে। আর কিছুই এদের জোড়া দেয় না।</p>
+<h3>ধাপ 2.2: Apply করুন</h3>
+<pre><code>kubectl create namespace dva-lab
+kubectl config set-context --current --namespace dva-lab
+kubectl create serviceaccount web
+kubectl apply -f app.yaml --dry-run=server
+kubectl apply -f app.yaml
+sleep 10
+kubectl get pods</code></pre>
+<p><code>--dry-run=server</code> দিলে cluster কিছু না বদলেই file-টি পরীক্ষা করে। এরপর দুটি pod দেখা যায়, আর দুটিই <strong><code>Pending</code></strong>। Control plane আপনার চাওয়া মেনে নিয়েছে, কিন্তু চালানোর মতো কোনো node নেই।</p>
+<h3>ধাপ 2.3: একটি node যোগ করুন</h3>
+<p>এই script-টিই node-এর অভিনয় করে। এটি বুঝতে হবে না। কৌতূহল হলে <code>judge</code> function-টি পড়ুন: লেভেল 4-এর সাতটি ভুল সেখানেই আছে।</p>
+<pre><code>cat &gt; node.py &lt;&lt;&#x27;EOF&#x27;
+&quot;&quot;&quot;A stand-in node: it starts no containers. It tells the control plane what a real node would report.&quot;&quot;&quot;
+import json
+import subprocess
+import time
+from datetime import datetime, timezone
+
+NODE, TAGS, APP_MB = &quot;practice-node&quot;, {&quot;1&quot;, &quot;2&quot;}, 40
+
+
+def kubectl(*words, body=None):
+    text = json.dumps(body) if body else None
+    done = subprocess.run([&quot;kubectl&quot;, *words], input=text, capture_output=True, text=True)
+    return done.stdout
+
+
+def now():
+    return datetime.now(timezone.utc).strftime(&quot;%Y-%m-%dT%H:%M:%SZ&quot;)
+
+
+def say_ready():
+    size = {&quot;cpu&quot;: &quot;2&quot;, &quot;memory&quot;: &quot;2Gi&quot;, &quot;pods&quot;: &quot;20&quot;}
+    ready = {&quot;type&quot;: &quot;Ready&quot;, &quot;status&quot;: &quot;True&quot;, &quot;reason&quot;: &quot;KubeletReady&quot;, &quot;lastHeartbeatTime&quot;: now()}
+    status = {&quot;status&quot;: {&quot;capacity&quot;: size, &quot;allocatable&quot;: size, &quot;conditions&quot;: [ready]}}
+    kubectl(&quot;patch&quot;, &quot;node&quot;, NODE, &quot;--subresource=status&quot;, &quot;--patch&quot;, json.dumps(status))
+
+
+def judge(pod, settings):
+    &quot;&quot;&quot;Return what happens to the container: (kind, reason, message).&quot;&quot;&quot;
+    box = pod[&quot;spec&quot;][&quot;containers&quot;][0]
+    if box[&quot;image&quot;].rsplit(&quot;:&quot;, 1)[-1] not in TAGS:
+        return &quot;waiting&quot;, &quot;ImagePullBackOff&quot;, f&#x27;Failed to pull image &quot;{box[&quot;image&quot;]}&quot;: not found&#x27;
+    env = {}
+    for item in box.get(&quot;env&quot;, []):
+        ref = item.get(&quot;valueFrom&quot;, {}).get(&quot;configMapKeyRef&quot;)
+        if ref and ref[&quot;key&quot;] not in settings.get(ref[&quot;name&quot;], {}):
+            message = f&#x27;couldn\&#x27;t find key {ref[&quot;key&quot;]} in ConfigMap {pod[&quot;metadata&quot;][&quot;namespace&quot;]}/{ref[&quot;name&quot;]}&#x27;
+            return &quot;waiting&quot;, &quot;CreateContainerConfigError&quot;, message
+        env[item[&quot;name&quot;]] = item.get(&quot;value&quot;, &quot;&quot;)
+    if &quot;TABLE_NAME&quot; not in env:
+        return &quot;crash&quot;, &quot;Error&quot;, &quot;TABLE_NAME is missing&quot;
+    limit = int(box[&quot;resources&quot;][&quot;limits&quot;][&quot;memory&quot;].removesuffix(&quot;Mi&quot;))
+    if APP_MB + int(env.get(&quot;CACHE_MB&quot;) or 0) &gt; limit:
+        return &quot;crash&quot;, &quot;OOMKilled&quot;, &quot;&quot;
+    port = box[&quot;readinessProbe&quot;][&quot;httpGet&quot;][&quot;port&quot;]
+    if port != box[&quot;ports&quot;][0][&quot;containerPort&quot;]:
+        return &quot;unready&quot;, &quot;Unhealthy&quot;, f&quot;Readiness probe failed: dial tcp: connect to port {port}: connection refused&quot;
+    return &quot;ready&quot;, &quot;&quot;, &quot;&quot;
+
+
+def warn(pod, reason, message):
+    meta = pod[&quot;metadata&quot;]
+    about = {&quot;kind&quot;: &quot;Pod&quot;, &quot;name&quot;: meta[&quot;name&quot;], &quot;namespace&quot;: meta[&quot;namespace&quot;], &quot;uid&quot;: meta[&quot;uid&quot;]}
+    kubectl(&quot;create&quot;, &quot;-f&quot;, &quot;-&quot;, body={
+        &quot;apiVersion&quot;: &quot;v1&quot;, &quot;kind&quot;: &quot;Event&quot;, &quot;type&quot;: &quot;Warning&quot;, &quot;reason&quot;: reason, &quot;message&quot;: message,
+        &quot;metadata&quot;: {&quot;generateName&quot;: &quot;practice-&quot;, &quot;namespace&quot;: meta[&quot;namespace&quot;]}, &quot;involvedObject&quot;: about,
+        &quot;firstTimestamp&quot;: now(), &quot;lastTimestamp&quot;: now(), &quot;count&quot;: 1, &quot;source&quot;: {&quot;component&quot;: &quot;practice-node&quot;}})
+
+
+def report(pod, number, settings, tries):
+    name, box = pod[&quot;metadata&quot;][&quot;name&quot;], pod[&quot;spec&quot;][&quot;containers&quot;][0]
+    kind, reason, message = judge(pod, settings)
+    ready, state, last = kind == &quot;ready&quot;, {&quot;running&quot;: {&quot;startedAt&quot;: now()}}, {}
+    if kind == &quot;waiting&quot;:
+        state = {&quot;waiting&quot;: {&quot;reason&quot;: reason, &quot;message&quot;: message}}
+    if kind == &quot;crash&quot;:
+        tries[name] = tries.get(name, 0) + 1
+        code = 137 if reason == &quot;OOMKilled&quot; else 1
+        state = {&quot;waiting&quot;: {&quot;reason&quot;: &quot;CrashLoopBackOff&quot;, &quot;message&quot;: &quot;back-off restarting failed container&quot;}}
+        last = {&quot;terminated&quot;: {&quot;reason&quot;: reason, &quot;exitCode&quot;: code, &quot;message&quot;: message, &quot;startedAt&quot;: now(), &quot;finishedAt&quot;: now()}}
+    if name not in seen and kind != &quot;ready&quot;:
+        event = {&quot;waiting&quot;: &quot;Failed&quot;, &quot;crash&quot;: &quot;BackOff&quot;, &quot;unready&quot;: &quot;Unhealthy&quot;}[kind]
+        warn(pod, event, message or &quot;Back-off restarting failed container web&quot;)
+    if seen.get(name) == kind and kind != &quot;crash&quot;:
+        return
+    seen[name] = kind
+    flag = &quot;True&quot; if ready else &quot;False&quot;
+    kubectl(&quot;patch&quot;, &quot;pod&quot;, name, &quot;-n&quot;, pod[&quot;metadata&quot;][&quot;namespace&quot;], &quot;--subresource=status&quot;, &quot;--patch&quot;, json.dumps({&quot;status&quot;: {
+        &quot;phase&quot;: &quot;Pending&quot; if kind == &quot;waiting&quot; else &quot;Running&quot;, &quot;podIP&quot;: f&quot;10.42.0.{number}&quot;, &quot;podIPs&quot;: [{&quot;ip&quot;: f&quot;10.42.0.{number}&quot;}],
+        &quot;startTime&quot;: now(), &quot;conditions&quot;: [{&quot;type&quot;: t, &quot;status&quot;: flag, &quot;lastTransitionTime&quot;: now()} for t in (&quot;Ready&quot;, &quot;ContainersReady&quot;)],
+        &quot;containerStatuses&quot;: [{&quot;name&quot;: box[&quot;name&quot;], &quot;image&quot;: box[&quot;image&quot;], &quot;imageID&quot;: &quot;&quot;, &quot;ready&quot;: ready,
+                               &quot;restartCount&quot;: min(tries.get(name, 0), 9), &quot;state&quot;: state, &quot;lastState&quot;: last}]}}))
+
+
+seen, tries, numbers = {}, {}, {}
+kubectl(&quot;create&quot;, &quot;-f&quot;, &quot;-&quot;, body={&quot;apiVersion&quot;: &quot;v1&quot;, &quot;kind&quot;: &quot;Node&quot;, &quot;metadata&quot;: {&quot;name&quot;: NODE}})
+print(&quot;The practice node is running.&quot;, flush=True)
+while True:
+    say_ready()
+    maps = json.loads(kubectl(&quot;get&quot;, &quot;configmaps&quot;, &quot;-n&quot;, &quot;dva-lab&quot;, &quot;-o&quot;, &quot;json&quot;) or &#x27;{&quot;items&quot;: []}&#x27;)[&quot;items&quot;]
+    settings = {m[&quot;metadata&quot;][&quot;name&quot;]: m.get(&quot;data&quot;, {}) for m in maps}
+    for pod in json.loads(kubectl(&quot;get&quot;, &quot;pods&quot;, &quot;-n&quot;, &quot;dva-lab&quot;, &quot;-o&quot;, &quot;json&quot;) or &#x27;{&quot;items&quot;: []}&#x27;)[&quot;items&quot;]:
+        name = pod[&quot;metadata&quot;][&quot;name&quot;]
+        if pod[&quot;spec&quot;].get(&quot;nodeName&quot;) != NODE:
+            continue
+        if &quot;deletionTimestamp&quot; in pod[&quot;metadata&quot;]:
+            kubectl(&quot;delete&quot;, &quot;pod&quot;, name, &quot;-n&quot;, &quot;dva-lab&quot;, &quot;--force&quot;, &quot;--grace-period=0&quot;)
+            continue
+        report(pod, numbers.setdefault(name, len(numbers) + 10), settings, tries)
+    time.sleep(2)
+EOF
+nohup python3 node.py &gt; node.log 2&gt;&amp;1 &amp;</code></pre>
+<pre><code>kubectl rollout status deployment/web --timeout 90s
+kubectl get nodes
+kubectl get pods -o wide
+kubectl get service web
+kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>এখন দুটি pod-ই <code>Running</code>, আর <code>READY 1/1</code>: একটির মধ্যে একটি container প্রস্তুত। শেষ command-টি Service-এর পেছনের pod-গুলোর ঠিকানা দেখায়। মনে রাখুন: এটি এমন একটি ভুল ধরবে, যা আর কিছুই দেখায় না।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You saw the pods change from Pending to Running"><span>Pod-গুলোকে <code>Pending</code> থেকে <code>Running</code> হতে দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the ECS word for Pod, Deployment and Service"><span>Pod, Deployment ও Service-কে ECS-এ কী বলে, বলতে পারেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: Kubernetes নিজে থেকে যা করে</h2><p><strong>লক্ষ্য:</strong> চাওয়া আর আদেশের তফাত দেখা।</p>
+<h3>তত্ত্ব: অন্তহীন মিলিয়ে দেখা</h3>
+<p>একটি <strong>controller</strong> সারাক্ষণ মিলিয়ে দেখে আপনি কী চান আর কী আছে, আর তফাতটুকু ঠিক করে। Deployment তার pod-এর জন্য এটি করে, যেমন ECS service করে তার task-এর জন্য। আপনি কখনো বলেন না &quot;একটি pod চালু করো&quot;। বলেন &quot;দুটি থাকতে হবে&quot;।</p>
+<h3>ধাপ 3.1: একটি pod মুছুন</h3>
+<pre><code>kubectl get pods
+kubectl delete &quot;$(kubectl get pods -o name | head -n 1)&quot;
+sleep 5
+kubectl get pods</code></pre>
+<p>আবার দুটি আছে, তার একটির নাম নতুন।</p>
+<h3>ধাপ 3.2: তিনটি কপি, আবার আগের মতো</h3>
+<pre><code>kubectl scale deployment/web --replicas 3
+kubectl rollout status deployment/web
+kubectl get deployment web
+kubectl apply -f app.yaml
+kubectl get deployment web</code></pre>
+<p>শেষ লাইনগুলো আবার <strong>দুটি</strong> ফিরিয়ে আনে, কারণ file-এ তা-ই লেখা। হাতে যা বদলান, তা পরের <code>apply</code> পর্যন্তই থাকে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The deleted pod was replaced"><span>মুছে ফেলা pod-এর জায়গায় নতুন একটি এসেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why the third copy disappeared"><span>তৃতীয় কপিটি কেন উধাও হলো, বলতে পারেন</span></label></li></ul></section><section id="s5" class="part"><h2>লেভেল 4: সাতটি ভুল, সাতটি লক্ষণ</h2><p><strong>লক্ষ্য:</strong> লক্ষণ দেখে ভুলের নাম বলা।</p>
+<h3>তত্ত্ব: status, event, শেষ কথা</h3>
+<p>প্রায় সব ভুল তিন জায়গায় ধরা পড়ে:</p>
+<ol><li><code>kubectl get pods</code>-এর <strong>status</strong> দেখায় pod কতদূর গেছে।</li><li><strong>Event</strong> বলে কেন সেখানে থেমেছে। প্রতিদিনের কাজে <code>kubectl describe pod NAME</code> দিয়ে এগুলো পড়া হয়।</li><li>যে container শেষ হয়ে গেছে, তার <strong>শেষ কথা</strong>: <code>kubectl logs NAME --previous</code> দিয়ে তার log, আর তার exit code।</li></ol>
+<h3>ধাপ 4.1: চারটি ছোট সহায়ক</h3>
+<pre><code>cat &gt; break.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+deployment() {
+  kubectl patch deployment web --patch \
+    &quot;{\&quot;spec\&quot;: {\&quot;template\&quot;: {\&quot;spec\&quot;: {\&quot;containers\&quot;: [{\&quot;name\&quot;: \&quot;web\&quot;, $1}]}}}}&quot;
+}
+case &quot;${1:-$((RANDOM % 7 + 1))}&quot; in
+  1) deployment &quot;\&quot;image\&quot;: \&quot;$IMAGE:99\&quot;&quot; ;;
+  2) deployment &#x27;&quot;env&quot;: [{&quot;name&quot;: &quot;GREETING&quot;, &quot;valueFrom&quot;:
+       {&quot;configMapKeyRef&quot;: {&quot;name&quot;: &quot;settings&quot;, &quot;key&quot;: &quot;greetings&quot;}}}]&#x27; ;;
+  3) deployment &#x27;&quot;readinessProbe&quot;: {&quot;httpGet&quot;: {&quot;port&quot;: 9090}}&#x27; ;;
+  4) deployment &#x27;&quot;resources&quot;: {&quot;requests&quot;: {&quot;cpu&quot;: &quot;100&quot;}}&#x27; ;;
+  5) deployment &#x27;&quot;env&quot;: [{&quot;name&quot;: &quot;CACHE_MB&quot;, &quot;value&quot;: &quot;400&quot;}]&#x27; ;;
+  6) deployment &#x27;&quot;env&quot;: [{&quot;name&quot;: &quot;TABLE_NAME&quot;, &quot;$patch&quot;: &quot;delete&quot;}]&#x27; ;;
+  7) kubectl patch service web --patch &#x27;{&quot;spec&quot;: {&quot;selector&quot;: {&quot;app&quot;: &quot;wep&quot;}}}&#x27; ;;
+esac &gt; /dev/null
+EOF
+cat &gt; look.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+sleep 12
+kubectl get pods
+pod=$(kubectl get pods --sort-by .metadata.creationTimestamp -o name | tail -n 1)
+echo &quot;--- $pod&quot;
+kubectl get events --field-selector &quot;type=Warning,involvedObject.name=${pod#*/}&quot; \
+  --output custom-columns=REASON:.reason,MESSAGE:.message
+EOF
+cat &gt; last-words.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+pod=$(kubectl get pods --sort-by .metadata.creationTimestamp -o name | tail -n 1)
+last=&#x27;{.status.containerStatuses[0].lastState.terminated&#x27;
+kubectl get &quot;$pod&quot; --output \
+  jsonpath=&quot;last words: $last.message} / reason: $last.reason} / exit code: $last.exitCode}{&#x27;\n&#x27;}&quot;
+EOF
+cat &gt; repair.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+kubectl apply -f app.yaml &gt; /dev/null
+kubectl rollout status deployment/web
+EOF
+chmod +x *.sh</code></pre>
+<p><code>break.sh</code> একটি ভুল করে, <code>look.sh</code> status ও event দেখায়, আর <code>repair.sh</code> শুধু আপনার file-টি আবার apply করে। প্রতিটি ভুলের ক্ষেত্রে: ভাঙুন, দেখুন, আর পড়ে যাওয়ার আগে <strong>নিজে ঠিক করুন</strong> কোথায় ভুল।</p>
+<h3>ধাপ 4.2: তিনটি pod, যা চালুই হয় না</h3>
+<pre><code>./break.sh 1; ./look.sh; ./repair.sh</code></pre>
+<pre><code>./break.sh 2; ./look.sh; ./repair.sh</code></pre>
+<pre><code>./break.sh 4; ./look.sh; ./repair.sh</code></pre>
+<ol><li><strong><code>ImagePullBackOff</code>:</strong> image আনা যাচ্ছে না। এখানে <code>99</code> tag-টি নেই। অন্য কারণও হতে পারে: নামে বানান ভুল, বা repository-তে node-এর permission নেই।</li><li><strong><code>CreateContainerConfigError</code>:</strong> একটি setting নেই। Event-এ key-টির নাম আছে: <code>greeting</code>-এর জায়গায় <code>greetings</code>।</li><li><strong><code>Pending</code>, <code>FailedScheduling</code>:</strong> কোনো node-এ 100টি CPU খালি নেই। এতে app-এর কোনো দোষই নেই। কম চান, বা বড় node যোগ করুন।</li></ol>
+<p>খেয়াল করেছেন? তিন ক্ষেত্রেই <strong>পুরোনো দুটি pod চলতে থেকেছে</strong>। নতুন একটি প্রস্তুত হলে তবেই rollout পুরোনো একটি pod সরায়।</p>
+<h3>ধাপ 4.3: দুটি pod, যা চালু হয়ে মারা যায়</h3>
+<pre><code>./break.sh 6; ./look.sh; ./last-words.sh; ./repair.sh</code></pre>
+<p><code>CrashLoopBackOff</code> কোনো কারণ নয়। এটি শুধু বলে: &quot;app বারবার শেষ হয়ে যাচ্ছে, আর আবার চেষ্টা করার আগে আমি প্রতিবার বেশি সময় অপেক্ষা করছি।&quot; কারণটি আছে শেষ কথায়: <code>TABLE_NAME is missing</code>, exit code 1। এই message লেভেল 1 থেকেই চেনেন। এবার দ্বিতীয়টি, যা প্রথমে একই রকম দেখায়:</p>
+<pre><code>./break.sh 5; ./look.sh; ./last-words.sh; ./repair.sh</code></pre>
+<p>এবার app কিছুই বলে না, কারণ অভিযোগ করার সময়ই পায়নি। কিন্তু কারণ হলো <strong><code>OOMKilled</code></strong>, আর exit code <strong>137</strong>: এটি তার 256 MiB সীমার চেয়ে বেশি memory চেয়েছিল। সীমা বাড়ান, বা এত memory কেন লাগে খুঁজে বের করুন।</p>
+<p>আসল cluster-এ <code>kubectl logs NAME --previous</code> ব্যবহার করতেন। অনুশীলন-node-এর কোনো log নেই, কারণ সে কোনো container চালায় না। তাই script-টি message-টি পড়ে pod-এর শেষ state থেকে।</p>
+<h3>ধাপ 4.4: দুটি, যা সুস্থ দেখায়</h3>
+<pre><code>./break.sh 3; ./look.sh
+kubectl rollout status deployment/web --timeout 90s
+./repair.sh</code></pre>
+<p><code>Running</code>, কিন্তু <code>0/1</code>: app চলছে, কিন্তু কেউ তাকে কিছু জিজ্ঞেস করছে না, কারণ readiness probe কড়া নাড়ছে 9090 port-এ। <code>progressDeadlineSeconds</code> পার হলে rollout ব্যর্থতার কথা জানায়। এটি নিজে থেকে ফিরে যায় না। Amazon ECS তা পারে, যদি <strong>rollback সহ</strong> circuit breaker চালু রাখেন।</p>
+<pre><code>./break.sh 7; ./look.sh
+kubectl get endpointslices -l kubernetes.io/service-name=web
+./repair.sh
+kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>সব pod <code>1/1</code>, আর কোনো event কিছু বলে না। কিন্তু ঠিকানার তালিকাটি <strong>খালি</strong>: Service খুঁজছে <code>app: wep</code>, আর কোনো pod-এ সেই label নেই। User কোনো উত্তর পেত না। Kubernetes একে ভুল মনে করে না। হয়তো সেসব pod এখনো আসবে।</p>
+<h3>যে সারণি মনে রাখবেন</h3>
+<div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>মানে</th><th>কোথায় দেখবেন</th></tr></thead><tbody><tr><td><code>Pending</code></td><td>কোনো node-এ জায়গা নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>ImagePullBackOff</code></td><td>ভুল image, ভুল tag, বা permission নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CreateContainerConfigError</code></td><td>একটি ConfigMap, Secret বা key নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CrashLoopBackOff</code></td><td>App চালু হয়, আবার শেষ হয়ে যায়</td><td><code>kubectl logs --previous</code></td></tr><tr><td><code>OOMKilled</code>, exit code 137</td><td>Memory-র সীমা পার হয়েছে</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>Running</code>, কিন্তু <code>0/1</code></td><td>Readiness probe ব্যর্থ</td><td><code>kubectl describe pod</code></td></tr><tr><td>সব সুস্থ, তবু উত্তর নেই</td><td>Service-এর selector কোনো pod-এর সঙ্গে মেলে না</td><td><code>kubectl get endpointslices</code></td></tr></tbody></table></div>
+<h3>ধাপ 4.5: Quiz</h3>
+<p>এবার সাহায্য ছাড়া। এটি যেকোনো একটি জিনিস ভাঙে:</p>
+<pre><code>./break.sh; ./look.sh; ./last-words.sh
+kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>সাতটির মধ্যে কোনটি? Cluster-কে আপনার file-এর সঙ্গে মিলিয়ে উত্তর যাচাই করুন, তারপর ঠিক করুন:</p>
+<pre><code>kubectl diff -f app.yaml
+./repair.sh</code></pre>
+<p>পরপর তিনবার ঠিক না হওয়া পর্যন্ত আবার করুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You named the mistake before you ran kubectl diff"><span><code>kubectl diff</code> চালানোর আগেই ভুলের নাম বলেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why CrashLoopBackOff is a symptom and not a cause"><span><code>CrashLoopBackOff</code> কেন লক্ষণ, কারণ নয়, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <strong>Readiness</strong> probe ব্যর্থ হলে pod-টি Service থেকে বাদ পড়ে, কিন্তু চলতে থাকে। <strong>Liveness</strong> probe ব্যর্থ হলে container আবার চালু করা হয়।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: নতুন version, আর ফেরার পথ</h2><p><strong>লক্ষ্য:</strong> release করা, আর ফিরিয়ে নেওয়া।</p>
+<h3>তত্ত্ব: rolling update</h3>
+<p>দুটি কপি থাকলে Kubernetes একটি নতুন pod চালু করে, সেটি প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করে, তারপরই পুরোনো একটি সরায়। ECS-এর মতোই এটি <strong>rolling update</strong>। <code>template</code>-এর প্রতিটি বদলে একটি নতুন <strong>revision</strong> হয়, আর Kubernetes শেষ দশটি পুরোনো revision মনে রাখে।</p>
+<h3>ধাপ 5.1: Version 2</h3>
+<p>অনুশীলন-node <code>1</code> ও <code>2</code> tag চেনে, তাই আরেকটি image build করতে হবে না:</p>
+<pre><code>kubectl set image deployment/web &quot;web=$IMAGE:2&quot;
+kubectl rollout status deployment/web
+kubectl get deployment web -o wide
+kubectl rollout history deployment/web</code></pre>
+<h3>ধাপ 5.2: আবার version 1</h3>
+<pre><code>kubectl rollout undo deployment/web
+kubectl rollout status deployment/web
+kubectl get deployment web -o wide</code></pre>
+<p><code>IMAGES</code> কলামে দেখা যায় <code>2</code> tag, তারপর আবার <code>1</code>। <code>undo</code> সতর্কও করে: আপনার file এই বদলের কথা জানে না। তাই আসল project-এ <code>app.yaml</code>-এ tag বদলাবেন, commit করবেন, আর একটি pipeline-কে তা apply করতে দেবেন। নইলে file আর cluster আলাদা গল্প বলে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You released version 2, and went back to version 1"><span>Version 2 release করেছেন, আর version 1-এ ফিরে গেছেন</span></label></li></ul></section><section id="s7" class="part"><h2>লেভেল 6: আপনার pod-এর permission</h2><p><strong>লক্ষ্য:</strong> app-কে node-এর নয়, তার নিজের role কীভাবে দিতে হয় তা জানা।</p>
+<h3>তত্ত্ব: node-এর role বেশি চওড়া</h3>
+<p>একটি pod অনেক সময় তার <strong>node</strong>-এর role ব্যবহার করতে পারে। Node-কে একটি table-এর permission দিলে সেই node-এর সব pod তা পায়, অন্য team-এর গুলোও। তাই pod তার <strong>নিজের</strong> role পায়, তার <strong>service account</strong>-এর মাধ্যমে। দুটি উপায় আছে:</p>
+<div class="scroll"><table><thead><tr><th></th><th>EKS Pod Identity</th><th>IRSA</th></tr></thead><tbody><tr><td><strong>সংযোগ</strong></td><td>EKS-এ একটি association</td><td>Service account-এ একটি annotation: <code>eks.amazonaws.com/role-arn</code></td></tr><tr><td><strong>Trust policy</strong></td><td><code>pods.eks.amazonaws.com</code>, সব cluster-এর জন্য একই</td><td><strong>একটি</strong> cluster-এর OIDC provider</td></tr><tr><td><strong>যা লাগে</strong></td><td>প্রতিটি node-এ agent</td><td>IAM-এ একটি OIDC provider</td></tr><tr><td><strong>Fargate-এর pod</strong></td><td>না</td><td>হ্যাঁ</td></tr></tbody></table></div>
+<h3>ধাপ 6.1: IAM-এ role-টি দেখুন</h3>
+<ol><li><strong>IAM</strong>-এ <strong>Roles</strong>, তারপর <strong>Create role</strong> বেছে নিন।</li><li><strong>AWS service</strong> রাখুন, আর use case হিসেবে <strong>EKS</strong> বেছে নিন। তারপর <strong>EKS - Pod Identity</strong> বেছে নিন।</li></ol>
+<figure><a href="images/eks/pod-identity.webp"><img src="images/eks/pod-identity.webp" alt="IAM এই use case চেনে, আর trust policy আপনার হয়ে লিখে দেয়।" loading="lazy"></a><figcaption>IAM এই use case চেনে, আর trust policy আপনার হয়ে লিখে দেয়।</figcaption></figure>
+<ol start="3"><li>দুবার <strong>Next</strong> চাপুন, আর শেষ ধাপে trust policy পড়ুন। সেটি এমন হওয়ার কথা:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;pods.eks.amazonaws.com&quot; },
+      &quot;Action&quot;: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+    }
+  ]
+}</code></pre>
+<ol start="4"><li><strong>Cancel</strong> চাপুন। Cluster ছাড়া role-টি লাগে না।</li></ol>
+<h3>ধাপ 6.2: এরপর যা হতো</h3>
+<p>এই অংশটি পড়ুন, কারণ এতে আসল cluster লাগে। <a href="eks.bn.html">CLI সংস্করণে</a> এটি করা হয়।</p>
+<ol><li>Role-টি পায় একটি policy, যাতে ঠিক একটি action: একটি table-এ <code>dynamodb:UpdateItem</code>।</li><li>EKS console-এ cluster খুলে <strong>Access</strong> tab বেছে নেন। <strong>Pod Identity associations</strong>-এ role-টিকে <code>dva-lab</code> namespace ও <code>web</code> service account-এর সঙ্গে জোড়া দেন।</li><li>Pod-গুলো restart করেন, কারণ pod তার role-এর কথা জানতে পারে শুধু চালু হওয়ার সময়।</li></ol>
+<p>App-এ কিছুই বদলায় না। SDK নিজেই credentials খুঁজে নেয়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain the way from a pod to its role: pod, service account, association, role"><span>একটি pod থেকে তার role পর্যন্ত পথটি বোঝাতে পারেন: pod, service account, association, role</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;একটি pod-এর একটি table দরকার, আর অন্যদের তা পাওয়া চলবে না&quot;, এর মানে <strong>Pod Identity</strong> বা <strong>IRSA</strong>, কখনো node-এর role নয়।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: সহকর্মীদের permission</h2><p><strong>লক্ষ্য:</strong> কাউকে দেখতে দেওয়া, কিন্তু ছুঁতে নয়।</p>
+<h3>তত্ত্ব: দুটি প্রশ্ন, দুটি ব্যবস্থা</h3>
+<p><strong>IAM</strong> ঠিক করে <strong>আপনি কে</strong>। <strong>Kubernetes</strong> ঠিক করে ভেতরে <strong>আপনি কী করতে পারবেন</strong>, তার নিজের নিয়ম (RBAC) দিয়ে। <strong>Access entry</strong> এই দুটিকে জোড়া দেয়: এটি একটি IAM role-কে cluster-এ একটি group-এর নাম দেয়, বা তৈরি access policy-গুলোর একটি দেয়।</p>
+<p><code>kubectl</code> যদি বলে <strong><code>You must be logged in to the server (Unauthorized)</code></strong>, তাহলে cluster আপনার IAM identity চেনে না: এর কোনো access entry নেই, বা আপনি যা ভাবছেন তার বদলে অন্য role ব্যবহার করছেন। আপনি কে, তা বলে দেয় <code>aws sts get-caller-identity</code>।</p>
+<h3>ধাপ 7.1: একটি group, যা শুধু পড়তে পারে</h3>
+<pre><code>kubectl create rolebinding viewers --clusterrole view --group viewers
+for question in &quot;get pods&quot; &quot;get pods/log&quot; &quot;delete pods&quot; &quot;get secrets&quot;; do
+  echo &quot;$question: $(kubectl auth can-i $question --as dana --as-group viewers)&quot;
+done</code></pre>
+<p><code>--as</code> দিয়ে অন্য কারও নামে প্রশ্ন করা যায়। Pod ও log: হ্যাঁ। মোছা: না। আর Secret-ও না, কারণ <code>view</code> ইচ্ছা করেই সেগুলো বাদ রাখে।</p>
+<p>আসল একজন সহকর্মীর জন্য EKS console-এ cluster খুলে <strong>Access</strong> tab, তারপর <strong>Create access entry</strong> বেছে নিতেন, আর তাঁর IAM role-এর ARN ও <code>viewers</code> group লিখতেন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say what IAM decides and what Kubernetes decides"><span>IAM কী ঠিক করে আর Kubernetes কী ঠিক করে, বলতে পারেন</span></label></li></ul></section><section id="s9" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>kubectl</code> থেকে <code>connection refused</code></td><td>অনুশীলন-cluster চলছে না, বা <code>lab.env</code> load করা হয়নি</td><td><code>source lab.env</code>, তারপর <code>docker ps</code>। <code>bash start.sh</code> দিয়ে আবার চালু করুন।</td></tr><tr><td>শুরুর সময় <code>toomanyrequests</code></td><td>Docker Hub download-এর সংখ্যা সীমিত রাখে</td><td>কয়েক মিনিট অপেক্ষা করে আবার চেষ্টা করুন</td></tr><tr><td>সব pod <code>Pending</code>-ই থাকে</td><td>Node-এর script চলছে না</td><td>আবার চালু করুন: <code>nohup python3 node.py &gt; node.log 2&gt;&amp;1 &amp;</code></td></tr><tr><td>Pod-এর status কখনো বদলায় না</td><td>Node-এর script error দিয়ে থেমে গেছে</td><td><code>node.log</code> পড়ুন, আর আবার চালু করুন</td></tr><tr><td><code>No resources found in default namespace</code></td><td>ভুল namespace</td><td><code>set-context</code> command-টি আবার চালান</td></tr><tr><td><code>error looking up service account</code></td><td>Service account নেই</td><td><code>kubectl create serviceaccount web</code></td></tr><tr><td><code>exceeded its progress deadline</code></td><td>নতুন pod প্রস্তুত হচ্ছে না</td><td>লেভেল 4-এর সারণি</td></tr><tr><td>আসল cluster-এ <code>Unauthorized</code></td><td>Cluster আপনার IAM identity চেনে না</td><td><code>aws sts get-caller-identity</code>, তারপর একটি access entry</td></tr></tbody></table></div></section><section id="s10" class="part"><h2>পরিষ্কার করা</h2><ol><li>CloudShell-এ node ও অনুশীলন-cluster থামান, আর file-গুলো মুছুন:</li></ol>
+<pre><code>pkill -f node.py
+docker rm -f dva-lab-k8s
+docker system prune --all --force
+cd ~
+rm -r ~/dva-eks-lab</code></pre>
+<ol start="2"><li><strong>Elastic Kubernetes Service</strong>, <strong>Clusters</strong> খুলুন। তালিকায় <code>dva-lab</code> নামে কোনো cluster থাকার কথা নয়। থাকলে বুঝবেন ধাপ 0.1-এ <strong>Create</strong> চেপেছিলেন। এখনই মুছুন, কারণ প্রতি ঘণ্টায় এর খরচ হয়।</li><li><strong>IAM</strong>, <strong>Roles</strong>-এ <code>dva-lab</code> খুঁজুন। তালিকা খালি আসার কথা, যদি না অন্য ল্যাবের resource থেকে থাকে।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="There is no cluster with the name dva-lab"><span><code>dva-lab</code> নামে কোনো cluster নেই</span></label></li></ul></section><section id="s11" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS-এর ভাষায় pod কী?</span><span class="back">একটি task: এক বা একাধিক container সহ একটি চালু কপি</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Deployment কী করে?</span><span class="back">যতগুলো pod চাওয়া হয়েছে ততগুলো চালু রাখে, আর release-এর সময় ধাপে ধাপে বদলায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Service কীভাবে তার pod খুঁজে পায়?</span><span class="back">শুধু label দিয়ে, তার selector ব্যবহার করে</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>ImagePullBackOff</code> মানে কী?</span><span class="back">Image আনা যাচ্ছে না: ভুল নাম, ভুল tag, বা permission নেই।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>CrashLoopBackOff</code> মানে কী?</span><span class="back">App বারবার চালু হয়ে শেষ হয়ে যাচ্ছে। কারণ আছে <code>kubectl logs --previous</code>-এ।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>OOMKilled</code> সহ exit code 137 মানে কী?</span><span class="back">Container তার সীমার চেয়ে বেশি memory ব্যবহার করেছে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Pending</code> সাধারণত কী বোঝায়?</span><span class="back">কোনো node-এ চাওয়া CPU বা memory খালি নেই।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Running</code>, কিন্তু <code>0/1</code>?</span><span class="back">Readiness probe ব্যর্থ, আর pod কোনো traffic পাচ্ছে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Liveness probe ব্যর্থ হলে কী হয়?</span><span class="back">Container আবার চালু করা হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">সব pod সুস্থ, কিন্তু উত্তর নেই?</span><span class="back">EndpointSlice দেখুন। খালি হলে selector আর label মিলছে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Release কীভাবে ফিরিয়ে নেবেন?</span><span class="back"><code>kubectl rollout undo deployment/NAME</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি pod কীভাবে নিজের AWS permission পায়?</span><span class="back">EKS Pod Identity বা IRSA দিয়ে, তার service account-এর মাধ্যমে</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>kubectl</code> থেকে <code>Unauthorized</code> মানে কী?</span><span class="back">Cluster আপনার IAM identity চেনে না। একটি access entry লাগবে।</span></button></div></section><section id="s12" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একটি release-এর পর নতুন pod-গুলো <code>ImagePullBackOff</code> দেখাচ্ছে। পুরোনো pod-গুলো এখনো উত্তর দিচ্ছে।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) কারণ কী?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Application-এর তার সীমার চেয়ে বেশি memory লাগে</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Manifest-এ এমন একটি image tag আছে, যা repository-তে নেই</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Liveness probe ব্যর্থ হচ্ছে</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Service-এর selector ভুল</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Node image আনতে পারছে না, তাই application চালুই হয়নি। বেশি memory লাগলে <code>OOMKilled</code> দেখায়, আর liveness probe ব্যর্থ হলে চালু container বারবার restart হয়। ভুল selector কোনো pod-এর status বদলায় না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 2</h3><p>একটি pod <code>CrashLoopBackOff</code> অবস্থায় আছে। এইমাত্র যে চেষ্টাটি শেষ হলো, developer তার error message দেখতে চান।</p>
+<p>Developer কোন command ব্যবহার করবেন?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. <code>kubectl logs POD --previous</code></span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. <code>kubectl rollout history deployment/NAME</code></span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>kubectl get endpointslices</code></span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. <code>kubectl scale deployment/NAME --replicas 0</code></span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>--previous</code> শেষ restart-এর আগের container-এর log দেখায়, আর কারণ সেখানেই থাকে। Rollout history release-এর তালিকা দেয়, EndpointSlice দেখায় Service-এর পেছনের ঠিকানা, আর শূন্যে scale করলে শুধু pod সরে যায়।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি Deployment-এর সব pod <code>Running</code> ও <code>1/1</code>। Service-এ পাঠানো request-এর উত্তর আসে না, আর এর EndpointSlice-এ কোনো ঠিকানা নেই।</p>
+<p>Developer-এর কী যাচাই করা উচিত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Node-এর আকার</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Image-এর tag</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Memory-র সীমা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Service-এর selector pod-এর label-এর সঙ্গে মেলে কি না</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Service শুধু label দিয়ে pod খুঁজে পায়। না মিললে সব pod সুস্থ থাকলেও তার তালিকা খালি থাকে। ছোট node-এর ফল <code>Pending</code>, ভুল tag-এর ফল <code>ImagePullBackOff</code>, আর কম সীমার ফল <code>OOMKilled</code>।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 4</h3><p>কয়েকটি team একটি EKS cluster-এর node ভাগ করে ব্যবহার করে। একটি application-এর একটি S3 bucket পড়া দরকার। অন্য application-গুলোর access থাকা চলবে না।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Node-এর role-এ permission যোগ করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. একজন IAM user-এর access key একটি ConfigMap-এ রাখা</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. একটি IAM role তৈরি করে EKS Pod Identity দিয়ে application-টির service account-এর সঙ্গে জোড়া দেওয়া</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Bucket-টি public করে অন্য application-গুলোকে IP address দিয়ে আটকানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Pod Identity অস্থায়ী credential দেয় শুধু সেই service account-এর pod-গুলোকে। Node-এর role অন্য pod-ও ব্যবহার করতে পারত। ConfigMap-এ রাখা দীর্ঘমেয়াদি key অনেকে পড়তে পারে, আর public bucket সারা দুনিয়ার জন্য খোলা।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 5</h3><p>একটি application চালু হওয়ার পর উত্তর দিতে 40 সেকেন্ড সময় নেয়। Release-এর সময় ব্যবহারকারীরা কিছুক্ষণ error দেখেন। Application নিজে কখনো আটকে যায় না।</p>
+<p>কোন পরিবর্তন সমস্যাটির সমাধান করে?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. এমন liveness probe, যা 10 সেকেন্ড পর container restart করে</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. এমন readiness probe, যা application উত্তর দিতে পারলে তবেই সফল হয়</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Memory-র সীমা বাড়ানো</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. দ্বিতীয় একটি namespace</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Readiness probe সফল না হওয়া পর্যন্ত pod কোনো request পায় না, আর rollout পুরোনো একটি pod রেখে দেয়। 10 সেকেন্ডের liveness probe application প্রস্তুত হওয়ার আগেই বারবার restart করত। Traffic কখন আসবে, তার ওপর memory বা namespace-এর প্রভাব নেই।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s13" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle</a></li><li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li><li><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/">Debug Services</a></li><li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Requests and limits</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">Access entries</a></li><li><a href="https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting.html">Troubleshooting Amazon EKS</a></li><li><a href="https://aws.amazon.com/eks/pricing/">Amazon EKS pricing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>Node image আনতে পারছে না, তাই application চালুই হয়নি। বেশি memory লাগলে <code>OOMKilled</code> দেখায়, আর liveness probe ব্যর্থ হলে চালু container বারবার restart হয়। ভুল selector কোনো pod-এর status বদলায় না।</p></div><div class="key"><h3>প্রশ্ন 2: A</h3><p><code>--previous</code> শেষ restart-এর আগের container-এর log দেখায়, আর কারণ সেখানেই থাকে। Rollout history release-এর তালিকা দেয়, EndpointSlice দেখায় Service-এর পেছনের ঠিকানা, আর শূন্যে scale করলে শুধু pod সরে যায়।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Service শুধু label দিয়ে pod খুঁজে পায়। না মিললে সব pod সুস্থ থাকলেও তার তালিকা খালি থাকে। ছোট node-এর ফল <code>Pending</code>, ভুল tag-এর ফল <code>ImagePullBackOff</code>, আর কম সীমার ফল <code>OOMKilled</code>।</p></div><div class="key"><h3>প্রশ্ন 4: C</h3><p>Pod Identity অস্থায়ী credential দেয় শুধু সেই service account-এর pod-গুলোকে। Node-এর role অন্য pod-ও ব্যবহার করতে পারত। ConfigMap-এ রাখা দীর্ঘমেয়াদি key অনেকে পড়তে পারে, আর public bucket সারা দুনিয়ার জন্য খোলা।</p></div><div class="key"><h3>প্রশ্ন 5: B</h3><p>Readiness probe সফল না হওয়া পর্যন্ত pod কোনো request পায় না, আর rollout পুরোনো একটি pod রেখে দেয়। 10 সেকেন্ডের liveness probe application প্রস্তুত হওয়ার আগেই বারবার restart করত। Traffic কখন আসবে, তার ওপর memory বা namespace-এর প্রভাব নেই।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

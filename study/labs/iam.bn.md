@@ -847,7 +847,26 @@ sleep 10
 
 একটি role অন্য role assume করলে তাকে বলে **role chaining**, আর এমন session টেকে **সর্বোচ্চ 1 ঘণ্টা**। আমাদের code প্রতিটি call-এ STS-কে জিজ্ঞেস করে। ব্যস্ত function হলে প্রতিটি team-এর credentials মেয়াদ শেষের একটু আগে পর্যন্ত রেখে দিত।
 
+### ধাপ 7.4: লম্বা তালিকা, আর ব্যস্ত service
+
+AWS লম্বা তালিকা page-এ ভাগ করে দেয়, আর বেশি ব্যস্ত client-কে `Throttling` বলতে পারে। কীভাবে করতে হবে বলে দিলে CLI ও SDK দুটিই সামলায়:
+
+```bash
+aws iam list-policies --scope AWS --max-items 5 \
+  --query "[Policies[].PolicyName, NextToken]"
+aws iam list-policies --scope AWS --page-size 50 --query "length(Policies)"
+AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account
+```
+
+- **`--max-items`** ঠিক করে **আপনি** কয়টি পাবেন। `NextToken` দিয়ে `--starting-token`-এর সাহায্যে তালিকা এগোয়।
+- **`--page-size`** ঠিক করে **AWS-এ প্রতিটি call** কত বড় হবে। আপনি তবুও সবই পান, শুধু বেশি সংখ্যক ছোট call-এ। বড় call time out হলে এটি কাজে লাগে।
+- Code-এ SDK-র **paginator** ব্যবহার করুন। শুধু প্রথম page নিলে test-এ ঠিক দেখায়, কিন্তু আসল data-তে ভুল হয়।
+- Retry mode **`standard`** default-এ মোট 3 বার চেষ্টা করে, আর প্রতিবার একটু বেশি অপেক্ষা করে, যার একটি অংশ এলোমেলো (**exponential backoff with jitter**)। AWS throttle করলে **`adaptive`** client-কে ধীরও করে দেয়।
+
+`AccessDenied` বা `ValidationException`-এর মতো error-এ আবার চেষ্টা করা হয় না, কারণ উত্তর একই থাকত।
+
 - [ ] নিজের role পড়তে পারে না এমন file function পড়েছে
+- [ ] `--max-items` আর `--page-size`-এর পার্থক্য বলতে পারেন
 - [ ] Role বদলাতে যে দুটি permission লেগেছে, বলতে পারেন
 
 > **পরীক্ষার জন্য:** SDK নির্দিষ্ট ক্রমে credentials খোঁজে, আর প্রথম যেটি পায় সেখানেই থামে: code, environment variable, তারপর profile ও role। তাই environment variable-এ থাকা পুরোনো key EC2-র role-এর আগে কাজে লাগে। Code-এ কখনো key লিখবেন না। SDK-কেই role খুঁজে নিতে দিন।

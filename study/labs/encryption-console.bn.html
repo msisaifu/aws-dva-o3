@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ encryption ও secrets ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/encryption-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="encryption-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="encryption-console.html" lang="en" data-lang="en">English</a><a href="encryption-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: আপনার প্রথম key</a></li><li><a href="#s3">লেভেল 2: একটি label লাগান</a></li><li><a href="#s4">লেভেল 3: বড় file</a></li><li><a href="#s5">লেভেল 4: কে key ব্যবহার করতে পারে?</a></li><li><a href="#s6">লেভেল 5: S3-তে encrypted file</a></li><li><a href="#s7">লেভেল 6: Rotate করুন ও বন্ধ করুন</a></li><li><a href="#s8">লেভেল 7: আপনার code-এ encryption</a></li><li><a href="#s9">লেভেল 8: যে password নিজে বদলায়</a></li><li><a href="#s10">লেভেল 9: Template থেকে আবার বানান</a></li><li><a href="#s11">কোনো সমস্যা হলে</a></li><li><a href="#s12">পরিষ্কার করা</a></li><li><a href="#s13">ফ্ল্যাশকার্ড</a></li><li><a href="#s14">অনুশীলনী প্রশ্ন</a></li><li><a href="#s15">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ encryption ও secrets ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="encryption.bn.html">AWS CLI</a><a href="encryption-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Security, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>এটি encryption ল্যাবের console সংস্করণ। AWS KMS-এ আপনি একটি key তৈরি করবেন, কে সেটি ব্যবহার করতে পারবে তা ঠিক করবেন, আর তা দিয়ে file, একটি bucket ও একটি মাত্র field encrypt করবেন। তারপর এমন একটি password রাখবেন, যা নিজেই বদলায়। সবকিছু click করে বানাবেন, আর গুরুত্বপূর্ণ পর্দাগুলোর আসল screenshot দেওয়া আছে। <strong>প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।</strong> সব code <strong>Python ও Node.js</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 3:</strong> একটি key, data-র জন্য একটি label, আর বড় file</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4 থেকে 6:</strong> কে key ব্যবহার করতে পারে, encrypted bucket, আর rotation</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 7 থেকে 8:</strong> আপনার code-এ encryption, আর যে password নিজে বদলায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 9:</strong> একই system একটি template থেকে</div></div></div>
+<p>লেভেলগুলোর নম্বর ও বিষয় <a href="encryption.bn.html">CLI সংস্করণের</a> মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Create a customer managed key, and encrypt and decrypt with it"><span>Customer managed key তৈরি করা, এবং তা দিয়ে encrypt ও decrypt করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Protect data with an encryption context"><span>Encryption context দিয়ে data সুরক্ষিত করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Encrypt a large file with envelope encryption"><span>Envelope encryption দিয়ে বড় file encrypt করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Control a key with its key policy, IAM policies and grants"><span>Key policy, IAM policy ও grant দিয়ে key নিয়ন্ত্রণ করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Find and fix the most common SSE-KMS error"><span>SSE-KMS-এর সবচেয়ে সাধারণ error খুঁজে বের করে ঠিক করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Rotate, disable and delete a key safely"><span>নিরাপদে key rotate, disable ও delete করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Store a secret, read it from a function, and rotate it automatically"><span>Secret রাখা, function থেকে পড়া, এবং স্বয়ংক্রিয়ভাবে rotate করা</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা KMS, Secrets Manager, Systems Manager, Lambda, S3, IAM ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। Console-এ key তৈরি ও পরিচালনা করা যায়, কিন্তু encrypt বা decrypt করার কোনো বোতাম নেই। সেটি করবেন <strong>AWS CloudShell</strong>-এ, যা console-এর ভেতরের একটি terminal।</li><li>লেভেল 9-এর জন্য zip file বানানোর একটি উপায়</li></ul>
+<p>Lambda বা S3 নতুন লাগছে? আগে <a href="lambda-console.bn.html">Lambda</a> ও <a href="s3-console.bn.html">S3</a> console ল্যাব দুটি করুন।</p>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।</blockquote>
+<blockquote><strong>খরচ:</strong> একই দিনে পরিষ্কার করলে কয়েক সেন্ট। একটি key-র খরচ মাসে US$1, একটি secret-এর মাসে US$0.40, আর দুটিই ঘণ্টা হিসেবে ধরা হয়। একটি key-র প্রথম দুটি rotation-এর প্রতিটি মাসে আরও US$1 যোগ করে। যে key delete হওয়ার অপেক্ষায় আছে, তার কোনো খরচ নেই।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিয়ে CloudShell খুলুন</h3>
+<ol><li>AWS console-এ sign in করুন, ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন।</li><li>ওপরের CloudShell icon চাপুন, আর prompt আসা পর্যন্ত অপেক্ষা করুন।</li><li>এটি paste করুন:</li></ol>
+<pre><code>mkdir -p ~/dva-encryption &amp;&amp; cd ~/dva-encryption
+cat &gt; lab.env &lt;&lt;EOF
+export AWS_REGION=ap-southeast-1
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export BUCKET=dva-lab-sealed-$(openssl rand -hex 5)
+EOF
+source lab.env
+echo &quot;$BUCKET&quot;</code></pre>
+<p>মাঝখানে CloudShell বন্ধ হয়ে গেলে আগে <code>cd ~/dva-encryption &amp;&amp; source lab.env</code> চালান।</p>
+<p>Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় <code>111122223333</code> মানে আপনার account number। <strong>এর জায়গায় নিজেরটি বসান।</strong> ছবির অন্য ID-গুলোও আপনার থেকে আলাদা হবে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You are in the Singapore Region, and you have a bucket name"><span>আপনি Singapore Region-এ আছেন, আর একটি bucket-এর নাম পেয়েছেন</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: আপনার প্রথম key</h2><p><strong>লক্ষ্য:</strong> এমন একটি key দিয়ে phone number encrypt করা, যা আপনি কখনো দেখতে পাবেন না।</p>
+<h3>তত্ত্ব: KMS key</h3>
+<p><strong>KMS key</strong> কখনো AWS KMS-এর বাইরে যায় না। আপনি data-কে key-র কাছে পাঠান, key-কে data-র কাছে নয়।</p>
+<div class="scroll"><table><thead><tr><th>Key-র ধরন</th><th>কে নিয়ন্ত্রণ করে</th><th>মাসিক খরচ</th></tr></thead><tbody><tr><td><strong>Customer managed</strong></td><td>আপনি: policy, rotation, delete করা</td><td>US$1</td></tr><tr><td><strong>AWS managed</strong>, যেমন <code>aws/s3</code></td><td>AWS। আপনি দেখতে পারেন, কিন্তু policy বদলাতে পারেন না।</td><td>নেই</td></tr><tr><td><strong>AWS owned</strong></td><td>AWS। আপনি দেখতেও পারেন না।</td><td>নেই</td></tr></tbody></table></div>
+<p><strong>Alias</strong> হলো সহজে মনে রাখার একটি নাম। এর পেছনে অন্য key বসালেও আপনার code একই নাম ব্যবহার করে যেতে পারে।</p>
+<h3>ধাপ 1.1: Key তৈরি করুন</h3>
+<ol><li><strong>Key Management Service</strong> খুলে <strong>Customer-managed keys</strong>, তারপর <strong>Create key</strong> চাপুন।</li><li><strong>Symmetric</strong> ও <strong>Encrypt and decrypt</strong> যেমন আছে রেখে <strong>Next</strong> চাপুন।</li></ol>
+<figure><a href="images/encryption/create-key.webp"><img src="images/encryption/create-key.webp" alt="Encrypt ও decrypt করার symmetric key আগে থেকেই বাছাই করা থাকে।" loading="lazy"></a><figcaption>Encrypt ও decrypt করার symmetric key আগে থেকেই বাছাই করা থাকে।</figcaption></figure>
+<ol start="3"><li>Alias দিন <code>dva-lab-key</code>, আর <strong>Skip to Review</strong> চাপুন। এতে administrator ও user-এর তালিকা দুটি বাদ যায়। কেন এতে সমস্যা নেই, তা লেভেল 4-এ আছে।</li><li><strong>Finish</strong> চাপুন।</li><li>Key-টি খুলে তার <strong>ARN</strong> একটি text file-এ copy করে রাখুন। কয়েকটি policy-তে এটি লাগবে, সেখানে এর নাম <code>YOUR-KEY-ARN</code>।</li></ol>
+<h3>ধাপ 1.2: Encrypt ও decrypt করুন</h3>
+<p>CloudShell-এ:</p>
+<pre><code>echo &quot;0491 570 006&quot; &gt; phone.txt
+aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed
+openssl base64 -in phone.sealed
+aws kms decrypt --ciphertext-blob fileb://phone.sealed \
+  --query Plaintext --output text | openssl base64 -d -A</code></pre>
+<p>Decrypt করার সময় আপনি কোনো key-র নাম দেননি। Symmetric key-র ciphertext-এর ভেতরেই key-র ID থাকে।</p>
+<h3>ধাপ 1.3: সীমাটি খুঁজে বের করুন</h3>
+<pre><code>head -c 5000 /dev/zero &gt; big.txt
+aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
+  --query KeyId</code></pre>
+<p>এটি ব্যর্থ হয়, কারণ <code>Encrypt</code> সর্বোচ্চ <strong>4,096 byte</strong> নেয়। এর সমাধান লেভেল 3-এ আছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You got the phone number back"><span>Phone number ফেরত পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why decrypt didn&#x27;t need the key&#x27;s name"><span><code>decrypt</code>-এ কেন key-র নাম লাগেনি, তা জানেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> AWS managed key-র policy বদলানো যায় না, আর অন্য account থেকে সেটি ব্যবহারও করা যায় না। প্রশ্নে এর কোনোটি দরকার হলে customer managed key বেছে নিন।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: একটি label লাগান</h2><p><strong>লক্ষ্য:</strong> Ana-র data যেন Ben-এর বলে চালানো না যায়, তা নিশ্চিত করা।</p>
+<h3>তত্ত্ব: Encryption context</h3>
+<p><strong>Encryption context</strong> হলো কিছু নাম ও মান, যা আপনি encrypt করার সময় দেন। KMS এটিকে ciphertext-এর সঙ্গে বেঁধে দেয়, আর হুবহু একই context ছাড়া decrypt হয় না।</p>
+<p>Context <strong>গোপন নয়</strong>। CloudTrail এটি সাধারণ লেখা হিসেবেই রাখে, তাই পরে দেখা যায় কোন customer-এর জন্য key ব্যবহার হয়েছে। এতে কখনো সংবেদনশীল data দেবেন না।</p>
+<h3>ধাপ 2.1: দুটি label দিয়ে দেখুন</h3>
+<pre><code>for name in ana ben; do
+  aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
+    --encryption-context &quot;customer=$name&quot; \
+    --query CiphertextBlob --output text | openssl base64 -d -A &gt; &quot;$name.sealed&quot;
+done
+cat &gt; open.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+aws kms decrypt --ciphertext-blob &quot;fileb://$1.sealed&quot; \
+  --encryption-context &quot;customer=$1&quot; --query Plaintext --output text | openssl base64 -d -A
+EOF
+chmod +x open.sh
+./open.sh ana
+aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+  --encryption-context customer=ben --query Plaintext</code></pre>
+<p>শেষ command-টি <code>InvalidCiphertextException</code> দিয়ে ব্যর্থ হয়। কেউ Ana-র ciphertext Ben-এর record-এ copy করলে আপনার code তা ধরে ফেলবে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The right context works, and a wrong one doesn&#x27;t"><span>সঠিক context কাজ করে, ভুলটি করে না</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: বড় file</h2><p><strong>লক্ষ্য:</strong> যেকোনো আকারের file encrypt করা।</p>
+<h3>তত্ত্ব: Envelope encryption</h3>
+<p>KMS আপনার জন্য একটি <strong>data key</strong> বানায়, আর সেটি দুইভাবে ফেরত দেয়: সাধারণ লেখায় ও encrypted অবস্থায়।</p>
+<div class="flow"><div class="flow-row"><div><code>GenerateDataKey</code> data key ফেরত দেয় <strong>সাধারণ লেখায় ও encrypted অবস্থায়</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>File-টি নিজের computer-এ encrypt করুন, তারপর সাধারণ লেখার key ভুলে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Encrypted file-এর সঙ্গে <strong>encrypted data key</strong> রাখুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>পড়ার সময় শুধু encrypted data key-টি <code>Decrypt</code>-এ পাঠান</div></div></div>
+<p>এটি দ্রুত, আর আকারের কোনো সীমা নেই, কারণ KMS শুধু ছোট key-টি দেখে। S3, EBS ও অন্য service একইভাবে কাজ করে।</p>
+<h3>ধাপ 3.1: একটি file বন্ধ করুন ও খুলুন</h3>
+<pre><code>cat &gt; seal-file.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+umask 077
+keys=$(aws kms generate-data-key --key-id alias/dva-lab-key --key-spec AES_256 \
+  --encryption-context &quot;file=$1&quot; --query &quot;[Plaintext, CiphertextBlob]&quot; --output text) || exit 1
+read -r plain sealed &lt;&lt;&lt; &quot;$keys&quot;
+hex=$(echo &quot;$plain&quot; | openssl base64 -d -A | od -An -v -tx1 | tr -d &#x27; \n&#x27;)
+openssl rand -hex 16 &gt; &quot;$1.iv&quot;
+openssl enc -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1&quot; -out &quot;$1.sealed&quot;
+echo &quot;$sealed&quot; | openssl base64 -d -A &gt; &quot;$1.key&quot;
+echo &quot;sealed: $1&quot;
+EOF
+cat &gt; open-file.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+plain=$(aws kms decrypt --ciphertext-blob &quot;fileb://$1.key&quot; \
+  --encryption-context &quot;file=$1&quot; --query Plaintext --output text) || exit 1
+hex=$(echo &quot;$plain&quot; | openssl base64 -d -A | od -An -v -tx1 | tr -d &#x27; \n&#x27;)
+openssl enc -d -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1.sealed&quot;
+EOF
+chmod +x seal-file.sh open-file.sh
+yes &quot;customer record&quot; | head -n 100000 &gt; records.txt
+./seal-file.sh records.txt
+ls -l records.txt records.txt.sealed records.txt.key
+./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
+<p>File-টি 1.6 MB, অথচ encrypted data key মাত্র 184 byte।</p>
+<blockquote><strong>আসল code-এ</strong> <strong>AWS Encryption SDK</strong> ব্যবহার করুন। এটি এই ধাপগুলো নিজেই করে, key-টি encrypted file-এর ভেতরে রাখে, আর কেউ data বদলালে ধরে ফেলে। এই script তা ধরতে পারে না।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="The opened file is identical"><span>খোলা file-টি হুবহু এক</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why the encrypted data key may lie next to the file"><span>Encrypted data key কেন file-এর পাশে রাখা যায়, ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;KMS দিয়ে বড় file encrypt করা&quot; মানে <code>GenerateDataKey</code>, নিজের কাছে encrypt করা, আর encrypted data key রেখে দেওয়া। <code>GenerateDataKeyWithoutPlaintext</code> এমন key-র জন্য, যা পরে ব্যবহার করবেন।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: কে key ব্যবহার করতে পারে?</h2><p><strong>লক্ষ্য:</strong> একটি role-কে শুধু Ana-র data খুলতে দেওয়া।</p>
+<h3>তত্ত্ব: Key policy, IAM policy ও grant</h3>
+<p>প্রতিটি key-র একটি <strong>key policy</strong> থাকে। Default policy-টি account-এর নাম (<code>:root</code>) দিয়ে <code>kms:*</code> অনুমতি দেয়। এর মানে সবাই ঢুকতে পারে, তা নয়। এর মানে <strong>এই account-এর IAM policy সিদ্ধান্ত নিতে পারে</strong>। এই statement না থাকলে কোনো IAM policy অনুমতি দিতে পারত না, administrator-এরটিও নয়।</p>
+<p><strong>Grant</strong> কোনো policy না বদলে একজন principal-কে কয়েকটি operation-এর অনুমতি দেয়, আর তা ফিরিয়ে নেওয়া যায়। কিছু সময়ের জন্য আপনার key দরকার হলে AWS service-গুলো grant ব্যবহার করে।</p>
+<h3>ধাপ 4.1: Key policy পড়ুন</h3>
+<p>আপনার key খুলুন। <strong>Key policy</strong> tab-এ <strong>Policy view (JSON)</strong> চাপুন।</p>
+<figure><a href="images/encryption/key-policy.webp"><img src="images/encryption/key-policy.webp" alt="একটিই statement: account সবকিছু করতে পারে, তাই IAM policy সিদ্ধান্ত নেয়।" loading="lazy"></a><figcaption>একটিই statement: account সবকিছু করতে পারে, তাই IAM policy সিদ্ধান্ত নেয়।</figcaption></figure>
+<p>Wizard-এ administrator বা user বেছে নিলে এখানে আরও statement থাকত।</p>
+<h3>ধাপ 4.2: অনুমতিহীন একটি role</h3>
+<ol><li><strong>IAM</strong>-এ <strong>Roles</strong>, তারপর <strong>Create role</strong> চাপুন।</li><li><strong>AWS account</strong> ও <strong>This account</strong> বেছে নিন। কোনো policy যোগ করবেন না, আর role-এর নাম দিন <code>dva-lab-key-user</code>।</li><li>CloudShell-এ একটি script রাখুন, যা এই role হয়ে একটি command চালায়:</li></ol>
+<pre><code>cat &gt; as-user.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+keys=$(aws sts assume-role --role-arn &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user&quot; \
+  --role-session-name lab --output text \
+  --query &quot;Credentials.[AccessKeyId, SecretAccessKey, SessionToken]&quot;) || exit 1
+read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN &lt;&lt;&lt; &quot;$keys&quot;
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+unset AWS_PROFILE
+&quot;$@&quot;
+EOF
+chmod +x as-user.sh
+./as-user.sh ./open.sh ana</code></pre>
+<p>উত্তর আসে <code>AccessDeniedException</code>, <code>because no identity-based policy allows the kms:Decrypt action</code>। নতুন message-গুলোতে বিস্তারিত তথ্যের একটি পাতার link-ও থাকে।</p>
+<h3>ধাপ 4.3: Ana-র data-র অনুমতি দিন</h3>
+<p>Role-এ <code>open-ana</code> নামে এই inline policy যোগ করুন। নিজের key-র ARN বসান:</p>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;kms:Decrypt&quot;,
+      &quot;Resource&quot;: &quot;YOUR-KEY-ARN&quot;,
+      &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;kms:EncryptionContext:customer&quot;: &quot;ana&quot; } }
+    }
+  ]
+}</code></pre>
+<p>দশ সেকেন্ড অপেক্ষা করে দুটিই চালান:</p>
+<pre><code>./as-user.sh ./open.sh ana
+./as-user.sh ./open.sh ben</code></pre>
+<p>Role-টি Ana-র data খুলতে পারে, Ben-এরটি নয়, কারণ policy encryption context দেখে।</p>
+<blockquote><strong>Policy-তে key-র ARN লাগে।</strong> <code>Resource</code>-এ alias দিলে তার পেছনের key-তে অনুমতি মেলে না।</blockquote>
+<h3>ধাপ 4.4: Grant দিয়ে key ধার দিন</h3>
+<p>Console-এ grant তৈরি করা যায় না, তাই CloudShell ব্যবহার করুন:</p>
+<pre><code>KEY_ARN=$(aws kms describe-key --key-id alias/dva-lab-key \
+  --query KeyMetadata.Arn --output text)
+GRANT_ID=$(aws kms create-grant --key-id &quot;$KEY_ARN&quot; --operations Encrypt \
+  --grantee-principal &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user&quot; \
+  --query GrantId --output text)
+sleep 10
+./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+  --plaintext fileb://phone.txt --query KeyId
+aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
+sleep 15
+./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+  --plaintext fileb://phone.txt --query KeyId</code></pre>
+<p>প্রথম <code>encrypt</code> কাজ করে। দ্বিতীয়টি ব্যর্থ হয়, কারণ আপনি grant ফিরিয়ে নিয়েছেন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The role opens Ana&#x27;s data and not Ben&#x27;s"><span>Role-টি Ana-র data খোলে, Ben-এরটি নয়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name three ways to get access to a key"><span>Key-র অনুমতি পাওয়ার তিনটি উপায় বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <strong>অন্য account</strong>-এর key ব্যবহার করতে দুটিই লাগে: key-র account-এ key policy, আর যে ডাকছে তার account-এ IAM policy।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: S3-তে encrypted file</h2><p><strong>লক্ষ্য:</strong> KMS-এর সবচেয়ে সাধারণ error-টি বোঝা।</p>
+<h3>তত্ত্ব: SSE-KMS ও bucket key</h3>
+<p>S3 প্রতিটি নতুন object encrypt করে। <strong>SSE-S3</strong>-তে key-টি S3-র, তাই বাড়তি অনুমতি লাগে না। <strong>SSE-KMS</strong>-এ S3 আপনার KMS key ব্যবহার করে <strong>যে ডাকছে তার হয়ে</strong>, তাই তারও key-র অনুমতি লাগে।</p>
+<ul><li><strong>Upload</strong> করতে লাগে <code>kms:GenerateDataKey</code>। <strong>Download</strong> করতে <code>kms:Decrypt</code>। Multipart upload-এ দুটিই লাগে।</li><li><strong>Bucket key</strong> থাকলে S3 অনেক কমবার KMS-কে ডাকে। এতে KMS request-এর খরচ 99% পর্যন্ত কমতে পারে।</li></ul>
+<h3>ধাপ 5.1: আপনার key দিয়ে bucket encrypt করুন</h3>
+<ol><li><strong>S3</strong>-তে CloudShell-এর দেখানো নাম দিয়ে একটি bucket তৈরি করুন: <code>dva-lab-sealed-</code> ও দশটি অক্ষর। অন্য সব setting যেমন আছে রাখুন।</li><li>Bucket খুলে <strong>Properties</strong>-এ যান, আর <strong>Default encryption</strong> খুঁজে <strong>Edit</strong> চাপুন।</li><li><strong>SSE-KMS</strong>, তারপর <strong>Choose from your AWS KMS keys</strong> বেছে <code>dva-lab-key</code> select করুন।</li></ol>
+<figure><a href="images/encryption/bucket-encryption.webp"><img src="images/encryption/bucket-encryption.webp" alt="SSE-KMS বেছে নিলেই console আপনার হয়ে bucket key চালু করে দেয়।" loading="lazy"></a><figcaption>SSE-KMS বেছে নিলেই console আপনার হয়ে bucket key চালু করে দেয়।</figcaption></figure>
+<ol start="4"><li><strong>Bucket Key</strong> <strong>Enable</strong>-এ আছে কি না দেখে <strong>Save changes</strong> চাপুন।</li></ol>
+<p><strong>SSE-C</strong>-তে প্রতিটি request-এর সঙ্গে key পাঠাতে হয়। নতুন bucket-এ এটি বন্ধ থাকে। তেমনই রাখুন।</p>
+<p>CloudShell থেকে একটি file upload করুন:</p>
+<pre><code>aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.txt \
+  --query &quot;[ServerSideEncryption, BucketKeyEnabled]&quot;</code></pre>
+<p>উত্তর আসে <code>aws:kms</code> ও <code>true</code>, যদিও upload-এ তা চাওয়া হয়নি।</p>
+<h3>ধাপ 5.2: Role হয়ে পড়ুন</h3>
+<ol><li><code>dva-lab-key-user</code>-এ <code>read-files</code> নামে দ্বিতীয় একটি inline policy যোগ করুন। নিজের bucket-এর নাম বসান:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/*&quot;
+    }
+  ]
+}</code></pre>
+<ol start="2"><li>দশ সেকেন্ড অপেক্ষা করে চালান:</li></ol>
+<pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
+  --query ContentLength</code></pre>
+<p>Role-টির object পড়ার অনুমতি আছে, তবু <code>AccessDenied</code> আসে। Message-এর শেষটা পড়ুন: যে action নেই তা <strong><code>kms:Decrypt</code></strong>, <code>s3:GetObject</code> নয়।</p>
+<ol start="3"><li><code>read-files</code> policy edit করে key-র অনুমতিও দিন, তবে শুধু S3-র মাধ্যমে:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::YOUR-BUCKET/*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;kms:Decrypt&quot;,
+      &quot;Resource&quot;: &quot;YOUR-KEY-ARN&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: { &quot;kms:ViaService&quot;: &quot;s3.ap-southeast-1.amazonaws.com&quot; }
+      }
+    }
+  ]
+}</code></pre>
+<ol start="4"><li>দশ সেকেন্ড অপেক্ষা করে আবার চালান:</li></ol>
+<pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
+  --query ContentLength
+./as-user.sh ./open.sh ben</code></pre>
+<p>এবার file পড়া যায়। Ben-এর ciphertext বন্ধই থাকে, কারণ সেই request S3 হয়ে নয়, সরাসরি KMS-এ যায়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You found kms:Decrypt in the error message"><span>Error message-এ <code>kms:Decrypt</code> খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what kms:ViaService does"><span><code>kms:ViaService</code> কী করে, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> <code>s3:GetObject</code> অনুমতি থাকা সত্ত্বেও object-এ <code>AccessDenied</code> এলে সাধারণত <code>kms:Decrypt</code> নেই।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Rotate করুন ও বন্ধ করুন</h2><p><strong>লক্ষ্য:</strong> পুরোনো data নষ্ট না করে key নতুন করা, আর জরুরি অবস্থায় তা বন্ধ করা।</p>
+<h3>তত্ত্ব: Rotate, disable, delete</h3>
+<ul><li><strong>Rotation</strong> নতুন key material বানায়। ID, ARN ও alias একই থাকে, আর KMS পুরোনো material রেখে দেয়, তাই পুরোনো data খোলা যায়। এটি পুরোনো data আবার <strong>encrypt করে না</strong>।</li><li><strong>Disable</strong> করলে সব ব্যবহার বন্ধ হয়, আর তা ফিরিয়ে আনা যায়।</li><li><strong>Delete</strong> ফেরানো যায় না, তাই KMS আপনাকে 7 থেকে 30 দিন অপেক্ষা করায়। নিশ্চিত না হলে বরং key disable করুন।</li></ul>
+<div class="scroll"><table><thead><tr><th>Key</th><th>স্বয়ংক্রিয় rotation</th></tr></thead><tbody><tr><td>Customer managed, symmetric</td><td>ঐচ্ছিক, প্রতি 90 থেকে 2,560 দিনে</td></tr><tr><td>AWS managed</td><td>প্রতি বছর, সব সময়</td></tr><tr><td>Asymmetric বা HMAC</td><td>নেই। নতুন key বানিয়ে alias সরান।</td></tr></tbody></table></div>
+<h3>ধাপ 6.1: Rotate করুন</h3>
+<ol><li>আপনার key খুলে <strong>Key material and rotations</strong> tab-এ যান।</li><li><strong>Automatic key rotation</strong>-এর পাশে <strong>Edit</strong> চাপুন। <strong>Enable</strong> বেছে 365 দিন রেখে <strong>Save</strong> চাপুন।</li><li><strong>On-demand key rotation</strong>-এর পাশে <strong>Rotate now</strong>, তারপর <strong>Rotate key</strong> চাপুন। প্রতিটি key-তে এটি 25 বার করা যায়।</li><li>কয়েক মিনিট অপেক্ষা করে পাতাটি আবার load করুন।</li></ol>
+<figure><a href="images/encryption/key-rotated.webp"><img src="images/encryption/key-rotated.webp" alt="দুটি key material: নতুনটি চলতি, আর পুরোনোটি থাকে পুরোনো data খোলার জন্য।" loading="lazy"></a><figcaption>দুটি key material: নতুনটি চলতি, আর পুরোনোটি থাকে পুরোনো data খোলার জন্য।</figcaption></figure>
+<p>Ana-র data rotation-এর আগে encrypt করা। সেটি খুলুন:</p>
+<pre><code>./open.sh ana</code></pre>
+<h3>ধাপ 6.2: বন্ধ করুন, আবার চালু করুন</h3>
+<ol><li><strong>Key actions</strong>, তারপর <strong>Disable</strong> চাপুন। বাক্সে টিক দিয়ে <strong>Disable key</strong> চাপুন।</li></ol>
+<figure><a href="images/encryption/disable-key.webp"><img src="images/encryption/disable-key.webp" alt="Key বন্ধ থাকলে তা দিয়ে encrypt করা কিছুই পড়া যায় না।" loading="lazy"></a><figcaption>Key বন্ধ থাকলে তা দিয়ে encrypt করা কিছুই পড়া যায় না।</figcaption></figure>
+<ol start="2"><li>আবার <code>./open.sh ana</code> চালান। এটি <code>DisabledException</code> দিয়ে ব্যর্থ হয়।</li><li><strong>Key actions</strong>, তারপর <strong>Enable</strong> চাপুন, আর আবার কাজ করছে কি না দেখুন।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="Ana&#x27;s data can be opened after the rotation"><span>Rotation-এর পরেও Ana-র data খোলা যায়</span></label></li><li class="task"><label><input type="checkbox" data-key="Decrypting failed while the key was off"><span>Key বন্ধ থাকার সময় decrypt ব্যর্থ হয়েছে</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;application না বদলে key rotate করা&quot; মানে customer managed key-র স্বয়ংক্রিয় rotation। ARN ও alias বদলায় না।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: আপনার code-এ encryption</h2><p><strong>লক্ষ্য:</strong> এমন একটি function, যা কোথাও রাখার আগেই একটি field encrypt করে।</p>
+<h3>তত্ত্ব: Client-side encryption</h3>
+<p>Database-এর encryption disk-কে সুরক্ষা দেয়। যার table পড়ার অনুমতি আছে, সে মানগুলো দেখতেই পায়। শুধু কিছু code-এর phone number দেখার কথা থাকলে application-এই সেই <strong>field</strong> encrypt করুন।</p>
+<p>প্রতিটি call একটি KMS request করে। সেকেন্ডে হাজার হাজার field encrypt করলে <strong>data key caching</strong> সহ Encryption SDK ব্যবহার করুন, নইলে KMS request quota-তে পৌঁছে যেতে পারেন।</p>
+<h3>ধাপ 7.1: Role তৈরি করুন</h3>
+<ol><li><strong>IAM</strong>-এ <strong>AWS service</strong>, <strong>Lambda</strong>-র জন্য একটি role তৈরি করুন। <code>AWSLambdaBasicExecutionRole</code> যোগ করুন, আর নাম দিন <code>dva-lab-seal-role</code>।</li><li><code>work</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;kms:Encrypt&quot;, &quot;kms:Decrypt&quot;],
+      &quot;Resource&quot;: &quot;YOUR-KEY-ARN&quot;
+    }
+  ]
+}</code></pre>
+<h3>ধাপ 7.2: Function তৈরি করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol><li><strong>Lambda</strong>-য় <code>dva-lab-seal</code> function তৈরি করুন। Runtime <strong>Python 3.13</strong>, architecture <strong>arm64</strong>।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol><li><strong>Lambda</strong>-য় <code>dva-lab-seal</code> function তৈরি করুন। Runtime <strong>Node.js 24.x</strong>, architecture <strong>arm64</strong>।</li></ol></div>
+<ol start="2"><li><strong>Custom execution role</strong> চালু করে আগের তৈরি role <code>dva-lab-seal-role</code> বেছে নিন।</li><li>Code-এর জায়গায় এটি বসিয়ে <strong>Deploy</strong> চাপুন:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import base64
+import os
+
+import boto3
+
+kms = boto3.client(&quot;kms&quot;)
+KEY_ID = os.environ[&quot;KEY_ID&quot;]
+
+
+def lambda_handler(event, context):
+    label = {&quot;customer&quot;: event[&quot;customer&quot;]}
+    if &quot;phone&quot; in event:
+        reply = kms.encrypt(KeyId=KEY_ID, Plaintext=event[&quot;phone&quot;].encode(), EncryptionContext=label)
+        return {&quot;sealed&quot;: base64.b64encode(reply[&quot;CiphertextBlob&quot;]).decode()}
+    try:
+        reply = kms.decrypt(
+            KeyId=KEY_ID,
+            CiphertextBlob=base64.b64decode(event[&quot;sealed&quot;]),
+            EncryptionContext=label,
+        )
+    except kms.exceptions.InvalidCiphertextException:
+        return {&quot;problem&quot;: &quot;This doesn&#x27;t belong to &quot; + event[&quot;customer&quot;]}
+    return {&quot;phone&quot;: reply[&quot;Plaintext&quot;].decode()}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { DecryptCommand, EncryptCommand, KMSClient } from &quot;@aws-sdk/client-kms&quot;;
+
+const kms = new KMSClient();
+const KeyId = process.env.KEY_ID;
+
+export const handler = async ({ customer, phone, sealed }) =&gt; {
+  const EncryptionContext = { customer };
+  if (phone) {
+    const Plaintext = Buffer.from(phone);
+    const reply = await kms.send(new EncryptCommand({ KeyId, Plaintext, EncryptionContext }));
+    return { sealed: Buffer.from(reply.CiphertextBlob).toString(&quot;base64&quot;) };
+  }
+  try {
+    const CiphertextBlob = Buffer.from(sealed, &quot;base64&quot;);
+    const reply = await kms.send(new DecryptCommand({ KeyId, CiphertextBlob, EncryptionContext }));
+    return { phone: Buffer.from(reply.Plaintext).toString() };
+  } catch (error) {
+    if (error.name !== &quot;InvalidCiphertextException&quot;) throw error;
+    return { problem: `This doesn&#x27;t belong to ${customer}` };
+  }
+};</code></pre></div>
+<ol start="4"><li><strong>Configuration</strong>, <strong>Environment variables</strong>-এ <code>KEY_ID</code> যোগ করুন, মান <code>alias/dva-lab-key</code>। <strong>General configuration</strong>-এ memory 256 MB ও timeout 30 সেকেন্ড করুন।</li></ol>
+<h3>ধাপ 7.3: বন্ধ করুন ও খুলুন</h3>
+<ol><li><strong>Test</strong> tab-এ এই event পাঠান, আর উত্তরের লম্বা লেখাটি copy করুন:</li></ol>
+<pre><code>{ &quot;customer&quot;: &quot;ana&quot;, &quot;phone&quot;: &quot;0491 570 006&quot; }</code></pre>
+<figure><a href="images/encryption/seal-test.webp"><img src="images/encryption/seal-test.webp" alt="Encrypt করা phone number, এমন লেখা যা যেকোনো জায়গায় রাখা যায়।" loading="lazy"></a><figcaption>Encrypt করা phone number, এমন লেখা যা যেকোনো জায়গায় রাখা যায়।</figcaption></figure>
+<ol start="2"><li>লেখাটি ফেরত পাঠান। Phone number দেখা যাবে:</li></ol>
+<pre><code>{ &quot;customer&quot;: &quot;ana&quot;, &quot;sealed&quot;: &quot;THE-LONG-TEXT&quot; }</code></pre>
+<ol start="3"><li><code>ana</code> বদলে <code>ben</code> করে আবার পাঠান। উত্তর আসে <code>This doesn&#x27;t belong to ben</code>।</li></ol>
+<p>Encrypt করা লেখাটি যেকোনো table বা log-এ রাখা যায়। খুলতে লাগে function-এর role, key <strong>এবং</strong> সঠিক customer।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Ana&#x27;s number comes back, and Ben&#x27;s label is refused"><span>Ana-র number ফেরত আসে, আর Ben-এর label ফিরিয়ে দেওয়া হয়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain how this differs from encryption in the database"><span>Database-এর encryption থেকে এর পার্থক্য ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;database administrator-ও যেন মানটি না দেখেন&quot; মানে client-side encryption।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: যে password নিজে বদলায়</h2><p><strong>লক্ষ্য:</strong> code থেকে password দূরে রাখা, আর তা স্বয়ংক্রিয়ভাবে rotate করা।</p>
+<h3>তত্ত্ব: Secrets Manager নাকি Parameter Store</h3>
+<div class="scroll"><table><thead><tr><th></th><th>Secrets Manager</th><th>Parameter Store</th></tr></thead><tbody><tr><td>স্বয়ংক্রিয় rotation</td><td>আছে</td><td>নেই</td></tr><tr><td>Encryption</td><td>সব সময়</td><td><code>SecureString</code> ধরনে</td></tr><tr><td>খরচ</td><td>প্রতি secret মাসে US$0.40, সঙ্গে request</td><td>Standard parameter ফ্রি</td></tr><tr><td>কখন বেছে নেবেন</td><td>যে password ও API key rotate করতে হয়</td><td>Setting, আর যে secret rotate হয় না</td></tr></tbody></table></div>
+<p>Secret rotate করতে Secrets Manager একটি function-কে <strong>চারবার</strong> ডাকে, প্রতিটি ধাপের জন্য একবার:</p>
+<div class="flow"><div class="flow-row"><div><strong>createSecret:</strong> নতুন password বানিয়ে <code>AWSPENDING</code> label দিয়ে রাখা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>setSecret:</strong> database-এ password বদলানো</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>testSecret:</strong> নতুন password দিয়ে sign in করা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>finishSecret:</strong> <code>AWSCURRENT</code> label নতুন version-এ সরানো</div></div></div>
+<h3>ধাপ 8.1: একটি password রাখুন</h3>
+<p>Web form-এ লেখা password অন্যরা দেখে ফেলতে পারে। AWS-কে দিয়ে একটি বানিয়ে CloudShell থেকে সরাসরি রাখুন:</p>
+<pre><code>aws secretsmanager create-secret --name dva-lab/app-login \
+  --kms-key-id alias/dva-lab-key --query ARN --secret-string &quot;$(
+    aws secretsmanager get-random-password --password-length 24 \
+      --exclude-punctuation --query RandomPassword --output text |
+      sed &#x27;s/.*/{&quot;user&quot;: &quot;app&quot;, &quot;password&quot;: &quot;&amp;&quot;}/&#x27;)&quot;</code></pre>
+<ol><li><strong>Secrets Manager</strong> খুলে <code>dva-lab/app-login</code>-এ যান। পাতায় মানটি ছাড়া সবকিছু দেখা যায়। <strong>Retrieve secret value</strong> সেটিও দেখাত, যদি আপনার secret <strong>ও</strong> key দুটিরই অনুমতি থাকে।</li><li><strong>Secret ARN</strong> আপনার text file-এ copy করুন। নিচে এর নাম <code>YOUR-SECRET-ARN</code>।</li></ol>
+<p>এবার এর পাশে একটি parameter রাখুন:</p>
+<ol><li><strong>Systems Manager</strong> খুলে <strong>Parameter Store</strong>, তারপর <strong>Create parameter</strong> চাপুন।</li><li>নাম দিন <code>/dva-lab/greeting</code>, আর <strong>Standard</strong> ও <strong>SecureString</strong> বেছে নিন। Key <code>alias/dva-lab-key</code> select করুন, আর মান দিন <code>Hello from Parameter Store</code>।</li><li>CloudShell-এ দুইবার পড়ুন:</li></ol>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
+aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
+<p><code>--with-decryption</code> ছাড়া Parameter Store ciphertext ফেরত দেয়। Secrets Manager সব সময় decrypt করে দেয়, যদি আপনার অনুমতি থাকে।</p>
+<h3>ধাপ 8.2: যে function secret পড়ে</h3>
+<ol><li><strong>Lambda</strong>-র জন্য <code>AWSLambdaBasicExecutionRole</code> সহ <code>dva-lab-show-login-role</code> নামে একটি role তৈরি করুন। <code>work</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;secretsmanager:GetSecretValue&quot;, &quot;Resource&quot;: &quot;YOUR-SECRET-ARN&quot; },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;kms:Decrypt&quot;, &quot;Resource&quot;: &quot;YOUR-KEY-ARN&quot; }
+  ]
+}</code></pre>
+<ol start="2"><li>ধাপ 7.2-এর মতো করে এই role দিয়ে <code>dva-lab-show-login</code> function তৈরি করুন। Environment variable <code>SECRET_ID</code>, মান <code>dva-lab/app-login</code>। Timeout 30 সেকেন্ড করুন। Code এটি:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import json
+import os
+import time
+
+import boto3
+
+secrets = boto3.client(&quot;secretsmanager&quot;)
+cache = {&quot;until&quot;: 0}
+
+
+def lambda_handler(event, context):
+    cached = time.monotonic() &lt; cache[&quot;until&quot;]
+    if not cached:
+        reply = secrets.get_secret_value(SecretId=os.environ[&quot;SECRET_ID&quot;])
+        cache.update(reply=reply, until=time.monotonic() + 60)
+    login = json.loads(cache[&quot;reply&quot;][&quot;SecretString&quot;])
+    return {&quot;user&quot;: login[&quot;user&quot;], &quot;version&quot;: cache[&quot;reply&quot;][&quot;VersionId&quot;][:8], &quot;cached&quot;: cached}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { GetSecretValueCommand, SecretsManagerClient } from &quot;@aws-sdk/client-secrets-manager&quot;;
+
+const secrets = new SecretsManagerClient();
+let reply;
+let until = 0;
+
+export const handler = async () =&gt; {
+  const cached = Date.now() &lt; until;
+  if (!cached) {
+    reply = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.SECRET_ID }));
+    until = Date.now() + 60_000;
+  }
+  const { user } = JSON.parse(reply.SecretString);
+  return { user, version: reply.VersionId.slice(0, 8), cached };
+};</code></pre></div>
+<ol start="3"><li><code>{}</code> event দিয়ে দুইবার test করুন। দ্বিতীয় উত্তরে <code>&quot;cached&quot;: true</code> থাকে: এটি কাউকে জিজ্ঞেস করেনি। Function এক মিনিট secret মনে রাখে, কারণ প্রতিটি request-এ টাকা ও সময় লাগে। এটি কখনো password ফেরত দেয় না।</li></ol>
+<h3>ধাপ 8.3: যে function তা rotate করে</h3>
+<ol><li><strong>Lambda</strong>-র জন্য <code>AWSLambdaBasicExecutionRole</code> সহ <code>dva-lab-rotate-role</code> নামে একটি role তৈরি করুন। <code>work</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;secretsmanager:DescribeSecret&quot;,
+        &quot;secretsmanager:GetSecretValue&quot;,
+        &quot;secretsmanager:PutSecretValue&quot;,
+        &quot;secretsmanager:UpdateSecretVersionStage&quot;
+      ],
+      &quot;Resource&quot;: &quot;YOUR-SECRET-ARN&quot;
+    },
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;secretsmanager:GetRandomPassword&quot;, &quot;Resource&quot;: &quot;*&quot; },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;kms:Decrypt&quot;, &quot;kms:GenerateDataKey&quot;],
+      &quot;Resource&quot;: &quot;YOUR-KEY-ARN&quot;
+    }
+  ]
+}</code></pre>
+<ol start="2"><li>এই role, 30 সেকেন্ড timeout ও এই code দিয়ে <code>dva-lab-rotate</code> function তৈরি করুন। এতে কোনো environment variable লাগে না:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import json
+
+import boto3
+
+secrets = boto3.client(&quot;secretsmanager&quot;)
+
+
+def lambda_handler(event, context):
+    secret, token, step = event[&quot;SecretId&quot;], event[&quot;ClientRequestToken&quot;], event[&quot;Step&quot;]
+    new = {&quot;SecretId&quot;: secret, &quot;VersionId&quot;: token, &quot;VersionStage&quot;: &quot;AWSPENDING&quot;}
+
+    if step == &quot;createSecret&quot;:
+        try:
+            secrets.get_secret_value(**new)
+        except secrets.exceptions.ResourceNotFoundException:
+            login = json.loads(secrets.get_secret_value(SecretId=secret)[&quot;SecretString&quot;])
+            reply = secrets.get_random_password(PasswordLength=24, ExcludePunctuation=True)
+            login[&quot;password&quot;] = reply[&quot;RandomPassword&quot;]
+            secrets.put_secret_value(
+                SecretId=secret,
+                ClientRequestToken=token,
+                SecretString=json.dumps(login),
+                VersionStages=[&quot;AWSPENDING&quot;],
+            )
+    elif step == &quot;setSecret&quot;:
+        print(&quot;A real function changes the password in the database here&quot;)
+    elif step == &quot;testSecret&quot;:
+        login = json.loads(secrets.get_secret_value(**new)[&quot;SecretString&quot;])
+        if len(login[&quot;password&quot;]) != 24:
+            raise ValueError(&quot;The new password doesn&#x27;t work&quot;)
+    elif step == &quot;finishSecret&quot;:
+        versions = secrets.describe_secret(SecretId=secret)[&quot;VersionIdsToStages&quot;]
+        current = next(v for v, labels in versions.items() if &quot;AWSCURRENT&quot; in labels)
+        if current != token:
+            secrets.update_secret_version_stage(
+                SecretId=secret,
+                VersionStage=&quot;AWSCURRENT&quot;,
+                MoveToVersionId=token,
+                RemoveFromVersionId=current,
+            )
+    print(f&quot;{step} done&quot;)</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import {
+  DescribeSecretCommand,
+  GetRandomPasswordCommand,
+  GetSecretValueCommand,
+  PutSecretValueCommand,
+  SecretsManagerClient,
+  UpdateSecretVersionStageCommand,
+} from &quot;@aws-sdk/client-secrets-manager&quot;;
+
+const secrets = new SecretsManagerClient();
+
+const read = async (input) =&gt; {
+  const { SecretString } = await secrets.send(new GetSecretValueCommand(input));
+  return JSON.parse(SecretString);
+};
+
+export const handler = async ({ SecretId, ClientRequestToken, Step }) =&gt; {
+  const pending = { SecretId, VersionId: ClientRequestToken, VersionStage: &quot;AWSPENDING&quot; };
+
+  if (Step === &quot;createSecret&quot;) {
+    try {
+      await read(pending);
+    } catch (error) {
+      if (error.name !== &quot;ResourceNotFoundException&quot;) throw error;
+      const login = await read({ SecretId });
+      const options = { PasswordLength: 24, ExcludePunctuation: true };
+      const { RandomPassword } = await secrets.send(new GetRandomPasswordCommand(options));
+      const SecretString = JSON.stringify({ ...login, password: RandomPassword });
+      const VersionStages = [&quot;AWSPENDING&quot;];
+      await secrets.send(
+        new PutSecretValueCommand({ SecretId, ClientRequestToken, SecretString, VersionStages }),
+      );
+    }
+  } else if (Step === &quot;setSecret&quot;) {
+    console.log(&quot;A real function changes the password in the database here&quot;);
+  } else if (Step === &quot;testSecret&quot;) {
+    const { password } = await read(pending);
+    if (password.length !== 24) throw new Error(&quot;The new password doesn&#x27;t work&quot;);
+  } else if (Step === &quot;finishSecret&quot;) {
+    const { VersionIdsToStages } = await secrets.send(new DescribeSecretCommand({ SecretId }));
+    const [current] = Object.entries(VersionIdsToStages).find(([, labels]) =&gt; labels.includes(&quot;AWSCURRENT&quot;));
+    if (current !== ClientRequestToken) {
+      await secrets.send(
+        new UpdateSecretVersionStageCommand({
+          SecretId,
+          VersionStage: &quot;AWSCURRENT&quot;,
+          MoveToVersionId: ClientRequestToken,
+          RemoveFromVersionId: current,
+        }),
+      );
+    }
+  }
+  console.log(`${Step} done`);
+};</code></pre></div>
+<p><code>createSecret</code> আগে দেখে নতুন version আগেই আছে কি না। Secrets Manager একটি ধাপ আবার চালাতে পারে, আর তখন দ্বিতীয় একটি password তৈরি হলে rotation ভেঙে যেত।</p>
+<h3>ধাপ 8.4: Rotation চালু করুন, আর error-টি পড়ুন</h3>
+<ol><li>Secret খুলে <strong>Rotation</strong> tab-এ <strong>Edit rotation</strong> চাপুন।</li><li><strong>Automatic rotation</strong> চালু করুন। <strong>Days</strong> বেছে 30 লিখুন। <strong>Rotate immediately</strong>-তে টিক রাখুন।</li><li><code>dva-lab-rotate</code> function select করুন। <strong>নামটি মিলিয়ে নিন</strong>, কারণ console শুরুতে যেকোনো একটি function বেছে রাখে।</li></ol>
+<figure><a href="images/encryption/rotation-setup.webp"><img src="images/encryption/rotation-setup.webp" alt="প্রতি 30 দিনে, আর একবার এখনই।" loading="lazy"></a><figcaption>প্রতি 30 দিনে, আর একবার এখনই।</figcaption></figure>
+<ol start="4"><li><strong>Save</strong> চাপুন। এটি ব্যর্থ হয়:</li></ol>
+<figure><a href="images/encryption/rotation-refused.webp"><img src="images/encryption/rotation-refused.webp" alt="Secrets Manager-এর এখনো function-টি ডাকার অনুমতি নেই।" loading="lazy"></a><figcaption>Secrets Manager-এর এখনো function-টি ডাকার অনুমতি নেই।</figcaption></figure>
+<p>আপনার role function-কে secret ব্যবহার করতে দেয়। উল্টো দিকটি বাকি: function-কে ডাকতে Secrets Manager-এর অনুমতি লাগে।</p>
+<ol start="5"><li><code>dva-lab-rotate</code> function খুলে <strong>Configuration</strong>, তারপর <strong>Permissions</strong>-এ যান। <strong>Resource-based policy statements</strong>-এ <strong>Edit</strong> চেপে এটি বসান, আর দুই জায়গায় নিজের account number দিন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;allow-secrets-manager&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;secretsmanager.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;lambda:InvokeFunction&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-rotate&quot;,
+      &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;aws:SourceAccount&quot;: &quot;111122223333&quot; } }
+    }
+  ]
+}</code></pre>
+<figure><a href="images/encryption/function-policy.webp"><img src="images/encryption/function-policy.webp" alt="Condition-টি শুধু আপনার নিজের account-এর secret-এর জন্য অনুমতি দেয়।" loading="lazy"></a><figcaption>Condition-টি শুধু আপনার নিজের account-এর secret-এর জন্য অনুমতি দেয়।</figcaption></figure>
+<ol start="6"><li><strong>Save</strong> চাপুন, আর 1 থেকে 4 আবার করুন। এবার message আসে <strong>Rotating your secret</strong>।</li></ol>
+<h3>ধাপ 8.5: নতুন version দেখুন</h3>
+<ol><li>20 সেকেন্ড অপেক্ষা করে secret-এর পাতা আবার load করুন, আর <strong>Versions</strong> tab খুলুন।</li></ol>
+<figure><a href="images/encryption/secret-versions.webp"><img src="images/encryption/secret-versions.webp" alt="নতুন version-টি চলতি। পুরোনোটি আগের version হিসেবে রাখা আছে।" loading="lazy"></a><figcaption>নতুন version-টি চলতি। পুরোনোটি আগের version হিসেবে রাখা আছে।</figcaption></figure>
+<ol start="2"><li>আবার <code>dva-lab-show-login</code> test করুন। এক মিনিটের কম আগে test করে থাকলে cache-এর কারণে <strong>পুরোনো</strong> version-ই দেখবেন। এক মিনিট পরে নতুনটি আসে।</li><li>CloudWatch-এ function-এর log দেখুন। চারটি ধাপের প্রতিটির জন্য একটি করে <code>done</code> লাইন আছে।</li></ol>
+<p>যে function cache করে, তাকে এর জন্য প্রস্তুত থাকতে হয়। Database-এ sign in ব্যর্থ হলে secret আবার এনে আরেকবার চেষ্টা করুন।</p>
+<blockquote><strong>আরও কম code:</strong> Amazon RDS ও আরও কিছু database-এর জন্য Secrets Manager আপনার function ছাড়াই, বা তৈরি একটি function দিয়ে rotate করতে পারে। <strong>AWS Parameters and Secrets Lambda Extension</strong> যেকোনো function-কে একটি cache দেয়।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="The version changed after the rotation"><span>Rotation-এর পরে version বদলেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can put the four steps in order"><span>চারটি ধাপ ক্রম অনুযায়ী সাজাতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;database credentials স্বয়ংক্রিয়ভাবে rotate করা&quot; মানে Secrets Manager। &quot;Call ও খরচ কমানো&quot; মানে caching, বা Lambda extension।</blockquote></section><section id="s10" class="part"><h2>লেভেল 9: Template থেকে আবার বানান</h2><p><strong>লক্ষ্য:</strong> key, secret, তার rotation ও function-গুলো এক file-এ লেখা।</p>
+<h3>তত্ত্ব: Template-এ secret</h3>
+<ul><li>Template-এ <strong>কোনো password নেই</strong>। Stack তৈরির সময় <code>GenerateSecretString</code> একটি বানায়।</li><li>Template-এ কোনো secret-এর মান লাগলে <code>{{resolve:secretsmanager:NAME:SecretString:password}}</code>-এর মতো <strong>dynamic reference</strong> ব্যবহার করুন, কখনো সাধারণ লেখার parameter নয়।</li><li>আসল system-এ key-তে <code>DeletionPolicy: Retain</code> দেওয়া হয়, যাতে stack delete করলে data পড়ার অযোগ্য না হয়।</li></ul>
+<h3>ধাপ 9.1: File-গুলো তৈরি করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>নিজের computer-এ ধাপ 7.2, 8.2 ও 8.3-এর code দিয়ে <code>seal.zip</code>, <code>show_login.zip</code> ও <code>rotate.zip</code> বানান। প্রতিটিতে <code>lambda_function.py</code> নামে একটি file থাকবে, কোনো folder-এ নয়, zip-এর একদম ওপরে।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>নিজের computer-এ ধাপ 7.2, 8.2 ও 8.3-এর code দিয়ে <code>seal.zip</code>, <code>show_login.zip</code> ও <code>rotate.zip</code> বানান। প্রতিটিতে <code>index.mjs</code> নামে একটি file থাকবে, কোনো folder-এ নয়, zip-এর একদম ওপরে।</p></div>
+<p>এটি <code>template.yaml</code> নামে save করুন:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - encryption and secrets
+
+Parameters:
+  Runtime:
+    Type: String
+    Default: python3.13
+    AllowedValues: [python3.13, nodejs24.x]
+  Handler:
+    Type: String
+    Default: lambda_function.lambda_handler
+    AllowedValues: [lambda_function.lambda_handler, index.handler]
+  CodeBucket:
+    Type: String
+
+Globals:
+  Function:
+    Runtime: !Ref Runtime
+    Handler: !Ref Handler
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 30
+
+Resources:
+  Key:
+    Type: AWS::KMS::Key
+    Properties:
+      EnableKeyRotation: true
+      PendingWindowInDays: 7
+      Tags:
+        - { Key: lab, Value: dva-lab-encryption }
+      KeyPolicy:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub &quot;arn:aws:iam::${AWS::AccountId}:root&quot;
+            Action: kms:*
+            Resource: &quot;*&quot;
+
+  Login:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub &quot;${AWS::StackName}-login&quot;
+      KmsKeyId: !GetAtt Key.Arn
+      GenerateSecretString:
+        SecretStringTemplate: &#x27;{&quot;user&quot;: &quot;app&quot;}&#x27;
+        GenerateStringKey: password
+        PasswordLength: 24
+        ExcludePunctuation: true
+
+  Schedule:
+    Type: AWS::SecretsManager::RotationSchedule
+    DependsOn: AllowSecretsManager
+    Properties:
+      SecretId: !Ref Login
+      RotationLambdaARN: !GetAtt Rotate.Arn
+      RotationRules:
+        AutomaticallyAfterDays: 30
+
+  AllowSecretsManager:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Rotate
+      Action: lambda:InvokeFunction
+      Principal: secretsmanager.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  Seal:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: seal.zip
+      Environment:
+        Variables:
+          KEY_ID: !GetAtt Key.Arn
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: [&quot;kms:Encrypt&quot;, &quot;kms:Decrypt&quot;]
+              Resource: !GetAtt Key.Arn
+
+  ShowLogin:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: show_login.zip
+      Environment:
+        Variables:
+          SECRET_ID: !Ref Login
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref Login
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: !GetAtt Key.Arn
+
+  Rotate:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri:
+        Bucket: !Ref CodeBucket
+        Key: rotate.zip
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:DescribeSecret
+                - secretsmanager:GetSecretValue
+                - secretsmanager:PutSecretValue
+                - secretsmanager:UpdateSecretVersionStage
+              Resource: !Ref Login
+            - Effect: Allow
+              Action: secretsmanager:GetRandomPassword
+              Resource: &quot;*&quot;
+            - Effect: Allow
+              Action: [&quot;kms:Decrypt&quot;, &quot;kms:GenerateDataKey&quot;]
+              Resource: !GetAtt Key.Arn
+
+Outputs:
+  Seal:
+    Value: !Ref Seal
+  ShowLogin:
+    Value: !Ref ShowLogin</code></pre>
+<p>চারটি file-ই আপনার <code>dva-lab-sealed-</code> bucket-এর একদম ওপরে upload করুন।</p>
+<h3>ধাপ 9.2: CloudFormation-এর জন্য role তৈরি করুন</h3>
+<p>নিজের role না থাকলে stack আপনার সব অনুমতি ব্যবহার করত। আগে সীমিত একটি role বানান।</p>
+<ol><li>IAM-এ একটি role তৈরি করুন। <strong>AWS service</strong> রেখে <strong>CloudFormation</strong> বেছে নিন, আর নিচে <strong>CloudFormation</strong> use case select করুন। নাম দিন <code>dva-lab-cfn-role</code>।</li><li><code>build-encryption</code> নামে এই inline policy যোগ করুন:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadTheCode&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-sealed-*/*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;OpenTheCodeWithYourKey&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;kms:Decrypt&quot;,
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: { &quot;kms:ViaService&quot;: &quot;s3.ap-southeast-1.amazonaws.com&quot; },
+        &quot;ForAnyValue:StringEquals&quot;: { &quot;kms:ResourceAliases&quot;: &quot;alias/dva-lab-key&quot; }
+      }
+    },
+    {
+      &quot;Sid&quot;: &quot;UseTheSamTransform&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudformation:CreateChangeSet&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudformation:ap-southeast-1:aws:transform/Serverless-2016-10-31&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;MakeAKey&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;kms:CreateKey&quot;, &quot;kms:TagResource&quot;, &quot;kms:DescribeKey&quot;,
+        &quot;kms:EnableKeyRotation&quot;, &quot;kms:GetKeyRotationStatus&quot;,
+        &quot;kms:GetKeyPolicy&quot;, &quot;kms:ListResourceTags&quot;
+      ],
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UseAndDeleteOnlyTheLabKey&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;kms:GenerateDataKey&quot;, &quot;kms:Decrypt&quot;, &quot;kms:PutKeyPolicy&quot;,
+        &quot;kms:UntagResource&quot;, &quot;kms:ScheduleKeyDeletion&quot;
+      ],
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: { &quot;StringEquals&quot;: { &quot;aws:ResourceTag/lab&quot;: &quot;dva-lab-encryption&quot; } }
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheSecretAndFunctions&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;secretsmanager:*&quot;, &quot;lambda:*&quot;],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:secretsmanager:ap-southeast-1:*:secret:dva-lab-encryption-*&quot;,
+        &quot;arn:aws:lambda:ap-southeast-1:*:function:dva-lab-encryption-*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;MakeAPassword&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;secretsmanager:GetRandomPassword&quot;,
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;ManageTheRoles&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;iam:CreateRole&quot;, &quot;iam:DeleteRole&quot;, &quot;iam:GetRole&quot;, &quot;iam:PassRole&quot;,
+        &quot;iam:AttachRolePolicy&quot;, &quot;iam:DetachRolePolicy&quot;, &quot;iam:GetRolePolicy&quot;,
+        &quot;iam:PutRolePolicy&quot;, &quot;iam:DeleteRolePolicy&quot;, &quot;iam:TagRole&quot;, &quot;iam:UntagRole&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:iam::*:role/dva-lab-encryption-*&quot;
+    }
+  ]
+}</code></pre>
+<p>দুটি অংশ খেয়াল করার মতো:</p>
+<ul><li><strong>OpenTheCodeWithYourKey:</strong> bucket আপনার key দিয়ে zip file-গুলো encrypt করে, তাই role-এরও <code>kms:Decrypt</code> লাগে। না থাকলে stack লেভেল 5-এর error দিয়েই ব্যর্থ হয়। <code>kms:ResourceAliases</code> দিয়ে policy-তে alias ধরে key চেনানো যায়।</li><li><strong>UseAndDeleteOnlyTheLabKey:</strong> নতুন key-র ARN আগে থেকে জানা যায় না। Template key-তে একটি <strong>tag</strong> দেয়, আর role শুধু সেই tag-এর key ব্যবহার ও delete করতে পারে।</li></ul>
+<p>ল্যাব শেষ হলেই এই role delete করুন।</p>
+<h3>ধাপ 9.3: Stack তৈরি করুন</h3>
+<ol><li>এই <strong>quick create</strong> link খুলুন। দুই জায়গায় <code>YOUR-BUCKET</code> বদলান:</li></ol>
+<pre class=output><code>https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml&amp;stackName=dva-lab-encryption&amp;param_CodeBucket=YOUR-BUCKET</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>Bucket আগেই বসানো আছে। <code>lambda_function.lambda_handler</code> ও <code>python3.13</code> রাখুন।</li></ol></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>Bucket আগেই বসানো আছে। <code>index.handler</code> ও <code>nodejs24.x</code> বেছে নিন।</li></ol></div>
+<ol start="3"><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> select করুন।</li><li>শেষের বাক্সগুলো পড়ে টিক দিন, আর <strong>Create stack</strong> চাপুন। প্রায় তিন মিনিট লাগে।</li></ol>
+<h3>ধাপ 9.4: চালিয়ে দেখুন</h3>
+<ol><li><strong>Outputs</strong> tab থেকে <code>ShowLogin</code> function-এর নাম copy করে Lambda-য় <code>{}</code> দিয়ে test করুন।</li><li>Secrets Manager-এ <code>dva-lab-encryption-login</code> খুলুন। এর password কেউ কখনো দেখেনি, আর rotation চালু আছে।</li></ol>
+<ul><li class="task"><label><input type="checkbox" data-key="The stack is complete, and the function shows a version"><span>Stack সম্পূর্ণ, আর function একটি version দেখায়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can show that no password is in the template"><span>Template-এ যে কোনো password নেই, তা দেখাতে পারেন</span></label></li></ul></section><section id="s11" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td>S3 থেকে <code>AccessDenied</code>, যাতে <code>kms:Decrypt</code> লেখা</td><td>Object পড়ার অনুমতি আছে, key ব্যবহারের নেই</td><td>Key-র ARN-এ <code>kms:Decrypt</code> অনুমতি দিন</td></tr><tr><td><code>because no resource-based policy allows the kms:… action</code></td><td>Key policy যে ডাকছে তাকে বা account-কে, কাউকেই অনুমতি দেয় না</td><td>Key policy বদলান</td></tr><tr><td><code>InvalidCiphertextException</code></td><td>ভুল encryption context, বা নষ্ট data</td><td>Encrypt করার সময়ের context-ই দিন</td></tr><tr><td>Key চালু করতে গিয়ে <code>InvalidArnException</code></td><td>Command-এ alias দেওয়া হয়েছে</td><td>Key-র ID বা ARN দিন</td></tr><tr><td><code>DisabledException</code></td><td>Key বন্ধ করা আছে</td><td><strong>Key actions</strong>, তারপর <strong>Enable</strong></td></tr><tr><td><code>KMSInvalidStateException</code></td><td>Key delete হওয়ার অপেক্ষায়</td><td>Delete বাতিল করে key চালু করুন</td></tr><tr><td>KMS থেকে <code>ThrottlingException</code></td><td>অনেক বেশি request</td><td>S3 Bucket Key বা data key caching ব্যবহার করুন, আর backoff সহ আবার চেষ্টা করুন</td></tr><tr><td><code>Secrets Manager can&#x27;t invoke the specified Lambda function</code></td><td>Function-এ Secrets Manager-এর অনুমতি নেই</td><td>ধাপ 8.4-এর policy যোগ করুন</td></tr><tr><td>Rotation শেষ হয় না</td><td>চারটি ধাপের একটি ব্যর্থ হয়েছে</td><td>Function-এর log পড়ে আবার rotate করুন</td></tr><tr><td>App পুরোনো password ব্যবহার করে</td><td>Cache-এ রাখা আছে</td><td>Sign in ব্যর্থ হলে secret আবার আনুন</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে যা তৈরি করেছেন তা-ই delete করুন। নিশ্চিত করার আগে প্রতিটি পাতায় নামটি পড়ে নিন। কোনো লেভেল বাদ দিয়ে থাকলে তার জিনিসগুলোও বাদ দিন।</p>
+<ol><li><strong>Stack:</strong> CloudFormation-এ <code>dva-lab-encryption</code> stack delete করুন, আর পুরোপুরি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর <code>dva-lab-cfn-role</code> ও আপনার প্রথম key লাগে, তাই ওগুলো আগে delete করবেন না।</li><li><strong>Secret:</strong> console শুধু 7 থেকে 30 দিন পরের জন্য delete ঠিক করতে পারে। এখনই delete করতে CloudShell ব্যবহার করুন। এটি <strong>ফেরানো যায় না</strong>:</li></ol>
+<pre><code>aws secretsmanager delete-secret --secret-id dva-lab/app-login \
+  --force-delete-without-recovery --query Name</code></pre>
+<ol start="3"><li><strong>Parameter:</strong> Parameter Store-এ <code>/dva-lab/greeting</code> delete করুন।</li><li><strong>Function:</strong> Lambda-য় <code>dva-lab-seal</code>, <code>dva-lab-show-login</code> ও <code>dva-lab-rotate</code> delete করুন।</li><li><strong>Bucket:</strong> S3-তে আপনার <code>dva-lab-sealed-</code> bucket select করুন। <strong>Empty</strong>, তারপর <strong>Delete</strong> চাপুন।</li><li><strong>Role:</strong> IAM-এ <code>dva-lab-key-user</code>, <code>dva-lab-seal-role</code>, <code>dva-lab-show-login-role</code>, <code>dva-lab-rotate-role</code> ও <code>dva-lab-cfn-role</code> delete করুন।</li><li><strong>Key:</strong> KMS-এ <code>dva-lab-key</code> খুলুন। <strong>Key actions</strong>, তারপর <strong>Schedule key deletion</strong> চাপুন। 7 দিন লিখে নিশ্চিত করুন। এরপর এই key দিয়ে encrypt করা সবকিছু হারিয়ে যায়।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-</code> দিয়ে শুরু হওয়া log group-গুলো delete করুন, যদি সেগুলো এই ল্যাবের হয়।</li><li><strong>File:</strong> CloudShell-এ <code>rm -r ~/dva-encryption</code> চালান।</li></ol>
+<p>7 দিন ধরে <strong>Pending deletion</strong> অবস্থার key দেখবেন, একটি ল্যাবের ও একটি stack-এর। এগুলোর কোনো খরচ নেই, আর তত দিন পর্যন্ত চাইলে বাঁচানো যায়।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="No dva-lab secret, parameter, function, bucket, role or stack is left"><span>কোনো <code>dva-lab</code> secret, parameter, function, bucket, role বা stack বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="The lab&#x27;s keys are Pending deletion"><span>ল্যাবের key-গুলো <strong>Pending deletion</strong> অবস্থায়</span></label></li></ul></section><section id="s13" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>Encrypt</code> সর্বোচ্চ কতটুকু data নেয়?</span><span class="back">সর্বোচ্চ 4,096 byte।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>GenerateDataKey</code> কী ফেরত দেয়?</span><span class="back">একই data key দুইভাবে: plain text হিসেবে ও encrypted অবস্থায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Envelope encryption করা file-এর পাশে কী রাখেন?</span><span class="back">Encrypted data key।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Encryption context কী করে?</span><span class="back">Decrypt করার সময় হুবহু একই হতে হয়। এটি গোপন নয়, CloudTrail-এ দেখা যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Key policy-তে <code>:root</code> কী অনুমোদন করে?</span><span class="back">সেই account-এর IAM policy key-তে access দিতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Grant কী?</span><span class="back">একটি key-র কয়েকটি operation-এর অনুমতি, যা policy না বদলেই ফিরিয়ে নেওয়া যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">SSE-KMS bucket-এ upload করতে কোন KMS permission লাগে?</span><span class="back"><code>kms:GenerateDataKey</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন condition key-কে শুধু একটি service-এর মাধ্যমে ব্যবহার করতে দেয়?</span><span class="back"><code>kms:ViaService</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Key rotation কি পুরোনো data আবার encrypt করে?</span><span class="back">না। পড়ার জন্য পুরোনো key material রেখে দেওয়া হয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Key মুছতে কত দিন অপেক্ষা করতে হয়?</span><span class="back">7 থেকে 30 দিন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Rotation-এর চারটি ধাপ কী?</span><span class="back"><code>createSecret</code>, <code>setSecret</code>, <code>testSecret</code> ও <code>finishSecret</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন service নিজে নিজে secret rotate করে?</span><span class="back">AWS Secrets Manager। Parameter Store করে না।</span></button></div></section><section id="s14" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="C"><h3>প্রশ্ন 1</h3><p>একটি application-কে 200 MB পর্যন্ত আকারের document AWS-এর বাইরে রাখার আগে encrypt করতে হবে। Company চায় encryption key-গুলো AWS KMS সুরক্ষিত রাখুক।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. প্রতিটি document দিয়ে <code>Encrypt</code> call করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. প্রতিটি document 4 KB-র অংশে ভাগ করে প্রতিটির জন্য <code>Encrypt</code> call করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>GenerateDataKey</code> call করে নিজের দিকে document encrypt করা, আর তার সঙ্গে encrypted data key রাখা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. <code>GenerateDataKey</code> call করে নিজের দিকে document encrypt করা, আর তার সঙ্গে plaintext data key রাখা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>এটি envelope encryption। <code>Encrypt</code> মাত্র 4,096 byte নেয়, আর প্রতিটি document-এর জন্য হাজার হাজার call হবে ধীর, খরচসাপেক্ষ ও throttled। Document-এর সঙ্গে plaintext data key রাখলে যে কেউ সেটি পড়তে পারত।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 2</h3><p>একটি Lambda function-এর একটি bucket-এ <code>s3:GetObject</code> আছে। Team customer managed key দিয়ে default encryption চালু করার পরে function নতুন object-এ <code>AccessDenied</code> পায়, কিন্তু পুরোনোগুলো এখনো পড়তে পারে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Function-এর role-এ <code>s3:GetEncryptionConfiguration</code> যোগ করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Function-এর role-কে সেই key-তে <code>kms:Decrypt</code> অনুমোদন করা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. S3 Bucket Keys চালু করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. প্রতিটি <code>GetObject</code> request-এ <code>x-amz-server-side-encryption</code> header যোগ করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SSE-KMS object পড়তে object ও key, দুটিরই permission লাগে। পুরোনো object-এ আগের encryption-ই আছে, তাই সেগুলো কাজ করে। Bucket Keys KMS request কমায়, কিন্তু access দেয় না। Header-টি upload-এর জন্য।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 3</h3><p>একটি company-কে প্রতি 30 দিনে একটি Amazon RDS database-এর password বদলাতে হবে, প্রতিবার application-এর code বা configuration না বদলে।</p>
+<p>কোন সমাধানে পরিশ্রম সবচেয়ে কম?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Parameter Store-এ 30 দিনের expiration policy-সহ একটি <code>SecureString</code> parameter</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. একটি encrypted environment variable, যা pipeline প্রতি মাসে update করে</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Encrypted S3 bucket-এ একটি file, সঙ্গে 30 দিনের lifecycle rule</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Automatic rotation-সহ AWS Secrets Manager, আর এমন application যা চলার সময় secret পড়ে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Secrets Manager সময়সূচি মেনে database ও secret, দুই জায়গাতেই password বদলায়। Parameter policy একটি parameter মুছতে বা জানাতে পারে, কিন্তু password rotate করে না। Environment variable মানে প্রতি মাসে একটি deployment। Lifecycle rule শুধু object সরায় বা মোছে।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 4</h3><p>একজন administrator একটি KMS key-র policy বদলে এমন একটি policy দেন, যা শুধু <code>app</code> role-কে ব্যবহার করতে দেয়। একজন developer-এর IAM policy এই key-তে <code>kms:Decrypt</code> অনুমোদন করে, কিন্তু প্রতিটি request ফিরিয়ে দেওয়া হয়।</p>
+<p>কেন?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Key policy আর account-কে IAM policy দিয়ে access দিতে দেয় না</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. IAM policy কখনোই KMS action অনুমোদন করতে পারে না</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Developer-কে key-র alias ব্যবহার করতে হবে</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Policy বদলানোর পরে key rotate করতে হয়</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Default key policy-তে account-এর <code>:root</code> principal-এর জন্য একটি statement থাকে, যার কারণে key-র ক্ষেত্রে IAM policy কাজ করে। সেটি না থাকলে শুধু key policy-র principal-রাই access পায়। থাকলে IAM policy KMS action অনুমোদন করতে পারে। Alias ও rotation permission-এ প্রভাব ফেলে না।</p></div></section><section class="question" data-answer="A,C"><h3>প্রশ্ন 5</h3><p>একটি ব্যস্ত application প্রতি সেকেন্ডে হাজার হাজার ছোট SSE-KMS object পড়ে, আর প্রতিটি request-এ AWS Secrets Manager থেকে একই secret পড়ে। এটি AWS KMS থেকে <code>ThrottlingException</code> পায়, আর খরচও বাড়ছে।</p>
+<p>কোন দুটি পরিবর্তনে কাজ হবে? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. নতুন object-এর জন্য S3 Bucket Keys চালু করা</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Key-র জন্য দ্বিতীয় একটি alias তৈরি করা</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Application-এ secret কয়েক মিনিট cache করা</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. KMS key আরও ঘন ঘন rotate করা</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Secret-টি plain text environment variable-এ সরানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Bucket key থাকলে S3 অনেক কম KMS call করে। Cache করা secret Secrets Manager-এর বেশির ভাগ call এবং তার পেছনের KMS request বাঁচায়। Alias একই key ও একই quota-তেই যায়। Rotation request-এর সংখ্যা কমায় না। Plain text variable secret ফাঁস করে দিত।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/data-keys.html">Data keys</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html">Encryption context</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html">Default key policy</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/grants.html">Grants in AWS KMS</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">Rotating KMS keys</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html">Deleting KMS keys</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html">S3 Bucket Keys</a></li><li><a href="https://docs.aws.amazon.com/encryption-sdk/latest/developer-guide/introduction.html">AWS Encryption SDK</a></li><li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_lambda-functions.html">Lambda rotation functions</a></li><li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/ps-integration-lambda-extensions.html">Parameters and Secrets Lambda Extension</a></li><li><a href="https://aws.amazon.com/kms/pricing/">AWS KMS pricing</a></li><li><a href="https://aws.amazon.com/secrets-manager/pricing/">AWS Secrets Manager pricing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: C</h3><p>এটি envelope encryption। <code>Encrypt</code> মাত্র 4,096 byte নেয়, আর প্রতিটি document-এর জন্য হাজার হাজার call হবে ধীর, খরচসাপেক্ষ ও throttled। Document-এর সঙ্গে plaintext data key রাখলে যে কেউ সেটি পড়তে পারত।</p></div><div class="key"><h3>প্রশ্ন 2: B</h3><p>SSE-KMS object পড়তে object ও key, দুটিরই permission লাগে। পুরোনো object-এ আগের encryption-ই আছে, তাই সেগুলো কাজ করে। Bucket Keys KMS request কমায়, কিন্তু access দেয় না। Header-টি upload-এর জন্য।</p></div><div class="key"><h3>প্রশ্ন 3: D</h3><p>Secrets Manager সময়সূচি মেনে database ও secret, দুই জায়গাতেই password বদলায়। Parameter policy একটি parameter মুছতে বা জানাতে পারে, কিন্তু password rotate করে না। Environment variable মানে প্রতি মাসে একটি deployment। Lifecycle rule শুধু object সরায় বা মোছে।</p></div><div class="key"><h3>প্রশ্ন 4: A</h3><p>Default key policy-তে account-এর <code>:root</code> principal-এর জন্য একটি statement থাকে, যার কারণে key-র ক্ষেত্রে IAM policy কাজ করে। সেটি না থাকলে শুধু key policy-র principal-রাই access পায়। থাকলে IAM policy KMS action অনুমোদন করতে পারে। Alias ও rotation permission-এ প্রভাব ফেলে না।</p></div><div class="key"><h3>প্রশ্ন 5: A, C</h3><p>Bucket key থাকলে S3 অনেক কম KMS call করে। Cache করা secret Secrets Manager-এর বেশির ভাগ call এবং তার পেছনের KMS request বাঁচায়। Alias একই key ও একই quota-তেই যায়। Rotation request-এর সংখ্যা কমায় না। Plain text variable secret ফাঁস করে দিত।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

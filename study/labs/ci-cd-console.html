@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI/CD lab in the AWS console</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/ci-cd-console">
+<header><a href="../index.html#labs">All lessons</a><a href="ci-cd-console.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="ci-cd-console.html" lang="en" data-lang="en" aria-current="true">English</a><a href="ci-cd-console.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Level 0: Get ready</a></li><li><a href="#s2">Level 1: Versions and an alias</a></li><li><a href="#s3">Level 2: A canary by hand</a></li><li><a href="#s4">Level 3: CodeBuild runs your tests</a></li><li><a href="#s5">Level 4: A pipeline with an approval</a></li><li><a href="#s6">Level 5: Two releases</a></li><li><a href="#s7">Level 6: The mistake that no test notices</a></li><li><a href="#s8">Level 7: The ways back</a></li><li><a href="#s9">When something goes wrong</a></li><li><a href="#s10">Clean up</a></li><li><a href="#s11">Flashcards</a></li><li><a href="#s12">Practice questions</a></li><li><a href="#s13">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Hands-on lab</p><h1>CI/CD lab in the AWS console</h1>
+<nav class="ways" aria-label="Ways to do this lab"><a href="ci-cd.html">AWS CLI</a><a href="ci-cd-console.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button></div><p><strong>Domains:</strong> Testing and Deployment, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>This is the console version of the CI/CD lab. You build a pipeline that tests a function, waits for your approval, and gives a new version to only a few customers first. Then you release a mistake that no test notices, and watch an alarm bring the old version back. You need nothing but a browser, and the important screens are shown in real screenshots. <strong>Every level starts with the theory, then you do it.</strong> All the code is in <strong>Python and Node.js</strong>.</p>
+<div class="flow"><div class="flow-row"><div><strong>Levels 1 to 2:</strong> versions, an alias, and a canary by hand</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Level 3:</strong> CodeBuild runs your tests</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Level 4:</strong> a pipeline with an approval</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 5 to 6:</strong> a good release, and one that the alarm stops</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Level 7:</strong> the ways back</div></div></div>
+<p>The levels have the same numbers and topics as in the <a href="ci-cd.html">CLI version</a>. Doing both is good practice, but clean up one before you start the other, because they use the same names. Every level ends with a checklist, which is a good place to stop.</p>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain why an alias makes releases and rollbacks quick</span></label></li><li class="task"><label><input type="checkbox"><span>Write a <code>buildspec.yml</code>, and find out which phase failed</span></label></li><li class="task"><label><input type="checkbox"><span>Connect source, build, approval and deployment in CodePipeline</span></label></li><li class="task"><label><input type="checkbox"><span>Release to a small part of the traffic, with an alarm as the safety net</span></label></li><li class="task"><label><input type="checkbox"><span>Bring back an earlier release</span></label></li><li class="task"><label><input type="checkbox"><span>Choose between all-at-once, canary, linear, rolling and blue/green</span></label></li></ul></section><section id="s1" class="part"><h2>Level 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that can manage Lambda, IAM roles, S3, CodeBuild, CodePipeline, CloudWatch and logs, and use CloudShell. Don&#x27;t use the root user.</li><li>A web browser. Nothing has to be installed. CloudShell, a terminal in the console, already has the tools.</li></ul>
+<p>New to Lambda? Do the <a href="lambda-console.html">Lambda console lab</a> first.</p>
+<blockquote><strong>Choose your language</strong> with the buttons at the top: Python or Node.js. Stay with it until the end.</blockquote>
+<blockquote><strong>Cost:</strong> Every month, the first 100 build minutes and the first 100 minutes of pipeline actions are free. This lab uses about half of that. After that, a minute costs less than one US cent. Waiting for an approval is free. The alarm would cost about US$0.10 for a whole month, and you delete it today.</blockquote>
+<h3>Step 0.1: Choose your Region</h3>
+<ol><li>Sign in to the AWS console, open the Region menu at the top right, and choose <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code>.</li></ol>
+<p>The screenshots were taken in December 2026. AWS changes the console often, so a button may have moved. In the pictures and the text, <code>111122223333</code> stands for your account number. <strong>Replace it with your own.</strong></p>
+<h3>Step 0.2: A bucket with versions</h3>
+<p>In a company, your code would be in GitHub or GitLab. In this lab, a zip file in S3 plays the repository.</p>
+<ol><li>In <strong>S3</strong>, create a bucket in Singapore with a name that starts with <code>dva-lab-code-</code>, followed by a few random characters.</li><li>Under <strong>Bucket Versioning</strong>, choose <strong>Enable</strong>. A pipeline needs it, because it must know exactly which upload it is working on.</li></ol>
+<h3>Step 0.3: The function, its tests and its build</h3>
+<p>The function calculates a price. Orders from AU$100 get a discount of 10%.</p>
+<ol><li>Open <strong>CloudShell</strong> with the icon at the top of the page. Paste this block, and replace <code>YOUR-BUCKET</code>. When CloudShell asks about pasting several lines, choose <strong>Paste</strong>:</li></ol>
+<pre><code>mkdir -p ~/dva-cicd-lab
+cd ~/dva-cicd-lab
+echo &#x27;export BUCKET=YOUR-BUCKET&#x27; &gt; lab.env</code></pre>
+<ol start="2"><li>Paste this block. It writes the code, its tests, and two small scripts:</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; lambda_function.py &lt;&lt;&#x27;EOF&#x27;
+import os
+
+PERCENT = 10
+
+
+def lambda_handler(event, context):
+    cents = event[&quot;cents&quot;]
+    if cents &gt;= 10000:
+        cents -= cents * PERCENT // 100
+    return {&quot;version&quot;: os.environ.get(&quot;AWS_LAMBDA_FUNCTION_VERSION&quot;), &quot;cents&quot;: cents}
+EOF
+cat &gt; test_price.py &lt;&lt;&#x27;EOF&#x27;
+import unittest
+
+from lambda_function import lambda_handler
+
+
+class PriceTest(unittest.TestCase):
+    def test_small_order(self):
+        self.assertEqual(lambda_handler({&quot;cents&quot;: 9999}, None)[&quot;cents&quot;], 9999)
+
+    def test_big_order(self):
+        self.assertEqual(lambda_handler({&quot;cents&quot;: 10000}, None)[&quot;cents&quot;], 9000)
+EOF
+cat &gt; test.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+python3 -m unittest
+EOF
+cat &gt; build.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+cp lambda_function.py dist/
+EOF
+chmod +x test.sh build.sh
+./test.sh &amp;&amp; ./build.sh &amp;&amp; ls dist</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; index.mjs &lt;&lt;&#x27;EOF&#x27;
+const PERCENT = 10;
+
+export const handler = async ({ cents }) =&gt; {
+  const off = cents &gt;= 10000 ? Math.floor((cents * PERCENT) / 100) : 0;
+  return { version: process.env.AWS_LAMBDA_FUNCTION_VERSION, cents: cents - off };
+};
+EOF
+cat &gt; price.test.mjs &lt;&lt;&#x27;EOF&#x27;
+import assert from &quot;node:assert/strict&quot;;
+import { test } from &quot;node:test&quot;;
+import { handler } from &quot;./index.mjs&quot;;
+
+test(&quot;a small order&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 9999 })).cents, 9999);
+});
+
+test(&quot;a big order&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 10000 })).cents, 9000);
+});
+EOF
+cat &gt; test.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+node --test
+EOF
+cat &gt; build.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+cp index.mjs dist/
+EOF
+chmod +x test.sh build.sh
+./test.sh &amp;&amp; ./build.sh &amp;&amp; ls dist</code></pre></div>
+<ul><li class="task"><label><input type="checkbox"><span>The tests pass, and <code>dist</code> contains the function</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: Versions and an alias</h2><p><strong>Goal:</strong> give your callers an address that never changes.</p>
+<h3>Theory: Three names for one function</h3>
+<ul><li>A <strong>version</strong> is a photo of code and settings. It never changes again.</li><li><strong><code>$LATEST</code></strong> is the only place where you can edit.</li><li>An <strong>alias</strong> is a name that points to a version. Your callers use <code>dva-lab-price:live</code>, and never notice which version is behind it.</li></ul>
+<p>So a release means: publish a version, and point the alias to it. A rollback means: point the alias back.</p>
+<h3>Step 1.1: Create the function</h3>
+<ol><li>In <strong>IAM</strong>, create a role for <strong>AWS service</strong>, <strong>Lambda</strong>. Attach <code>AWSLambdaBasicExecutionRole</code>, and name it <code>dva-lab-price-role</code>.</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><ol start="2"><li>In <strong>Lambda</strong>, create the function <code>dva-lab-price</code> with the runtime <strong>Python 3.13</strong> and the architecture <strong>arm64</strong>. Turn on <strong>Custom execution role</strong>, and choose <code>dva-lab-price-role</code>.</li><li>Replace the code in <code>lambda_function.py</code> with this, and choose <strong>Deploy</strong>:</li></ol>
+<pre><code>import os
+
+PERCENT = 10
+
+
+def lambda_handler(event, context):
+    cents = event[&quot;cents&quot;]
+    if cents &gt;= 10000:
+        cents -= cents * PERCENT // 100
+    return {&quot;version&quot;: os.environ.get(&quot;AWS_LAMBDA_FUNCTION_VERSION&quot;), &quot;cents&quot;: cents}</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><ol start="2"><li>In <strong>Lambda</strong>, create the function <code>dva-lab-price</code> with the runtime <strong>Node.js 24.x</strong> and the architecture <strong>arm64</strong>. Turn on <strong>Custom execution role</strong>, and choose <code>dva-lab-price-role</code>.</li><li>Replace the code in <code>index.mjs</code> with this, and choose <strong>Deploy</strong>:</li></ol>
+<pre><code>const PERCENT = 10;
+
+export const handler = async ({ cents }) =&gt; {
+  const off = cents &gt;= 10000 ? Math.floor((cents * PERCENT) / 100) : 0;
+  return { version: process.env.AWS_LAMBDA_FUNCTION_VERSION, cents: cents - off };
+};</code></pre></div>
+<h3>Step 1.2: Publish it, and give it a name</h3>
+<ol><li>Open the tab <strong>Versions</strong>. Choose <strong>Publish new version</strong>, and publish. You get version <code>1</code>.</li><li>Go back to the function, and open the tab <strong>Aliases</strong>. Choose <strong>Create alias</strong>. Name it <code>live</code>, and choose version <code>1</code>.</li></ol>
+<ul><li class="task"><label><input type="checkbox"><span>The alias <code>live</code> points to version 1</span></label></li></ul>
+<blockquote><strong>Exam link:</strong> clients should call the ARN of an <strong>alias</strong>. Then a new version needs no change in any client.</blockquote></section><section id="s3" class="part"><h2>Level 2: A canary by hand</h2><p><strong>Goal:</strong> give a new version only a small part of the traffic.</p>
+<h3>Theory: Weights</h3>
+<p>An alias can split the traffic between <strong>two</strong> versions at most. Each gets a <strong>weight</strong> in percent. Chance decides for every single request, so 25% of 40 requests are about 10, and not exactly 10.</p>
+<p>Both versions must be published. <code>$LATEST</code> isn&#x27;t allowed, because it could change at any moment.</p>
+<h3>Step 2.1: Some customers</h3>
+<p>This script plays the part of your customers, and counts who answered. Paste it into CloudShell:</p>
+<pre><code>cd ~/dva-cicd-lab
+cat &gt; traffic.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+seq &quot;$1&quot; | xargs -P 5 -I{} aws lambda invoke --function-name dva-lab-price:live \
+  --payload &#x27;{&quot;cents&quot;: 20000}&#x27; --cli-binary-format raw-in-base64-out \
+  --query &#x27;[ExecutedVersion, FunctionError]&#x27; --output text /dev/null | sort | uniq -c
+EOF
+chmod +x traffic.sh
+./traffic.sh 10</code></pre>
+<p>The columns are the number of answers, the version and the error. <code>None</code> is good news.</p>
+<h3>Step 2.2: A quarter of the traffic</h3>
+<ol><li>In the function, open <strong>Configuration</strong>, <strong>General configuration</strong>, and set the memory to <code>512</code> MB.</li><li>Publish a new version. It has the number <code>2</code>.</li><li>Open the tab <strong>Aliases</strong>, select <code>live</code>, and choose <strong>Edit</strong>. Keep version 1. Open <strong>Weighted alias</strong>, choose version <code>2</code> as the additional version, enter the weight <code>25</code>, and save.</li><li>In CloudShell, run:</li></ol>
+<pre><code>cd ~/dva-cicd-lab &amp;&amp; ./traffic.sh 40</code></pre>
+<p>In our run, version 1 answered 30 times and version 2 answered 10 times.</p>
+<h3>Step 2.3: Everything to version 2</h3>
+<ol><li>Edit the alias again. Choose version <code>2</code> as the main version, remove the additional version, and save.</li><li>Run <code>./traffic.sh 10</code>. Only version 2 answers.</li></ol>
+<p>A rollback would be the same click with version 1. Nothing is built or uploaded, so it takes a second. That&#x27;s why every deployment tool for Lambda works with an alias.</p>
+<ul><li class="task"><label><input type="checkbox"><span>For a moment, two versions answered</span></label></li><li class="task"><label><input type="checkbox"><span>You can say what a rollback would be</span></label></li></ul>
+<blockquote><strong>Exam link:</strong> &quot;send 10% of the requests to the new version, with the LEAST effort&quot; means a <strong>weighted alias</strong>.</blockquote></section><section id="s4" class="part"><h2>Level 3: CodeBuild runs your tests</h2><p><strong>Goal:</strong> let a clean computer decide whether your code is good.</p>
+<h3>Theory: Phases and artifacts</h3>
+<p><strong>CodeBuild</strong> starts a new container for every build, runs your commands and throws the container away. The commands are in the file <strong><code>buildspec.yml</code></strong>, at the root of your source:</p>
+<ul><li><strong><code>runtime-versions</code></strong> in <code>install</code> chooses the language&#x27;s version.</li><li><strong><code>pre_build</code></strong> tests here. If it fails, <code>build</code> never starts.</li><li><strong><code>artifacts</code></strong> says what is left at the end: the files in <code>dist</code>, without the folder itself.</li></ul>
+<div class="scroll"><table><thead><tr><th>If this phase fails</th><th>What happens next</th></tr></thead><tbody><tr><td><code>install</code> or <code>pre_build</code></td><td>The build ends</td></tr><tr><td><code>build</code></td><td><strong><code>post_build</code> still runs</strong></td></tr></tbody></table></div>
+<p>So don&#x27;t publish anything in <code>post_build</code> without checking the variable <code>CODEBUILD_BUILD_SUCCEEDING</code>, or set <code>on-failure: ABORT</code>.</p>
+<h3>Step 3.1: The recipe, and an upload</h3>
+<p>Paste this block into CloudShell. It writes the recipe and a script that uploads the source:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; buildspec.yml &lt;&lt;&#x27;EOF&#x27;
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+  pre_build:
+    commands:
+      - ./test.sh
+  build:
+    commands:
+      - ./build.sh
+artifacts:
+  base-directory: dist
+  files:
+    - &quot;**/*&quot;
+EOF
+cat &gt; upload.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+. ./lab.env
+rm -f app.zip
+zip -q app.zip buildspec.yml test.sh build.sh lambda_function.py test_price.py
+aws s3 cp app.zip &quot;s3://$BUCKET/app.zip&quot;
+EOF
+chmod +x upload.sh
+./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; buildspec.yml &lt;&lt;&#x27;EOF&#x27;
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  pre_build:
+    commands:
+      - ./test.sh
+  build:
+    commands:
+      - ./build.sh
+artifacts:
+  base-directory: dist
+  files:
+    - &quot;**/*&quot;
+EOF
+cat &gt; upload.sh &lt;&lt;&#x27;EOF&#x27;
+#!/bin/bash
+. ./lab.env
+rm -f app.zip
+zip -q app.zip buildspec.yml test.sh build.sh index.mjs price.test.mjs
+aws s3 cp app.zip &quot;s3://$BUCKET/app.zip&quot;
+EOF
+chmod +x upload.sh
+./upload.sh</code></pre></div>
+<h3>Step 3.2: A role for the build</h3>
+<p>The build may write its own logs and use your lab bucket, nothing else.</p>
+<ol><li>In IAM, create a role for <strong>AWS service</strong>, <strong>CodeBuild</strong>. Attach no policy, and name it <code>dva-lab-build-role</code>.</li><li>Add this inline policy with the name <code>build</code>. Replace the account number:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;logs:CreateLogGroup&quot;,
+        &quot;logs:CreateLogStream&quot;,
+        &quot;logs:PutLogEvents&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:logs:ap-southeast-1:111122223333:log-group:/aws/codebuild/dva-lab-price*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetObject&quot;,
+        &quot;s3:GetObjectVersion&quot;,
+        &quot;s3:PutObject&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*/*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetBucketAcl&quot;,
+        &quot;s3:GetBucketLocation&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*&quot;
+    }
+  ]
+}</code></pre>
+<h3>Step 3.3: The project</h3>
+<ol><li>Open <strong>CodeBuild</strong>, and choose <strong>Create build project</strong>. Name it <code>dva-lab-price</code>.</li><li><strong>Source:</strong> choose <strong>Amazon S3</strong>, your bucket, and the object key <code>app.zip</code>.</li><li><strong>Environment:</strong> choose <strong>EC2</strong> as the compute. The first choice, Lambda MicroVM, is newer, but the exam asks about this one. Keep <strong>On-demand</strong>, <strong>Managed image</strong>, <strong>Container</strong> and <strong>Amazon Linux</strong>.</li><li>Choose the image <code>aws/codebuild/amazonlinux-aarch64-standard:4.0</code>. It has an ARM processor, like your function.</li><li><strong>Service role:</strong> choose <strong>Existing service role</strong>, then <code>dva-lab-build-role</code>. If there is a box that allows CodeBuild to change this role, clear it.</li><li><strong>Buildspec:</strong> choose <strong>Use a buildspec file</strong>. Leave the name empty.</li><li><strong>Artifacts:</strong> keep <strong>No artifacts</strong> for now, and create the project.</li></ol>
+<h3>Step 3.4: The first build</h3>
+<ol><li>Choose <strong>Start build</strong>.</li><li>Wait until the status is <strong>Succeeded</strong>, and open the tab <strong>Phase details</strong>.</li></ol>
+<figure><a href="images/ci-cd/phases.webp"><img src="images/ci-cd/phases.webp" alt="Every phase has its own result. When a build fails, look here first." loading="lazy"></a><figcaption>Every phase has its own result. When a build fails, look here first.</figcaption></figure>
+<ol start="3"><li>Open the tab <strong>Build logs</strong>, and find the result of your tests.</li></ol>
+<p>A new computer was started for you, and it&#x27;s already gone.</p>
+<ul><li class="task"><label><input type="checkbox"><span>All phases say <strong>Succeeded</strong></span></label></li></ul>
+<blockquote><strong>Exam link:</strong> the file is called <strong><code>buildspec.yml</code></strong>, and it&#x27;s at the root of the source. A build that can&#x27;t reach another AWS service needs a permission in the <strong>project&#x27;s</strong> service role.</blockquote></section><section id="s5" class="part"><h2>Level 4: A pipeline with an approval</h2><p><strong>Goal:</strong> one upload, and everything else happens in order.</p>
+<h3>Theory: Stages and artifacts</h3>
+<p><strong>CodePipeline</strong> connects the steps. A pipeline has <strong>stages</strong>, and a stage has <strong>actions</strong>. The actions hand files to each other as <strong>artifacts</strong>, through a bucket:</p>
+<div class="flow"><div class="flow-row"><div><strong>Source:</strong> takes <code>app.zip</code>, and hands over the source</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Build:</strong> tests it, and hands over a package</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Approve:</strong> waits for a person, for up to 7 days</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Deploy:</strong> uses exactly <strong>this package</strong></div></div></div>
+<p>Nothing is built twice. So what you deploy is what was tested.</p>
+<p>The deployment is a <strong>canary</strong>: 20% of the requests for 5 minutes, then the rest. If the alarm fires in this time, everything goes back.</p>
+<h3>Step 4.1: The safety net</h3>
+<ol><li>In <strong>CloudWatch</strong>, open <strong>All alarms</strong>, and choose <strong>Create alarm</strong>, then <strong>Select metric</strong>.</li><li>Choose <strong>Lambda</strong>, then <strong>By Resource</strong>. Find the line with the resource <code>dva-lab-price:live</code> and the metric <strong>Errors</strong>, and select it.</li><li>Set the statistic to <strong>Sum</strong> and the period to <strong>1 minute</strong>. The condition is <strong>Greater/Equal</strong> than <code>1</code>.</li><li>Under <strong>Additional configuration</strong>, choose <strong>Treat missing data as good</strong>.</li><li>Remove the notification, name the alarm <code>dva-lab-price-errors</code>, and create it.</li></ol>
+<p>It counts only errors that come through the alias, so only those that customers see. One error in a minute is enough. That&#x27;s right for a lab, but too nervous for a big system.</p>
+<h3>Step 4.2: A role for the pipeline</h3>
+<ol><li>In IAM, create a role. Choose <strong>Custom trust policy</strong>, and paste this:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;codepipeline.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}</code></pre>
+<ol start="2"><li>Attach no policy, and name the role <code>dva-lab-pipeline-role</code>.</li><li>Add this inline policy with the name <code>pipeline</code>. Replace the account number everywhere:</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetObject&quot;,
+        &quot;s3:GetObjectVersion&quot;,
+        &quot;s3:GetObjectTagging&quot;,
+        &quot;s3:GetObjectVersionTagging&quot;,
+        &quot;s3:PutObject&quot;,
+        &quot;s3:PutObjectAcl&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*/*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;s3:GetBucketVersioning&quot;,
+        &quot;s3:GetBucketAcl&quot;,
+        &quot;s3:GetBucketLocation&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::dva-lab-code-*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;codebuild:StartBuild&quot;,
+        &quot;codebuild:BatchGetBuilds&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:codebuild:ap-southeast-1:111122223333:project/dva-lab-price*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;lambda:GetAlias&quot;,
+        &quot;lambda:GetFunctionConfiguration&quot;,
+        &quot;lambda:GetProvisionedConcurrencyConfig&quot;,
+        &quot;lambda:PublishVersion&quot;,
+        &quot;lambda:UpdateAlias&quot;,
+        &quot;lambda:UpdateFunctionCode&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-price*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;cloudwatch:DescribeAlarms&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:cloudwatch:ap-southeast-1:111122223333:alarm:*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;logs:CreateLogGroup&quot;,
+        &quot;logs:CreateLogStream&quot;,
+        &quot;logs:PutLogEvents&quot;
+      ],
+      &quot;Resource&quot;: &quot;arn:aws:logs:ap-southeast-1:111122223333:log-group:/*/codepipeline/dva-lab-price*&quot;
+    }
+  ]
+}</code></pre>
+<h3>Step 4.3: The pipeline</h3>
+<ol><li>Open <strong>CodePipeline</strong>, and choose <strong>Create pipeline</strong>. Choose <strong>Build custom pipeline</strong>.</li><li><strong>Settings:</strong> name it <code>dva-lab-price</code>. Keep the mode <strong>Queued</strong>. Choose <strong>Existing service role</strong>, then <code>dva-lab-pipeline-role</code>.</li><li>Open <strong>Advanced settings</strong>. Choose <strong>Custom location</strong>, and select your lab bucket. Otherwise, CodePipeline creates one more bucket.</li><li><strong>Source:</strong> choose <strong>Amazon S3</strong>, your bucket, and the key <code>app.zip</code>. Clear <strong>Create EventBridge rule</strong>, because you will start each run yourself. In a real system, leave it on: then every upload starts the pipeline.</li><li>On every page, clear the boxes for <strong>automatic retry</strong> and <strong>automatic rollback</strong>. You want to see the failures yourself.</li><li><strong>Build:</strong> choose <strong>Other build providers</strong>, <strong>AWS CodeBuild</strong>, and the project <code>dva-lab-price</code>. Skip the test stage.</li><li><strong>Deploy:</strong> choose <strong>AWS Lambda</strong>. As the input artifact, choose <strong>BuildArtifact</strong>, and remove <strong>SourceArtifact</strong>. Select the function <code>dva-lab-price</code> and the alias <code>live</code>.</li><li>Choose the strategy <strong>Canary deployment</strong> with <code>20</code> percent and <code>5</code> minutes. Add the alarm <code>dva-lab-price-errors</code>.</li></ol>
+<figure><a href="images/ci-cd/strategy.webp"><img src="images/ci-cd/strategy.webp" alt="The canary: 20% of the traffic for 5 minutes, while the alarm watches." loading="lazy"></a><figcaption>The canary: 20% of the traffic for 5 minutes, while the alarm watches.</figcaption></figure>
+<ol start="9"><li>Check everything, and create the pipeline. It starts at once.</li></ol>
+<h3>Step 4.4: Watch the first run</h3>
+<ol><li>When <strong>Deploy</strong> is in progress, open the function in Lambda, and look at the tab <strong>Aliases</strong>:</li></ol>
+<figure><a href="images/ci-cd/canary.webp"><img src="images/ci-cd/canary.webp" alt="During the canary, the alias splits the traffic. The pipeline set these weights, and not you." loading="lazy"></a><figcaption>During the canary, the alias splits the traffic. The pipeline set these weights, and not you.</figcaption></figure>
+<ol start="2"><li>After 5 minutes, the run has succeeded, and all requests reach the new version.</li></ol>
+<p>The picture is from a later run, so the numbers of your versions are lower.</p>
+<h3>Step 4.5: Add the approval</h3>
+<ol><li>In the pipeline, choose <strong>Edit</strong>. Between <strong>Build</strong> and <strong>Deploy</strong>, choose <strong>Add stage</strong>, and name it <code>Approve</code>.</li><li>In this stage, choose <strong>Add action group</strong>. Name the action <code>Approve</code>, and choose the provider <strong>Manual approval</strong>. Choose <strong>Done</strong> twice, then <strong>Save</strong>.</li></ol>
+<ul><li class="task"><label><input type="checkbox"><span>The pipeline has four stages, and <code>Approve</code> comes before <code>Deploy</code></span></label></li></ul>
+<blockquote><strong>Exam link:</strong> &quot;a manager must agree before the release&quot; means a <strong>manual approval action</strong>. It can send a message through SNS. Whoever approves needs <code>codepipeline:PutApprovalResult</code>.</blockquote></section><section id="s6" class="part"><h2>Level 5: Two releases</h2><p><strong>Goal:</strong> see the pipeline refuse, and then deliver.</p>
+<h3>Theory: What a pipeline protects you from</h3>
+<p>A test protects you only if nobody can go around it. In this pipeline, the only way to the customers is through the build. If a test fails, the run stops there. Nobody is asked for approval, and the customers keep the old version.</p>
+<h3>Step 5.1: A test says no</h3>
+<p>The discount rises to 20%. You change the code, and forget the test:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/PERCENT = 10/PERCENT = 20/&#x27; lambda_function.py
+./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/PERCENT = 10/PERCENT = 20/&#x27; index.mjs
+./upload.sh</code></pre></div>
+<ol><li>In the pipeline, choose <strong>Release change</strong>, and confirm.</li><li><strong>Build</strong> fails. Choose the build&#x27;s link, and look at <strong>Phase details</strong>: it failed in <code>PRE_BUILD</code>.</li><li>Run <code>./traffic.sh 5</code>. The customers still get the old version.</li></ol>
+<h3>Step 5.2: Correct the test</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/9000/8000/&#x27; test_price.py
+./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+sed -i &#x27;s/9000/8000/&#x27; price.test.mjs
+./upload.sh</code></pre></div>
+<ol><li>Choose <strong>Release change</strong> again. This time, the pipeline stops at <strong>Approve</strong>.</li></ol>
+<figure><a href="images/ci-cd/waiting.webp"><img src="images/ci-cd/waiting.webp" alt="Tested and packed. Now the pipeline waits for a person." loading="lazy"></a><figcaption>Tested and packed. Now the pipeline waits for a person.</figcaption></figure>
+<ol start="2"><li>Choose the action <strong>Approve</strong>. In the window, choose <strong>Approve</strong>, write a comment, and submit. In a company, somebody would look at a test system first.</li><li>When <strong>Deploy</strong> is in progress, wait about 20 seconds, and send customers:</li></ol>
+<pre><code>cd ~/dva-cicd-lab &amp;&amp; ./traffic.sh 40</code></pre>
+<p>About a fifth of the answers come from the new version.</p>
+<ol start="4"><li>After 5 minutes, run <code>./traffic.sh 10</code>. The new version has everything.</li><li>Open the pipeline&#x27;s tab <strong>Executions</strong>, and note the first characters of the ID of this run. It&#x27;s your last good release, and you&#x27;ll need it in Level 7.</li></ol>
+<ul><li class="task"><label><input type="checkbox"><span>A wrong release stopped before the approval</span></label></li><li class="task"><label><input type="checkbox"><span>You saw the canary with your own eyes</span></label></li></ul>
+<blockquote><strong>Exam link:</strong> a run that failed because of an accident, such as a network error, doesn&#x27;t need a new release. Choose <strong>Retry stage</strong>.</blockquote></section><section id="s7" class="part"><h2>Level 6: The mistake that no test notices</h2><p><strong>Goal:</strong> let the alarm save you.</p>
+<h3>Theory: Why tests aren&#x27;t enough</h3>
+<p>A test finds only the mistakes that somebody thought of. A canary finds others, because real customers use the new version. But only a few of them do, and only for a short time.</p>
+<p>An alarm needs <strong>traffic</strong>. Without requests there are no errors, and a bad version would pass. For a system with few customers at night, send your own test requests during the canary.</p>
+<h3>Step 6.1: The coupon</h3>
+<p>Marketing wants a coupon: with <code>SUMMER</code>, customers pay AU$5 less. The new code and its tests are written quickly. All tests send a coupon, because that&#x27;s what the change is about:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; lambda_function.py &lt;&lt;&#x27;EOF&#x27;
+import os
+
+PERCENT = 20
+
+
+def lambda_handler(event, context):
+    cents = event[&quot;cents&quot;]
+    if cents &gt;= 10000:
+        cents -= cents * PERCENT // 100
+    if event[&quot;coupon&quot;].upper() == &quot;SUMMER&quot;:
+        cents -= 500
+    return {&quot;version&quot;: os.environ.get(&quot;AWS_LAMBDA_FUNCTION_VERSION&quot;), &quot;cents&quot;: cents}
+EOF
+cat &gt; test_price.py &lt;&lt;&#x27;EOF&#x27;
+import unittest
+
+from lambda_function import lambda_handler
+
+
+class PriceTest(unittest.TestCase):
+    def test_coupon(self):
+        order = {&quot;cents&quot;: 9999, &quot;coupon&quot;: &quot;summer&quot;}
+        self.assertEqual(lambda_handler(order, None)[&quot;cents&quot;], 9499)
+
+    def test_other_coupon(self):
+        order = {&quot;cents&quot;: 10000, &quot;coupon&quot;: &quot;WINTER&quot;}
+        self.assertEqual(lambda_handler(order, None)[&quot;cents&quot;], 8000)
+EOF
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt; index.mjs &lt;&lt;&#x27;EOF&#x27;
+const PERCENT = 20;
+
+export const handler = async ({ cents, coupon }) =&gt; {
+  const off = cents &gt;= 10000 ? Math.floor((cents * PERCENT) / 100) : 0;
+  const extra = coupon.toUpperCase() === &quot;SUMMER&quot; ? 500 : 0;
+  return { version: process.env.AWS_LAMBDA_FUNCTION_VERSION, cents: cents - off - extra };
+};
+EOF
+cat &gt; price.test.mjs &lt;&lt;&#x27;EOF&#x27;
+import assert from &quot;node:assert/strict&quot;;
+import { test } from &quot;node:test&quot;;
+import { handler } from &quot;./index.mjs&quot;;
+
+test(&quot;a coupon&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 9999, coupon: &quot;summer&quot; })).cents, 9499);
+});
+
+test(&quot;another coupon&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 10000, coupon: &quot;WINTER&quot; })).cents, 8000);
+});
+EOF
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<p>Do you see the mistake? The tests don&#x27;t.</p>
+<h3>Step 6.2: Release it</h3>
+<ol><li>Choose <strong>Release change</strong>, wait for <strong>Approve</strong>, and approve.</li><li>When <strong>Deploy</strong> is in progress, wait about 20 seconds, and send many customers:</li></ol>
+<pre><code>cd ~/dva-cicd-lab &amp;&amp; ./traffic.sh 60</code></pre>
+<p>Most customers have no coupon, and for them the new version crashes. You see <code>Unhandled</code> next to its number.</p>
+<ol start="3"><li>Watch the pipeline. After one or two minutes, <strong>Deploy</strong> fails.</li></ol>
+<figure><a href="images/ci-cd/rolled-back.webp"><img src="images/ci-cd/rolled-back.webp" alt="The alarm stopped the deployment. The old version answers all the requests again." loading="lazy"></a><figcaption>The alarm stopped the deployment. The old version answers all the requests again.</figcaption></figure>
+<ol start="4"><li>Run <code>./traffic.sh 20</code>. There are no errors any more, and only the old version answers. Look at the alias too: it has no weights.</li></ol>
+<p>About a fifth of the customers were affected for a minute or two. With an all-at-once release, it would have been <strong>all</strong> of them until somebody noticed.</p>
+<h3>Step 6.3: Correct it</h3>
+<p>First the missing test, then the code:</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>cd ~/dva-cicd-lab
+cat &gt;&gt; test_price.py &lt;&lt;&#x27;EOF&#x27;
+
+    def test_no_coupon(self):
+        self.assertEqual(lambda_handler({&quot;cents&quot;: 9999}, None)[&quot;cents&quot;], 9999)
+EOF
+./test.sh
+sed -i &#x27;s/event\[&quot;coupon&quot;\]/event.get(&quot;coupon&quot;, &quot;&quot;)/&#x27; lambda_function.py
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cd ~/dva-cicd-lab
+cat &gt;&gt; price.test.mjs &lt;&lt;&#x27;EOF&#x27;
+
+test(&quot;no coupon&quot;, async () =&gt; {
+  assert.equal((await handler({ cents: 9999 })).cents, 9999);
+});
+EOF
+./test.sh
+sed -i &#x27;s/cents, coupon }/cents, coupon = &quot;&quot; }/&#x27; index.mjs
+./test.sh &amp;&amp; ./upload.sh</code></pre></div>
+<p>The first run fails: now a test knows the mistake. The second passes.</p>
+<ol><li>In CloudWatch, wait until the alarm says <strong>OK</strong> again. A deployment fails at once if its alarm is already firing.</li><li>Release, approve, and send 40 customers during the canary. This time, the new version stays.</li></ol>
+<ul><li class="task"><label><input type="checkbox"><span>The alarm brought the old version back, without you</span></label></li><li class="task"><label><input type="checkbox"><span>The mistake now has a test</span></label></li></ul>
+<blockquote><strong>Exam link:</strong> &quot;roll back automatically when errors rise&quot; means a deployment with a <strong>CloudWatch alarm</strong>.</blockquote></section><section id="s8" class="part"><h2>Level 7: The ways back</h2><p><strong>Goal:</strong> undo a release that is healthy, but unwanted.</p>
+<h3>Theory: Choose the way back, and the strategy</h3>
+<div class="scroll"><table><thead><tr><th>Situation</th><th>Way back</th></tr></thead><tbody><tr><td>Errors during the canary</td><td>The alarm does it</td></tr><tr><td>Healthy, but unwanted</td><td>Roll the stage back, or point the alias to the old version</td></tr><tr><td>Broken after the canary</td><td>The same. Automatic: an <strong>On Success</strong> condition, which watches an alarm for a while longer</td></tr><tr><td>The <code>Deploy</code> stage itself fails</td><td>Automatic: the box <strong>Configure automatic rollback on stage failure</strong></td></tr><tr><td>A step failed by accident, such as a network error</td><td><strong>Retry stage</strong>, without a new release</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Strategy</th><th>What happens</th><th>For</th></tr></thead><tbody><tr><td><strong>All at once</strong></td><td>Everything changes in one moment</td><td>Test systems</td></tr><tr><td><strong>Canary</strong></td><td>A small part, wait, then the rest</td><td>Lambda, ECS</td></tr><tr><td><strong>Linear</strong></td><td>Equal steps, such as 10% every minute</td><td>Lambda, ECS</td></tr><tr><td><strong>Rolling</strong></td><td>A few servers at a time, in place</td><td>EC2, ECS</td></tr><tr><td><strong>Blue/green</strong></td><td>The new version stands next to the old one, then the traffic switches</td><td>EC2, ECS. CodeDeploy also calls its Lambda deployments blue/green</td></tr></tbody></table></div>
+<h3>Step 7.1: Roll back</h3>
+<p>There are no errors, but the coupon was announced for next week. No alarm can know that.</p>
+<ol><li>In the pipeline, choose the arrow at the top right of the stage <strong>Deploy</strong>, which starts a rollback.</li><li>Choose the run from Step 5.2, and start the rollback.</li></ol>
+<figure><a href="images/ci-cd/rollback.webp"><img src="images/ci-cd/rollback.webp" alt="You choose an earlier run, and the stage deploys its package again." loading="lazy"></a><figcaption>You choose an earlier run, and the stage deploys its package again.</figcaption></figure>
+<ol start="3"><li>After the canary, run <code>./traffic.sh 10</code>.</li></ol>
+<p>The pipeline deployed the <strong>old package</strong> again, without a new build and without an approval. Lambda numbers versions only upwards, so the old code has a new number.</p>
+<h3>Step 7.2: Where CodeDeploy fits</h3>
+<p><strong>CodeDeploy</strong> shifts traffic in the same way for Lambda and ECS. On EC2 it updates servers instead: one at a time, half of them, or all at once. SAM uses CodeDeploy when you write <code>DeploymentPreference</code>. Instead of a pipeline setting, it has a file. Read it, you don&#x27;t need to run it:</p>
+<pre><code>version: 0.0
+Resources:
+  - price:
+      Type: AWS::Lambda::Function
+      Properties:
+        Name: dva-lab-price
+        Alias: live
+        CurrentVersion: &quot;4&quot;
+        TargetVersion: &quot;5&quot;
+Hooks:
+  - BeforeAllowTraffic: check-before
+  - AfterAllowTraffic: check-after</code></pre>
+<ul><li>This is the AppSpec file. On EC2 it must be called <strong><code>appspec.yml</code></strong>. Don&#x27;t confuse it with <code>buildspec.yml</code>.</li><li><strong>Hooks</strong> are functions that test the new version. <code>BeforeAllowTraffic</code> runs <strong>before</strong> a customer sees it, and <code>AfterAllowTraffic</code> after the switch. The first would have caught the coupon without a single unhappy customer.</li><li>The strategy has a name such as <code>CodeDeployDefault.LambdaCanary10Percent5Minutes</code>.</li><li>On EC2, hooks are scripts, such as <code>ApplicationStop</code>, <code>BeforeInstall</code>, <code>ApplicationStart</code> and <code>ValidateService</code>. <code>ApplicationStop</code> comes from the <strong>previous</strong> release.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>The old price is back, with a new version number</span></label></li><li class="task"><label><input type="checkbox"><span>You can say which file belongs to which service</span></label></li></ul>
+<blockquote><strong>Exam link:</strong> <code>buildspec.yml</code> is for CodeBuild, <code>appspec.yml</code> for CodeDeploy.</blockquote></section><section id="s9" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>YAML_FILE_ERROR</code></td><td><code>buildspec.yml</code> isn&#x27;t at the root of the source</td><td>Look into <code>app.zip</code> with <code>unzip -l app.zip</code></td></tr><tr><td><code>no matching artifact paths found</code></td><td><code>base-directory</code> or <code>files</code> doesn&#x27;t match</td><td>Run <code>./build.sh</code> yourself, and look into <code>dist</code></td></tr><tr><td><code>Permission denied</code> for <code>./test.sh</code></td><td>The file isn&#x27;t executable</td><td><code>chmod +x test.sh build.sh</code>, then upload again</td></tr><tr><td><code>AccessDenied</code> in the build</td><td>The <strong>build&#x27;s</strong> role lacks a permission</td><td>Add it to <code>dva-lab-build-role</code>, not to the pipeline</td></tr><tr><td><code>AccessDenied</code> in <code>Deploy</code></td><td>The <strong>pipeline&#x27;s</strong> role lacks it, or the account number is wrong</td><td>Check the policy of <code>dva-lab-pipeline-role</code></td></tr><tr><td>Only one version answers during the canary</td><td>The canary hasn&#x27;t started yet, or it&#x27;s already over</td><td>Look at the weights in the tab <strong>Aliases</strong></td></tr><tr><td>The new version answers <code>Runtime.ImportModuleError</code></td><td><code>Deploy</code> uses the source instead of the package</td><td>Edit the action, and choose <strong>BuildArtifact</strong></td></tr><tr><td>The bad version passed the canary</td><td>No traffic, or an alarm on the wrong metric</td><td>Send requests, and check that the alarm watches <code>dva-lab-price:live</code></td></tr><tr><td>The deployment fails at once</td><td>The alarm was already in <code>ALARM</code></td><td>Wait until it says <code>OK</code></td></tr><tr><td>Two uploads, and only one was released</td><td>The mode <strong>Superseded</strong> overtakes waiting runs</td><td>Use <strong>Queued</strong> if every run has to arrive</td></tr></tbody></table></div></section><section id="s10" class="part"><h2>Clean up</h2><p>Delete only what this lab created. Read the name on each page before you confirm. If you skipped a level, skip its items here.</p>
+<ol><li><strong>Pipeline:</strong> in CodePipeline, delete <code>dva-lab-price</code>.</li><li><strong>Build project:</strong> in CodeBuild, delete <code>dva-lab-price</code>.</li><li><strong>Alarm:</strong> in CloudWatch, delete <code>dva-lab-price-errors</code>.</li><li><strong>Function:</strong> in Lambda, delete <code>dva-lab-price</code>. Its versions and its alias go with it.</li><li><strong>Logs:</strong> in CloudWatch, delete the log groups <code>/aws/lambda/dva-lab-price</code> and <code>/aws/codebuild/dva-lab-price</code>. If there is one whose name ends in <code>codepipeline/dva-lab-price</code>, delete it too.</li><li><strong>Bucket:</strong> in S3, choose <strong>Empty</strong> and then <strong>Delete</strong> for your <code>dva-lab-code-</code> bucket. <strong>Empty</strong> also removes the old versions.</li><li><strong>Roles:</strong> in IAM, delete <code>dva-lab-price-role</code>, <code>dva-lab-build-role</code> and <code>dva-lab-pipeline-role</code>.</li><li><strong>EventBridge rule:</strong> if you left the rule on in Step 4.3, delete it in EventBridge. Its name starts with <code>codepipeline-</code>. Delete its role in IAM too.</li><li><strong>Files:</strong> in CloudShell, delete the lab&#x27;s folder:</li></ol>
+<pre><code>cd ~ &amp;&amp; rm -rf ~/dva-cicd-lab</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>No pipeline, project, function, alarm, role or bucket of the lab is left</span></label></li></ul></section><section id="s11" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a Lambda alias?</span><span class="back">A name that points to a version. A release or a rollback only changes where it points.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Between how many versions can an alias split traffic?</span><span class="back">Two, and both must be published.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">In which order do CodeBuild&#x27;s phases run?</span><span class="back"><code>install</code>, <code>pre_build</code>, <code>build</code>, <code>post_build</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does <code>post_build</code> run after a failed <code>build</code>?</span><span class="back">Yes. Check <code>CODEBUILD_BUILD_SUCCEEDING</code>, or set <code>on-failure: ABORT</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>artifacts</code> in a buildspec say?</span><span class="back">Which files the build hands over</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Where does a pipeline keep its artifacts?</span><span class="back">In an S3 bucket, the artifact store</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How does a pipeline wait for a person?</span><span class="back">With a manual approval action, for up to 7 days by default</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a canary deployment?</span><span class="back">A small part of the traffic first, a wait, then the rest at once</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a linear deployment?</span><span class="back">The traffic moves in equal steps at equal intervals.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How does a deployment notice that the new version is bad?</span><span class="back">A CloudWatch alarm fires, and the traffic goes back.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>buildspec.yml</code> or <code>appspec.yml</code>?</span><span class="back">The first is for CodeBuild, the second for CodeDeploy.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What are <code>BeforeAllowTraffic</code> hooks for?</span><span class="back">Testing the new version before customers reach it</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">A step failed by accident. What now?</span><span class="back"><code>retry-stage-execution</code>, without a new release</span></button></div></section><section id="s12" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A buildspec runs the tests in <code>build</code> and pushes the image to Amazon ECR in <code>post_build</code>. One day the tests fail, but the image is pushed anyway.</p>
+<p>What is the reason?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. The tests ran in the wrong Region</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. <code>post_build</code> also runs after a failed <code>build</code></span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. The service role has too many permissions</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. The artifact store was full</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CodeBuild goes on to <code>post_build</code> even if <code>build</code> fails. Checking <code>CODEBUILD_BUILD_SUCCEEDING</code>, setting <code>on-failure: ABORT</code>, or testing in <code>pre_build</code> prevents it. The Region, the permissions and the artifact store don&#x27;t decide which phases run.</p></div></section><section class="question" data-answer="C"><h3>Question 2</h3><p>A team wants a new version of a Lambda function to get 10% of the traffic for 5 minutes, and then all of it. If errors rise, the old version must come back without anybody doing anything.</p>
+<p>What should the team use?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. An all-at-once deployment and a dashboard</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. A second function in another Region</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. A canary deployment with a CloudWatch alarm</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. A linear deployment with 10% every minute</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A canary moves a small part first and the rest after a wait, and the alarm triggers the rollback. A linear deployment moves traffic in many equal steps. All at once affects everybody, and a dashboard needs somebody to look. Another Region doesn&#x27;t split the traffic.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>Clients call a Lambda function through the alias <code>live</code>. After a release, version 8 turns out to be wrong. Version 7 was fine.</p>
+<p>What is the FASTEST way back?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Point the alias <code>live</code> to version 7</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Upload the old code to <code>$LATEST</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Delete version 8</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Give every client the ARN of version 7</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The alias change takes effect in moments, and nothing is built. The upload to <code>$LATEST</code> doesn&#x27;t change what the alias points to. A version can&#x27;t be deleted while an alias uses it. Changing every client is slow, and exactly what an alias avoids.</p></div></section><section class="question" data-answer="D"><h3>Question 4</h3><p>The <code>Build</code> stage of a pipeline fails. The build log says <code>AccessDenied</code> for reading a parameter from Parameter Store. The developer can read the parameter.</p>
+<p>Which identity needs the permission?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. The developer&#x27;s IAM user</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. The pipeline&#x27;s service role</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. The Lambda function&#x27;s execution role</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. The CodeBuild project&#x27;s service role</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Commands in a build run with the project&#x27;s service role. The pipeline&#x27;s role only starts the build. The execution role belongs to the running function, and the developer isn&#x27;t involved in the build at all.</p></div></section><section class="question" data-answer="B"><h3>Question 5</h3><p>A canary deployment with an alarm on the function&#x27;s errors ran at 3 am and succeeded. At 9 am, every request to the new version fails.</p>
+<p>What is the MOST likely reason that the alarm didn&#x27;t help?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Alarms don&#x27;t work at night</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. There were hardly any requests during the canary, so there were no errors to count</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. A canary always sends traffic only to the old version</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. The function had too much memory</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Without requests, the metric stays empty and the alarm stays quiet. Test requests during the canary, or a <code>BeforeAllowTraffic</code> hook, would have found the mistake. A canary does send a part of the traffic to the new version. Memory and the time of day don&#x27;t matter for the alarm.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s13" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html">Lambda aliases with two versions</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html">buildspec reference</a></li><li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html">How CodeBuild moves from phase to phase</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-LambdaDeploy.html">Lambda deploy action</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals-approve-or-reject.html">Approvals</a></li><li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-rollback.html">Rolling back a stage</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html">Deployment configurations in CodeDeploy</a></li><li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html">AppSpec hooks</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>CodeBuild goes on to <code>post_build</code> even if <code>build</code> fails. Checking <code>CODEBUILD_BUILD_SUCCEEDING</code>, setting <code>on-failure: ABORT</code>, or testing in <code>pre_build</code> prevents it. The Region, the permissions and the artifact store don&#x27;t decide which phases run.</p></div><div class="key"><h3>Question 2: C</h3><p>A canary moves a small part first and the rest after a wait, and the alarm triggers the rollback. A linear deployment moves traffic in many equal steps. All at once affects everybody, and a dashboard needs somebody to look. Another Region doesn&#x27;t split the traffic.</p></div><div class="key"><h3>Question 3: A</h3><p>The alias change takes effect in moments, and nothing is built. The upload to <code>$LATEST</code> doesn&#x27;t change what the alias points to. A version can&#x27;t be deleted while an alias uses it. Changing every client is slow, and exactly what an alias avoids.</p></div><div class="key"><h3>Question 4: D</h3><p>Commands in a build run with the project&#x27;s service role. The pipeline&#x27;s role only starts the build. The execution role belongs to the running function, and the developer isn&#x27;t involved in the build at all.</p></div><div class="key"><h3>Question 5: B</h3><p>Without requests, the metric stays empty and the alarm stays quiet. Test requests during the canary, or a <code>BeforeAllowTraffic</code> hook, would have found the mistake. A canary does send a part of the traffic to the new version. Memory and the time of day don&#x27;t matter for the alarm.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

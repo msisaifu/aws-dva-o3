@@ -1278,6 +1278,9 @@ for i in 1 2 3; do
   ./invoke.sh dva-lab-orders &quot;{\&quot;orderId\&quot;: \&quot;M$i\&quot;, \&quot;items\&quot;: [{\&quot;priceCents\&quot;: 1000, \&quot;quantity\&quot;: $i}]}&quot;
 done</code></pre>
 <ul><li><code>LogFormat=JSON</code> makes Lambda&#x27;s own log lines JSON, and tells your language&#x27;s logging tools to do the same.</li><li><code>ApplicationLogLevel=INFO</code> hides debug messages without a code change.</li><li><code>Mode=Active</code> sends traces to AWS X-Ray, which is why the role needed another policy.</li></ul>
+<p>A <strong>trace</strong> follows one request through all services. In your code, you can add two kinds of notes to it:</p>
+<div class="scroll"><table><thead><tr><th></th><th>Annotation</th><th>Metadata</th></tr></thead><tbody><tr><td>Can you search for it?</td><td>Yes, for example <code>annotation.orderId = &quot;M1&quot;</code></td><td>No</td></tr><tr><td>For</td><td>Order numbers, customer types</td><td>Large details that you only want to read</td></tr></tbody></table></div>
+<p>X-Ray doesn&#x27;t keep every request. By default, it records the first request of each second and 5% of the rest. This is <strong>sampling</strong>, and it keeps the cost low. So don&#x27;t be surprised when a request has no trace.</p>
 <h3>Step 11.3: Search the logs</h3>
 <p>Each language places the fields a little differently, so the <strong>Logs Insights</strong> query differs too.</p>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>query.txt</code>:</p>
@@ -1313,6 +1316,19 @@ sleep 120
 aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
   --query &quot;MetricAlarms[0].StateValue&quot; --output text</code></pre>
 <p>It should say <code>ALARM</code>, then return to <code>OK</code> a few minutes later. <code>notBreaching</code> means that quiet periods count as healthy. A real alarm would also notify someone through an SNS topic.</p>
+<h3>Step 11.5: One alarm out of two</h3>
+<p>Whoever is on call at night wants one message, not five. A <strong>composite alarm</strong> watches other alarms:</p>
+<pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
+  --namespace AWS/Lambda --metric-name Throttles \
+  --dimensions Name=FunctionName,Value=dva-lab-orders \
+  --statistic Sum --period 60 --evaluation-periods 1 \
+  --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching
+aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
+  --alarm-rule &#x27;ALARM(&quot;dva-lab-errors&quot;) OR ALARM(&quot;dva-lab-throttles&quot;)&#x27;
+aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
+  --alarm-names dva-lab-unhealthy --query &quot;CompositeAlarms[0].AlarmRule&quot;</code></pre>
+<p>Only <code>dva-lab-unhealthy</code> would notify somebody. With <code>AND</code>, it would stay quiet until both have fired. A metric with a daily rhythm has no good fixed limit. For that, an alarm can use <strong>anomaly detection</strong>, which learns the usual range.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Your query found three orders</span></label></li><li class="task"><label><input type="checkbox"><span>The alarm went off</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> the <code>Errors</code> metric counts failed runs. <code>Throttles</code> counts calls that were refused, and those aren&#x27;t included in <code>Errors</code> or <code>Invocations</code>.</blockquote></section><section id="s13" class="part"><h2>Level 12: Rebuild it with AWS SAM</h2><p><strong>Goal:</strong> describe the system in one file, and let AWS create it and release it safely.</p>
 <p>You have typed many commands. Nobody wants to repeat them for every environment. AWS SAM turns a short template into CloudFormation. Install the <a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html">AWS SAM CLI</a> first.</p>
@@ -1451,7 +1467,8 @@ aws lambda delete-layer-version --layer-name dva-lab-pricing --version-number 1<
 for url in &quot;$FAILURES_URL&quot; &quot;$JOBS_URL&quot; &quot;$JOBS_DLQ_URL&quot;; do
   aws sqs delete-queue --queue-url &quot;$url&quot;
 done
-aws cloudwatch delete-alarms --alarm-names dva-lab-errors</code></pre>
+aws cloudwatch delete-alarms --alarm-names dva-lab-unhealthy
+aws cloudwatch delete-alarms --alarm-names dva-lab-errors dva-lab-throttles</code></pre>
 <h3>Step 4: Delete the role</h3>
 <p>A role can be deleted only after its policies are removed.</p>
 <pre><code>for policy in service-role/AWSLambdaBasicExecutionRole \

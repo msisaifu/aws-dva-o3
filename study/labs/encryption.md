@@ -430,7 +430,7 @@ sleep 5
 ./open.sh ana
 ```
 
-- **Rotation** makes new key material once a year by default. The ID, ARN and alias stay the same, and KMS keeps the old material, so old data can still be opened. It **doesn't encrypt** old data again.
+- **Rotation** makes new key material once a year by default. The ID, ARN and alias stay the same, and KMS keeps the old material, so old data can still be opened. It **doesn't encrypt** old data again. If you can't wait a year, `aws kms rotate-key-on-demand` rotates a symmetric key now, up to 25 times for each key.
 - **Disabling** stops every use at once, and you can undo it. While the key is off, everything encrypted with it can't be read.
 - **Deleting** can't be undone, so KMS makes you wait 7 to 30 days. If you aren't sure, disable the key instead.
 

@@ -30,7 +30,7 @@ New to Lambda? Do the Lambda lab first. This one explains messaging in detail, a
 ### What you need
 
 - An AWS account that you use for learning, never one that runs real systems
-- An IAM identity that can manage SQS, SNS, EventBridge, Step Functions, Lambda, IAM, CloudWatch and CloudFormation. Don't use the root user.
+- An IAM identity that can manage SQS, SNS, EventBridge, Kinesis, Step Functions, Lambda, IAM, CloudWatch and CloudFormation. Don't use the root user.
 - AWS CLI version 2, `zip`, and a terminal running bash or zsh. On Windows, use WSL.
 - For Level 9 only, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 
@@ -48,7 +48,7 @@ Nothing else to install. The Lambda runtime already includes version 3 of the AW
 Install [Rust](https://www.rust-lang.org/tools/install) and [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html). Check both with `cargo lambda --version`.
 :::
 
-> **Cost:** these services charge for requests, events and workflow steps, and this lab uses a few hundred at most, so it costs very little. An event source mapping keeps checking its queue even when nothing is happening, and those checks are requests too. Always finish with the clean-up, and set up an AWS Budgets alert first.
+> **Cost:** these services charge for requests, events and workflow steps, and this lab uses a few hundred at most, so it costs very little. An event source mapping keeps checking its queue even when nothing is happening, and those checks are requests too. Always finish with the clean-up, and set up an AWS Budgets alert first. Only the stream in Step 5.4 costs money by the hour, a few US cents, and you delete it in the same step.
 
 ### Step 0.1: Make a folder and a settings file
 
@@ -783,6 +783,8 @@ We fixed nothing, so the message fails twice more, which makes 4 failures in the
 
 SNS sends to a list of subscribers. **EventBridge** looks inside each event and sends it to every rule that matches. It also receives events from AWS services and from partners.
 
+> **Two kinds of bus:** since September 2026, EventBridge also has a new custom event bus, which has subscribers instead of rules. The `aws events` commands create the older kind, which the console now calls **classic**. It works as before, and it is the one with rules and targets.
+
 ### Step 5.1: Create a bus and a rule
 
 Save this as `order-pattern.json`:
@@ -883,7 +885,46 @@ Both events were sent, but only `o-7` reached the queue. EventBridge wrapped the
 
 Look at the code again. `PutEvents` can return **200 even when some entries failed**, so the function checks every entry for an `ErrorCode`. The entries come back in the order you sent them. One request holds up to 10.
 
+### Step 5.4: A stream, for data that several systems read
+
+A queue deletes a message after the work. A **Kinesis data stream** keeps every record, by default for 24 hours, so many systems can read the same data, and read it again. Create one, write three clicks, read them twice, and delete it:
+
+```bash
+aws kinesis create-stream --stream-name dva-lab-clicks --shard-count 1 \
+  --stream-mode-details StreamMode=PROVISIONED
+aws kinesis wait stream-exists --stream-name dva-lab-clicks
+for page in home mug cart; do
+  aws kinesis put-record --stream-name dva-lab-clicks --partition-key ana \
+    --data "$page" --cli-binary-format raw-in-base64-out --query ShardId
+done
+sleep 3
+for reader in one two; do
+  ITERATOR=$(aws kinesis get-shard-iterator --stream-name dva-lab-clicks \
+    --shard-id shardId-000000000000 --shard-iterator-type TRIM_HORIZON \
+    --query ShardIterator --output text)
+  echo "Reader $reader:"
+  aws kinesis get-records --shard-iterator "$ITERATOR" \
+    --query "Records[].[PartitionKey, Data]" --output text
+done
+aws kinesis delete-stream --stream-name dva-lab-clicks
+```
+
+Both readers see all three clicks in the same order. Reading removes nothing. The data looks strange, because the CLI shows it in Base64.
+
+- A stream is made of **shards**. Each takes up to 1 MB or 1,000 records a second, and gives out up to 2 MB a second.
+- The **partition key** chooses the shard. Records with the same key stay in order. If one key is too busy, its shard is throttled although others are idle.
+- All readers share the 2 MB. With **enhanced fan-out**, each reader gets its own 2 MB for each shard.
+
+| You need | Choose |
+| --- | --- |
+| Each piece of work done once, by any worker | SQS |
+| The same message for several systems, at once | SNS |
+| Routing by content, or events from AWS services | EventBridge |
+| Ordered data in large amounts, several readers, reading again | Kinesis Data Streams |
+| Data delivered to S3 or a data warehouse, without code | Amazon Data Firehose |
+
 - [ ] Only the matching event arrived
+- [ ] Two readers saw the same records in the stream
 - [ ] You know why `PutEvents` needs a check after a 200
 
 > **For the exam:** EventBridge tries a target again for up to **24 hours**, and then drops the event unless the target has a dead-letter queue. To run old events again after a bug, use an **archive** and **replay**.
