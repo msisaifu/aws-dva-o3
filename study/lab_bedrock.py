@@ -9,6 +9,7 @@ from urllib.parse import unquote
 
 import lab_iam
 
+APAC = [f"ap-{place}" for place in ("northeast-1", "northeast-2", "northeast-3", "south-1", "southeast-1", "southeast-2")]
 guardrails = {}
 calls = {"functions": 0}
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -79,10 +80,18 @@ def agent(messages):
 
 
 def converse(environ, model, body):
-    region, _ = environ["LAB_REGION"], environ["LAB_ACCOUNT"]
+    region, account = environ["LAB_REGION"], environ["LAB_ACCOUNT"]
     if not re.fullmatch(r"(apac\.|global\.)?amazon\.nova[\w.-]*:\d", model):
         raise Refused(400, "ValidationException", "The provided model identifier is invalid.")
-    from_function = allow(environ, "bedrock:InvokeModel", f"arn:aws:bedrock:{region}::foundation-model/{model}")
+    # A profile needs permission for itself and for the model in every Region that it may use.
+    profile, name = re.fullmatch(r"(apac\.|global\.)?(.+)", model).groups()
+    if not profile and region == "ap-southeast-1":
+        raise Refused(400, "ValidationException", f"Invocation of model ID {model} with on-demand throughput isn't supported. "
+                                                  "Retry your request with the ID or ARN of an inference profile that contains this model.")
+    if profile:
+        allow(environ, "bedrock:InvokeModel", f"arn:aws:bedrock:{region}:{account}:inference-profile/{model}")
+    for place in APAC if profile else [region]:
+        from_function = allow(environ, "bedrock:InvokeModel", f"arn:aws:bedrock:{place}::foundation-model/{name}")
     if from_function:
         calls["functions"] += 1
         if calls["functions"] % 4 == 2:

@@ -122,6 +122,14 @@ html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); o
 }
 @media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
 @media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
 </style>
 </head>
 <body data-lesson="labs/bedrock">
@@ -143,26 +151,28 @@ html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); o
 <pre><code>mkdir -p ~/dva-bedrock-lab
 cd ~/dva-bedrock-lab</code></pre>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>lab.env</code>:</p>
-<pre><code>export AWS_REGION=ap-southeast-2
+<pre><code>export AWS_REGION=ap-southeast-1
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=python3.13</code></pre></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>lab.env</code>:</p>
-<pre><code>export AWS_REGION=ap-southeast-2
+<pre><code>export AWS_REGION=ap-southeast-1
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=nodejs24.x</code></pre></div>
 <div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>lab.env</code>:</p>
-<pre><code>export AWS_REGION=ap-southeast-2
+<pre><code>export AWS_REGION=ap-southeast-1
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
-<pre><code>echo &#x27;export MODEL_ID=amazon.nova-micro-v1:0&#x27; &gt;&gt; lab.env
+<pre><code>echo &#x27;export MODEL_NAME=amazon.nova-lite-v1:0&#x27; &gt;&gt; lab.env
+echo &#x27;export MODEL_ID=apac.${MODEL_NAME}&#x27; &gt;&gt; lab.env
 source lab.env
 aws sts get-caller-identity</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-bedrock-lab</code> and then <code>source lab.env</code>.</blockquote>
-<p>The model&#x27;s ID is a setting, because models come and go. In another Region, a model may be available only through an <strong>inference profile</strong>, whose ID starts with something like <code>apac.</code> or <code>global.</code>.</p>
+<p>The model is a setting, because models come and go. Singapore offers Nova Lite only through an <strong>inference profile</strong>: an ID that sends each request to one of several Regions. <code>MODEL_ID</code> is the profile, and <code>MODEL_NAME</code> is the model behind it.</p>
+<blockquote><strong>Where does the text go?</strong> The prefix <code>apac.</code> means that a request sent from Singapore may be answered in Tokyo, Seoul, Osaka, Mumbai, Singapore or Sydney. If a law or a contract says that data must stay in one Region, choose a model that runs in that Region and use its plain ID.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expect</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: Talk to a model</h2><p><strong>Goal:</strong> read all of a reply, not only its text.</p>
 <h3>Step 1.1: Ask something</h3>
 <p>Save this as <code>ask.sh</code>:</p>
@@ -473,7 +483,7 @@ chmod +x build.sh create-function.sh call.sh configure.sh
 ./create-function.sh classify &quot;MODEL_ID=$MODEL_ID&quot;
 ./configure.sh &quot;$INSTRUCTIONS&quot;
 ./call.sh classify &#x27;{&quot;message&quot;: &quot;Where is my parcel? It should have been here on Monday.&quot;}&#x27;</code></pre>
-<p><code>AccessDeniedException</code>: the role may not call the model. <code>Converse</code> is allowed by the permission of the older operation, <code>bedrock:InvokeModel</code>. Allow it for <strong>one</strong> model:</p>
+<p><code>AccessDeniedException</code>: the role may not call the model. <code>Converse</code> is allowed by the permission of the older operation, <code>bedrock:InvokeModel</code>. Allow it for <strong>one</strong> model, through one profile:</p>
 <pre><code>cat &gt; model-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -481,7 +491,10 @@ chmod +x build.sh create-function.sh call.sh configure.sh
     {
       &quot;Effect&quot;: &quot;Allow&quot;,
       &quot;Action&quot;: &quot;bedrock:InvokeModel&quot;,
-      &quot;Resource&quot;: &quot;arn:aws:bedrock:${AWS_REGION}::foundation-model/${MODEL_ID}&quot;
+      &quot;Resource&quot;: [
+        &quot;arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/${MODEL_ID}&quot;,
+        &quot;arn:aws:bedrock:*::foundation-model/${MODEL_NAME}&quot;
+      ]
     }
   ]
 }
@@ -491,7 +504,7 @@ aws iam put-role-policy --role-name dva-lab-classify-role \
 sleep 15
 ./call.sh classify &#x27;{&quot;message&quot;: &quot;Where is my parcel? It should have been here on Monday.&quot;}&#x27;
 ./call.sh classify &#x27;{&quot;message&quot;: &quot;The kettle is broken. I would like my money back.&quot;}&#x27;</code></pre>
-<p>A model&#x27;s ARN has no account ID, because the model belongs to AWS and not to you. An inference profile needs more: its own ARN <strong>and</strong> the model&#x27;s ARN in each Region that it uses.</p>
+<p>An inference profile needs <strong>two</strong> ARNs: its own, <strong>and</strong> the model&#x27;s in each Region that it uses. The <code>*</code> stands for those Regions. The model&#x27;s ARN has no account ID, because the model belongs to AWS and not to you. A model with a plain ID needs only its own ARN, in your Region.</p>
 <p>The second message could be <code>refund</code> or <code>product</code>. If such a difference matters, decide it in the instructions, and add an example.</p>
 <h3>Step 2.3: What happens when Bedrock is busy?</h3>
 <p>The SDK repeats a call after <code>ThrottlingException</code> and waits a little longer each time. You don&#x27;t write a loop for it. This function allows four attempts in all. If throttling happens often, retries don&#x27;t help any more: put a queue in front, or ask for a higher quota.</p>
@@ -1088,7 +1101,10 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     {
       &quot;Effect&quot;: &quot;Allow&quot;,
       &quot;Action&quot;: &quot;bedrock:InvokeModel&quot;,
-      &quot;Resource&quot;: &quot;arn:aws:bedrock:${AWS_REGION}::foundation-model/${MODEL_ID}&quot;
+      &quot;Resource&quot;: [
+        &quot;arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/${MODEL_ID}&quot;,
+        &quot;arn:aws:bedrock:*::foundation-model/${MODEL_NAME}&quot;
+      ]
     },
     {
       &quot;Effect&quot;: &quot;Allow&quot;,
@@ -1149,7 +1165,10 @@ Parameters:
     Type: String
   ModelId:
     Type: String
-    Default: amazon.nova-micro-v1:0
+    Default: apac.amazon.nova-lite-v1:0
+  ModelName:
+    Type: String
+    Default: amazon.nova-lite-v1:0
   Instructions:
     Type: String
 
@@ -1202,7 +1221,9 @@ Resources:
           Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub &quot;arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}&quot;
+              Resource:
+                - !Sub &quot;arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}&quot;
+                - !Sub &quot;arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelName}&quot;
             - Effect: Allow
               Action: bedrock:ApplyGuardrail
               Resource: !GetAtt SupportGuardrail.GuardrailArn
@@ -1238,7 +1259,9 @@ Resources:
           Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub &quot;arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}&quot;
+              Resource:
+                - !Sub &quot;arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}&quot;
+                - !Sub &quot;arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelName}&quot;
 
 Outputs:
   AssistantFunction:
@@ -1247,9 +1270,9 @@ Outputs:
 sam validate --lint --region &quot;$AWS_REGION&quot;
 sam deploy --stack-name dva-lab-bedrock --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;ModelId=$MODEL_ID&quot; &quot;Instructions=&#x27;$INSTRUCTIONS&#x27;&quot;</code></pre>
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;ModelId=$MODEL_ID&quot; &quot;ModelName=$MODEL_NAME&quot; &quot;Instructions=&#x27;$INSTRUCTIONS&#x27;&quot;</code></pre>
 <p>Read the three <code>Policies</code> sections one after another. They are the lock&#x27;s drawing: who may talk to the model, who may talk to the tools, and who may touch the orders.</p>
-<ul><li class="task"><label><input type="checkbox"><span>The template passes validation, and the stack is created</span></label></li></ul></section><section id="s11" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>Invalid choice: converse</code></td><td>The AWS CLI is too old</td><td>Update it</td></tr><tr><td><code>ValidationException</code> about the model identifier</td><td>A typing mistake, or the model isn&#x27;t in this Region</td><td>List them with <code>aws bedrock list-foundation-models</code></td></tr><tr><td><code>ValidationException</code> about on-demand throughput</td><td>This model works only through an inference profile</td><td>Use the profile&#x27;s ID, and allow its ARN and the model&#x27;s ARNs</td></tr><tr><td><code>AccessDeniedException</code> for <code>bedrock:InvokeModel</code></td><td>The policy names another model</td><td>Compare the ARN with <code>MODEL_ID</code></td></tr><tr><td><code>AccessDeniedException</code> for <code>bedrock:ApplyGuardrail</code></td><td>The guardrail is missing from the policy</td><td>Add its ARN</td></tr><tr><td><code>ThrottlingException</code></td><td>Above the quota for requests or tokens</td><td>Retries with pauses, a queue, a higher quota</td></tr><tr><td>The function times out</td><td>The model needs longer than the function&#x27;s limit</td><td>Raise the timeout, ask for less, or stream</td></tr><tr><td>JSON can&#x27;t be read, although the text looks right</td><td>The model put it between code marks, or added a sentence</td><td>Cut from the first <code>{</code> to the last <code>}</code>, then check</td></tr><tr><td>The guardrail blocks normal requests</td><td>It also checks your own text in the messages, or it&#x27;s too strict</td><td>Use <code>guardContent</code>, or a lower strength</td></tr><tr><td>The assistant answers without using a tool</td><td>The tool&#x27;s description is unclear</td><td>Say in the description when to use it</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>Clean up</h2><p>Run this from the <code>~/dva-bedrock-lab</code> folder. It deletes only what the lab created. If you skipped a level, ignore the &quot;not found&quot; messages for it.</p>
+<ul><li class="task"><label><input type="checkbox"><span>The template passes validation, and the stack is created</span></label></li></ul></section><section id="s11" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>Invalid choice: converse</code></td><td>The AWS CLI is too old</td><td>Update it</td></tr><tr><td><code>ValidationException</code> about the model identifier</td><td>A typing mistake, or the model isn&#x27;t in this Region</td><td>List them with <code>aws bedrock list-foundation-models</code> and <code>aws bedrock list-inference-profiles</code></td></tr><tr><td><code>ValidationException</code> about on-demand throughput</td><td>This model works only through an inference profile</td><td>Use the profile&#x27;s ID, and allow its ARN and the model&#x27;s ARNs</td></tr><tr><td><code>AccessDeniedException</code> for <code>bedrock:InvokeModel</code></td><td>The policy names another model, or only the profile</td><td>Allow both ARNs: the profile&#x27;s and the model&#x27;s</td></tr><tr><td><code>AccessDeniedException</code> for <code>bedrock:ApplyGuardrail</code></td><td>The guardrail is missing from the policy</td><td>Add its ARN</td></tr><tr><td><code>ThrottlingException</code></td><td>Above the quota for requests or tokens</td><td>Retries with pauses, a queue, a higher quota</td></tr><tr><td>The function times out</td><td>The model needs longer than the function&#x27;s limit</td><td>Raise the timeout, ask for less, or stream</td></tr><tr><td>JSON can&#x27;t be read, although the text looks right</td><td>The model put it between code marks, or added a sentence</td><td>Cut from the first <code>{</code> to the last <code>}</code>, then check</td></tr><tr><td>The guardrail blocks normal requests</td><td>It also checks your own text in the messages, or it&#x27;s too strict</td><td>Use <code>guardContent</code>, or a lower strength</td></tr><tr><td>The assistant answers without using a tool</td><td>The tool&#x27;s description is unclear</td><td>Say in the description when to use it</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>Clean up</h2><p>Run this from the <code>~/dva-bedrock-lab</code> folder. It deletes only what the lab created. If you skipped a level, ignore the &quot;not found&quot; messages for it.</p>
 <pre><code>source lab.env
 sam delete --stack-name dva-lab-bedrock --region &quot;$AWS_REGION&quot; --no-prompts
 aws iam delete-role-policy --role-name dva-lab-classify-role --policy-name model
@@ -1278,7 +1301,7 @@ rm -f lab.env reply.json settings.json</code></pre>
 <p>Which change fixes the problem?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Add &quot;never show other people&#x27;s orders&quot; to the system prompt</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Lower the temperature to 0</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. In the tool&#x27;s code, compare the order&#x27;s owner with the user from the verified token</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Ask the model to rate how trustworthy the message is</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The check is outside the model and uses an identity that the customer can&#x27;t write. A system prompt can be argued with. A lower temperature makes answers more regular, not safer. The model&#x27;s judgement can be fooled by the same message.</p></div></section><section class="question" data-answer="A"><h3>Question 3</h3><p>A company uses several models on Amazon Bedrock. Email addresses must be replaced by placeholders in prompts and in answers.</p>
 <p>Which solution needs the LEAST development effort?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A guardrail with a sensitive information filter that masks email addresses</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A Lambda function with a regular expression in front of each model</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Fine-tuning every model with masked examples</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Encrypting the prompts with a customer managed key</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>One guardrail works with all the models and checks both directions. Own code for each model is more work and misses more. Training doesn&#x27;t guarantee anything. Encryption protects stored data but doesn&#x27;t change what the model reads.</p></div></section><section class="question" data-answer="D"><h3>Question 4</h3><p>A function that calls Amazon Bedrock fails now and then with <code>ThrottlingException</code> and always with <code>ValidationException</code> for one type of request.</p>
 <p>What should the developer do?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Retry both errors immediately</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. Retry neither, and return an error to the user</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. Raise the function&#x27;s memory</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Retry the throttled calls with exponential backoff and jitter, and correct the invalid request</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Throttling passes, so waiting longer and longer helps. An invalid request stays invalid, however often it&#x27;s sent. Immediate retries make throttling worse, and more memory changes neither the quota nor the request.</p></div></section><section class="question" data-answer="B,D"><h3>Question 5</h3><p>A function asks a model for a category in JSON and stores the result. Sometimes it stores a sentence, and sometimes a category that doesn&#x27;t exist.</p>
-<p>Which TWO changes make the function reliable? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Send every request to two Regions</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Read the answer as JSON, and accept only categories from a fixed list</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Turn on model invocation logging</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Send messages without a valid answer to a person or a default category</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Raise <code>maxTokens</code> to the model&#x27;s maximum</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The code treats the answer as input that can be wrong, and it has a plan for that case. A second Region gives a second answer that can be just as wrong. Logging shows the problem but doesn&#x27;t prevent it. A higher limit helps only against answers that were cut off.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html">Converse API</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html">Tool use with Converse</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html">Guardrails with Converse</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html">ApplyGuardrail</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-prompt-attack.html">Prompt attacks</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/security_iam_id-based-policy-examples.html">Identity-based policies for Bedrock</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html">Model invocation logging</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/troubleshooting-api-error-codes.html">Error codes</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p><code>Converse</code> has the same request and response for all chat models, so only the ID changes. <code>InvokeModel</code> needs the format of each model. Separate functions repeat the code, and provisioned throughput is about capacity, not about formats.</p></div><div class="key"><h3>Question 2: C</h3><p>The check is outside the model and uses an identity that the customer can&#x27;t write. A system prompt can be argued with. A lower temperature makes answers more regular, not safer. The model&#x27;s judgement can be fooled by the same message.</p></div><div class="key"><h3>Question 3: A</h3><p>One guardrail works with all the models and checks both directions. Own code for each model is more work and misses more. Training doesn&#x27;t guarantee anything. Encryption protects stored data but doesn&#x27;t change what the model reads.</p></div><div class="key"><h3>Question 4: D</h3><p>Throttling passes, so waiting longer and longer helps. An invalid request stays invalid, however often it&#x27;s sent. Immediate retries make throttling worse, and more memory changes neither the quota nor the request.</p></div><div class="key"><h3>Question 5: B, D</h3><p>The code treats the answer as input that can be wrong, and it has a plan for that case. A second Region gives a second answer that can be just as wrong. Logging shows the problem but doesn&#x27;t prevent it. A higher limit helps only against answers that were cut off.</p></div></section></main>
+<p>Which TWO changes make the function reliable? (Select TWO.)</p><label class="option"><input type="checkbox" name="q5" value="A"><span>A. Send every request to two Regions</span></label><label class="option"><input type="checkbox" name="q5" value="B"><span>B. Read the answer as JSON, and accept only categories from a fixed list</span></label><label class="option"><input type="checkbox" name="q5" value="C"><span>C. Turn on model invocation logging</span></label><label class="option"><input type="checkbox" name="q5" value="D"><span>D. Send messages without a valid answer to a person or a default category</span></label><label class="option"><input type="checkbox" name="q5" value="E"><span>E. Raise <code>maxTokens</code> to the model&#x27;s maximum</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The code treats the answer as input that can be wrong, and it has a plan for that case. A second Region gives a second answer that can be just as wrong. Logging shows the problem but doesn&#x27;t prevent it. A higher limit helps only against answers that were cut off.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s15" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html">Converse API</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html">Tool use with Converse</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html">Guardrails with Converse</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html">ApplyGuardrail</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-prompt-attack.html">Prompt attacks</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/security_iam_id-based-policy-examples.html">Identity-based policies for Bedrock</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html">Nova Lite and its Regions</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html">Geographic cross-Region inference</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html">Model invocation logging</a></li><li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/troubleshooting-api-error-codes.html">Error codes</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p><code>Converse</code> has the same request and response for all chat models, so only the ID changes. <code>InvokeModel</code> needs the format of each model. Separate functions repeat the code, and provisioned throughput is about capacity, not about formats.</p></div><div class="key"><h3>Question 2: C</h3><p>The check is outside the model and uses an identity that the customer can&#x27;t write. A system prompt can be argued with. A lower temperature makes answers more regular, not safer. The model&#x27;s judgement can be fooled by the same message.</p></div><div class="key"><h3>Question 3: A</h3><p>One guardrail works with all the models and checks both directions. Own code for each model is more work and misses more. Training doesn&#x27;t guarantee anything. Encryption protects stored data but doesn&#x27;t change what the model reads.</p></div><div class="key"><h3>Question 4: D</h3><p>Throttling passes, so waiting longer and longer helps. An invalid request stays invalid, however often it&#x27;s sent. Immediate retries make throttling worse, and more memory changes neither the quota nor the request.</p></div><div class="key"><h3>Question 5: B, D</h3><p>The code treats the answer as input that can be wrong, and it has a plan for that case. A second Region gives a second answer that can be just as wrong. Logging shows the problem but doesn&#x27;t prevent it. A higher limit helps only against answers that were cut off.</p></div></section></main>
 </div>
 <script>// The English / Bangla switch. The choice is shared by every page on the site.
 (() => {

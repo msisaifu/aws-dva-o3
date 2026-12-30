@@ -95,7 +95,7 @@ def run_binary(program, event, env, folder, timeout):
             self.send_response(200)
             for name, value in {"Lambda-Runtime-Aws-Request-Id": str(uuid.uuid4()), "Content-Length": len(body),
                                 "Lambda-Runtime-Deadline-Ms": int(time.time() * 1000) + 2900,
-                                "Lambda-Runtime-Invoked-Function-Arn": "arn:aws:lambda:ap-southeast-2:123456789012:function:lab",
+                                "Lambda-Runtime-Invoked-Function-Arn": "arn:aws:lambda:ap-southeast-1:123456789012:function:lab",
                                 "Content-Type": "application/json"}.items():
                 self.send_header(name, str(value))
             self.end_headers()

@@ -33,7 +33,7 @@
 
 > ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু command একই থাকবে। ভাষাটি install করতে হবে না, কারণ সেটি image-এর ভেতরেই আছে।
 
-> **খরচ: এই course-এর সবচেয়ে দামি ল্যাব এটি।** Sydney-তে cluster-এর খরচ ঘণ্টায় US$0.10, আর disk ও public address সহ দুটি ছোট node-এর প্রায় US$0.06। দুই ঘণ্টায় প্রায় US$0.35, কিন্তু ভুলে যাওয়া cluster-এর খরচ মাসে US$110-এর বেশি। **একই দিনে পরিষ্কার করুন।** এখানে কোনো load balancer বা NAT gateway নেই।
+> **খরচ: এই course-এর সবচেয়ে দামি ল্যাব এটি।** Singapore-তে cluster-এর খরচ ঘণ্টায় US$0.10, আর disk ও public address সহ দুটি ছোট node-এর প্রায় US$0.06। দুই ঘণ্টায় প্রায় US$0.35, কিন্তু ভুলে যাওয়া cluster-এর খরচ মাসে US$110-এর বেশি। **একই দিনে পরিষ্কার করুন।** এখানে কোনো load balancer বা NAT gateway নেই।
 
 > **খরচ ছাড়া:** [kind](https://kind.sigs.k8s.io/) দিয়ে লেভেল 1 থেকে 5 ও 7 আপনার নিজের computer-এও চলে। ধাপ 0.2, দুটি `aws ecr` command ও লেভেল 6 বাদ দিন। `lab.env`-এর শেষে `export IMAGE=dva-lab-pod` লিখুন, `kind create cluster` চালান, আর `push.sh`-এ `docker push`-এর জায়গায় `kind load docker-image` লিখুন। `content digest … not found` দেখিয়ে ব্যর্থ হলে `docker image save` দিয়ে image-টি save করে `kind load image-archive` দিয়ে file-টি load করুন। শেষে `kind delete cluster` সব মুছে দেয়।
 
@@ -47,7 +47,7 @@ cd ~/dva-eks-lab
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export IMAGE="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/dva-lab-pod"

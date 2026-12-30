@@ -43,7 +43,7 @@ You need Node.js 22 or later. It includes a test runner.
 Install [Rust](https://www.rust-lang.org/tools/install) and [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html). Check both with `cargo lambda --version`.
 :::
 
-> **Cost:** every month, the first 100 build minutes and the first 100 minutes of pipeline actions are free. This lab uses about half of that. After that, a build minute costs US$0.0045 and an action minute US$0.002 in Sydney. Waiting for an approval is free. The alarm costs about US$0.10 for a whole month, and you delete it today.
+> **Cost:** every month, the first 100 build minutes and the first 100 minutes of pipeline actions are free. This lab uses about half of that. After that, a build minute costs US$0.004 and an action minute US$0.002 in Singapore. Waiting for an approval is free. The alarm costs about US$0.10 for a whole month, and you delete it today.
 
 ### Step 0.1: Make a folder and a settings file
 
@@ -56,7 +56,7 @@ cd ~/dva-cicd-lab
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=python3.13
@@ -67,7 +67,7 @@ export RUNTIME=python3.13
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=nodejs24.x
@@ -78,7 +78,7 @@ export RUNTIME=nodejs24.x
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023

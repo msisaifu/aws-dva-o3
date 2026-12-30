@@ -33,7 +33,7 @@ In this lab you write a Kubernetes manifest, run it on a small Amazon EKS cluste
 
 > **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the commands stay the same. You don't need to install the language, because it is inside the image.
 
-> **Cost: this is the most expensive lab of the course.** The cluster costs US$0.10 an hour in Sydney, and two small nodes with their disks and public addresses about US$0.06 more. Two hours are about US$0.35, but a forgotten cluster costs more than US$110 a month. **Do the clean-up on the same day.** There is no load balancer and no NAT gateway.
+> **Cost: this is the most expensive lab of the course.** The cluster costs US$0.10 an hour in Singapore, and two small nodes with their disks and public addresses about US$0.06 more. Two hours are about US$0.35, but a forgotten cluster costs more than US$110 a month. **Do the clean-up on the same day.** There is no load balancer and no NAT gateway.
 
 > **Without costs:** Levels 1 to 5 and 7 also work on your own computer with [kind](https://kind.sigs.k8s.io/). Skip Step 0.2, the two `aws ecr` commands, and Level 6. Write `export IMAGE=dva-lab-pod` at the end of `lab.env`, run `kind create cluster`, and in `push.sh` replace `docker push` with `kind load docker-image`. If that fails with `content digest … not found`, save the image with `docker image save` and load the file with `kind load image-archive`. At the end, `kind delete cluster` removes everything.
 
@@ -47,7 +47,7 @@ cd ~/dva-eks-lab
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export IMAGE="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/dva-lab-pod"

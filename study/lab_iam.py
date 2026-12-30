@@ -114,7 +114,7 @@ def credentials_for(role_arn, name):
     for session in backend.assumed_roles:
         if session.role_arn == role_arn and session.session_name == name and getattr(session, "service", False):
             return session
-    session = backend.assume_role("ap-southeast-2", name, role_arn, None, 3600, None)
+    session = backend.assume_role("ap-southeast-1", name, role_arn, None, 3600, None)
     session.service, session.tags = True, {}
     return session
 

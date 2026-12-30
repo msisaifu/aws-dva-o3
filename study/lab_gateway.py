@@ -75,7 +75,7 @@ class Gateway:
         self.cache = {}
 
     def client(self, name):
-        return boto3.client(name, endpoint_url=f"http://localhost:{self.port}", region_name="ap-southeast-2",
+        return boto3.client(name, endpoint_url=f"http://localhost:{self.port}", region_name="ap-southeast-1",
                             aws_access_key_id="x", aws_secret_access_key="x")
 
     # ---------- Settings: the API that the AWS CLI calls ----------
@@ -315,7 +315,7 @@ class Gateway:
             return self.refuse(live, request, "MISSING_AUTHENTICATION_TOKEN", 403, "Missing Authentication Token", info)
         info["resourcePath"] = resource["path"]
         item = resource["resourceMethods"][verb]
-        arn = f"arn:aws:execute-api:ap-southeast-2:{ACCOUNT}:{api['id']}/{stage['stageName']}/{verb}{path}"
+        arn = f"arn:aws:execute-api:ap-southeast-1:{ACCOUNT}:{api['id']}/{stage['stageName']}/{verb}{path}"
         allowed = not live["policy"]
         for rule in json.loads(live["policy"] or '{"Statement": []}')["Statement"]:
             tests = {"IpAddress": lambda ip: ip.split("/")[0] == IP, "NotIpAddress": lambda ip: ip.split("/")[0] != IP}
@@ -391,7 +391,7 @@ class Gateway:
         key = (api["id"], stage["stageName"], chosen["id"], value)
         if key not in self.cache:
             function = re.search(r"functions/(.+)/invocations", chosen["authorizerUri"])[1]
-            if not self.may_invoke(function, f"arn:aws:execute-api:ap-southeast-2:{ACCOUNT}:{api['id']}/authorizers/{chosen['id']}"):
+            if not self.may_invoke(function, f"arn:aws:execute-api:ap-southeast-1:{ACCOUNT}:{api['id']}/authorizers/{chosen['id']}"):
                 return "AUTHORIZER_CONFIGURATION_ERROR", 500, "Internal server error"
             event = {**self.event(api, stage["stageName"], resource["path"], request, params, None, stage["variables"]), "type": "REQUEST", "methodArn": arn}
             reply, failed = self.invoke(function, event)
@@ -413,7 +413,7 @@ class Gateway:
         uri = re.sub(r"\$\{stageVariables\.(\w+)\}", lambda m: stage["variables"].get(m[1], ""), how.get("uri") or "")
         if how["type"] == "AWS_PROXY":
             function = re.search(r"functions/(.+)/invocations", uri)[1].rstrip(":")
-            source = f"arn:aws:execute-api:ap-southeast-2:{ACCOUNT}:{api['id']}/{stage['stageName']}/{request['method']}{resource['path']}"
+            source = f"arn:aws:execute-api:ap-southeast-1:{ACCOUNT}:{api['id']}/{stage['stageName']}/{request['method']}{resource['path']}"
             if not self.may_invoke(function, source):
                 log.append("Execution failed due to configuration error: Invalid permissions on Lambda function")
                 return 500, None, ("API_CONFIGURATION_ERROR", "Internal server error")
@@ -473,7 +473,7 @@ class Gateway:
             if method == "POST":
                 api = {"apiId": new_id(), "apiEndpoint": "", "routes": {}, "integrations": {}, "stages": {}, "authorizers": {}, **body}
                 api["id"] = api["apiId"]
-                api["apiEndpoint"] = f"https://{api['id']}.execute-api.ap-southeast-2.amazonaws.com"
+                api["apiEndpoint"] = f"https://{api['id']}.execute-api.ap-southeast-1.amazonaws.com"
                 self.http[api["id"]] = api
                 return {k: v for k, v in api.items() if k not in ("routes", "integrations", "stages", "authorizers", "id")}
             return {"items": [{"apiId": a["id"], "name": a["name"]} for a in self.http.values()]}
@@ -521,7 +521,7 @@ class Gateway:
             if isinstance(claims, int):
                 return claims, cors, json.dumps({"message": {401: "Unauthorized", 403: "Forbidden"}[claims]})
         how = api["integrations"][route["target"].split("/")[1]]
-        source = f"arn:aws:execute-api:ap-southeast-2:{ACCOUNT}:{api['id']}/$default/{verb}{template}"
+        source = f"arn:aws:execute-api:ap-southeast-1:{ACCOUNT}:{api['id']}/$default/{verb}{template}"
         if not self.may_invoke(how["integrationUri"], source):
             return 500, cors, '{"message":"Internal Server Error"}'
         event = self.event(api, "$default", template, request, params, None, None)

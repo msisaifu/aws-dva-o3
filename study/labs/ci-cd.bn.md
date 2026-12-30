@@ -43,7 +43,7 @@ Node.js 22 বা তার পরের version লাগবে। Test চা�
 [Rust](https://www.rust-lang.org/tools/install) এবং [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html) install করুন। `cargo lambda --version` চালিয়ে দুটিই যাচাই করুন।
 :::
 
-> **খরচ:** প্রতি মাসে প্রথম 100 build minute আর pipeline action-এর প্রথম 100 minute বিনামূল্যে। এই ল্যাবে তার প্রায় অর্ধেক লাগে। এরপর Sydney-তে এক build minute-এর দাম US$0.0045, আর এক action minute-এর US$0.002। অনুমোদনের জন্য অপেক্ষা বিনামূল্যে। Alarm-টির খরচ পুরো মাসে প্রায় US$0.10, আর সেটি আপনি আজই মুছে ফেলবেন।
+> **খরচ:** প্রতি মাসে প্রথম 100 build minute আর pipeline action-এর প্রথম 100 minute বিনামূল্যে। এই ল্যাবে তার প্রায় অর্ধেক লাগে। এরপর Singapore-তে এক build minute-এর দাম US$0.004, আর এক action minute-এর US$0.002। অনুমোদনের জন্য অপেক্ষা বিনামূল্যে। Alarm-টির খরচ পুরো মাসে প্রায় US$0.10, আর সেটি আপনি আজই মুছে ফেলবেন।
 
 ### ধাপ 0.1: একটি folder ও একটি settings file তৈরি করুন
 
@@ -56,7 +56,7 @@ cd ~/dva-cicd-lab
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=python3.13
@@ -67,7 +67,7 @@ export RUNTIME=python3.13
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=nodejs24.x
@@ -78,7 +78,7 @@ export RUNTIME=nodejs24.x
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023

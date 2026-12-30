@@ -10,6 +10,7 @@ One Markdown file becomes an interactive page and a PDF. `study/labs/lambda.md` 
 - Explain every new command, flag and file the first time. Assume no earlier AWS practice.
 - Least privilege from the start. Never put access keys in code, and never leave an address open to everyone.
 - Warn about cost before the step that causes it. Finish with a troubleshooting table and a clean-up that removes everything the lab created and nothing else.
+- Use the **Singapore Region, `ap-southeast-1`**, in commands, code, sample output and screenshots, unless the user names another. If a service or feature isn't offered there, say so and use the nearest Region that has it.
 - Name everything `dva-lab-…`, and use a learning account, not a work one.
 
 ## Three languages

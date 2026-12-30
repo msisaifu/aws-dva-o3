@@ -30,7 +30,7 @@ import lab_docker
 
 HOME = Path(os.environ.get("HOME", "."))
 TOOLS = lab_docker.CACHE / "kube"
-VERSION, TOKEN, REGION = "v1.37.0", "lab-admin-token", "ap-southeast-2"
+VERSION, TOKEN, REGION = "v1.37.0", "lab-admin-token", "ap-southeast-1"
 ACCOUNT, NODE_ROLE = "123456789012", "eksctl-dva-lab-nodegroup-NodeInstanceRole"
 FAST = 10
 stamp = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

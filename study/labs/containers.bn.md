@@ -33,7 +33,7 @@
 
 > ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলায়, command একই থাকে। ভাষাটি আলাদা করে install করতে হবে না, কারণ সেটি image-এর ভেতরেই থাকে।
 
-> **খরচ:** Sydney-তে public address-সহ একটি ছোট Fargate task-এর খরচ ঘণ্টায় প্রায় US$0.02। ল্যাবে বেশির ভাগ সময় একটি task চলে, আর কয়েক মিনিটের জন্য তিনটি। **Service না মোছা পর্যন্ত task-এর খরচ চলতেই থাকে**, তাই একই দিনে পরিষ্কার করুন। এখানে load balancer বা NAT gateway নেই, কারণ দুটিরই ঘণ্টা হিসেবে খরচ হয়।
+> **খরচ:** Singapore-তে public address-সহ একটি ছোট Fargate task-এর খরচ ঘণ্টায় প্রায় US$0.02। ল্যাবে বেশির ভাগ সময় একটি task চলে, আর কয়েক মিনিটের জন্য তিনটি। **Service না মোছা পর্যন্ত task-এর খরচ চলতেই থাকে**, তাই একই দিনে পরিষ্কার করুন। এখানে load balancer বা NAT gateway নেই, কারণ দুটিরই ঘণ্টা হিসেবে খরচ হয়।
 
 ### ধাপ 0.1: একটি folder ও একটি settings file তৈরি করুন
 
@@ -46,7 +46,7 @@ docker --version
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"

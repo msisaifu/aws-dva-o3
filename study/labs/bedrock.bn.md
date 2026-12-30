@@ -57,7 +57,7 @@ cd ~/dva-bedrock-lab
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=python3.13
@@ -68,7 +68,7 @@ export RUNTIME=python3.13
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=nodejs24.x
@@ -79,7 +79,7 @@ export RUNTIME=nodejs24.x
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023
@@ -87,7 +87,8 @@ export RUNTIME=provided.al2023
 :::
 
 ```bash
-echo 'export MODEL_ID=amazon.nova-micro-v1:0' >> lab.env
+echo 'export MODEL_NAME=amazon.nova-lite-v1:0' >> lab.env
+echo 'export MODEL_ID=apac.${MODEL_NAME}' >> lab.env
 source lab.env
 aws sts get-caller-identity
 ```
@@ -96,7 +97,9 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 
 > **প্রতিবার নতুন terminal খুললে** `cd ~/dva-bedrock-lab`, তারপর `source lab.env` চালান।
 
-Model-এর ID একটি setting, কারণ model আসে ও যায়। অন্য Region-এ কোনো model হয়তো শুধু **inference profile** দিয়ে পাওয়া যায়, যার ID `apac.` বা `global.`-এর মতো কিছু দিয়ে শুরু হয়।
+Model একটি setting, কারণ model আসে ও যায়। Singapore-এ Nova Lite শুধু **inference profile** দিয়ে পাওয়া যায়: এটি এমন একটি ID, যা প্রতিটি request কয়েকটি Region-এর একটিতে পাঠায়। `MODEL_ID` হলো profile, আর `MODEL_NAME` হলো তার পেছনের model।
+
+> **লেখা কোথায় যায়?** `apac.` মানে, Singapore থেকে পাঠানো request-এর উত্তর Tokyo, Seoul, Osaka, Mumbai, Singapore বা Sydney থেকে আসতে পারে। আইন বা চুক্তিতে data একটি Region-এ রাখার শর্ত থাকলে সেই Region-এ চলে এমন model বেছে নিন, আর তার সাধারণ ID ব্যবহার করুন।
 
 - [ ] Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে
 
@@ -491,7 +494,7 @@ chmod +x build.sh create-function.sh call.sh configure.sh
 ./call.sh classify '{"message": "Where is my parcel? It should have been here on Monday."}'
 ```
 
-`AccessDeniedException`: role-টি model call করতে পারে না। `Converse`-এর অনুমতি দেয় পুরোনো operation-এর permission, `bedrock:InvokeModel`। শুধু **একটি** model-এর জন্য allow করুন:
+`AccessDeniedException`: role-টি model call করতে পারে না। `Converse`-এর অনুমতি দেয় পুরোনো operation-এর permission, `bedrock:InvokeModel`। শুধু **একটি** model-এর জন্য, একটি profile দিয়ে allow করুন:
 
 ```bash
 cat > model-policy.json <<EOF
@@ -501,7 +504,10 @@ cat > model-policy.json <<EOF
     {
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:${AWS_REGION}::foundation-model/${MODEL_ID}"
+      "Resource": [
+        "arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/${MODEL_ID}",
+        "arn:aws:bedrock:*::foundation-model/${MODEL_NAME}"
+      ]
     }
   ]
 }
@@ -513,7 +519,7 @@ sleep 15
 ./call.sh classify '{"message": "The kettle is broken. I would like my money back."}'
 ```
 
-Model-এর ARN-এ account ID থাকে না, কারণ model-টি আপনার নয়, AWS-এর। Inference profile-এ আরও লাগে: তার নিজের ARN, **আর** যেসব Region সে ব্যবহার করে তার প্রতিটিতে model-এর ARN।
+Inference profile-এর জন্য **দুটি** ARN লাগে: তার নিজেরটি, **আর** যেসব Region সে ব্যবহার করে তার প্রতিটিতে model-এর ARN। `*` মানে সেই Region-গুলো। Model-এর ARN-এ account ID থাকে না, কারণ model-টি আপনার নয়, AWS-এর। সাধারণ ID-র model-এ শুধু আপনার Region-এ তার নিজের ARN-ই যথেষ্ট।
 
 দ্বিতীয় message-টি `refund` হতে পারে, `product`-ও হতে পারে। এমন পার্থক্য গুরুত্বপূর্ণ হলে instruction-এ ঠিক করে দিন, আর একটি উদাহরণ যোগ করুন।
 
@@ -1255,7 +1261,10 @@ cat > assistant-policy.json <<EOF
     {
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:${AWS_REGION}::foundation-model/${MODEL_ID}"
+      "Resource": [
+        "arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/${MODEL_ID}",
+        "arn:aws:bedrock:*::foundation-model/${MODEL_NAME}"
+      ]
     },
     {
       "Effect": "Allow",
@@ -1368,7 +1377,10 @@ Parameters:
     Type: String
   ModelId:
     Type: String
-    Default: amazon.nova-micro-v1:0
+    Default: apac.amazon.nova-lite-v1:0
+  ModelName:
+    Type: String
+    Default: amazon.nova-lite-v1:0
   Instructions:
     Type: String
 
@@ -1421,7 +1433,9 @@ Resources:
           Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelName}"
             - Effect: Allow
               Action: bedrock:ApplyGuardrail
               Resource: !GetAtt SupportGuardrail.GuardrailArn
@@ -1457,7 +1471,9 @@ Resources:
           Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelName}"
 
 Outputs:
   AssistantFunction:
@@ -1469,7 +1485,7 @@ source lab.env
 sam validate --lint --region "$AWS_REGION"
 sam deploy --stack-name dva-lab-bedrock --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides "Runtime=$RUNTIME" "ModelId=$MODEL_ID" "Instructions='$INSTRUCTIONS'"
+  --parameter-overrides "Runtime=$RUNTIME" "ModelId=$MODEL_ID" "ModelName=$MODEL_NAME" "Instructions='$INSTRUCTIONS'"
 ```
 
 তিনটি `Policies` অংশ পরপর পড়ুন। এগুলোই তালার নকশা: কে model-এর সঙ্গে কথা বলতে পারে, কে tool-এর সঙ্গে, আর কে order ছুঁতে পারে।
@@ -1481,9 +1497,9 @@ sam deploy --stack-name dva-lab-bedrock --region "$AWS_REGION" --resolve-s3 \
 | যা দেখছেন | সম্ভাব্য কারণ | যা করবেন |
 | --- | --- | --- |
 | `Invalid choice: converse` | AWS CLI খুব পুরোনো | Update করুন |
-| Model identifier নিয়ে `ValidationException` | টাইপের ভুল, বা এই Region-এ model-টি নেই | `aws bedrock list-foundation-models` দিয়ে তালিকা দেখুন |
+| Model identifier নিয়ে `ValidationException` | টাইপের ভুল, বা এই Region-এ model-টি নেই | `aws bedrock list-foundation-models` ও `aws bedrock list-inference-profiles` দিয়ে তালিকা দেখুন |
 | On-demand throughput নিয়ে `ValidationException` | Model-টি শুধু inference profile দিয়ে চলে | Profile-এর ID দিন, আর তার ও model-এর ARN allow করুন |
-| `bedrock:InvokeModel`-এর জন্য `AccessDeniedException` | Policy-তে অন্য model-এর নাম | ARN-কে `MODEL_ID`-র সঙ্গে মেলান |
+| `bedrock:InvokeModel`-এর জন্য `AccessDeniedException` | Policy-তে অন্য model-এর নাম, বা শুধু profile | দুটি ARN-ই allow করুন: profile-এর ও model-এর |
 | `bedrock:ApplyGuardrail`-এর জন্য `AccessDeniedException` | Policy-তে guardrail নেই | তার ARN যোগ করুন |
 | `ThrottlingException` | Request বা token-এর quota-র বেশি | বিরতি দিয়ে retry, একটি queue, বেশি quota |
 | Function timeout হয় | Model-এর সময় function-এর সীমার চেয়ে বেশি লাগে | Timeout বাড়ান, কম চান, বা stream করুন |
@@ -1551,6 +1567,8 @@ rm -f lab.env reply.json settings.json
 - [ApplyGuardrail](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html)
 - [Prompt attacks](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-prompt-attack.html)
 - [Identity-based policies for Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/security_iam_id-based-policy-examples.html)
+- [Nova Lite and its Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
+- [Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)
 - [Model invocation logging](https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html)
 - [Error codes](https://docs.aws.amazon.com/bedrock/latest/userguide/troubleshooting-api-error-codes.html)
 

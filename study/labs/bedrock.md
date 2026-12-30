@@ -57,7 +57,7 @@ cd ~/dva-bedrock-lab
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=python3.13
@@ -68,7 +68,7 @@ export RUNTIME=python3.13
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=nodejs24.x
@@ -79,7 +79,7 @@ export RUNTIME=nodejs24.x
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023
@@ -87,7 +87,8 @@ export RUNTIME=provided.al2023
 :::
 
 ```bash
-echo 'export MODEL_ID=amazon.nova-micro-v1:0' >> lab.env
+echo 'export MODEL_NAME=amazon.nova-lite-v1:0' >> lab.env
+echo 'export MODEL_ID=apac.${MODEL_NAME}' >> lab.env
 source lab.env
 aws sts get-caller-identity
 ```
@@ -96,7 +97,9 @@ If the ARN ends in `:root`, stop and switch to another identity.
 
 > **Each time you open a new terminal**, run `cd ~/dva-bedrock-lab` and then `source lab.env`.
 
-The model's ID is a setting, because models come and go. In another Region, a model may be available only through an **inference profile**, whose ID starts with something like `apac.` or `global.`.
+The model is a setting, because models come and go. Singapore offers Nova Lite only through an **inference profile**: an ID that sends each request to one of several Regions. `MODEL_ID` is the profile, and `MODEL_NAME` is the model behind it.
+
+> **Where does the text go?** The prefix `apac.` means that a request sent from Singapore may be answered in Tokyo, Seoul, Osaka, Mumbai, Singapore or Sydney. If a law or a contract says that data must stay in one Region, choose a model that runs in that Region and use its plain ID.
 
 - [ ] The command shows the account and identity you expect
 
@@ -491,7 +494,7 @@ chmod +x build.sh create-function.sh call.sh configure.sh
 ./call.sh classify '{"message": "Where is my parcel? It should have been here on Monday."}'
 ```
 
-`AccessDeniedException`: the role may not call the model. `Converse` is allowed by the permission of the older operation, `bedrock:InvokeModel`. Allow it for **one** model:
+`AccessDeniedException`: the role may not call the model. `Converse` is allowed by the permission of the older operation, `bedrock:InvokeModel`. Allow it for **one** model, through one profile:
 
 ```bash
 cat > model-policy.json <<EOF
@@ -501,7 +504,10 @@ cat > model-policy.json <<EOF
     {
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:${AWS_REGION}::foundation-model/${MODEL_ID}"
+      "Resource": [
+        "arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/${MODEL_ID}",
+        "arn:aws:bedrock:*::foundation-model/${MODEL_NAME}"
+      ]
     }
   ]
 }
@@ -513,7 +519,7 @@ sleep 15
 ./call.sh classify '{"message": "The kettle is broken. I would like my money back."}'
 ```
 
-A model's ARN has no account ID, because the model belongs to AWS and not to you. An inference profile needs more: its own ARN **and** the model's ARN in each Region that it uses.
+An inference profile needs **two** ARNs: its own, **and** the model's in each Region that it uses. The `*` stands for those Regions. The model's ARN has no account ID, because the model belongs to AWS and not to you. A model with a plain ID needs only its own ARN, in your Region.
 
 The second message could be `refund` or `product`. If such a difference matters, decide it in the instructions, and add an example.
 
@@ -1255,7 +1261,10 @@ cat > assistant-policy.json <<EOF
     {
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:${AWS_REGION}::foundation-model/${MODEL_ID}"
+      "Resource": [
+        "arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/${MODEL_ID}",
+        "arn:aws:bedrock:*::foundation-model/${MODEL_NAME}"
+      ]
     },
     {
       "Effect": "Allow",
@@ -1368,7 +1377,10 @@ Parameters:
     Type: String
   ModelId:
     Type: String
-    Default: amazon.nova-micro-v1:0
+    Default: apac.amazon.nova-lite-v1:0
+  ModelName:
+    Type: String
+    Default: amazon.nova-lite-v1:0
   Instructions:
     Type: String
 
@@ -1421,7 +1433,9 @@ Resources:
           Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelName}"
             - Effect: Allow
               Action: bedrock:ApplyGuardrail
               Resource: !GetAtt SupportGuardrail.GuardrailArn
@@ -1457,7 +1471,9 @@ Resources:
           Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/${ModelName}"
 
 Outputs:
   AssistantFunction:
@@ -1469,7 +1485,7 @@ source lab.env
 sam validate --lint --region "$AWS_REGION"
 sam deploy --stack-name dva-lab-bedrock --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides "Runtime=$RUNTIME" "ModelId=$MODEL_ID" "Instructions='$INSTRUCTIONS'"
+  --parameter-overrides "Runtime=$RUNTIME" "ModelId=$MODEL_ID" "ModelName=$MODEL_NAME" "Instructions='$INSTRUCTIONS'"
 ```
 
 Read the three `Policies` sections one after another. They are the lock's drawing: who may talk to the model, who may talk to the tools, and who may touch the orders.
@@ -1481,9 +1497,9 @@ Read the three `Policies` sections one after another. They are the lock's drawin
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
 | `Invalid choice: converse` | The AWS CLI is too old | Update it |
-| `ValidationException` about the model identifier | A typing mistake, or the model isn't in this Region | List them with `aws bedrock list-foundation-models` |
+| `ValidationException` about the model identifier | A typing mistake, or the model isn't in this Region | List them with `aws bedrock list-foundation-models` and `aws bedrock list-inference-profiles` |
 | `ValidationException` about on-demand throughput | This model works only through an inference profile | Use the profile's ID, and allow its ARN and the model's ARNs |
-| `AccessDeniedException` for `bedrock:InvokeModel` | The policy names another model | Compare the ARN with `MODEL_ID` |
+| `AccessDeniedException` for `bedrock:InvokeModel` | The policy names another model, or only the profile | Allow both ARNs: the profile's and the model's |
 | `AccessDeniedException` for `bedrock:ApplyGuardrail` | The guardrail is missing from the policy | Add its ARN |
 | `ThrottlingException` | Above the quota for requests or tokens | Retries with pauses, a queue, a higher quota |
 | The function times out | The model needs longer than the function's limit | Raise the timeout, ask for less, or stream |
@@ -1551,6 +1567,8 @@ All four should come back empty, unless you still have resources from another la
 - [ApplyGuardrail](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html)
 - [Prompt attacks](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-prompt-attack.html)
 - [Identity-based policies for Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/security_iam_id-based-policy-examples.html)
+- [Nova Lite and its Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
+- [Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)
 - [Model invocation logging](https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html)
 - [Error codes](https://docs.aws.amazon.com/bedrock/latest/userguide/troubleshooting-api-error-codes.html)
 

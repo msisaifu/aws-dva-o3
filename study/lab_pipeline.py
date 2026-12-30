@@ -245,8 +245,8 @@ def install(port, home):
 
     # ---------- CodeBuild ----------
     def shown(name):
-        p = projects.get(name) or refuse("ResourceNotFoundException", f"Project cannot be found: arn:aws:codebuild:ap-southeast-2:{ACCOUNT}:project/{name}")
-        return {**p, "arn": f"arn:aws:codebuild:ap-southeast-2:{ACCOUNT}:project/{name}"}
+        p = projects.get(name) or refuse("ResourceNotFoundException", f"Project cannot be found: arn:aws:codebuild:ap-southeast-1:{ACCOUNT}:project/{name}")
+        return {**p, "arn": f"arn:aws:codebuild:ap-southeast-1:{ACCOUNT}:project/{name}"}
 
     def save_project(api):
         given = {k: api._get_param(k) for k in ("name", "source", "artifacts", "environment", "serviceRole", "logsConfig", "timeoutInMinutes")}

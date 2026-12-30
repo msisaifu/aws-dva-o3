@@ -33,7 +33,7 @@ In this lab you put a small web app in a container, store it in Amazon ECR, and 
 
 > **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the commands stay the same. You don't need to install the language, because it is inside the image.
 
-> **Cost:** one small Fargate task with a public address costs about US$0.02 an hour in Sydney. The lab runs one task most of the time, and three for a few minutes. **Tasks cost money until you delete the service**, so do the clean-up on the same day. There is no load balancer and no NAT gateway, because both are charged by the hour.
+> **Cost:** one small Fargate task with a public address costs about US$0.02 an hour in Singapore. The lab runs one task most of the time, and three for a few minutes. **Tasks cost money until you delete the service**, so do the clean-up on the same day. There is no load balancer and no NAT gateway, because both are charged by the hour.
 
 ### Step 0.1: Make a folder and a settings file
 
@@ -46,7 +46,7 @@ docker --version
 Save this as `lab.env`:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
