@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.13,<3.14"
-# dependencies = ["moto[server,all]>=5.2", "boto3", "jsonschema", "jsonata-python"]
+# dependencies = ["moto[server,all]>=5.2", "boto3", "jsonschema", "jsonata-python", "aws-sam-translator"]
 # ///
 """Run a lab's commands, in Python, Node.js and Rust, against a local AWS simulator.
 
     uv run study/lab.py lambda                    all three languages, in zsh
     uv run study/lab.py lambda --code rust --shell bash
 
-Nothing reaches AWS: the credentials are fake, sam deploy is skipped, and curl reaches only the
-small API Gateway in lab_gateway.py.
+Nothing reaches AWS: the credentials are fake, sam deploy is skipped (in the iac lab it deploys to
+the simulator), cdk only runs synth, and curl reaches only the small API Gateway in lab_gateway.py.
+The eks lab uses a real Kubernetes API server, which lab_kube.py downloads and checks the first time.
 Needs the AWS CLI, Node.js and uv. Tools for the tests are kept in ~/.cache/dva-lab:
 - node/ holds the AWS SDK:  npm install @aws-sdk/client-dynamodb @aws-sdk/lib-dynamodb
                             @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
@@ -132,6 +133,7 @@ def run_binary(program, event, env, folder, timeout):
 def serve(port):
     os.environ["MOTO_DISABLE_GLOBAL_CORS"] = "true"   # buckets answer with their own CORS rules
     import lab_iam
+    import lab_vpc
     import moto.awslambda.models as models
 
     def invoke(self, event=None):
@@ -152,7 +154,7 @@ def serve(port):
                    "AWS_LAMBDA_LOG_FORMAT": "JSON", "AWS_LAMBDA_LOG_LEVEL": "INFO",
                    "AWS_ACCESS_KEY_ID": role.access_key_id, "AWS_SECRET_ACCESS_KEY": role.secret_access_key,
                    "AWS_SESSION_TOKEN": role.session_token, "AWS_ENDPOINT_URL": f"http://localhost:{port}",
-               **self.environment_vars}
+               **self.environment_vars, **lab_vpc.paths(self, role.access_key_id, port)}
             limit = int(self.timeout)
             try:
                 if (task / "bootstrap").exists():
@@ -164,7 +166,12 @@ def serve(port):
                     reply, logs = run_binary(task / "bootstrap", event, env, task, limit)
                 elif list(task.glob("*.mjs")):
                     for file in task.glob("*.mjs"):
-                        file.write_text(file.read_text().replace('"/opt/', f'"{layer}/'))
+                        text = file.read_text().replace('"/opt/', f'"{layer}/')
+                        # This client speaks HTTP/2 by default, which the simulator doesn't.
+                        if "new BedrockRuntimeClient({" in text:
+                            text = 'import { NodeHttpHandler } from "@smithy/node-http-handler";\n' + text.replace(
+                                "new BedrockRuntimeClient({", "new BedrockRuntimeClient({ requestHandler: new NodeHttpHandler(),")
+                        file.write_text(text)
                     (task / "_run.mjs").write_text(NODE)
                     reply, logs = run_script(["node", "_run.mjs"], event, env, task, limit)
                 else:
@@ -177,21 +184,31 @@ def serve(port):
 
     models.LambdaFunction._invoke_lambda = invoke
     import moto.server
+    import lab_bedrock
+    import lab_cfn
     import lab_dynamodb
     import lab_messaging
+    import lab_kube
+    import lab_pipeline
     import lab_s3
     import lab_cognito
     import lab_containers
+    import lab_logs
     from lab_gateway import Gateway
     lab_dynamodb.install()
     lab_s3.install()
     lab_messaging.install()
     lab_iam.install()
+    lab_logs.install()
+    lab_vpc.install()
+    lab_cfn.install(port)
+    lab_kube.install(os.environ["LAB_HOME"])
+    lab_pipeline.install(port, os.environ["LAB_HOME"])
     gateway = Gateway(port)
     lab_cognito.install(gateway)
     lab_containers.install(gateway, os.environ["LAB_HOME"])
     start = moto.server.run_simple
-    moto.server.run_simple = lambda host, number, app, **options: start(host, number, gateway.wrap(lab_s3.wrap(app)), **options)
+    moto.server.run_simple = lambda host, number, app, **options: start(host, number, gateway.wrap(lab_bedrock.wrap(lab_s3.wrap(app))), **options)
     from moto.server import main as moto_main
     moto_main(["-p", str(port)])
 
@@ -236,12 +253,22 @@ done
 exec {shutil.which('curl')} "${{args[@]}}\"""",
     # Containers run as ordinary programs, because Docker may not be here. See lab_docker.py.
     "docker": f'LAB_CACHE="{CACHE}" exec "{sys.executable}" "{Path(__file__).with_name("lab_docker.py")}" "$@"',
-    "sam": 'if [ "$1" = validate ]; then exec uvx -q --python 3.13 --from aws-sam-cli sam "$@"; fi\necho "(skipped) sam $*"',
+    # A real Kubernetes API server, and everything around it in small. See lab_kube.py.
+    "eksctl": f'LAB_CACHE="{CACHE}" exec "{sys.executable}" "{Path(__file__).with_name("lab_kube.py")}" eksctl "$@"',
+    "kubectl": f'if [ "$1" = port-forward ]; then LAB_CACHE="{CACHE}" exec "{sys.executable}" "{Path(__file__).with_name("lab_kube.py")}" forward "$2" "$3"; fi\nexec "{CACHE}/kube/kubectl" "$@"',
+    # Older versions of the AWS CLI don't know Amazon Bedrock's newer commands.
+    "aws": f"""if [[ "$1" = bedrock* || "$1" = codepipeline || "$1" = eks || " $* " = *" --deployment-mode "* ]]; then AWS_DEFAULT_REGION="$AWS_REGION" exec uvx -q --from awscli aws "$@"; fi\nexec {shutil.which('aws')} "$@\"""",
+    "sam": 'if [ "$1" = validate ] || [ "$1 $2" = "local generate-event" ] || [[ -n "$LAB_SAM" && "$1" = de* ]]; then exec uvx -q --python 3.13 --from aws-sam-cli sam "$@"; fi\necho "(skipped) sam $*"',
+    # The CDK can write a template here, but not deploy it.
+    "npx": f"""if [[ " $* " = *" cdk "* && " $* " != *" synth "* ]]; then echo "(skipped) npx $*"; exit; fi\nexec {shutil.which('npx')} "$@\"""",
+    # The cargo program here already knows "lambda".
+    "pip3": f"""if [[ "$*" = *cargo-lambda* ]]; then echo "(skipped) pip3 $*"; exit; fi\nexec {shutil.which('pip3')} "$@\"""",
     # The real build makes Linux programs. Tests need programs that run on this computer.
     "cargo": f"""set -e
 export CARGO_HOME="{CACHE}/cargo" RUSTUP_HOME="{CACHE}/rustup" CARGO_TARGET_DIR="{CACHE}/target"
-rm -rf .lab-build && mkdir .lab-build && cp -R Cargo.toml src .lab-build/ && cp Cargo.lock .lab-build/ 2>/dev/null || true
+rm -rf .lab-build && mkdir .lab-build && cp -R Cargo.toml src .lab-build/ && cp -R Cargo.lock tests contract .lab-build/ 2>/dev/null || true
 perl -pi -e 's|"/opt/|"{CACHE}/rust-opt/|g' $(find .lab-build/src -name '*.rs')
+if [ "$1" = test ]; then cp *.json .lab-build/ 2>/dev/null || true; cd .lab-build && exec "$CARGO_HOME/bin/cargo" "$@"; fi
 (cd .lab-build && "$CARGO_HOME/bin/cargo" build --quiet 2>&1)
 cp .lab-build/Cargo.lock . && rm -rf target/lambda
 for file in src/bin/*.rs; do name=$(basename "$file" .rs)
@@ -264,8 +291,8 @@ def run(topic, code, shell, port):
     env = {"PATH": f"{shims}:{os.environ['PATH']}", "HOME": str(home), "AWS_ACCESS_KEY_ID": "testing",
            "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing", "AWS_MAX_ATTEMPTS": "1",
            "AWS_ENDPOINT_URL": f"http://localhost:{port}", "UV_CACHE_DIR": str(Path.home() / ".cache" / "uv"),
-           "UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/uv/python"), "SAM_CLI_TELEMETRY": "0",
-           "LAB_WAIT": "3" if topic in ("lambda", "messaging", "containers") else "0"}
+           "UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/uv/python"), "SAM_CLI_TELEMETRY": "0", "LAB_SAM": "yes" if topic == "iac" else "",
+           "LAB_WAIT": "3" if topic in ("lambda", "messaging", "containers", "ci-cd", "eks") else "0"}
     with open(home / "simulator.txt", "w") as log:
         server = subprocess.Popen([sys.executable, __file__, "--serve", str(port)], stdout=log, stderr=subprocess.STDOUT,
                                   env={**os.environ, "MOTO_IAM_LOAD_MANAGED_POLICIES": "true", "LAB_HOME": str(home)})

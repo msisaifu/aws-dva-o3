@@ -29,9 +29,13 @@ LABS = {
     "gemini/day-03": ["lambda"], "manus/day-03": ["lambda"],
     "gemini/day-04": ["api-gateway", "cognito"], "manus/day-04": ["api-gateway"],
     "gemini/day-05-06": ["dynamodb", "s3"], "manus/day-05": ["dynamodb"], "manus/day-06": ["s3", "messaging"], "gemini/day-08-09": ["messaging"], "gemini/day-10-11": ["containers"],
-    "manus/day-11": ["encryption"], "manus/day-19": ["containers"], "gemini/day-15-16": ["cognito", "encryption"],
+    "manus/day-11": ["secrets", "encryption"], "manus/day-19": ["containers"], "gemini/day-15-16": ["cognito", "encryption"],
+    "manus/day-12": ["vpc"], "manus/day-13": ["bedrock"], "gemini/day-12-13": ["bedrock"], "gemini/day-17": ["bedrock"],
+    "manus/day-15": ["testing"], "gemini/day-20": ["testing"], "manus/day-16": ["iac"], "manus/day-17": ["ci-cd"], "manus/day-18": ["ci-cd"],
+    "gemini/day-18-19": ["iac", "ci-cd"], "manus/day-20": ["eks"],
 }
-LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption"}   # shown when a lesson has more than one lab
+LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption",
+             "secrets": "Secrets", "iac": "Infrastructure as code", "ci-cd": "CI/CD"}   # shown when a lesson has more than one lab
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
@@ -112,10 +116,10 @@ def inline(text):
         if i % 2:
             out.append(f"<code>{part}</code>")
             continue
-        part = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', part)
         out.append(part)
-    # Bold can wrap code, so apply it after the pieces are joined.
-    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", "".join(out))
+    # Links and bold can wrap code, so apply them after the pieces are joined.
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', "".join(out))
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
 
 
 def flow(lines):

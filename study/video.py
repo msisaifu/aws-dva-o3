@@ -49,7 +49,7 @@ SPOKEN = {
     "/tmp": "slash temp", "$LATEST": "dollar latest", "boto3": "boto three", "IaC": "I.A.C.",
     "400": "four hundred", "401": "four oh one", "403": "four oh three", "404": "four oh four",
     "OIDC": "O.I.D.C.", "JWT": "J.W.T.", "TLS": "T.L.S.", "RDS": "R.D.S.", "EBS": "E.B.S.", "NAT": "nat",
-    "SaaS": "sass", "SSE-S3": "S.S.E. S3", "SSE-KMS": "S.S.E. K.M.S.",
+    "SaaS": "sass", "Kiro": "Keero", "buildspec": "build spec", "SSE-S3": "S.S.E. S3", "SSE-KMS": "S.S.E. K.M.S.",
     "429": "four twenty-nine", "502": "five oh two", "504": "five oh four",
 }
 SPOKEN_RE = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, sorted(SPOKEN, key=len, reverse=True))) + r")(?!\w)")

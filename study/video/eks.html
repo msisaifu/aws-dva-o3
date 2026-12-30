@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amazon EKS and stuck deployments</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/eks">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Amazon EKS and stuck deployments</h1>
+<div class="stage"><div>
+<video id="video" src="eks.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="C"><h3>Question 1</h3><p>A company runs containers in its own data centre with Kubernetes. It wants to move them to AWS and keep its manifests and tools.</p>
+<p>Which service should the company choose?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. AWS Lambda</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Amazon ECS on Fargate</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Amazon EKS</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. AWS App Runner</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>EKS is managed Kubernetes, so the manifests and tools stay useful. ECS has its own format for tasks and services. Lambda and App Runner don&#x27;t read Kubernetes manifests.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="A"><h3>Question 2</h3><p>An application needs a minute to reload its data every hour. During that minute it can&#x27;t answer requests, but it must not be restarted.</p>
+<p>Which probe should report the problem?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The readiness probe</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The liveness probe</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The startup probe</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. No probe can do this</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A pod that isn&#x27;t ready gets no traffic and keeps running. A failed liveness or startup probe restarts the container, and the startup probe is finished after the first success.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="B"><h3>Question 3</h3><p>After a new release, one new pod shows <code>ImagePullBackOff</code>. The old pods are still running, and users notice nothing.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The liveness probe uses the wrong port</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The manifest names an image tag that doesn&#x27;t exist</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The Service has the wrong selector</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The application ran out of memory</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The status means that the image couldn&#x27;t be pulled, so a wrong name, tag or permission is the cause. The container hasn&#x27;t started yet, so probes and memory play no part. A wrong selector would affect users, because the pods would get no traffic.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Recognise it, don&#x27;t run it<span>0:00</span></button></li><li><button type="button" class="seek" data-time="22.48">Kubernetes in four words<span>0:22</span></button></li><li><button type="button" class="seek" data-time="58.4">You already know this<span>0:58</span></button></li><li><button type="button" class="seek" data-time="92.4">ECS or EKS?<span>1:32</span></button></li><li><button type="button" class="seek" data-time="124.84">Images and permissions<span>2:04</span></button></li><li><button type="button" class="seek" data-time="160.08">Three probes<span>2:40</span></button></li><li><button type="button" class="seek" data-time="193.88">A rollout, step by step<span>3:13</span></button></li><li><button type="button" class="seek" data-time="222.44">Read the symptom<span>3:42</span></button></li><li><button type="button" class="seek" data-time="263.48">Recap<span>4:23</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-20.html">manus/day-20</a> · <a href="../manus/day-19.html">manus/day-19</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Recognise it, don&#x27;t run it</h3><button type="button" class="line" data-time="0.0">Kubernetes has a reputation for being complicated. Here&#x27;s the good news. The exam doesn&#x27;t ask you to run a cluster. It asks you to recognise one.</button><button type="button" class="line" data-time="10.8">You should be able to read a simple manifest.</button><button type="button" class="line" data-time="13.76">You should know which word means what, compared with Amazon ECS.</button><button type="button" class="line" data-time="18.0">And when a new version doesn&#x27;t come up, you should know where to look.</button><h3>Kubernetes in four words</h3><button type="button" class="line" data-time="22.48">Kubernetes is an open system for running containers, and Amazon EKS runs its control plane for you. Four words are enough to begin.</button><button type="button" class="line" data-time="32.16">A pod is the smallest unit. Usually it&#x27;s one container.</button><button type="button" class="line" data-time="36.76">A deployment keeps the right number of pods running, and replaces them when you release a new version.</button><button type="button" class="line" data-time="42.68">Pods come and go, so a service gives them one stable name and address.</button><button type="button" class="line" data-time="47.04">And you write all of that in a manifest.</button><button type="button" class="line" data-time="49.8">You say what you want, and Kubernetes keeps working until that&#x27;s what you have. So change the manifest, and never the running pod.</button><h3>You already know this</h3><button type="button" class="line" data-time="58.4">If you know ECS, you know most of this already.</button><button type="button" class="line" data-time="62.36">A task definition describes a container. In Kubernetes, that&#x27;s the pod template, inside the deployment.</button><button type="button" class="line" data-time="69.28">A running task is a pod.</button><button type="button" class="line" data-time="71.6">An ECS service keeps the desired number of tasks. That&#x27;s what a deployment does. Careful here, because a Kubernetes service is something else. It&#x27;s the stable address.</button><button type="button" class="line" data-time="83.12">And where ECS has a task role, EKS has Pod Identity, or IAM roles for service accounts, which people call IRSA.</button><h3>ECS or EKS?</h3><button type="button" class="line" data-time="92.4">So which one should you choose?</button><button type="button" class="line" data-time="95.04">If you just want to run containers on AWS with the least effort, choose ECS, probably with Fargate.</button><button type="button" class="line" data-time="101.92">If a company already uses Kubernetes, or the same manifests must also run somewhere else, choose EKS.</button><button type="button" class="line" data-time="109.12">And an EKS cluster costs money every hour, before you run anything. ECS has no charge like that.</button><button type="button" class="line" data-time="116.52">Both can run on EC2 or on Fargate. So Fargate doesn&#x27;t decide the question. Kubernetes does.</button><h3>Images and permissions</h3><button type="button" class="line" data-time="124.84">A pod needs two kinds of permission, and they&#x27;re easy to confuse.</button><button type="button" class="line" data-time="129.48">Pulling an image from ECR is the job of the node&#x27;s role. You don&#x27;t need a stored password.</button><button type="button" class="line" data-time="135.72">Your code is a different matter. If it reads a table, connect an IAM role to the pod&#x27;s service account. The easiest way is EKS Pod Identity.</button><button type="button" class="line" data-time="145.92">Pod Identity doesn&#x27;t work for pods on Fargate. Use IRSA there.</button><button type="button" class="line" data-time="150.96">Without either, a pod might use the role of its node. Then every pod on that node has the same permissions, and that&#x27;s not least privilege.</button><h3>Three probes</h3><button type="button" class="line" data-time="160.08">Kubernetes asks each container how it&#x27;s doing, with three different probes.</button><button type="button" class="line" data-time="165.32">The startup probe asks, have you finished starting? The other two wait until it succeeds.</button><button type="button" class="line" data-time="171.16">The readiness probe asks, can you take traffic right now? If not, the pod is taken out of the service. It isn&#x27;t restarted.</button><button type="button" class="line" data-time="179.36">The liveness probe asks, are you stuck? If so, the container is restarted.</button><button type="button" class="line" data-time="184.64">Never check your database in the liveness probe. If the database has a slow minute, Kubernetes would restart every healthy pod you have.</button><h3>A rollout, step by step</h3><button type="button" class="line" data-time="193.88">What happens when you release a new version?</button><button type="button" class="line" data-time="197.12">You change the image in the manifest, and apply it.</button><button type="button" class="line" data-time="200.48">Kubernetes starts a few new pods beside the old ones.</button><button type="button" class="line" data-time="204.24">As soon as they&#x27;re ready, old ones stop, until all have been replaced.</button><button type="button" class="line" data-time="208.52">But if the new pods never become ready, it stops right there. The old pods keep serving your users.</button><button type="button" class="line" data-time="214.92">That&#x27;s kind, but it doesn&#x27;t go back by itself. You correct the manifest, or you run the command rollout undo.</button><h3>Read the symptom</h3><button type="button" class="line" data-time="222.44">When it gets stuck, the status tells you where to look.</button><button type="button" class="line" data-time="226.16">Image pull back-off means that the image can&#x27;t be fetched. Check the name, the tag, and the role of the node.</button><button type="button" class="line" data-time="232.76">Crash loop back-off means that the application starts, and then ends again. Read its log.</button><button type="button" class="line" data-time="239.04">Pending means that there&#x27;s no room. Perhaps no node has enough memory.</button><button type="button" class="line" data-time="243.92">If it&#x27;s running but not ready, the readiness probe is asking the wrong path or the wrong port.</button><button type="button" class="line" data-time="249.36">And if everything is ready, but nobody gets an answer, look at the service. Its selector or its target port is wrong.</button><button type="button" class="line" data-time="256.84">The best first command is, describe pod. The events at the end usually give you the answer.</button><h3>Recap</h3><button type="button" class="line" data-time="263.48">Let&#x27;s finish with four lines.</button><button type="button" class="line" data-time="266.24">Choose ECS for the least effort, and EKS when Kubernetes is already there.</button><button type="button" class="line" data-time="272.0">Give each application its own role, with Pod Identity or IRSA.</button><button type="button" class="line" data-time="276.6">Readiness controls traffic. Liveness restarts.</button><button type="button" class="line" data-time="280.84">And when a rollout is stuck, describe the pod, and read the events.</button><button type="button" class="line" data-time="284.88">In the lab, you&#x27;ll write a manifest, break it in several ways, and learn to name the mistake from its symptom.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 3.7853333333333334, "text": "Kubernetes has a reputation for being\ncomplicated."}, {"start": 4.065333333333333, "end": 5.516, "text": "Here's the good news."}, {"start": 5.796, "end": 8.185333333333334, "text": "The exam doesn't ask you to run a cluster."}, {"start": 8.465333333333334, "end": 10.342666666666666, "text": "It asks you to recognise one."}, {"start": 10.9, "end": 13.289333333333333, "text": "You should be able to read a simple\nmanifest."}, {"start": 13.86, "end": 17.529333333333334, "text": "You should know which word means what,\ncompared with Amazon ECS."}, {"start": 18.1, "end": 21.278666666666666, "text": "And when a new version doesn't come up,\nyou should know where to look."}, {"start": 22.98, "end": 26.511755102040816, "text": "Kubernetes is an open system for running\ncontainers,"}, {"start": 26.511755102040816, "end": 29.636, "text": "and Amazon EKS runs its control plane for\nyou."}, {"start": 29.916, "end": 31.708000000000002, "text": "Four words are enough to begin."}, {"start": 32.26, "end": 34.15866666666666, "text": "A pod is the smallest unit."}, {"start": 34.43866666666666, "end": 36.273333333333326, "text": "Usually it's one container."}, {"start": 36.86, "end": 39.60587458745874, "text": "A deployment keeps the right number of\npods running,"}, {"start": 39.60587458745874, "end": 42.19333333333333, "text": "and replaces them when you release a new\nversion."}, {"start": 42.78, "end": 46.577333333333335, "text": "Pods come and go, so a service gives them\none stable name and address."}, {"start": 47.14, "end": 49.316, "text": "And you write all of that in a manifest."}, {"start": 49.9, "end": 54.123999999999995, "text": "You say what you want, and Kubernetes\nkeeps working until that's what you have."}, {"start": 54.403999999999996, "end": 57.19866666666666, "text": "So change the manifest, and never the\nrunning pod."}, {"start": 58.9, "end": 61.908, "text": "If you know ECS, you know most of this\nalready."}, {"start": 62.46, "end": 64.93466666666667, "text": "A task definition describes a container."}, {"start": 65.21466666666666, "end": 68.79866666666666, "text": "In Kubernetes, that's the pod template,\ninside the deployment."}, {"start": 69.38, "end": 71.12933333333334, "text": "A running task is a pod."}, {"start": 71.69999999999999, "end": 75.26266666666666, "text": "An ECS service keeps the desired number of\ntasks."}, {"start": 75.54266666666666, "end": 77.27066666666666, "text": "That's what a deployment does."}, {"start": 77.55066666666666, "end": 80.81466666666665, "text": "Careful here, because a Kubernetes service\nis something else."}, {"start": 81.09466666666665, "end": 82.63066666666666, "text": "It's the stable address."}, {"start": 83.22, "end": 86.99173333333333, "text": "And where ECS has a task role, EKS has Pod\nIdentity,"}, {"start": 86.99173333333334, "end": 91.19866666666668, "text": "or IAM roles for service accounts, which\npeople call IRSA."}, {"start": 92.9, "end": 94.58533333333334, "text": "So which one should you choose?"}, {"start": 95.14, "end": 99.26386394557824, "text": "If you just want to run containers on AWS\nwith the least effort,"}, {"start": 99.26386394557824, "end": 101.45466666666667, "text": "choose ECS, probably with Fargate."}, {"start": 102.02, "end": 104.46693333333333, "text": "If a company already uses Kubernetes,"}, {"start": 104.46693333333333, "end": 108.63333333333333, "text": "or the same manifests must also run\nsomewhere else, choose EKS."}, {"start": 109.22, "end": 113.48666666666666, "text": "And an EKS cluster costs money every hour,\nbefore you run anything."}, {"start": 113.76666666666667, "end": 116.04933333333334, "text": "ECS has no charge like that."}, {"start": 116.61999999999999, "end": 119.35066666666665, "text": "Both can run on EC2 or on Fargate."}, {"start": 119.63066666666666, "end": 121.91333333333333, "text": "So Fargate doesn't decide the question."}, {"start": 122.19333333333333, "end": 123.64399999999999, "text": "Kubernetes does."}, {"start": 125.34, "end": 129.00933333333333, "text": "A pod needs two kinds of permission, and\nthey're easy to confuse."}, {"start": 129.57999999999998, "end": 133.14266666666666, "text": "Pulling an image from ECR is the job of\nthe node's role."}, {"start": 133.42266666666666, "end": 135.25733333333332, "text": "You don't need a stored password."}, {"start": 135.82, "end": 137.65466666666666, "text": "Your code is a different matter."}, {"start": 137.93466666666666, "end": 142.07333333333332, "text": "If it reads a table, connect an IAM role\nto the pod's service account."}, {"start": 142.35333333333332, "end": 145.44666666666666, "text": "The easiest way is EKS Pod Identity."}, {"start": 146.01999999999998, "end": 148.89999999999998, "text": "Pod Identity doesn't work for pods on\nFargate."}, {"start": 149.17999999999998, "end": 150.4813333333333, "text": "Use IRSA there."}, {"start": 151.06, "end": 154.02533333333332, "text": "Without either, a pod might use the role\nof its node."}, {"start": 154.30533333333335, "end": 157.1858412698413, "text": "Then every pod on that node has the same\npermissions,"}, {"start": 157.1858412698413, "end": 158.8706666666667, "text": "and that's not least privilege."}, {"start": 160.58, "end": 164.8466666666667, "text": "Kubernetes asks each container how it's\ndoing, with three different probes."}, {"start": 165.42, "end": 168.172, "text": "The startup probe asks, have you finished\nstarting?"}, {"start": 168.452, "end": 170.692, "text": "The other two wait until it succeeds."}, {"start": 171.26, "end": 174.28933333333333, "text": "The readiness probe asks, can you take\ntraffic right now?"}, {"start": 174.56933333333333, "end": 177.06533333333334, "text": "If not, the pod is taken out of the\nservice."}, {"start": 177.34533333333334, "end": 178.90266666666668, "text": "It isn't restarted."}, {"start": 179.46, "end": 181.65733333333336, "text": "The liveness probe asks, are you stuck?"}, {"start": 181.93733333333336, "end": 184.15600000000003, "text": "If so, the container is restarted."}, {"start": 184.73999999999998, "end": 187.40666666666664, "text": "Never check your database in the liveness\nprobe."}, {"start": 187.68666666666667, "end": 189.66868217054264, "text": "If the database has a slow minute,"}, {"start": 189.6686821705426, "end": 192.69999999999996, "text": "Kubernetes would restart every healthy pod\nyou have."}, {"start": 194.38, "end": 196.66266666666667, "text": "What happens when you release a new\nversion?"}, {"start": 197.22, "end": 200.01466666666667, "text": "You change the image in the manifest, and\napply it."}, {"start": 200.57999999999998, "end": 203.75866666666664, "text": "Kubernetes starts a few new pods beside\nthe old ones."}, {"start": 204.34, "end": 208.03066666666666, "text": "As soon as they're ready, old ones stop,\nuntil all have been replaced."}, {"start": 208.62, "end": 211.948, "text": "But if the new pods never become ready, it\nstops right there."}, {"start": 212.228, "end": 214.46800000000002, "text": "The old pods keep serving your users."}, {"start": 215.01999999999998, "end": 217.45199999999997, "text": "That's kind, but it doesn't go back by\nitself."}, {"start": 217.732, "end": 221.23066666666668, "text": "You correct the manifest, or you run the\ncommand rollout undo."}, {"start": 222.94, "end": 225.67066666666668, "text": "When it gets stuck, the status tells you\nwhere to look."}, {"start": 226.26, "end": 229.35333333333332, "text": "Image pull back-off means that the image\ncan't be fetched."}, {"start": 229.63333333333333, "end": 232.29999999999998, "text": "Check the name, the tag, and the role of\nthe node."}, {"start": 232.85999999999999, "end": 237.06266666666664, "text": "Crash loop back-off means that the\napplication starts, and then ends again."}, {"start": 237.34266666666664, "end": 238.55866666666665, "text": "Read its log."}, {"start": 239.14, "end": 241.08133333333333, "text": "Pending means that there's no room."}, {"start": 241.36133333333333, "end": 243.43066666666667, "text": "Perhaps no node has enough memory."}, {"start": 244.01999999999998, "end": 246.33134050179208, "text": "If it's running but not ready, the\nreadiness"}, {"start": 246.3313405017921, "end": 248.90533333333332, "text": "probe is asking the wrong path or the\nwrong port."}, {"start": 249.46, "end": 253.51333333333335, "text": "And if everything is ready, but nobody\ngets an answer, look at the service."}, {"start": 253.79333333333335, "end": 256.35333333333335, "text": "Its selector or its target port is wrong."}, {"start": 256.94, "end": 259.3933333333333, "text": "The best first command is, describe pod."}, {"start": 259.6733333333333, "end": 262.27599999999995, "text": "The events at the end usually give you the\nanswer."}, {"start": 263.98, "end": 265.7506666666667, "text": "Let's finish with four lines."}, {"start": 266.34000000000003, "end": 271.54533333333336, "text": "Choose ECS for the least effort, and EKS\nwhen Kubernetes is already there."}, {"start": 272.1, "end": 276.132, "text": "Give each application its own role, with\nPod Identity or IRSA."}, {"start": 276.70000000000005, "end": 278.5986666666667, "text": "Readiness controls traffic."}, {"start": 278.8786666666667, "end": 280.35066666666665, "text": "Liveness restarts."}, {"start": 280.94, "end": 284.396, "text": "And when a rollout is stuck, describe the\npod, and read the events."}, {"start": 284.98, "end": 288.28059938837924, "text": "In the lab, you'll write a manifest, break\nit in several ways,"}, {"start": 288.2805993883792, "end": 290.78266666666667, "text": "and learn to name the mistake from its\nsymptom."}], "checkpoints": [{"time": 124.84, "number": 1}, {"time": 193.88, "number": 2}, {"time": 263.48, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

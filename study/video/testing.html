@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing AWS applications</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/testing">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Testing AWS applications</h1>
+<div class="stage"><div>
+<video id="video" src="testing.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="A"><h3>Question 1</h3><p>All unit tests of a function pass. In AWS, it fails with <code>AccessDeniedException</code> when it writes to a DynamoDB table.</p>
+<p>Which test would have found this before the release?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. An integration test with the deployed function and its role</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. A unit test with a mocked table</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. A run with <code>sam local invoke</code> and the developer&#x27;s credentials</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. A test that raises coverage to 100%</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Only a test that uses the deployed role can find a missing permission. A mock doesn&#x27;t check IAM, and <code>sam local</code> uses the developer&#x27;s credentials. Coverage shows which lines ran, not whether the role is right.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="D"><h3>Question 2</h3><p>A frontend team needs sample responses from a REST API in Amazon API Gateway. The backend will be ready in three weeks. The team wants the LEAST effort.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Write a temporary Lambda function for each route</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Start an EC2 instance with a test server</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Ask the frontend team to wait</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Configure mock integrations with sample responses</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A mock integration returns a fixed answer from API Gateway itself, without a backend. Temporary functions or servers are extra code to write and remove, and waiting costs three weeks.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="B"><h3>Question 3</h3><p>An AI tool generated 40 unit tests from existing code. All of them pass, and coverage is 95%. The developer wants to know whether the tests would notice a mistake.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Raise the coverage to 100%</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Change the code on purpose, and check that tests fail</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Run the tests again in another Region</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Ask the tool for 40 more tests</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A useful test fails when the code is wrong, and a deliberate change shows that directly. Coverage only shows which lines ran. More tests of the same kind, or another Region, wouldn&#x27;t answer the question.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">What can a test tell you?<span>0:00</span></button></li><li><button type="button" class="seek" data-time="23.64">Five kinds of test<span>0:23</span></button></li><li><button type="button" class="seek" data-time="68.96">Thin handler, plain logic<span>1:08</span></button></li><li><button type="button" class="seek" data-time="97.16">What stands in for AWS?<span>1:37</span></button></li><li><button type="button" class="seek" data-time="138.6">The SAM commands<span>2:18</span></button></li><li><button type="button" class="seek" data-time="173.56">Tests you can rely on<span>2:53</span></button></li><li><button type="button" class="seek" data-time="208.36">Tests written by AI<span>3:28</span></button></li><li><button type="button" class="seek" data-time="244.2">Tests in the pipeline<span>4:04</span></button></li><li><button type="button" class="seek" data-time="274.04">Recap<span>4:34</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-15.html">manus/day-15</a> · <a href="../gemini/day-20.html">gemini/day-20</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>What can a test tell you?</h3><button type="button" class="line" data-time="0.0">A Lambda function is easy to run, and surprisingly hard to test well. Half of its behaviour isn&#x27;t in your code. It&#x27;s in the cloud.</button><button type="button" class="line" data-time="9.28">So which tests belong on your own computer?</button><button type="button" class="line" data-time="12.32">Which ones need real services?</button><button type="button" class="line" data-time="14.84">And when a tool writes fifty tests in a minute, and all of them pass, what have you learned?</button><button type="button" class="line" data-time="19.84">Those three questions cover this whole topic.</button><h3>Five kinds of test</h3><button type="button" class="line" data-time="23.64">Five kinds of test appear in the exam.</button><button type="button" class="line" data-time="26.96">A unit test checks your own logic. It takes milliseconds, so write many.</button><button type="button" class="line" data-time="32.08">An integration test runs your code with real services, such as DynamoDB, in a test environment.</button><button type="button" class="line" data-time="38.92">A contract test checks that a producer and a consumer agree on the format. If somebody renames a field, the build fails, and not a customer&#x27;s order.</button><button type="button" class="line" data-time="48.08">An end-to-end test follows a user through the whole system. It&#x27;s slow, so keep only a few.</button><button type="button" class="line" data-time="54.12">A load test shows what happens under heavy traffic.</button><button type="button" class="line" data-time="57.56">In a serverless application, a lot of the logic is configuration. Who may call whom? What starts what? So you need more integration tests than usual.</button><h3>Thin handler, plain logic</h3><button type="button" class="line" data-time="68.96">Good tests start with code that&#x27;s easy to test.</button><button type="button" class="line" data-time="72.64">Keep the handler thin. It reads the event, and builds the response.</button><button type="button" class="line" data-time="77.44">Put the real work in plain functions with ordinary arguments. You can test those without any AWS at all.</button><button type="button" class="line" data-time="84.44">And keep the code that talks to the database in one small place, so that a test can replace it.</button><button type="button" class="line" data-time="90.12">Pass in the time and any random values, too. Then a test gives the same result today and tomorrow.</button><h3>What stands in for AWS?</h3><button type="button" class="line" data-time="97.16">For unit tests, something has to stand in for AWS.</button><button type="button" class="line" data-time="101.56">A stub replaces a single call. It&#x27;s ideal for errors that are hard to cause, such as throttling.</button><button type="button" class="line" data-time="107.84">Moto is a Python library that imitates many services in memory. You can write something, and read it back.</button><button type="button" class="line" data-time="115.08">DynamoDB Local runs real queries on your computer. It ignores permissions and capacity.</button><button type="button" class="line" data-time="121.56">And a mock integration in API Gateway returns a fixed answer, so that client developers can start before your backend exists. That works only with a REST API, not with an HTTP API.</button><button type="button" class="line" data-time="134.56">None of these tells you whether your permissions are right.</button><h3>The SAM commands</h3><button type="button" class="line" data-time="138.6">The SAM command line gives you a middle way.</button><button type="button" class="line" data-time="141.92">Don&#x27;t invent test events. Generate one with the right shape, for S3, for SQS, or for API Gateway.</button><button type="button" class="line" data-time="149.64">Sam local invoke runs your function once, inside Docker.</button><button type="button" class="line" data-time="153.56">Start API serves the whole API on your own machine.</button><button type="button" class="line" data-time="157.56">And remote invoke runs the real function in AWS, with its real role.</button><button type="button" class="line" data-time="162.72">Here&#x27;s the trap. A local run uses your credentials, not the function&#x27;s role. So something can work perfectly on your computer, and be denied in the cloud.</button><h3>Tests you can rely on</h3><button type="button" class="line" data-time="173.56">A test that fails now and then is worse than no test, because people stop looking. Three habits prevent that.</button><button type="button" class="line" data-time="181.16">Each test creates its own data, with its own random identifier. Then two builds can&#x27;t disturb each other.</button><button type="button" class="line" data-time="188.48">When something happens later, such as a message in a queue, keep checking until it arrives, and set a limit. A fixed wait is either too short or too slow.</button><button type="button" class="line" data-time="197.56">And clean up, even when the test fails.</button><button type="button" class="line" data-time="200.4">Coverage is useful as well, but don&#x27;t trust it too much. It tells you which lines ran, not whether anybody checked the result.</button><h3>Tests written by AI</h3><button type="button" class="line" data-time="208.36">Now, back to those fifty generated tests. A tool can write them quickly. Whether they&#x27;re any good is still your question to answer.</button><button type="button" class="line" data-time="217.12">Break the code on purpose. Change a greater-than sign, or a number. If every test still passes, the tests check too little.</button><button type="button" class="line" data-time="225.32">A tool that sees only the code describes what the code does, including its mistakes. So give it the requirement.</button><button type="button" class="line" data-time="232.72">And look at the assertions. A test that only says, the result isn&#x27;t empty, protects nobody.</button><button type="button" class="line" data-time="239.12">In Kiro, a hook can also run the tests every time you save a file.</button><h3>Tests in the pipeline</h3><button type="button" class="line" data-time="244.2">Finally, put each test where it helps the most.</button><button type="button" class="line" data-time="247.76">On every commit, run the fast ones. They should finish within minutes.</button><button type="button" class="line" data-time="252.48">After the merge, deploy a test stack, and run the integration tests there.</button><button type="button" class="line" data-time="257.04">During the release, a hook can check the new version before users reach it.</button><button type="button" class="line" data-time="261.48">And at night, there&#x27;s time for the slow ones.</button><button type="button" class="line" data-time="264.48">And when something breaks in production? First write a test that shows the mistake. Then correct it. That mistake won&#x27;t come back.</button><h3>Recap</h3><button type="button" class="line" data-time="274.04">Four things to remember.</button><button type="button" class="line" data-time="276.52">Only a test in AWS can find a missing permission.</button><button type="button" class="line" data-time="280.56">If clients need an API before it exists, use a mock integration.</button><button type="button" class="line" data-time="285.28">Generate your events. Don&#x27;t invent them.</button><button type="button" class="line" data-time="289.0">And a good test fails when the code is wrong. If you&#x27;ve never seen it fail, you don&#x27;t know what it does.</button><button type="button" class="line" data-time="294.92">The lab lets you do exactly that. You&#x27;ll break your own code, and see which tests notice.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 4.596, "text": "A Lambda function is easy to run, and\nsurprisingly hard to test well."}, {"start": 4.876, "end": 7.244, "text": "Half of its behaviour isn't in your code."}, {"start": 7.524, "end": 8.825333333333333, "text": "It's in the cloud."}, {"start": 9.379999999999999, "end": 11.833333333333332, "text": "So which tests belong on your own\ncomputer?"}, {"start": 12.42, "end": 14.361333333333333, "text": "Which ones need real services?"}, {"start": 14.94, "end": 17.231809523809524, "text": "And when a tool writes fifty tests in a\nminute,"}, {"start": 17.231809523809524, "end": 19.377333333333333, "text": "and all of them pass, what have you\nlearned?"}, {"start": 19.94, "end": 22.457333333333334, "text": "Those three questions cover this whole\ntopic."}, {"start": 24.14, "end": 26.508, "text": "Five kinds of test appear in the exam."}, {"start": 27.060000000000002, "end": 29.193333333333335, "text": "A unit test checks your own logic."}, {"start": 29.473333333333333, "end": 31.628, "text": "It takes milliseconds, so write many."}, {"start": 32.18, "end": 35.7708085106383, "text": "An integration test runs your code with\nreal services,"}, {"start": 35.7708085106383, "end": 38.43066666666667, "text": "such as DynamoDB, in a test environment."}, {"start": 39.02, "end": 43.30800000000001, "text": "A contract test checks that a producer and\na consumer agree on the format."}, {"start": 43.588, "end": 47.59866666666667, "text": "If somebody renames a field, the build\nfails, and not a customer's order."}, {"start": 48.18, "end": 51.40133333333333, "text": "An end-to-end test follows a user through\nthe whole system."}, {"start": 51.681333333333335, "end": 53.644, "text": "It's slow, so keep only a few."}, {"start": 54.22, "end": 57.1, "text": "A load test shows what happens under heavy\ntraffic."}, {"start": 57.660000000000004, "end": 61.71333333333334, "text": "In a serverless application, a lot of the\nlogic is configuration."}, {"start": 61.99333333333334, "end": 63.29466666666667, "text": "Who may call whom?"}, {"start": 63.57466666666667, "end": 64.89733333333334, "text": "What starts what?"}, {"start": 65.17733333333334, "end": 67.78, "text": "So you need more integration tests than\nusual."}, {"start": 69.46, "end": 72.16933333333333, "text": "Good tests start with code that's easy to\ntest."}, {"start": 72.74, "end": 74.23333333333333, "text": "Keep the handler thin."}, {"start": 74.51333333333334, "end": 76.96666666666667, "text": "It reads the event, and builds the\nresponse."}, {"start": 77.53999999999999, "end": 80.80399999999999, "text": "Put the real work in plain functions with\nordinary arguments."}, {"start": 81.084, "end": 83.964, "text": "You can test those without any AWS at all."}, {"start": 84.53999999999999, "end": 87.1, "text": "And keep the code that talks to the\ndatabase in"}, {"start": 87.1, "end": 89.66, "text": "one small place, so that a test can\nreplace it."}, {"start": 90.22, "end": 92.75866666666667, "text": "Pass in the time and any random values,\ntoo."}, {"start": 93.03866666666667, "end": 95.96133333333334, "text": "Then a test gives the same result today\nand tomorrow."}, {"start": 97.66, "end": 101.07333333333332, "text": "For unit tests, something has to stand in\nfor AWS."}, {"start": 101.66, "end": 103.77199999999999, "text": "A stub replaces a single call."}, {"start": 104.052, "end": 107.38000000000001, "text": "It's ideal for errors that are hard to\ncause, such as throttling."}, {"start": 107.94, "end": 112.14266666666667, "text": "Moto is a Python library that imitates\nmany services in memory."}, {"start": 112.42266666666667, "end": 114.59866666666667, "text": "You can write something, and read it back."}, {"start": 115.17999999999999, "end": 118.508, "text": "DynamoDB Local runs real queries on your\ncomputer."}, {"start": 118.788, "end": 121.07066666666667, "text": "It ignores permissions and capacity."}, {"start": 121.66, "end": 125.4905376344086, "text": "And a mock integration in API Gateway\nreturns a fixed answer,"}, {"start": 125.49053763440861, "end": 129.4466666666667, "text": "so that client developers can start before\nyour backend exists."}, {"start": 129.72666666666666, "end": 134.07866666666666, "text": "That works only with a REST API, not with\nan HTTP API."}, {"start": 134.66, "end": 137.412, "text": "None of these tells you whether your\npermissions are right."}, {"start": 139.1, "end": 141.44666666666666, "text": "The SAM command line gives you a middle\nway."}, {"start": 142.01999999999998, "end": 143.83333333333331, "text": "Don't invent test events."}, {"start": 144.11333333333332, "end": 149.16933333333333, "text": "Generate one with the right shape, for S3,\nfor SQS, or for API Gateway."}, {"start": 149.73999999999998, "end": 153.08933333333331, "text": "Sam local invoke runs your function once,\ninside Docker."}, {"start": 153.66, "end": 157.09466666666665, "text": "Start API serves the whole API on your own\nmachine."}, {"start": 157.66, "end": 162.24666666666667, "text": "And remote invoke runs the real function\nin AWS, with its real role."}, {"start": 162.82, "end": 163.99333333333334, "text": "Here's the trap."}, {"start": 164.27333333333334, "end": 167.68666666666667, "text": "A local run uses your credentials, not the\nfunction's role."}, {"start": 167.96666666666667, "end": 172.36133333333333, "text": "So something can work perfectly on your\ncomputer, and be denied in the cloud."}, {"start": 174.06, "end": 178.604, "text": "A test that fails now and then is worse\nthan no test, because people stop looking."}, {"start": 178.88400000000001, "end": 180.69733333333335, "text": "Three habits prevent that."}, {"start": 181.26, "end": 185.44133333333332, "text": "Each test creates its own data, with its\nown random identifier."}, {"start": 185.72133333333332, "end": 188.02533333333332, "text": "Then two builds can't disturb each other."}, {"start": 188.57999999999998, "end": 191.661968847352, "text": "When something happens later, such as a\nmessage in a queue,"}, {"start": 191.66196884735203, "end": 194.16933333333333, "text": "keep checking until it arrives, and set a\nlimit."}, {"start": 194.44933333333333, "end": 197.07333333333332, "text": "A fixed wait is either too short or too\nslow."}, {"start": 197.66, "end": 199.92133333333334, "text": "And clean up, even when the test fails."}, {"start": 200.5, "end": 203.38, "text": "Coverage is useful as well, but don't\ntrust it too much."}, {"start": 203.66, "end": 207.18, "text": "It tells you which lines ran, not whether\nanybody checked the result."}, {"start": 208.86, "end": 211.50533333333334, "text": "Now, back to those fifty generated tests."}, {"start": 211.78533333333334, "end": 213.66266666666667, "text": "A tool can write them quickly."}, {"start": 213.94266666666667, "end": 216.652, "text": "Whether they're any good is still your\nquestion to answer."}, {"start": 217.22, "end": 218.92666666666668, "text": "Break the code on purpose."}, {"start": 219.20666666666668, "end": 221.42533333333336, "text": "Change a greater-than sign, or a number."}, {"start": 221.70533333333333, "end": 224.84133333333332, "text": "If every test still passes, the tests\ncheck too little."}, {"start": 225.42, "end": 227.77437751004015, "text": "A tool that sees only the code describes"}, {"start": 227.77437751004015, "end": 230.30533333333332, "text": "what the code does, including its\nmistakes."}, {"start": 230.58533333333332, "end": 232.2493333333333, "text": "So give it the requirement."}, {"start": 232.82, "end": 234.37733333333333, "text": "And look at the assertions."}, {"start": 234.65733333333333, "end": 238.64666666666665, "text": "A test that only says, the result isn't\nempty, protects nobody."}, {"start": 239.22, "end": 242.996, "text": "In Kiro, a hook can also run the tests\nevery time you save a file."}, {"start": 244.7, "end": 247.30266666666665, "text": "Finally, put each test where it helps the\nmost."}, {"start": 247.85999999999999, "end": 250.01466666666664, "text": "On every commit, run the fast ones."}, {"start": 250.29466666666667, "end": 252.00133333333335, "text": "They should finish within minutes."}, {"start": 252.57999999999998, "end": 256.5693333333333, "text": "After the merge, deploy a test stack, and\nrun the integration tests there."}, {"start": 257.14000000000004, "end": 261.0013333333334, "text": "During the release, a hook can check the\nnew version before users reach it."}, {"start": 261.58000000000004, "end": 263.9906666666667, "text": "And at night, there's time for the slow\nones."}, {"start": 264.58000000000004, "end": 266.6493333333334, "text": "And when something breaks in production?"}, {"start": 266.9293333333334, "end": 269.23333333333335, "text": "First write a test that shows the mistake."}, {"start": 269.5133333333334, "end": 270.7293333333334, "text": "Then correct it."}, {"start": 271.00933333333336, "end": 272.84400000000005, "text": "That mistake won't come back."}, {"start": 274.54, "end": 276.03333333333336, "text": "Four things to remember."}, {"start": 276.62, "end": 280.0973333333333, "text": "Only a test in AWS can find a missing\npermission."}, {"start": 280.66, "end": 284.7986666666667, "text": "If clients need an API before it exists,\nuse a mock integration."}, {"start": 285.38, "end": 286.916, "text": "Generate your events."}, {"start": 287.19599999999997, "end": 288.51866666666666, "text": "Don't invent them."}, {"start": 289.1, "end": 291.3826666666667, "text": "And a good test fails when the code is\nwrong."}, {"start": 291.66266666666667, "end": 294.45733333333334, "text": "If you've never seen it fail, you don't\nknow what it does."}, {"start": 295.02000000000004, "end": 297.1106666666667, "text": "The lab lets you do exactly that."}, {"start": 297.3906666666667, "end": 300.1213333333333, "text": "You'll break your own code, and see which\ntests notice."}], "checkpoints": [{"time": 97.16, "number": 1}, {"time": 173.56, "number": 2}, {"time": 244.2, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

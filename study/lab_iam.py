@@ -158,12 +158,20 @@ def resource_of(service, response, account, region):
         return body.get("stateMachineArn") or body.get("executionArn") or "*"
     if service == "ssm" and "Name" in body:
         return arn("parameter/", body["Name"].lstrip("/"))
+    if service == "ssm" and "Path" in body:
+        return arn("parameter/", body["Path"].strip("/"))
     if service == "secretsmanager" and "SecretId" in body:
         from moto.secretsmanager.models import secretsmanager_backends
         secret = secretsmanager_backends[account][region].secrets.get(body["SecretId"])
         return secret.arn if secret else arn("secret:", body["SecretId"])
+    if service == "codebuild" and "projectName" in body:
+        return arn("project/", body["projectName"])
+    if service == "cloudwatch" and response._get_iam_action() == "DescribeAlarms":
+        return arn("alarm:", "any")
     if service == "sns":
         return response._get_param("TopicArn") or "*"
+    if service == "lambda" and (found := re.search(r"/functions/([^/?]+)", response.uri or "")):
+        return arn("function:", found[1].replace("%3A", ":"))
     return "*"
 
 
@@ -261,7 +269,7 @@ def install():
         session, parts = caller(self)
         if session is None:
             return
-        service, region = parts[3], parts[2]
+        service, region = parts[3].replace("monitoring", "cloudwatch"), parts[2]
         action = f"{service}:{self._get_iam_action()}"
         action = NAMES.get(action, action)
         if action == "sts:GetCallerIdentity" or action == "sts:AssumeRole":

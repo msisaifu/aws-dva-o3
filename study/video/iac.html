@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudFormation, AWS SAM and the CDK</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/iac">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>CloudFormation, AWS SAM and the CDK</h1>
+<div class="stage"><div>
+<video id="video" src="iac.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="C"><h3>Question 1</h3><p>An IAM policy in a CloudFormation template needs the ARN of a DynamoDB table called <code>Orders</code> that the same template creates.</p>
+<p>Which expression should the developer use?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. <code>!Ref Orders</code></span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. <code>!ImportValue Orders</code></span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. <code>!GetAtt Orders.Arn</code></span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. <code>!FindInMap [Orders, Arn]</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>!GetAtt</code> reads an attribute of a resource, such as its ARN. For a table, <code>!Ref</code> returns the name. <code>!ImportValue</code> reads an export from another stack, and <code>!FindInMap</code> reads a fixed table in the template.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="B"><h3>Question 2</h3><p>A developer must update a production stack that contains a DynamoDB table. Before anything changes, the developer needs to know whether the table would be replaced.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Run drift detection on the stack</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Create a change set and read it</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Update the stack, and roll back if necessary</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Read the stack&#x27;s outputs</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A change set lists every change, including replacement, and changes nothing until it&#x27;s executed. Drift detection shows changes that somebody made outside CloudFormation. Updating first is exactly the risk to avoid, and outputs don&#x27;t describe future changes.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="A"><h3>Question 3</h3><p>A team is building a small API with three Lambda functions and a table. It wants the shortest template, and must run the functions on a laptop before deploying.</p>
+<p>Which tool fits BEST?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. AWS SAM</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Plain CloudFormation</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. AWS CodeDeploy</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The AWS CLI in a shell script</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>SAM has short resource types for functions, APIs and tables, and <code>sam local</code> runs functions on the laptop. Plain CloudFormation needs more lines and has no local run. CodeDeploy releases code but doesn&#x27;t describe resources, and a script can&#x27;t roll back a stack.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">From clicks to a file<span>0:00</span></button></li><li><button type="button" class="seek" data-time="26.84">Three tools, one engine<span>0:26</span></button></li><li><button type="button" class="seek" data-time="58.52">Inside a template<span>0:58</span></button></li><li><button type="button" class="seek" data-time="95.56">Functions in a template<span>1:35</span></button></li><li><button type="button" class="seek" data-time="127.0">Look before you leap<span>2:07</span></button></li><li><button type="button" class="seek" data-time="160.8">When an update fails<span>2:40</span></button></li><li><button type="button" class="seek" data-time="191.6">Drift<span>3:11</span></button></li><li><button type="button" class="seek" data-time="211.8">SAM and CDK essentials<span>3:31</span></button></li><li><button type="button" class="seek" data-time="255.72">Recap<span>4:15</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-16.html">manus/day-16</a> · <a href="../gemini/day-18-19.html">gemini/day-18-19</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>From clicks to a file</h3><button type="button" class="line" data-time="0.0">Somebody built your test environment last month, by clicking through the console. Now you need a second one. Can anyone remember what they clicked?</button><button type="button" class="line" data-time="9.48">Infrastructure as code turns those clicks into a file that a colleague can review.</button><button type="button" class="line" data-time="14.48">You can repeat it, as often as you like.</button><button type="button" class="line" data-time="17.4">And when a change goes wrong, you can go back.</button><button type="button" class="line" data-time="20.4">AWS offers three ways to write that file. All three end in the same place.</button><h3>Three tools, one engine</h3><button type="button" class="line" data-time="26.84">Here are the three.</button><button type="button" class="line" data-time="29.12">CloudFormation is the engine. You describe resources in YAML or JSON, and it creates them together as a stack.</button><button type="button" class="line" data-time="36.92">SAM is a shorter language for serverless applications. A transform expands it into ordinary CloudFormation.</button><button type="button" class="line" data-time="44.16">With the CDK, you write a program in a language that you already know. It produces a CloudFormation template, and that step is called synthesis.</button><button type="button" class="line" data-time="53.4">So whichever one you choose, the result is a CloudFormation stack.</button><h3>Inside a template</h3><button type="button" class="line" data-time="58.52">A template has several sections, and the exam expects you to know what each one is for.</button><button type="button" class="line" data-time="64.36">Parameters are questions that you answer when you deploy, such as the name of the stage.</button><button type="button" class="line" data-time="69.6">Mappings are a small table. For example, how much memory each stage gets.</button><button type="button" class="line" data-time="75.0">Conditions decide whether something is created at all, such as an alarm only in production.</button><button type="button" class="line" data-time="80.88">Resources are the things themselves. It&#x27;s the only section that you must have.</button><button type="button" class="line" data-time="86.2">And outputs show you a result, such as the address of your API. Export one, and other stacks in the same account and Region can import it.</button><h3>Functions in a template</h3><button type="button" class="line" data-time="95.56">Inside the template, a few small functions connect everything.</button><button type="button" class="line" data-time="100.12">Ref gives you the value of a parameter, or the main identifier of a resource. Often that&#x27;s the name, not the ARN.</button><button type="button" class="line" data-time="108.08">If you need the ARN, use Get Attribute.</button><button type="button" class="line" data-time="111.44">Sub fills values into a piece of text.</button><button type="button" class="line" data-time="114.32">And Import Value reads what another stack exported.</button><button type="button" class="line" data-time="117.92">From these references, CloudFormation works out what to create first. You only need Depends On when there&#x27;s a connection that it can&#x27;t see.</button><h3>Look before you leap</h3><button type="button" class="line" data-time="127.0">The most dangerous word in this topic is replacement.</button><button type="button" class="line" data-time="130.88">Before you update a stack, create a change set. It&#x27;s a preview, and it changes nothing until you execute it.</button><button type="button" class="line" data-time="137.6">Some changes are harmless. But if you rename the key of a table, CloudFormation creates a new, empty table, and deletes the old one. The change set warns you.</button><button type="button" class="line" data-time="148.32">To protect the data, tell CloudFormation to retain the resource when it&#x27;s deleted. A similar setting protects it when it&#x27;s replaced.</button><button type="button" class="line" data-time="156.48">In the CDK, the diff command gives you that preview.</button><h3>When an update fails</h3><button type="button" class="line" data-time="160.8">Sometimes an update fails halfway.</button><button type="button" class="line" data-time="164.0">Perhaps a name is already taken, or a permission is missing.</button><button type="button" class="line" data-time="167.88">CloudFormation then takes everything back to the last state that worked. You don&#x27;t have to do anything.</button><button type="button" class="line" data-time="174.2">Occasionally the rollback gets stuck as well. Correct what&#x27;s blocking it, then continue the rollback.</button><button type="button" class="line" data-time="180.44">One special case. If the very first creation fails, the stack ends as rollback complete. You can&#x27;t update it. Delete it, and start again.</button><h3>Drift</h3><button type="button" class="line" data-time="191.6">Then there&#x27;s the colleague who quickly changes something in the console.</button><button type="button" class="line" data-time="195.88">Now the real resource and the template disagree. That&#x27;s called drift.</button><button type="button" class="line" data-time="200.88">Drift detection finds it, and shows you what&#x27;s different.</button><button type="button" class="line" data-time="204.56">But it only reports. To correct it, change the resource back, or put the change into the template.</button><h3>SAM and CDK essentials</h3><button type="button" class="line" data-time="211.8">Let&#x27;s put the two friendly tools next to each other.</button><button type="button" class="line" data-time="215.32">Both need a place for your files. SAM can create a bucket for you. The CDK needs its bootstrap command, once for each account and Region. If you see an error about bootstrapping, that&#x27;s why.</button><button type="button" class="line" data-time="227.76">Sam build prepares your packages. CDK synth writes the template.</button><button type="button" class="line" data-time="233.08">And both have a deploy command.</button><button type="button" class="line" data-time="235.6">SAM also has a command called sync. It&#x27;s fast, but it&#x27;s for development, not for production. And when a template creates roles, you must confirm that with a capability. In the CDK, remember the levels. Level one is a single raw resource, level two adds sensible defaults, and level three is a whole pattern.</button><h3>Recap</h3><button type="button" class="line" data-time="255.72">Let&#x27;s sum up.</button><button type="button" class="line" data-time="257.88">For a serverless application, SAM is the shortest way.</button><button type="button" class="line" data-time="261.64">If you&#x27;d rather write a program, use the CDK.</button><button type="button" class="line" data-time="265.0">Before an update, read the change set, and look for replacement.</button><button type="button" class="line" data-time="268.84">And if somebody changed things by hand, detect the drift.</button><button type="button" class="line" data-time="272.68">In the lab, you&#x27;ll deploy a small application three times over, cause a failure on purpose, and watch CloudFormation clean up after you.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 4.681333333333333, "text": "Somebody built your test environment last\nmonth, by clicking through the console."}, {"start": 4.961333333333333, "end": 6.604, "text": "Now you need a second one."}, {"start": 6.884, "end": 9.017333333333333, "text": "Can anyone remember what they clicked?"}, {"start": 9.58, "end": 13.996, "text": "Infrastructure as code turns those clicks\ninto a file that a colleague can review."}, {"start": 14.58, "end": 16.926666666666666, "text": "You can repeat it, as often as you like."}, {"start": 17.5, "end": 19.932, "text": "And when a change goes wrong, you can go\nback."}, {"start": 20.5, "end": 23.401333333333334, "text": "AWS offers three ways to write that file."}, {"start": 23.68133333333333, "end": 25.644, "text": "All three end in the same place."}, {"start": 27.34, "end": 28.641333333333332, "text": "Here are the three."}, {"start": 29.220000000000002, "end": 31.225333333333335, "text": "CloudFormation is the engine."}, {"start": 31.505333333333333, "end": 36.45466666666667, "text": "You describe resources in YAML or JSON,\nand it creates them together as a stack."}, {"start": 37.02, "end": 40.07066666666667, "text": "SAM is a shorter language for serverless\napplications."}, {"start": 40.35066666666667, "end": 43.67866666666667, "text": "A transform expands it into ordinary\nCloudFormation."}, {"start": 44.26, "end": 48.14266666666666, "text": "With the CDK, you write a program in a\nlanguage that you already know."}, {"start": 48.422666666666665, "end": 52.924, "text": "It produces a CloudFormation template, and\nthat step is called synthesis."}, {"start": 53.5, "end": 57.34, "text": "So whichever one you choose, the result is\na CloudFormation stack."}, {"start": 59.02, "end": 60.82986046511628, "text": "A template has several sections,"}, {"start": 60.82986046511628, "end": 63.88400000000001, "text": "and the exam expects you to know what each\none is for."}, {"start": 64.46, "end": 67.52096551724138, "text": "Parameters are questions that you answer\nwhen you deploy,"}, {"start": 67.52096551724138, "end": 69.132, "text": "such as the name of the stage."}, {"start": 69.69999999999999, "end": 71.49199999999999, "text": "Mappings are a small table."}, {"start": 71.77199999999999, "end": 74.54533333333333, "text": "For example, how much memory each stage\ngets."}, {"start": 75.1, "end": 78.2872, "text": "Conditions decide whether something is\ncreated at all,"}, {"start": 78.2872, "end": 80.41199999999999, "text": "such as an alarm only in production."}, {"start": 80.97999999999999, "end": 83.24133333333333, "text": "Resources are the things themselves."}, {"start": 83.52133333333333, "end": 85.71866666666666, "text": "It's the only section that you must have."}, {"start": 86.3, "end": 90.11866666666667, "text": "And outputs show you a result, such as the\naddress of your API."}, {"start": 90.39866666666667, "end": 94.36666666666667, "text": "Export one, and other stacks in the same\naccount and Region can import it."}, {"start": 96.06, "end": 99.66533333333334, "text": "Inside the template, a few small functions\nconnect everything."}, {"start": 100.22, "end": 104.764, "text": "Ref gives you the value of a parameter, or\nthe main identifier of a resource."}, {"start": 105.04400000000001, "end": 107.62533333333334, "text": "Often that's the name, not the ARN."}, {"start": 108.17999999999999, "end": 110.95333333333332, "text": "If you need the ARN, use Get Attribute."}, {"start": 111.53999999999999, "end": 113.86533333333333, "text": "Sub fills values into a piece of text."}, {"start": 114.41999999999999, "end": 117.44933333333331, "text": "And Import Value reads what another stack\nexported."}, {"start": 118.02, "end": 122.07333333333332, "text": "From these references, CloudFormation\nworks out what to create first."}, {"start": 122.35333333333334, "end": 125.80933333333334, "text": "You only need Depends On when there's a\nconnection that it can't see."}, {"start": 127.5, "end": 130.42266666666666, "text": "The most dangerous word in this topic is\nreplacement."}, {"start": 130.98, "end": 133.58266666666665, "text": "Before you update a stack, create a change\nset."}, {"start": 133.86266666666666, "end": 137.12666666666667, "text": "It's a preview, and it changes nothing\nuntil you execute it."}, {"start": 137.7, "end": 139.44933333333333, "text": "Some changes are harmless."}, {"start": 139.72933333333333, "end": 142.85466666666667, "text": "But if you rename the key of a table,\nCloudFormation"}, {"start": 142.85466666666667, "end": 145.98000000000002, "text": "creates a new, empty table, and deletes\nthe old one."}, {"start": 146.26, "end": 147.83866666666665, "text": "The change set warns you."}, {"start": 148.42, "end": 153.13466666666665, "text": "To protect the data, tell CloudFormation\nto retain the resource when it's deleted."}, {"start": 153.41466666666665, "end": 156.0173333333333, "text": "A similar setting protects it when it's\nreplaced."}, {"start": 156.57999999999998, "end": 159.588, "text": "In the CDK, the diff command gives you\nthat preview."}, {"start": 161.3, "end": 163.5186666666667, "text": "Sometimes an update fails halfway."}, {"start": 164.1, "end": 167.40666666666667, "text": "Perhaps a name is already taken, or a\npermission is missing."}, {"start": 167.98, "end": 171.884, "text": "CloudFormation then takes everything back\nto the last state that worked."}, {"start": 172.164, "end": 173.74266666666665, "text": "You don't have to do anything."}, {"start": 174.29999999999998, "end": 176.796, "text": "Occasionally the rollback gets stuck as\nwell."}, {"start": 177.076, "end": 179.97733333333332, "text": "Correct what's blocking it, then continue\nthe rollback."}, {"start": 180.54, "end": 181.94799999999998, "text": "One special case."}, {"start": 182.228, "end": 186.58, "text": "If the very first creation fails, the\nstack ends as rollback complete."}, {"start": 186.85999999999999, "end": 188.35333333333332, "text": "You can't update it."}, {"start": 188.63333333333333, "end": 190.404, "text": "Delete it, and start again."}, {"start": 192.1, "end": 195.40666666666667, "text": "Then there's the colleague who quickly\nchanges something in the console."}, {"start": 195.98, "end": 198.732, "text": "Now the real resource and the template\ndisagree."}, {"start": 199.012, "end": 200.39866666666666, "text": "That's called drift."}, {"start": 200.98, "end": 204.07333333333332, "text": "Drift detection finds it, and shows you\nwhat's different."}, {"start": 204.66, "end": 206.196, "text": "But it only reports."}, {"start": 206.476, "end": 210.59333333333333, "text": "To correct it, change the resource back,\nor put the change into the template."}, {"start": 212.3, "end": 214.86, "text": "Let's put the two friendly tools next to\neach other."}, {"start": 215.42, "end": 217.38266666666667, "text": "Both need a place for your files."}, {"start": 217.66266666666667, "end": 219.62533333333334, "text": "SAM can create a bucket for you."}, {"start": 219.90533333333332, "end": 224.3213333333333, "text": "The CDK needs its bootstrap command, once\nfor each account and Region."}, {"start": 224.60133333333332, "end": 227.2893333333333, "text": "If you see an error about bootstrapping,\nthat's why."}, {"start": 227.85999999999999, "end": 229.95066666666665, "text": "Sam build prepares your packages."}, {"start": 230.23066666666665, "end": 232.59866666666665, "text": "CDK synth writes the template."}, {"start": 233.18, "end": 235.14266666666668, "text": "And both have a deploy command."}, {"start": 235.7, "end": 237.96133333333333, "text": "SAM also has a command called sync."}, {"start": 238.24133333333333, "end": 241.01466666666667, "text": "It's fast, but it's for development, not\nfor production."}, {"start": 241.29466666666667, "end": 245.45466666666667, "text": "And when a template creates roles, you\nmust confirm that with a capability."}, {"start": 245.73466666666667, "end": 247.97466666666668, "text": "In the CDK, remember the levels."}, {"start": 248.25466666666665, "end": 251.25979487179487, "text": "Level one is a single raw resource, level\ntwo adds"}, {"start": 251.25979487179487, "end": 254.50533333333334, "text": "sensible defaults, and level three is a\nwhole pattern."}, {"start": 256.22, "end": 257.3933333333334, "text": "Let's sum up."}, {"start": 257.98, "end": 261.1586666666667, "text": "For a serverless application, SAM is the\nshortest way."}, {"start": 261.74, "end": 264.5133333333333, "text": "If you'd rather write a program, use the\nCDK."}, {"start": 265.1, "end": 268.36400000000003, "text": "Before an update, read the change set, and\nlook for replacement."}, {"start": 268.94, "end": 272.2253333333333, "text": "And if somebody changed things by hand,\ndetect the drift."}, {"start": 272.78000000000003, "end": 276.38391111111116, "text": "In the lab, you'll deploy a small\napplication three times over,"}, {"start": 276.3839111111111, "end": 280.50266666666664, "text": "cause a failure on purpose, and watch\nCloudFormation clean up after you."}], "checkpoints": [{"time": 127.0, "number": 1}, {"time": 191.6, "number": 2}, {"time": 255.72, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

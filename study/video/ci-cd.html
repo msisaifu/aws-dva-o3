@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI/CD: CodeBuild, CodePipeline and CodeDeploy</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/ci-cd">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>CI/CD: CodeBuild, CodePipeline and CodeDeploy</h1>
+<div class="stage"><div>
+<video id="video" src="ci-cd.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="B"><h3>Question 1</h3><p>A developer wants a pipeline to run unit tests and create a .zip package on every commit.</p>
+<p>Where should the developer write the commands?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. In <code>appspec.yml</code></span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. In <code>buildspec.yml</code></span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. In the approval action</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. In the function&#x27;s environment variables</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>CodeBuild reads <code>buildspec.yml</code> and runs its commands. <code>appspec.yml</code> tells CodeDeploy how to release a package that already exists. An approval waits for a person, and environment variables are settings for running code.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="D"><h3>Question 2</h3><p>A CodeBuild project needs a password for a test database. The password must not appear in the source code or in the project&#x27;s settings.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Add it under <code>env: variables</code> in the buildspec</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Write it into the build image</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Print it in the <code>install</code> phase</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Reference it under <code>env: secrets-manager</code> in the buildspec</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The buildspec then contains only the secret&#x27;s name, and CodeBuild fetches the value with its service role. Plain variables show the value to everyone who can read the source. An image or a log line would expose it too.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="A"><h3>Question 3</h3><p>A new version of a Lambda function should receive 10% of the traffic for five minutes, and then all of it. If errors rise, traffic must return to the old version automatically.</p>
+<p>Which solution meets the requirements?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. A canary deployment with a CloudWatch alarm</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. A linear deployment without an alarm</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. An all-at-once deployment with a manual approval</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. A rolling deployment with <code>OneAtATime</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A canary has two steps, and the alarm starts the rollback. Linear moves in many equal steps, and without an alarm it wouldn&#x27;t react to rising errors. All at once has no small first group. Rolling settings such as <code>OneAtATime</code> are for servers, not for Lambda.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Three services, three jobs<span>0:00</span></button></li><li><button type="button" class="seek" data-time="25.84">The pipeline<span>0:25</span></button></li><li><button type="button" class="seek" data-time="62.84">Who reads which file?<span>1:02</span></button></li><li><button type="button" class="seek" data-time="86.76">Inside a buildspec<span>1:26</span></button></li><li><button type="button" class="seek" data-time="121.76">Where packages live<span>2:01</span></button></li><li><button type="button" class="seek" data-time="147.16">Moving the traffic<span>2:27</span></button></li><li><button type="button" class="seek" data-time="184.24">Releasing a Lambda function<span>3:04</span></button></li><li><button type="button" class="seek" data-time="222.48">Going back<span>3:42</span></button></li><li><button type="button" class="seek" data-time="249.16">Recap<span>4:09</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-17.html">manus/day-17</a> · <a href="../manus/day-18.html">manus/day-18</a> · <a href="../gemini/day-18-19.html">gemini/day-18-19</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Three services, three jobs</h3><button type="button" class="line" data-time="0.0">You&#x27;ve finished a change, and it works on your computer. How does it reach a thousand users without any of them noticing?</button><button type="button" class="line" data-time="7.48">CodeBuild takes your code to a clean machine. It runs the tests, and makes a package.</button><button type="button" class="line" data-time="13.0">CodePipeline decides when each step happens.</button><button type="button" class="line" data-time="16.24">And CodeDeploy decides how the traffic moves to the new version.</button><button type="button" class="line" data-time="20.32">If you keep those three jobs apart, half of the questions answer themselves.</button><h3>The pipeline</h3><button type="button" class="line" data-time="25.84">A pipeline has stages, and each stage contains actions.</button><button type="button" class="line" data-time="30.4">It starts with a commit, in GitHub, GitLab, Bitbucket or CodeCommit.</button><button type="button" class="line" data-time="35.12">CodeBuild runs the tests, and makes the package. The result, called an artifact, goes to a bucket in S3.</button><button type="button" class="line" data-time="41.84">Then it&#x27;s deployed to a test environment.</button><button type="button" class="line" data-time="44.88">A person can approve it. If nobody answers within seven days, the approval fails.</button><button type="button" class="line" data-time="50.84">And then the same package goes to production.</button><button type="button" class="line" data-time="53.72">The same package. Build once, and deploy many times. If you build again for production, you release something that nobody tested.</button><h3>Who reads which file?</h3><button type="button" class="line" data-time="62.84">Three files, and the exam loves to swap them.</button><button type="button" class="line" data-time="66.36">The buildspec belongs to CodeBuild. It says how to test and package.</button><button type="button" class="line" data-time="71.44">The appspec belongs to CodeDeploy. It says what to replace, and which checks to run.</button><button type="button" class="line" data-time="77.04">And the template describes your resources.</button><button type="button" class="line" data-time="79.84">If you use SAM for a Lambda function, you don&#x27;t write an appspec at all. SAM takes care of it.</button><h3>Inside a buildspec</h3><button type="button" class="line" data-time="86.76">Let&#x27;s open the buildspec.</button><button type="button" class="line" data-time="89.48">Phases hold your commands, in a fixed order.</button><button type="button" class="line" data-time="92.56">The environment part holds settings. A password belongs in Secrets Manager, and the buildspec only names it.</button><button type="button" class="line" data-time="100.04">Artifacts are the files that you keep.</button><button type="button" class="line" data-time="102.76">The cache saves folders, so that the next build doesn&#x27;t download everything again.</button><button type="button" class="line" data-time="107.6">And reports show test results, so you can see which one failed.</button><button type="button" class="line" data-time="111.48">If a build stops with access denied, look at the CodeBuild service role, not at your own user. And if it builds container images, turn on privileged mode.</button><h3>Where packages live</h3><button type="button" class="line" data-time="121.76">There are three places for things that you build or use.</button><button type="button" class="line" data-time="125.56">CodeArtifact holds libraries that other code depends on. If it doesn&#x27;t have one, it can ask an upstream repository, such as the public npm registry, and keep a copy.</button><button type="button" class="line" data-time="136.24">Container images go to ECR.</button><button type="button" class="line" data-time="139.16">And the output of a build goes to S3.</button><button type="button" class="line" data-time="142.08">So when teams want to share a private library, that&#x27;s CodeArtifact.</button><h3>Moving the traffic</h3><button type="button" class="line" data-time="147.16">Now for the release itself. There are five strategies.</button><button type="button" class="line" data-time="151.84">All at once is the quickest, and the riskiest. Fine for development.</button><button type="button" class="line" data-time="156.76">Rolling replaces a few servers at a time. It needs little or no extra capacity.</button><button type="button" class="line" data-time="162.6">Blue green starts the new version beside the old one, and then switches. It costs more for a while, but you can switch back at once.</button><button type="button" class="line" data-time="170.16">Canary sends a small share first. If all is well, everyone else follows.</button><button type="button" class="line" data-time="175.36">Linear moves in equal steps.</button><button type="button" class="line" data-time="177.92">Canary has two steps. Linear has many. That&#x27;s the whole difference.</button><h3>Releasing a Lambda function</h3><button type="button" class="line" data-time="184.24">With SAM, a safe release takes four lines.</button><button type="button" class="line" data-time="187.72">Publish a new version on every deployment, and point an alias called live at it. Send ten percent of the traffic there, wait five minutes, then send the rest.</button><button type="button" class="line" data-time="197.48">Traffic can only move between published versions, through an alias. It doesn&#x27;t work with the latest, unpublished code.</button><button type="button" class="line" data-time="204.68">You can run a check before the first user arrives. That&#x27;s a hook called Before Allow Traffic.</button><button type="button" class="line" data-time="210.44">And if the alarm goes off, CodeDeploy moves everyone back to the old version.</button><button type="button" class="line" data-time="215.36">On EC2, hooks are scripts on the server. For Lambda and ECS, they are Lambda functions.</button><h3>Going back</h3><button type="button" class="line" data-time="222.48">A rollback sounds simple, but there are three things to know.</button><button type="button" class="line" data-time="226.68">CodeDeploy doesn&#x27;t turn back time. It deploys the last good version again, as a new deployment.</button><button type="button" class="line" data-time="233.2">That brings back your code, but not your data. So change a database in small steps that both versions understand.</button><button type="button" class="line" data-time="240.44">And choose alarms that matter to users, such as errors or slow answers. If an alarm is always on, no release will ever get through.</button><h3>Recap</h3><button type="button" class="line" data-time="249.16">Here&#x27;s what to keep.</button><button type="button" class="line" data-time="251.52">CodeBuild tests and packages, and it reads the buildspec.</button><button type="button" class="line" data-time="255.64">CodePipeline decides when, and waits for people if you ask it to.</button><button type="button" class="line" data-time="260.08">CodeDeploy decides how, and it reads the appspec.</button><button type="button" class="line" data-time="263.76">Two steps is canary. Many equal steps is linear.</button><button type="button" class="line" data-time="268.16">In the lab, you&#x27;ll build a pipeline, release a mistake on purpose, and watch the alarm bring the old version back before most users notice.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 3.2946666666666666, "text": "You've finished a change, and it works on\nyour computer."}, {"start": 3.574666666666667, "end": 7.009333333333334, "text": "How does it reach a thousand users without\nany of them noticing?"}, {"start": 7.58, "end": 10.012, "text": "CodeBuild takes your code to a clean\nmachine."}, {"start": 10.292, "end": 12.532, "text": "It runs the tests, and makes a package."}, {"start": 13.1, "end": 15.766666666666666, "text": "CodePipeline decides when each step\nhappens."}, {"start": 16.34, "end": 19.83866666666667, "text": "And CodeDeploy decides how the traffic\nmoves to the new version."}, {"start": 20.42, "end": 24.622666666666667, "text": "If you keep those three jobs apart, half\nof the questions answer themselves."}, {"start": 26.34, "end": 29.945333333333334, "text": "A pipeline has stages, and each stage\ncontains actions."}, {"start": 30.5, "end": 34.66, "text": "It starts with a commit, in GitHub,\nGitLab, Bitbucket or CodeCommit."}, {"start": 35.22, "end": 37.908, "text": "CodeBuild runs the tests, and makes the\npackage."}, {"start": 38.187999999999995, "end": 41.388, "text": "The result, called an artifact, goes to a\nbucket in S3."}, {"start": 41.940000000000005, "end": 44.39333333333334, "text": "Then it's deployed to a test environment."}, {"start": 44.980000000000004, "end": 46.644000000000005, "text": "A person can approve it."}, {"start": 46.924, "end": 50.38, "text": "If nobody answers within seven days, the\napproval fails."}, {"start": 50.940000000000005, "end": 53.26533333333334, "text": "And then the same package goes to\nproduction."}, {"start": 53.82, "end": 55.12133333333333, "text": "The same package."}, {"start": 55.40133333333333, "end": 57.513333333333335, "text": "Build once, and deploy many times."}, {"start": 57.79333333333333, "end": 61.633333333333326, "text": "If you build again for production, you\nrelease something that nobody tested."}, {"start": 63.34, "end": 65.9, "text": "Three files, and the exam loves to swap\nthem."}, {"start": 66.46, "end": 68.65733333333333, "text": "The buildspec belongs to CodeBuild."}, {"start": 68.93733333333333, "end": 70.964, "text": "It says how to test and package."}, {"start": 71.53999999999999, "end": 73.80133333333333, "text": "The appspec belongs to CodeDeploy."}, {"start": 74.08133333333333, "end": 76.57733333333333, "text": "It says what to replace, and which checks\nto run."}, {"start": 77.14, "end": 79.38, "text": "And the template describes your resources."}, {"start": 79.94, "end": 83.716, "text": "If you use SAM for a Lambda function, you\ndon't write an appspec at all."}, {"start": 83.99600000000001, "end": 85.55333333333334, "text": "SAM takes care of it."}, {"start": 87.26, "end": 89.00933333333334, "text": "Let's open the buildspec."}, {"start": 89.58, "end": 92.09733333333332, "text": "Phases hold your commands, in a fixed\norder."}, {"start": 92.66, "end": 94.81466666666667, "text": "The environment part holds settings."}, {"start": 95.09466666666667, "end": 99.57466666666667, "text": "A password belongs in Secrets Manager, and\nthe buildspec only names it."}, {"start": 100.14, "end": 102.27333333333334, "text": "Artifacts are the files that you keep."}, {"start": 102.86, "end": 107.12666666666667, "text": "The cache saves folders, so that the next\nbuild doesn't download everything again."}, {"start": 107.69999999999999, "end": 111.00666666666666, "text": "And reports show test results, so you can\nsee which one failed."}, {"start": 111.58, "end": 113.59496774193548, "text": "If a build stops with access denied,"}, {"start": 113.59496774193549, "end": 116.78533333333334, "text": "look at the CodeBuild service role, not at\nyour own user."}, {"start": 117.06533333333334, "end": 120.56400000000001, "text": "And if it builds container images, turn on\nprivileged mode."}, {"start": 122.26, "end": 125.07600000000001, "text": "There are three places for things that you\nbuild or use."}, {"start": 125.66, "end": 128.94533333333334, "text": "CodeArtifact holds libraries that other\ncode depends on."}, {"start": 129.22533333333334, "end": 132.7638753894081, "text": "If it doesn't have one, it can ask an\nupstream repository,"}, {"start": 132.7638753894081, "end": 135.75333333333333, "text": "such as the public npm registry, and keep\na copy."}, {"start": 136.34, "end": 138.708, "text": "Container images go to ECR."}, {"start": 139.26, "end": 141.60666666666665, "text": "And the output of a build goes to S3."}, {"start": 142.18, "end": 145.97733333333335, "text": "So when teams want to share a private\nlibrary, that's CodeArtifact."}, {"start": 147.66, "end": 149.36666666666667, "text": "Now for the release itself."}, {"start": 149.64666666666668, "end": 151.37466666666668, "text": "There are five strategies."}, {"start": 151.94, "end": 154.47866666666667, "text": "All at once is the quickest, and the\nriskiest."}, {"start": 154.75866666666667, "end": 156.27333333333334, "text": "Fine for development."}, {"start": 156.85999999999999, "end": 159.37733333333333, "text": "Rolling replaces a few servers at a time."}, {"start": 159.65733333333333, "end": 162.132, "text": "It needs little or no extra capacity."}, {"start": 162.7, "end": 166.49733333333333, "text": "Blue green starts the new version beside\nthe old one, and then switches."}, {"start": 166.77733333333333, "end": 169.7, "text": "It costs more for a while, but you can\nswitch back at once."}, {"start": 170.26, "end": 172.43599999999998, "text": "Canary sends a small share first."}, {"start": 172.716, "end": 174.892, "text": "If all is well, everyone else follows."}, {"start": 175.46, "end": 177.46533333333335, "text": "Linear moves in equal steps."}, {"start": 178.01999999999998, "end": 179.6413333333333, "text": "Canary has two steps."}, {"start": 179.9213333333333, "end": 181.30799999999996, "text": "Linear has many."}, {"start": 181.588, "end": 183.06, "text": "That's the whole difference."}, {"start": 184.74, "end": 187.23600000000002, "text": "With SAM, a safe release takes four lines."}, {"start": 187.82, "end": 192.53466666666665, "text": "Publish a new version on every deployment,\nand point an alias called live at it."}, {"start": 192.81466666666665, "end": 197.0173333333333, "text": "Send ten percent of the traffic there,\nwait five minutes, then send the rest."}, {"start": 197.57999999999998, "end": 201.164, "text": "Traffic can only move between published\nversions, through an alias."}, {"start": 201.444, "end": 204.196, "text": "It doesn't work with the latest,\nunpublished code."}, {"start": 204.78, "end": 207.404, "text": "You can run a check before the first user\narrives."}, {"start": 207.684, "end": 209.988, "text": "That's a hook called Before Allow Traffic."}, {"start": 210.54, "end": 214.892, "text": "And if the alarm goes off, CodeDeploy\nmoves everyone back to the old version."}, {"start": 215.46, "end": 217.87066666666666, "text": "On EC2, hooks are scripts on the server."}, {"start": 218.15066666666667, "end": 221.28666666666666, "text": "For Lambda and ECS, they are Lambda\nfunctions."}, {"start": 222.98, "end": 226.22266666666667, "text": "A rollback sounds simple, but there are\nthree things to know."}, {"start": 226.78, "end": 228.93466666666666, "text": "CodeDeploy doesn't turn back time."}, {"start": 229.2146666666667, "end": 232.7346666666667, "text": "It deploys the last good version again, as\na new deployment."}, {"start": 233.29999999999998, "end": 235.77466666666666, "text": "That brings back your code, but not your\ndata."}, {"start": 236.05466666666666, "end": 239.95866666666666, "text": "So change a database in small steps that\nboth versions understand."}, {"start": 240.54, "end": 244.572, "text": "And choose alarms that matter to users,\nsuch as errors or slow answers."}, {"start": 244.852, "end": 247.96666666666667, "text": "If an alarm is always on, no release will\never get through."}, {"start": 249.66, "end": 251.04666666666665, "text": "Here's what to keep."}, {"start": 251.62, "end": 255.18266666666668, "text": "CodeBuild tests and packages, and it reads\nthe buildspec."}, {"start": 255.73999999999998, "end": 259.6013333333333, "text": "CodePipeline decides when, and waits for\npeople if you ask it to."}, {"start": 260.18, "end": 263.29466666666667, "text": "CodeDeploy decides how, and it reads the\nappspec."}, {"start": 263.86, "end": 265.48133333333334, "text": "Two steps is canary."}, {"start": 265.7613333333333, "end": 267.6813333333333, "text": "Many equal steps is linear."}, {"start": 268.26000000000005, "end": 271.9636521739131, "text": "In the lab, you'll build a pipeline,\nrelease a mistake on purpose,"}, {"start": 271.9636521739131, "end": 276.004, "text": "and watch the alarm bring the old version\nback before most users notice."}], "checkpoints": [{"time": 86.76, "number": 1}, {"time": 147.16, "number": 2}, {"time": 249.16, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

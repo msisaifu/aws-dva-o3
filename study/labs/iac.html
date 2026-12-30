@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infrastructure as code lab: from zero to advanced</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+</style>
+</head>
+<body data-lesson="labs/iac">
+<header><a href="../index.html#labs">All lessons</a><a href="iac.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="iac.html" lang="en" data-lang="en" aria-current="true">English</a><a href="iac.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Level 0: Get ready</a></li><li><a href="#s2">Level 1: Your first stack</a></li><li><a href="#s3">Level 2: One template, two stages</a></li><li><a href="#s4">Level 3: Look before you leap</a></li><li><a href="#s5">Level 4: Fall softly</a></li><li><a href="#s6">Level 5: Somebody changed it by hand</a></li><li><a href="#s7">Level 6: Stacks that share</a></li><li><a href="#s8">Level 7: The same application with SAM</a></li><li><a href="#s9">Level 8: The same application with the CDK</a></li><li><a href="#s10">When something goes wrong</a></li><li><a href="#s11">Clean up</a></li><li><a href="#s12">Flashcards</a></li><li><a href="#s13">Practice questions</a></li><li><a href="#s14">Sources</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · Hands-on lab</p><h1>Infrastructure as code lab: from zero to advanced</h1>
+<div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Testing and Deployment, Development with AWS Services, Security</p>
+<p>In this lab you deploy the same small application three times: with CloudFormation, with SAM and with the CDK. In between, you preview a dangerous change, cause a failure on purpose and watch CloudFormation clean up, and catch somebody who changed things by hand. The code comes in <strong>Python, Node.js and Rust</strong>: choose the one you like.</p>
+<div class="flow"><div class="flow-row"><div><strong>Levels 1 to 2:</strong> one template, two stages</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 3 to 4:</strong> look before you leap, and fall softly</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 5 to 6:</strong> changes by hand, and stacks that share</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Levels 7 to 8:</strong> the same application with SAM and with the CDK</div></div></div>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Read and deploy a CloudFormation template with parameters, a mapping and conditions</span></label></li><li class="task"><label><input type="checkbox"><span>Find a replacement in a change set before it costs you data</span></label></li><li class="task"><label><input type="checkbox"><span>Read the reason for a failed deployment, and explain what a rollback does</span></label></li><li class="task"><label><input type="checkbox"><span>Detect drift, and correct it</span></label></li><li class="task"><label><input type="checkbox"><span>Share a value between two stacks</span></label></li><li class="task"><label><input type="checkbox"><span>Describe the same application with SAM and with the CDK</span></label></li></ul></section><section id="s1" class="part"><h2>Level 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that may manage CloudFormation, S3, Lambda, IAM roles, DynamoDB, CloudWatch and logs, and for Level 8 also ECR and Parameter Store. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>zip</code>, and a terminal running bash or zsh. On Windows, use WSL.</li><li>For Level 7, the <a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html">AWS SAM CLI</a></li><li>For Level 8, <a href="https://nodejs.org/">Node.js</a> 22 or later, in every language: the CDK&#x27;s command line tool needs it</li></ul>
+<blockquote><strong>Choose your language</strong> with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.</blockquote>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Nothing else to install. The Lambda runtime already includes <code>boto3</code>, the AWS SDK for Python.</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Nothing else to install. The Lambda runtime already includes version 3 of the AWS SDK for JavaScript.</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Install <a href="https://www.rust-lang.org/tools/install">Rust</a> and <a href="https://www.cargo-lambda.info/guide/installation.html">Cargo Lambda</a>. Check both with <code>cargo lambda --version</code>.</p></div>
+<blockquote><strong>Cost:</strong> CloudFormation, SAM and the CDK have no charge for the resources in this lab. The function, the table, the logs and the small files in S3 stay in the free tier or cost a fraction of a cent. The two alarms cost about US$0.20 for a whole month, and you delete them today.</blockquote>
+<h3>Step 0.1: Make a folder and a settings file</h3>
+<pre><code>mkdir -p ~/dva-iac-lab
+cd ~/dva-iac-lab</code></pre>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=python3.13</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=nodejs24.x</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-2
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export RUNTIME=provided.al2023</code></pre></div>
+<pre><code>echo &#x27;export BUCKET=dva-lab-iac-${ACCOUNT_ID}-${AWS_REGION}&#x27; &gt;&gt; lab.env
+source lab.env
+aws sts get-caller-identity
+aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;</code></pre>
+<p>If the ARN ends in <code>:root</code>, stop and switch to another identity. CloudFormation will fetch the function&#x27;s code from this bucket.</p>
+<blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-iac-lab</code> and then <code>source lab.env</code>.</blockquote>
+<h3>Step 0.2: The application</h3>
+<p>A function counts visits in a table. It&#x27;s small on purpose, because this lab is about everything around it.</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>count.py</code>:</p>
+<pre><code>import os
+
+import boto3
+
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE&quot;])
+
+
+def handler(event, context):
+    reply = table.update_item(
+        Key={&quot;id&quot;: event.get(&quot;page&quot;, &quot;home&quot;)},
+        UpdateExpression=&quot;ADD visits :one&quot;,
+        ExpressionAttributeValues={&quot;:one&quot;: 1},
+        ReturnValues=&quot;UPDATED_NEW&quot;,
+    )
+    return {&quot;stage&quot;: os.environ[&quot;STAGE&quot;], &quot;visits&quot;: int(reply[&quot;Attributes&quot;][&quot;visits&quot;])}</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+zip -q dist/count.zip count.py</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Save this as <code>count.mjs</code>:</p>
+<pre><code>import { DynamoDBClient, UpdateItemCommand } from &quot;@aws-sdk/client-dynamodb&quot;;
+
+const { STAGE, TABLE } = process.env;
+const dynamodb = new DynamoDBClient({});
+
+export const handler = async ({ page = &quot;home&quot; }) =&gt; {
+  const { Attributes } = await dynamodb.send(new UpdateItemCommand({
+    TableName: TABLE,
+    Key: { id: { S: page } },
+    UpdateExpression: &quot;ADD visits :one&quot;,
+    ExpressionAttributeValues: { &quot;:one&quot;: { N: &quot;1&quot; } },
+    ReturnValues: &quot;UPDATED_NEW&quot;,
+  }));
+  return { stage: STAGE, visits: Number(Attributes.visits.N) };
+};</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+rm -rf dist
+mkdir dist
+zip -q dist/count.zip count.mjs</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Save this as <code>Cargo.toml</code>:</p>
+<pre><code>[package]
+name = &quot;dva-iac-lab&quot;
+version = &quot;0.1.0&quot;
+edition = &quot;2024&quot;
+
+[dependencies]
+aws-config = &quot;1&quot;
+aws-sdk-dynamodb = &quot;1&quot;
+lambda_runtime = &quot;1&quot;
+serde_json = &quot;1&quot;
+tokio = { version = &quot;1&quot;, features = [&quot;macros&quot;] }</code></pre>
+<p>Save this as <code>src/bin/count.rs</code>:</p>
+<pre><code>use std::env;
+
+use aws_config::BehaviorVersion;
+use aws_sdk_dynamodb::{Client, error::DisplayErrorContext, types::{AttributeValue, ReturnValue}};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+
+async fn handler(dynamodb: &amp;Client, event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let page = event.payload[&quot;page&quot;].as_str().unwrap_or(&quot;home&quot;);
+    let request = dynamodb.update_item().table_name(env::var(&quot;TABLE&quot;)?);
+    let reply = request
+        .key(&quot;id&quot;, AttributeValue::S(page.into()))
+        .update_expression(&quot;ADD visits :one&quot;)
+        .expression_attribute_values(&quot;:one&quot;, AttributeValue::N(&quot;1&quot;.into()))
+        .return_values(ReturnValue::UpdatedNew)
+        .send()
+        .await
+        .map_err(|error| DisplayErrorContext(error).to_string())?;
+    let visits = reply.attributes().and_then(|fields| fields.get(&quot;visits&quot;)?.as_n().ok());
+    let visits: u64 = visits.ok_or(&quot;no visits in the reply&quot;)?.parse()?;
+    Ok(json!({ &quot;stage&quot;: env::var(&quot;STAGE&quot;)?, &quot;visits&quot;: visits }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let config = aws_config::load_defaults(BehaviorVersion::latest()).await;
+    let dynamodb = &amp;Client::new(&amp;config);
+    run(service_fn(|event| handler(dynamodb, event))).await
+}</code></pre>
+<p>Save this as <code>build.sh</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+cargo lambda build --release --arm64 --output-format zip
+rm -rf dist
+mkdir dist
+for file in src/bin/*.rs; do
+  name=$(basename &quot;$file&quot; .rs)
+  cp &quot;target/lambda/$name/bootstrap.zip&quot; &quot;dist/$name.zip&quot;
+done</code></pre>
+<p>The first build takes a few minutes, and later ones are quick.</p></div>
+<pre><code>chmod +x build.sh
+./build.sh</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span><code>dist/count.zip</code> exists</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: Your first stack</h2><p><strong>Goal:</strong> turn a file into a running application.</p>
+<h3>Step 1.1: The template</h3>
+<p>Read the <code>Resources</code> first. The other sections make them flexible.</p>
+<p>Save this as <code>stack.yaml</code>:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Description: DVA lab - a visit counter
+
+Parameters:
+  Runtime:
+    Type: String
+  Stage:
+    Type: String
+    AllowedValues: [dev, prod]
+    Default: dev
+  Reserved:
+    Type: Number
+    Default: 0
+    Description: Reserved concurrency, or 0 for none
+
+Mappings:
+  Size:
+    dev:
+      Memory: 128
+    prod:
+      Memory: 256
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+  NoReserved: !Equals [!Ref Reserved, 0]
+
+Resources:
+  Visits:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  CountRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: &quot;2012-10-17&quot;
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub &quot;arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole&quot;
+      Policies:
+        - PolicyName: count
+          PolicyDocument:
+            Version: &quot;2012-10-17&quot;
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt Visits.Arn
+
+  Count:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code: dist/count.zip
+      Handler: count.handler
+      Runtime: !Ref Runtime
+      Architectures: [arm64]
+      Role: !GetAtt CountRole.Arn
+      Timeout: 10
+      MemorySize: !FindInMap [Size, !Ref Stage, Memory]
+      ReservedConcurrentExecutions: !If [NoReserved, !Ref &quot;AWS::NoValue&quot;, !Ref Reserved]
+      Environment:
+        Variables:
+          STAGE: !Ref Stage
+          TABLE: !Ref Visits
+
+  CountLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub &quot;/aws/lambda/${Count}&quot;
+      RetentionInDays: 7
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IsProd
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Count
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  FunctionName:
+    Value: !Ref Count
+  TableName:
+    Value: !Ref Visits
+    Export:
+      Name: !Sub &quot;${AWS::StackName}-table&quot;</code></pre>
+<p>You don&#x27;t say in which order to create things. CloudFormation sees that the function mentions the role and the table, so it creates those first.</p>
+<h3>Step 1.2: Deploy it</h3>
+<p>Save this as <code>deploy.sh</code>:</p>
+<pre><code>#!/bin/bash
+stack=$1
+shift
+aws cloudformation package --template-file stack.yaml \
+  --s3-bucket &quot;$BUCKET&quot; --output-template-file packaged.yaml &gt; /dev/null
+aws cloudformation deploy --template-file packaged.yaml --stack-name &quot;$stack&quot; \
+  --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;$@&quot;</code></pre>
+<ul><li><strong><code>package</code></strong> uploads <code>dist/count.zip</code> and writes a copy of the template with the address in S3.</li><li><strong><code>deploy</code></strong> creates the stack, or updates it if it exists, and waits.</li><li><strong><code>--capabilities CAPABILITY_IAM</code></strong> is your signature: you know that this template creates an IAM role.</li></ul>
+<pre><code>chmod +x deploy.sh
+aws cloudformation validate-template --template-body file://stack.yaml --query Description
+./deploy.sh dva-lab-count
+aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
+  --query &quot;Stacks[0].Outputs[].[OutputKey, OutputValue]&quot;</code></pre>
+<p>Save this as <code>visit.sh</code>:</p>
+<pre><code>#!/bin/bash
+name=$(aws cloudformation describe-stacks --stack-name &quot;$1&quot; --output text \
+  --query &quot;Stacks[0].Outputs[?OutputKey==&#x27;FunctionName&#x27;].OutputValue&quot;)
+aws lambda invoke --function-name &quot;$name&quot; --payload &#x27;{}&#x27; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<pre><code>chmod +x visit.sh
+./visit.sh dva-lab-count
+./visit.sh dva-lab-count</code></pre>
+<p>You didn&#x27;t choose the names of the function and the table. CloudFormation did, and that&#x27;s a good thing: a second stack from the same template can&#x27;t collide with the first.</p>
+<h3>Step 1.3: See what it did</h3>
+<pre><code>aws cloudformation describe-stack-events --stack-name dva-lab-count --output text \
+  --query &quot;reverse(StackEvents)[].[LogicalResourceId, ResourceStatus]&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>The counter counts</span></label></li><li class="task"><label><input type="checkbox"><span>In the events, you can find the table before the function</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> <code>Ref</code> gives the value of a parameter, or a resource&#x27;s main identifier: for a table and a function, that&#x27;s the <strong>name</strong>. For the ARN, use <code>!GetAtt</code>.</blockquote></section><section id="s3" class="part"><h2>Level 2: One template, two stages</h2><p><strong>Goal:</strong> the same file for development and production.</p>
+<pre><code>./deploy.sh dva-lab-count-prod Stage=prod
+./visit.sh dva-lab-count-prod
+for stack in dva-lab-count dva-lab-count-prod; do
+  echo &quot;$stack&quot;
+  aws cloudformation describe-stack-resources --stack-name &quot;$stack&quot; --output text \
+    --query &quot;StackResources[].LogicalResourceId&quot;
+done</code></pre>
+<p>Production starts at 1 again, because it has its own table. And it has one resource more: the alarm.</p>
+<div class="scroll"><table><thead><tr><th>Section</th><th>In this template</th></tr></thead><tbody><tr><td><strong>Parameters</strong></td><td>Questions at deployment: <code>Stage</code>, <code>Runtime</code>, <code>Reserved</code></td></tr><tr><td><strong>Mappings</strong></td><td>A fixed table: 128 MB for <code>dev</code>, 256 MB for <code>prod</code></td></tr><tr><td><strong>Conditions</strong></td><td><code>IsProd</code> decides whether the alarm exists</td></tr><tr><td><strong>Resources</strong></td><td>The only section that every template needs</td></tr><tr><td><strong>Outputs</strong></td><td>Results, for you or for other stacks</td></tr></tbody></table></div>
+<p><code>!Ref &quot;AWS::NoValue&quot;</code> is a useful trick: with it, a property disappears, as if you had never written it.</p>
+<ul><li class="task"><label><input type="checkbox"><span>Two stacks, one file, and only one alarm</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: Look before you leap</h2><p><strong>Goal:</strong> tell a harmless change from a dangerous one.</p>
+<p>Save this as <code>preview.sh</code>:</p>
+<pre><code>#!/bin/bash
+aws cloudformation package --template-file stack.yaml \
+  --s3-bucket &quot;$BUCKET&quot; --output-template-file packaged.yaml &gt; /dev/null
+aws cloudformation create-change-set --stack-name dva-lab-count \
+  --change-set-name preview --template-body file://packaged.yaml \
+  --capabilities CAPABILITY_IAM --query StackId &gt; /dev/null --parameters \
+  ParameterKey=Runtime,UsePreviousValue=true ParameterKey=Stage,UsePreviousValue=true \
+  ParameterKey=Reserved,UsePreviousValue=true
+aws cloudformation wait change-set-create-complete \
+  --stack-name dva-lab-count --change-set-name preview
+aws cloudformation describe-change-set --output text \
+  --stack-name dva-lab-count --change-set-name preview \
+  --query &quot;Changes[].ResourceChange.[Action, LogicalResourceId, Replacement]&quot;
+aws cloudformation delete-change-set --stack-name dva-lab-count --change-set-name preview</code></pre>
+<p>First a harmless change, more memory:</p>
+<pre><code>chmod +x preview.sh
+perl -pi -e &#x27;s/Memory: 128/Memory: 192/&#x27; stack.yaml
+./preview.sh
+./deploy.sh dva-lab-count</code></pre>
+<p>One line says <code>Modify  Count  False</code>: the function is changed in place. Now a colleague finds that the table&#x27;s key should be called <code>page</code>:</p>
+<pre><code>perl -pi -e &#x27;s/AttributeName: id/AttributeName: page/&#x27; stack.yaml
+./preview.sh</code></pre>
+<p>The line for <code>Visits</code> says <code>True</code>. <strong>Replacement</strong> means a new, empty table, and your function would use it. The visits so far would be in the old one. A key can&#x27;t be changed in place.</p>
+<p>You saw it in time, so take the change back:</p>
+<pre><code>perl -pi -e &#x27;s/AttributeName: page/AttributeName: id/&#x27; stack.yaml
+./visit.sh dva-lab-count</code></pre>
+<p>Two settings protect the data if somebody doesn&#x27;t look:</p>
+<ul><li><strong><code>UpdateReplacePolicy: Retain</code></strong> keeps the old table when it&#x27;s replaced.</li><li><strong><code>DeletionPolicy: RetainExceptOnCreate</code></strong> keeps the table when the stack is deleted, but not when its very first creation fails. Plain <code>Retain</code> would leave an empty table behind even then.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>You found <code>True</code> in a change set, and you didn&#x27;t execute it</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;check whether an update will replace a resource, before anything happens&quot; means a <strong>change set</strong>.</blockquote></section><section id="s5" class="part"><h2>Level 4: Fall softly</h2><p><strong>Goal:</strong> cause a failure, read the reason, and see what is left.</p>
+<h3>Step 4.1: A failed update</h3>
+<p>Reserve 5,000 concurrent executions for the function. That&#x27;s more than the account has. At the same time, change something harmless, the timeout:</p>
+<pre><code>perl -pi -e &#x27;s/Timeout: 10/Timeout: 20/&#x27; stack.yaml
+./deploy.sh dva-lab-count Reserved=5000
+aws cloudformation describe-stacks --stack-name dva-lab-count \
+  --query &quot;Stacks[0].StackStatus&quot;
+aws cloudformation describe-stack-events --stack-name dva-lab-count \
+  --query &quot;StackEvents[?contains(ResourceStatus, &#x27;FAILED&#x27;)].[LogicalResourceId, ResourceStatusReason]&quot;
+./visit.sh dva-lab-count
+aws lambda list-functions \
+  --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab-count-Count&#x27;)].[MemorySize, Timeout]&quot;</code></pre>
+<ul><li>The status is <code>UPDATE_ROLLBACK_COMPLETE</code>. That sounds bad, but it&#x27;s a healthy state: everything is as it was before.</li><li>The reason is in the <strong>events</strong>, not in the message from <code>deploy</code>. If there are several, the <strong>earliest</strong> one is the cause, and it&#x27;s at the <strong>bottom</strong>: the list starts with the newest.</li><li>The timeout is still 10, although nothing was wrong with it. By default, an update works completely or not at all.</li></ul>
+<h3>Step 4.2: A failed creation</h3>
+<pre><code>./deploy.sh dva-lab-count-try Reserved=5000
+aws cloudformation describe-stacks --stack-name dva-lab-count-try \
+  --query &quot;Stacks[0].StackStatus&quot;</code></pre>
+<p>A new stack has no earlier state to go back to. So CloudFormation deletes what it had created, and the empty stack stays in <code>ROLLBACK_COMPLETE</code>, so that you can read the events. It can&#x27;t be updated any more. Delete it:</p>
+<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count-try
+aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try
+perl -pi -e &#x27;s/Timeout: 20/Timeout: 10/&#x27; stack.yaml</code></pre>
+<div class="scroll"><table><thead><tr><th>Status</th><th>Meaning</th><th>What now?</th></tr></thead><tbody><tr><td><code>UPDATE_ROLLBACK_COMPLETE</code></td><td>Back to the last good state</td><td>Correct the template, deploy again</td></tr><tr><td><code>ROLLBACK_COMPLETE</code></td><td>The first creation failed</td><td>Delete the stack, then create it again</td></tr><tr><td><code>UPDATE_ROLLBACK_FAILED</code></td><td>The rollback got stuck too</td><td>Correct what blocks it, then <code>continue-update-rollback</code></td></tr><tr><td><code>DELETE_FAILED</code></td><td>Something can&#x27;t be deleted, such as a bucket with files</td><td>Empty it, or keep it, and delete again</td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>You found the reason in the events</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why the two failures ended in different states</span></label></li></ul></section><section id="s6" class="part"><h2>Level 5: Somebody changed it by hand</h2><p><strong>Goal:</strong> find a change that isn&#x27;t in the template.</p>
+<p>Late at night, a colleague gives the function more memory directly:</p>
+<pre><code>NAME=$(aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
+  --query &quot;Stacks[0].Outputs[?OutputKey==&#x27;FunctionName&#x27;].OutputValue&quot;)
+aws lambda update-function-configuration --function-name &quot;$NAME&quot; \
+  --memory-size 1024 --query MemorySize</code></pre>
+<p>Save this as <code>drift.sh</code>:</p>
+<pre><code>#!/bin/bash
+id=$(aws cloudformation detect-stack-drift --stack-name &quot;$1&quot; \
+  --query StackDriftDetectionId --output text)
+while [ &quot;$(aws cloudformation describe-stack-drift-detection-status --output text \
+  --stack-drift-detection-id &quot;$id&quot; --query DetectionStatus)&quot; = DETECTION_IN_PROGRESS ]; do
+  sleep 5
+done
+aws cloudformation describe-stack-drift-detection-status \
+  --stack-drift-detection-id &quot;$id&quot; --query StackDriftStatus
+aws cloudformation describe-stack-resource-drifts --stack-name &quot;$1&quot; \
+  --stack-resource-drift-status-filters MODIFIED DELETED --query \
+  &quot;StackResourceDrifts[].{resource: LogicalResourceId, differences: PropertyDifferences}&quot;</code></pre>
+<pre><code>chmod +x drift.sh
+./drift.sh dva-lab-count
+./deploy.sh dva-lab-count</code></pre>
+<p><code>DRIFTED</code>: CloudFormation expected 192 and found 1024. But deploying the same template again corrects <strong>nothing</strong>. CloudFormation compares the new template with the <strong>old template</strong>, and those are equal.</p>
+<p>There is a special kind of change set for this. It compares the template with the <strong>real</strong> resources:</p>
+<p>Save this as <code>revert.sh</code>:</p>
+<pre><code>#!/bin/bash
+names=(--stack-name &quot;$1&quot; --change-set-name revert)
+aws cloudformation create-change-set &quot;${names[@]}&quot; --deployment-mode REVERT_DRIFT \
+  --use-previous-template --capabilities CAPABILITY_IAM --query StackId &gt; /dev/null \
+  --parameters ParameterKey=Runtime,UsePreviousValue=true \
+  ParameterKey=Stage,UsePreviousValue=true ParameterKey=Reserved,UsePreviousValue=true
+aws cloudformation wait change-set-create-complete &quot;${names[@]}&quot;
+aws cloudformation describe-change-set &quot;${names[@]}&quot; --output text \
+  --query &quot;Changes[].ResourceChange.[Action, LogicalResourceId, Replacement]&quot;
+aws cloudformation execute-change-set &quot;${names[@]}&quot;
+aws cloudformation wait stack-update-complete --stack-name &quot;$1&quot;</code></pre>
+<pre><code>chmod +x revert.sh
+./revert.sh dva-lab-count
+./drift.sh dva-lab-count</code></pre>
+<p>If your AWS CLI doesn&#x27;t know <code>--deployment-mode</code>, update it.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You found the drift, and removed it</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why a normal deployment didn&#x27;t</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;find out whether resources were changed outside CloudFormation&quot; means <strong>drift detection</strong>. It reports, and by itself it corrects nothing.</blockquote></section><section id="s7" class="part"><h2>Level 6: Stacks that share</h2><p><strong>Goal:</strong> use a value from another stack, and see how it&#x27;s protected.</p>
+<p>The counter&#x27;s stack exports the name of its table. A second stack, perhaps from another team, uses it:</p>
+<p>Save this as <code>watch.yaml</code>:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Description: DVA lab - watches the counter&#x27;s table
+
+Resources:
+  SlowDown:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/DynamoDB
+      MetricName: WriteThrottleEvents
+      Dimensions:
+        - Name: TableName
+          Value: !ImportValue dva-lab-count-table
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching</code></pre>
+<pre><code>aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch
+aws cloudformation list-exports --output text \
+  --query &quot;Exports[?starts_with(Name, &#x27;dva-lab&#x27;)].[Name, Value]&quot;
+aws cloudformation list-imports --export-name dva-lab-count-table
+aws cloudformation delete-stack --stack-name dva-lab-count
+sleep 10
+aws cloudformation describe-stacks --stack-name dva-lab-count \
+  --query &quot;Stacks[0].[StackStatus, StackStatusReason]&quot;</code></pre>
+<p>CloudFormation refuses to delete the counter while another stack uses its export. The export can&#x27;t be changed either. That&#x27;s the protection, and also the price: the two stacks are now tied together. If you want a loose connection, put the value into Parameter Store.</p>
+<p>An export works within <strong>one account and one Region</strong>, and its name must be unique there. A newer function, <code>Fn::GetStackOutput</code>, reads an output without an export, also from another account or Region. But it&#x27;s a weak reference: it doesn&#x27;t protect the first stack from being deleted.</p>
+<ul><li class="task"><label><input type="checkbox"><span>The deletion was refused, and you can say by whom the export is used</span></label></li></ul></section><section id="s8" class="part"><h2>Level 7: The same application with SAM</h2><p><strong>Goal:</strong> see what SAM writes for you.</p>
+<p>Save this as <code>template.yaml</code>:</p>
+<pre><code>AWSTemplateFormatVersion: &quot;2010-09-09&quot;
+Transform: AWS::Serverless-2016-10-31
+Description: DVA lab - the visit counter with SAM
+
+Parameters:
+  Runtime:
+    Type: String
+
+Resources:
+  Visits:
+    Type: AWS::Serverless::SimpleTable
+
+  Count:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/count.zip
+      Handler: count.handler
+      Runtime: !Ref Runtime
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables:
+          STAGE: sam
+          TABLE: !Ref Visits
+      Policies:
+        - Version: &quot;2012-10-17&quot;
+          Statement:
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt Visits.Arn
+
+Outputs:
+  FunctionName:
+    Value: !Ref Count</code></pre>
+<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;
+sam deploy --stack-name dva-lab-count-sam --region &quot;$AWS_REGION&quot; --resolve-s3 \
+  --capabilities CAPABILITY_IAM --no-confirm-changeset \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;
+./visit.sh dva-lab-count-sam
+aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
+  --query &quot;StackResources[].[LogicalResourceId, ResourceType]&quot; --output text</code></pre>
+<p>You described two resources and got <strong>three</strong>: SAM wrote the role with its trust policy. <code>Transform</code> is the line that makes CloudFormation expand the template. The result is an ordinary stack, with events, change sets and drift.</p>
+<ul><li><code>--resolve-s3</code> lets SAM create and use its own bucket, so <code>package</code> isn&#x27;t needed.</li><li>For real code with dependencies, <code>sam build</code> comes first. Here, <code>build.sh</code> does that job.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>You can name the resource that you didn&#x27;t write</span></label></li></ul></section><section id="s9" class="part"><h2>Level 8: The same application with the CDK</h2><p><strong>Goal:</strong> write a program that writes the template.</p>
+<h3>Step 8.1: The program</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>python3 -m venv .venv
+.venv/bin/pip install --quiet aws-cdk-lib constructs</code></pre>
+<p>Save this as <code>app.py</code>:</p>
+<pre><code>import os
+
+from aws_cdk import App, CfnOutput, Duration, RemovalPolicy, Stack
+from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_lambda as lambda_
+
+
+class CounterStack(Stack):
+    def __init__(self, scope, name):
+        super().__init__(scope, name)
+        visits = dynamodb.TableV2(
+            self, &quot;Visits&quot;,
+            partition_key=dynamodb.Attribute(name=&quot;id&quot;, type=dynamodb.AttributeType.STRING),
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+        count = lambda_.Function(
+            self, &quot;Count&quot;,
+            code=lambda_.Code.from_asset(&quot;dist/count.zip&quot;),
+            handler=&quot;count.handler&quot;,
+            runtime=lambda_.Runtime(os.environ[&quot;RUNTIME&quot;]),
+            architecture=lambda_.Architecture.ARM_64,
+            timeout=Duration.seconds(10),
+            environment={&quot;STAGE&quot;: &quot;cdk&quot;, &quot;TABLE&quot;: visits.table_name},
+        )
+        visits.grant(count, &quot;dynamodb:UpdateItem&quot;)
+        CfnOutput(self, &quot;FunctionName&quot;, value=count.function_name)
+
+
+app = App()
+CounterStack(app, &quot;dva-lab-count-cdk&quot;)
+app.synth()</code></pre>
+<p>Save this as <code>cdk.json</code>:</p>
+<pre><code>{ &quot;app&quot;: &quot;.venv/bin/python app.py&quot; }</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>npm init -y &gt; /dev/null
+npm install --silent aws-cdk-lib constructs</code></pre>
+<p>Save this as <code>app.mjs</code>:</p>
+<pre><code>import { App, CfnOutput, Duration, RemovalPolicy, Stack } from &quot;aws-cdk-lib&quot;;
+import * as dynamodb from &quot;aws-cdk-lib/aws-dynamodb&quot;;
+import * as lambda from &quot;aws-cdk-lib/aws-lambda&quot;;
+
+class CounterStack extends Stack {
+  constructor(scope, name) {
+    super(scope, name);
+    const visits = new dynamodb.TableV2(this, &quot;Visits&quot;, {
+      partitionKey: { name: &quot;id&quot;, type: dynamodb.AttributeType.STRING },
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const count = new lambda.Function(this, &quot;Count&quot;, {
+      code: lambda.Code.fromAsset(&quot;dist/count.zip&quot;),
+      handler: &quot;count.handler&quot;,
+      runtime: new lambda.Runtime(process.env.RUNTIME),
+      architecture: lambda.Architecture.ARM_64,
+      timeout: Duration.seconds(10),
+      environment: { STAGE: &quot;cdk&quot;, TABLE: visits.tableName },
+    });
+    visits.grant(count, &quot;dynamodb:UpdateItem&quot;);
+    new CfnOutput(this, &quot;FunctionName&quot;, { value: count.functionName });
+  }
+}
+
+new CounterStack(new App(), &quot;dva-lab-count-cdk&quot;);</code></pre>
+<p>Save this as <code>cdk.json</code>:</p>
+<pre><code>{ &quot;app&quot;: &quot;node app.mjs&quot; }</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p><strong>There is no CDK for Rust.</strong> That&#x27;s no obstacle: the language of the infrastructure doesn&#x27;t have to be the language of the function. This program is in JavaScript, and it deploys your Rust function.</p>
+<pre><code>npm init -y &gt; /dev/null
+npm install --silent aws-cdk-lib constructs</code></pre>
+<p>Save this as <code>app.mjs</code>:</p>
+<pre><code>import { App, CfnOutput, Duration, RemovalPolicy, Stack } from &quot;aws-cdk-lib&quot;;
+import * as dynamodb from &quot;aws-cdk-lib/aws-dynamodb&quot;;
+import * as lambda from &quot;aws-cdk-lib/aws-lambda&quot;;
+
+class CounterStack extends Stack {
+  constructor(scope, name) {
+    super(scope, name);
+    const visits = new dynamodb.TableV2(this, &quot;Visits&quot;, {
+      partitionKey: { name: &quot;id&quot;, type: dynamodb.AttributeType.STRING },
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const count = new lambda.Function(this, &quot;Count&quot;, {
+      code: lambda.Code.fromAsset(&quot;dist/count.zip&quot;),
+      handler: &quot;count.handler&quot;,
+      runtime: new lambda.Runtime(process.env.RUNTIME),
+      architecture: lambda.Architecture.ARM_64,
+      timeout: Duration.seconds(10),
+      environment: { STAGE: &quot;cdk&quot;, TABLE: visits.tableName },
+    });
+    visits.grant(count, &quot;dynamodb:UpdateItem&quot;);
+    new CfnOutput(this, &quot;FunctionName&quot;, { value: count.functionName });
+  }
+}
+
+new CounterStack(new App(), &quot;dva-lab-count-cdk&quot;);</code></pre>
+<p>Save this as <code>cdk.json</code>:</p>
+<pre><code>{ &quot;app&quot;: &quot;node app.mjs&quot; }</code></pre></div>
+<p><code>TableV2</code> and <code>Function</code> are <strong>constructs</strong>: building blocks with sensible defaults. <code>grant</code> writes the policy for you, and only for the action that you name.</p>
+<h3>Step 8.2: See the template</h3>
+<pre><code>npx --yes --package aws-cdk cdk synth --quiet
+grep &#x27;&quot;Type&quot;: &quot;AWS&#x27; cdk.out/dva-lab-count-cdk.template.json</code></pre>
+<p><strong>Synthesis</strong> runs your program and writes a CloudFormation template to <code>cdk.out</code>. No AWS call is needed for that. You&#x27;ll recognise most of the types. <code>GlobalTable</code> is what <code>TableV2</code> creates: a table that can have copies in other Regions, here with only one.</p>
+<h3>Step 8.3: Deploy it</h3>
+<pre><code>npx --yes --package aws-cdk cdk bootstrap &quot;aws://$ACCOUNT_ID/$AWS_REGION&quot;
+npx --yes --package aws-cdk cdk diff
+npx --yes --package aws-cdk cdk deploy --require-approval never</code></pre>
+<p><strong>Bootstrapping</strong> is needed once for each account and Region. It creates a stack called <code>CDKToolkit</code>, with a bucket for files, a repository for images, and roles for deployments. <code>cdk diff</code> is the CDK&#x27;s preview: look for &quot;replace&quot; or &quot;destroy&quot; in it.</p>
+<pre><code>./visit.sh dva-lab-count-cdk</code></pre>
+<div class="scroll"><table><thead><tr><th></th><th>CloudFormation</th><th>SAM</th><th>CDK</th></tr></thead><tbody><tr><td>You write</td><td>YAML or JSON</td><td>Shorter YAML</td><td>A program</td></tr><tr><td>Good for</td><td>Everything, with full control</td><td>Serverless applications</td><td>Loops, tests and shared building blocks</td></tr><tr><td>Preview</td><td>Change set</td><td>Change set</td><td><code>cdk diff</code></td></tr><tr><td>Prepare</td><td><code>package</code></td><td><code>sam build</code></td><td><code>cdk synth</code></td></tr><tr><td>First needed</td><td>A bucket</td><td><code>--resolve-s3</code></td><td><code>cdk bootstrap</code></td></tr><tr><td>In the end</td><td><strong>A stack</strong></td><td><strong>A stack</strong></td><td><strong>A stack</strong></td></tr></tbody></table></div>
+<ul><li class="task"><label><input type="checkbox"><span>You found the role in the synthesized template, and you never wrote it</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain the error &quot;this stack uses assets … not bootstrapped&quot;</span></label></li></ul></section><section id="s10" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>InsufficientCapabilitiesException</code></td><td>The template creates IAM resources</td><td>Add <code>--capabilities CAPABILITY_IAM</code>, or <code>CAPABILITY_NAMED_IAM</code> for roles with your own names</td></tr><tr><td><code>is in ROLLBACK_COMPLETE state and can not be updated</code></td><td>The first creation failed</td><td>Read the events, delete the stack, deploy again</td></tr><tr><td><code>No changes to deploy</code></td><td>The template is the same as before</td><td>If you changed only the code, run <code>package</code> again</td></tr><tr><td><code>already exists</code></td><td>A resource with a fixed name exists</td><td>Don&#x27;t set names, or choose another one</td></tr><tr><td>Circular dependency</td><td>Two resources mention each other</td><td>Break the circle with a separate resource</td></tr><tr><td><code>No export named … found</code></td><td>Wrong name, account or Region</td><td>Look at <code>list-exports</code></td></tr><tr><td><code>DELETE_FAILED</code> for a bucket</td><td>It still contains objects</td><td>Empty it, then delete the stack again</td></tr><tr><td><code>… is not bootstrapped</code></td><td>The CDK was never prepared here</td><td><code>cdk bootstrap</code> for this account and Region</td></tr><tr><td>A deployment takes back a change made by hand</td><td>The template has another value</td><td>Always change the template, never the resource</td></tr></tbody></table></div></section><section id="s11" class="part"><h2>Clean up</h2><p>Run this from the <code>~/dva-iac-lab</code> folder. It deletes only what the lab created. If you skipped a level, ignore the &quot;not found&quot; messages for it.</p>
+<h3>Step 1: The stacks</h3>
+<pre><code>source lab.env
+npx --yes --package aws-cdk cdk destroy --force
+sam delete --stack-name dva-lab-count-sam --region &quot;$AWS_REGION&quot; --no-prompts
+aws cloudformation delete-stack --stack-name dva-lab-watch
+aws cloudformation wait stack-delete-complete --stack-name dva-lab-watch
+for stack in dva-lab-count dva-lab-count-prod; do
+  aws cloudformation delete-stack --stack-name &quot;$stack&quot;
+  aws cloudformation wait stack-delete-complete --stack-name &quot;$stack&quot;
+done</code></pre>
+<p>SAM&#x27;s and the CDK&#x27;s functions wrote their own log groups, which belong to no stack:</p>
+<pre><code>aws logs describe-log-groups --log-group-name-prefix /aws/lambda/dva-lab-count \
+  --query &quot;logGroups[].[logGroupName]&quot; --output text &gt; groups.txt
+while read -r group; do
+  aws logs delete-log-group --log-group-name &quot;$group&quot;
+done &lt; groups.txt</code></pre>
+<h3>Step 2: What the policy kept</h3>
+<pre><code>aws dynamodb list-tables --query &quot;TableNames[?starts_with(@, &#x27;dva-lab-count&#x27;)]&quot;</code></pre>
+<p>Two tables are left, one for each stage, exactly as <code>DeletionPolicy</code> demands. They belong to no stack any more, and nobody would remind you of them. Delete them and the bucket:</p>
+<pre><code>aws dynamodb list-tables --output text \
+  --query &quot;TableNames[?starts_with(@, &#x27;dva-lab-count&#x27;)]&quot; | tr &#x27;\t&#x27; &#x27;\n&#x27; &gt; tables.txt
+while read -r table; do
+  aws dynamodb delete-table --table-name &quot;$table&quot; --query TableDescription.TableStatus
+done &lt; tables.txt
+aws s3 rm &quot;s3://$BUCKET&quot; --recursive --quiet
+aws s3api delete-bucket --bucket &quot;$BUCKET&quot;</code></pre>
+<h3>Step 3: Check that nothing is left</h3>
+<pre><code>aws cloudformation describe-stacks \
+  --query &quot;Stacks[?starts_with(StackName, &#x27;dva-lab&#x27;)].StackName&quot;
+aws lambda list-functions \
+  --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws dynamodb list-tables --query &quot;TableNames[?starts_with(@, &#x27;dva-lab&#x27;)]&quot;
+aws s3api list-buckets --query &quot;Buckets[?starts_with(Name, &#x27;dva-lab&#x27;)].Name&quot;
+aws logs describe-log-groups --log-group-name-prefix /aws/lambda/dva-lab \
+  --query &quot;logGroups[].logGroupName&quot;
+rm -f lab.env reply.json tables.txt groups.txt packaged.yaml</code></pre>
+<p>All five should come back empty, unless you still have resources from another lab. Two helpers stay: SAM&#x27;s bucket, <code>aws-sam-cli-managed-default…</code>, and the CDK&#x27;s stack, <code>CDKToolkit</code>. They cost next to nothing. Leave them if you use SAM or the CDK elsewhere.</p>
+<ul><li class="task"><label><input type="checkbox"><span>No lab stack, function, table, bucket or log group is left</span></label></li></ul></section><section id="s12" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which section must every template have?</span><span class="back"><code>Resources</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>Ref</code> return for a table?</span><span class="back">Its name. For the ARN, use <code>Fn::GetAtt</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a change set do?</span><span class="back">It shows what an update would do. Nothing changes until you execute it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>Replacement: True</code> mean?</span><span class="back">A new resource is created, and the old one is deleted unless a policy keeps it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which setting keeps a table when the stack is deleted?</span><span class="back"><code>DeletionPolicy: Retain</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which setting keeps the old table when it&#x27;s replaced?</span><span class="back"><code>UpdateReplacePolicy: Retain</code></span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What happens when an update fails?</span><span class="back">Everything goes back to the last good state: <code>UPDATE_ROLLBACK_COMPLETE</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What can you do with a stack in <code>ROLLBACK_COMPLETE</code>?</span><span class="back">Only read it and delete it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you put a drifted resource back?</span><span class="back">With a drift-aware change set: <code>--deployment-mode REVERT_DRIFT</code>. A normal update with the same template changes nothing.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is drift?</span><span class="back">The real resource differs from the template, because somebody changed it outside CloudFormation.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How does one stack use another&#x27;s output?</span><span class="back">The first exports it, and the second reads it with <code>Fn::ImportValue</code>. Same account and Region.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>Transform: AWS::Serverless-2016-10-31</code> do?</span><span class="back">It makes CloudFormation expand SAM&#x27;s short resources.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does <code>cdk synth</code> do?</span><span class="back">It runs your program and writes a CloudFormation template.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is <code>cdk bootstrap</code> for?</span><span class="back">It prepares a bucket and roles, once for each account and Region.</span></button></div></section><section id="s13" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>A developer has to update a stack that contains a DynamoDB table with customer data. Nobody may lose data because of an unexpected replacement.</p>
+<p>What should the developer do FIRST?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Deploy at night, when there are few customers</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Create a change set and check the <code>Replacement</code> values</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Run drift detection</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Delete the stack and create it again</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A change set lists each change and says whether it replaces the resource, before anything happens. The time of day doesn&#x27;t protect data. Drift detection compares the present state with the template and doesn&#x27;t look at a planned update. Deleting the stack is the very risk that should be avoided.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>The first deployment of a new stack fails. After correcting the template, the developer deploys again and reads that the stack &quot;is in ROLLBACK_COMPLETE state and can not be updated&quot;.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Delete the stack and deploy it again</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Call <code>continue-update-rollback</code></span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Create a change set of the type <code>UPDATE</code></span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Wait until the rollback has finished</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>After a failed creation there is no earlier state, so the stack can only be read and deleted. Continuing a rollback is for <code>UPDATE_ROLLBACK_FAILED</code>. A change set is an update too, and is refused. The rollback has already finished.</p></div></section><section class="question" data-answer="C"><h3>Question 3</h3><p>A function has more memory than its CloudFormation template says. The developer deploys the unchanged template again, but the memory stays the same.</p>
+<p>What is the reason?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Lambda doesn&#x27;t allow less memory</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The stack needs <code>CAPABILITY_IAM</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. CloudFormation compares the new template with the previous one and sees no change</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Drift detection must be turned on in the template</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Without a difference between the templates, nothing is updated. Drift detection would show the difference to the real function, but it isn&#x27;t a setting in the template. Memory can be lowered at any time, and the capability is only needed for IAM resources.</p></div></section><section class="question" data-answer="D"><h3>Question 4</h3><p>A template creates a DynamoDB table and a role. The role&#x27;s policy needs the table&#x27;s ARN.</p>
+<p>Which value should the developer use for <code>Resource</code>?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. <code>!Ref Table</code></span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. <code>!ImportValue Table</code></span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. <code>!FindInMap [Table, Arn]</code></span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. <code>!GetAtt Table.Arn</code></span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p><code>Fn::GetAtt</code> returns an attribute such as the ARN. <code>Ref</code> returns the table&#x27;s name. <code>Fn::ImportValue</code> reads an export of another stack. <code>Fn::FindInMap</code> reads fixed values from the <code>Mappings</code> section.</p></div></section><section class="question" data-answer="A"><h3>Question 5</h3><p>A team knows TypeScript well. It wants to create 12 similar stacks in a loop and test the infrastructure with its usual test tools.</p>
+<p>What should the team use?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. The AWS CDK</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. One CloudFormation template for each stack</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. The AWS CLI in a shell script</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Drift detection</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With the CDK, infrastructure is a program, so loops, shared constructs and unit tests are normal. Twelve templates would repeat the same text. A script with single commands has no rollback and doesn&#x27;t know the present state. Drift detection only reports differences.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s14" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change sets</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-deletionpolicy.html">DeletionPolicy</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-updatereplacepolicy.html">UpdateReplacePolicy</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html">Drift-aware change sets</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-exports.html">Exports</a></li><li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html">Troubleshooting CloudFormation</a></li><li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-specification-generated-resources-function.html">What SAM generates for a function</a></li><li><a href="https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping.html">CDK bootstrapping</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>A change set lists each change and says whether it replaces the resource, before anything happens. The time of day doesn&#x27;t protect data. Drift detection compares the present state with the template and doesn&#x27;t look at a planned update. Deleting the stack is the very risk that should be avoided.</p></div><div class="key"><h3>Question 2: A</h3><p>After a failed creation there is no earlier state, so the stack can only be read and deleted. Continuing a rollback is for <code>UPDATE_ROLLBACK_FAILED</code>. A change set is an update too, and is refused. The rollback has already finished.</p></div><div class="key"><h3>Question 3: C</h3><p>Without a difference between the templates, nothing is updated. Drift detection would show the difference to the real function, but it isn&#x27;t a setting in the template. Memory can be lowered at any time, and the capability is only needed for IAM resources.</p></div><div class="key"><h3>Question 4: D</h3><p><code>Fn::GetAtt</code> returns an attribute such as the ARN. <code>Ref</code> returns the table&#x27;s name. <code>Fn::ImportValue</code> reads an export of another stack. <code>Fn::FindInMap</code> reads fixed values from the <code>Mappings</code> section.</p></div><div class="key"><h3>Question 5: A</h3><p>With the CDK, infrastructure is a program, so loops, shared constructs and unit tests are normal. Twelve templates would repeat the same text. A script with single commands has no rollback and doesn&#x27;t know the present state. Drift detection only reports differences.</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>
