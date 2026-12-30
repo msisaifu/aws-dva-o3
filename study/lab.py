@@ -8,6 +8,9 @@
     uv run study/lab.py lambda                    all three languages, in zsh
     uv run study/lab.py lambda --code rust --shell bash
 
+The exit code is 1 if a run stops early: it took too long, or its simulator didn't start or broke down.
+Errors inside a lab don't count, because many are there on purpose. Read them in the results.
+
 Nothing reaches AWS: the credentials are fake, sam deploy is skipped (in the iac lab it deploys to
 the simulator), cdk only runs synth, and curl reaches only the small API Gateway in lab_gateway.py.
 The eks lab uses a real Kubernetes API server, which lab_kube.py downloads and checks the first time.
@@ -231,6 +234,8 @@ def script_for(text, code):
     return "\n".join(out) + "\n"
 
 
+LIMIT = 600  # seconds for one language
+
 SHIMS = {
     # Long waits aren't needed here, except a few seconds for queues. Short ones may be waiting for a link to expire.
     "sleep": 'if [ "$1" -le 6 ]; then exec /bin/sleep "$1"; fi\nexec /bin/sleep "${LAB_WAIT:-0}"',
@@ -278,7 +283,14 @@ done""",
 }
 
 
-def run(topic, code, shell, port):
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("localhost", 0))
+        return probe.getsockname()[1]
+
+
+def run(topic, code, shell):
+    port = free_port()
     home = CACHE / "runs" / f"{topic}-{code}-{shell}"
     shutil.rmtree(home, ignore_errors=True)
     shims = home / "shims"
@@ -297,14 +309,21 @@ def run(topic, code, shell, port):
         server = subprocess.Popen([sys.executable, __file__, "--serve", str(port)], stdout=log, stderr=subprocess.STDOUT,
                                   env={**os.environ, "MOTO_IAM_LOAD_MANAGED_POLICIES": "true", "LAB_HOME": str(home)})
         try:
-            for _ in range(300):
+            for _ in range(600):
+                if server.poll() is not None:
+                    raise RuntimeError(f"the simulator didn't start; see {home / 'simulator.txt'}")
                 try:
                     socket.create_connection(("localhost", port), 1).close()
                     break
                 except OSError:
                     time.sleep(0.1)
+            else:
+                raise RuntimeError(f"the simulator didn't answer; see {home / 'simulator.txt'}")
             with open(output, "w") as out:
-                subprocess.run([shell, str(script)], cwd=home, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=300)
+                subprocess.run([shell, str(script)], cwd=home, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=LIMIT)
+            # Without this, a run could use the simulator of another run that had the same port.
+            if server.poll() is not None:
+                raise RuntimeError(f"the simulator stopped during the run; see {home / 'simulator.txt'}")
         finally:
             server.terminate()
             lab_docker.stop_all(home)
@@ -328,15 +347,15 @@ def main():
         return serve(args.serve)
     if not args.topic or not (LABS / f"{args.topic}.md").exists():
         parser.error("name a lab in study/labs, such as lambda")
-    codes, results = args.code or CODES, {}
+    codes, results, stopped = args.code or CODES, {}, []
 
-    def work(code, port):
+    def work(code):
         try:
-            results[code] = summary(run(args.topic, code, args.shell, port))
+            results[code] = summary(run(args.topic, code, args.shell))
         except Exception as error:
             results[code] = f"STOPPED: {error}"
-    first = 5700 + os.getpid() % 200 * 3
-    threads = [threading.Thread(target=work, args=(code, first + i)) for i, code in enumerate(codes)]
+            stopped.append(code)
+    threads = [threading.Thread(target=work, args=(code,)) for code in codes]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -344,6 +363,8 @@ def main():
     for code in codes:
         print(f"\n================ {code}\n{results[code]}")
     print(f"\nFull output: {CACHE / 'runs'}")
+    if stopped:
+        sys.exit(f"Stopped early: {', '.join(stopped)}")
 
 
 if __name__ == "__main__":
