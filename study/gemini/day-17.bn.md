@@ -314,7 +314,7 @@ Developer-এর কী করা উচিত?
 
 **Answer:** A
 
-**Explanation:** Standard workflow বাড়তি খরচ ছাড়াই এক দিন অপেক্ষা করতে পারে, আর সিদ্ধান্ত পেলে এগোয়। Lambda function সর্বোচ্চ 15 মিনিটে শেষ হয়। Denied topic পুরো বিষয়টিই আটকে দেয়, ছোট refund-ও। Model নির্দেশ উপেক্ষা করতে পারে।
+**Explanation:** Standard workflow বাড়তি খরচ ছাড়াই এক দিন অপেক্ষা করতে পারে, আর সিদ্ধান্ত পেলে এগোয়। Lambda function সর্বোচ্চ 30 মিনিটে শেষ হয়। Denied topic পুরো বিষয়টিই আটকে দেয়, ছোট refund-ও। Model নির্দেশ উপেক্ষা করতে পারে।
 
 </details>
 

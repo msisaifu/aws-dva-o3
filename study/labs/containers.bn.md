@@ -846,7 +846,7 @@ aws ecs update-service --cluster dva-lab --service web --desired-count 1 \
 
 | আপনার আছে | বেছে নিন |
 | --- | --- |
-| কোনো event-এর পরে ছোট কাজ, সর্বোচ্চ 15 মিনিট | AWS Lambda। এটি 10 GB পর্যন্ত container image-ও চালায়। |
+| কোনো event-এর পরে ছোট কাজ, সর্বোচ্চ 30 মিনিট | AWS Lambda। এটি 10 GB পর্যন্ত container image-ও চালায়। |
 | Server ছাড়া container-এ একটি web service বা লম্বা কাজ | Fargate-এ ECS |
 | বিশেষ instance type বা host-এর পুরো নিয়ন্ত্রণ লাগে এমন container | EC2-তে ECS |
 | আগে থেকেই Kubernetes ব্যবহার করে এমন team | Amazon EKS |

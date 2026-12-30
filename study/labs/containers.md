@@ -846,7 +846,7 @@ This is **target tracking**: ECS adds tasks when the average CPU use is above 50
 
 | You have | Choose |
 | --- | --- |
-| Short work after an event, up to 15 minutes | AWS Lambda. It also runs container images of up to 10 GB. |
+| Short work after an event, up to 30 minutes | AWS Lambda. It also runs container images of up to 10 GB. |
 | A web service or a long job in a container, without servers | ECS on Fargate |
 | Containers that need a special instance type, or full control of the host | ECS on EC2 |
 | A team that already uses Kubernetes | Amazon EKS |

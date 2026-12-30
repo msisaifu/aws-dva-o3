@@ -39,9 +39,9 @@ LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "Dy
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
-    "en": {"all": "All lessons", "lab": "Hands-on lab", "code": "Code", "track": "track", "contents": "Contents", "question": "Question",
+    "en": {"all": "All lessons", "lab": "Hands-on lab", "code": "Code", "ways": "Ways to do this lab", "console": "AWS console", "track": "track", "contents": "Contents", "question": "Question",
            "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
-    "bn": {"all": "সব পাঠ", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "Clean up": "পরিষ্কার করা", "track": "ট্র্যাক", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+    "bn": {"all": "সব পাঠ", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "track": "ট্র্যাক", "contents": "সূচিপত্র", "question": "প্রশ্ন",
            "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
            "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
            "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
@@ -138,7 +138,7 @@ def table(lines):
     return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-BLOCK_START = re.compile(r"```|:::|#{1,6} |\||> |- |\d+\. ")
+BLOCK_START = re.compile(r"```|:::|!\[|#{1,6} |\||> |- |\d+\. ")
 
 
 def markdown(text):
@@ -172,6 +172,11 @@ def markdown(text):
             level = len(match.group(1))
             out.append(f"<h{level}>{inline(match.group(2))}</h{level}>")
             i += 1
+        elif match := re.match(r"!\[(.+)\]\(([\w./-]+)\)$", line):  # A screenshot, with its description as the caption.
+            alt, source = match.groups()
+            out.append(f'<figure><a href="{source}"><img src="{source}" alt="{html.escape(re.sub("[`*]", "", alt), quote=True)}" loading="lazy"></a>'
+                       f"<figcaption>{inline(alt)}</figcaption></figure>")
+            i += 1
         elif line.startswith("|"):
             out.append(table(take(r"\|")))
         elif line.startswith("> "):
@@ -185,7 +190,8 @@ def markdown(text):
             out.append("<ul>" + "".join(items) + "</ul>")
         elif re.match(r"\d+\. ", line):
             items = take(r"\d+\. ")
-            out.append("<ol>" + "".join(f"<li>{inline(re.sub(r'^[0-9]+[.] ', '', x))}</li>" for x in items) + "</ol>")
+            first = int(items[0].split(".")[0])  # A list goes on counting after a picture.
+            out.append((f'<ol start="{first}">' if first > 1 else "<ol>") + "".join(f"<li>{inline(re.sub(r'^[0-9]+[.] ', '', x))}</li>" for x in items) + "</ol>")
         else:
             paragraph = [line]
             i += 1
@@ -219,6 +225,9 @@ def parse_lesson(path):
             errors.append(f"missing section '## {name}'")
     if path.parent.name == "labs":
         errors += check_languages(parts[0])
+    for source in re.findall(r"^!\[.+\]\((.+)\)$", parts[0], re.M):
+        if not (path.parent / source).exists():
+            errors.append(f"missing picture {source}")
     if parts[0].count("\n```") % 2:
         errors.append("a code block is not closed")
     for line in dict(sections).get("Flashcards", "").splitlines():
@@ -271,6 +280,7 @@ def compare(english, bangla):
         "flow boxes": lambda t: [len(re.split(r"\n| \| ", b.strip())) for b in re.findall(r"^```flow\n(.*?)^```", t, re.M | re.S)],
         "language parts": lambda t: re.findall(r"^:::.*$", t, re.M),
         "code blocks": lambda t: re.findall(r"^```(?!flow)\w+\n.*?^```", t, re.M | re.S),
+        "pictures": lambda t: re.findall(r"^!\[.+\]\((.+)\)$", t, re.M),
         "links": lambda t: re.findall(r"\]\((https?://[^)]+)\)", t),
         "question domains": lambda t: re.findall(r"^\*\*Domain:\*\* (.+)$", t.partition("## Question 1")[2], re.M),
         "answers": lambda t: re.findall(r"^\*\*Answer:\*\* (.+)$", t, re.M),
@@ -330,6 +340,13 @@ def render(path, track, lesson, english=None):
     if track == "labs":
         buttons = "".join(f'<button type="button" data-pick="{key}">{name}</button>' for key, name in CODE.items())
         picker = f'<div class="code-picker" role="group" aria-label="{text["code"]}"><span>{text["code"]}:</span>{buttons}</div>'
+        # A lab can have a second page for the AWS console: <topic>-console.md
+        topic = base.removesuffix("-console")
+        if (path.parent / f"{topic}-console.md").exists():
+            ending = ".bn.html" if english else ".html"
+            link = lambda name, target: f'<a href="{target}{ending}"' + (' aria-current="page"' if target == base else "") + f">{name}</a>"
+            picker = (f'<nav class="ways" aria-label="{text["ways"]}">{link("AWS CLI", topic)}'
+                      f'{link(text["console"], f"{topic}-console")}</nav>') + picker
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
     kind = text["lab"] if track == "labs" else f'{track.capitalize()} {text["track"]}'
@@ -418,7 +435,7 @@ def write_index():
             rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
         tabs.append((track, track.capitalize(), rows, f"<code>/{track} day-1</code>"))
     labs = [f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>"
-            for p in sorted((STUDY / "labs").glob("*.html")) if not p.name.endswith(".bn.html")]
+            for p in sorted((STUDY / "labs").glob("*.html"), key=lambda p: p.stem) if not p.name.endswith(".bn.html")]
     tabs.append(("labs", both("Labs", "ল্যাব"), labs, "<code>study.py build labs lambda</code>"))
     save = lambda p: f' <button type="button" class="save" data-save="study/video/{p.stem}.mp4" hidden></button>'
     videos = [f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]

@@ -314,7 +314,7 @@ Which solution fits?
 
 **Answer:** A
 
-**Explanation:** A standard workflow can wait for a day at no extra cost, and continues with the decision. A Lambda function ends after 15 minutes at most. A denied topic blocks the subject completely, including small refunds. The model can ignore an instruction.
+**Explanation:** A standard workflow can wait for a day at no extra cost, and continues with the decision. A Lambda function ends after 30 minutes at most. A denied topic blocks the subject completely, including small refunds. The model can ignore an instruction.
 
 </details>
 

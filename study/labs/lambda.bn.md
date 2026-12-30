@@ -59,7 +59,7 @@ cd ~/dva-lambda-lab
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=python3.13
@@ -71,7 +71,7 @@ export SOURCE=app.py
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=nodejs24.x
@@ -83,7 +83,7 @@ export SOURCE=app.mjs
 এটি `lab.env` নামে সেভ করুন:
 
 ```bash
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-southeast-1
 export AWS_PAGER=""
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023
@@ -91,7 +91,7 @@ export SOURCE=src/bin/dva-lab-orders.rs
 ```
 :::
 
-- `AWS_REGION` হলো যেখানে সবকিছু তৈরি হবে। এখানে Sydney ব্যবহার করা হয়েছে; যেকোনো Region চলবে, তবে পুরো ল্যাবে একটিই রাখুন।
+- `AWS_REGION` হলো যেখানে সবকিছু তৈরি হবে। এখানে Singapore ব্যবহার করা হয়েছে; যেকোনো Region চলবে, তবে পুরো ল্যাবে একটিই রাখুন।
 - `AWS_PAGER=""` দিলে ফলাফল সরাসরি screen-এ আসে।
 - `ACCOUNT_ID` STS-এর কাছে জেনে নেয় আপনি কোন account ব্যবহার করছেন, তাই নিজে টাইপ করতে হয় না।
 - শুধু `RUNTIME` ও `SOURCE` আপনার ভাষার ওপর নির্ভর করে।

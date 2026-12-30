@@ -51,3 +51,14 @@ Save this as `app.py`:
 ## Required sections
 
 `## Objectives`, the levels, `## When something goes wrong`, `## Clean up`, `## Flashcards`, `## Sources`, then five questions in the format in `study/GUIDE.md`.
+
+## A console version
+
+`<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` is the model. Both pages get a switch between **AWS CLI** and **AWS console**.
+
+- It needs the reader's own AWS account, so **ask the user** before opening it, creating anything in it or deleting anything. Create only `dva-lab-…` items, and touch nothing else.
+- Pictures go in `study/labs/images/<topic>/` as `.webp`, one line each: `![What the picture shows.](images/<topic>/name.webp)`. The words become the caption and the description for people who can't see it.
+- **Look at every picture before publishing.** Hide the account number (use `111122223333`), account and user names, and anything else that belongs to the user, such as lists of their roles or tables.
+- When you create a function, always turn on **Custom execution role** and choose a narrow role. With IAM role manager on, the default is a role with very broad access.
+- The console has no commands to run, so test the code by copying it into a temporary lab file for `study/lab.py`.
+- Don't use the clipboard to enter code while the user is working. Type it.

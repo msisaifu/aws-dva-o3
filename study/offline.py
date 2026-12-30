@@ -9,7 +9,7 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
 PAGES = ["index.html", "offline.js", "offline-files.js", "manifest.webmanifest", "icons/*.png",
-         "study/*.html", "study/*.css", "study/*.js", "study/*/*.html",
+         "study/*.html", "study/*.css", "study/*.js", "study/*/*.html", "study/labs/images/*/*",
          "mock-exams/*.html", "mock-exams/*.css", "mock-exams/*.js"]
 MEDIA = ["study/*/*.pdf", "study/video/*.mp4"]
 

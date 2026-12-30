@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS console-এ AWS Lambda ল্যাব</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body data-lesson="labs/lambda-console">
+<header><a href="../index.html#labs">সব পাঠ</a><a href="lambda-console.bn.pdf">PDF</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="lambda-console.html" lang="en" data-lang="en">English</a><a href="lambda-console.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<div class="layout">
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">লেভেল 0: প্রস্তুতি</a></li><li><a href="#s2">লেভেল 1: আপনার প্রথম function</a></li><li><a href="#s3">লেভেল 2: Log ও cold start</a></li><li><a href="#s4">লেভেল 3: Memory, timeout ও environment variable</a></li><li><a href="#s5">লেভেল 4: Least privilege দিয়ে data সেভ করা</a></li><li><a href="#s6">লেভেল 5: নিরাপদে release করা</a></li><li><a href="#s7">লেভেল 6: Monitor করুন ও থামান</a></li><li><a href="#s8">কোনো সমস্যা হলে</a></li><li><a href="#s9">পরিষ্কার করা</a></li><li><a href="#s10">ফ্ল্যাশকার্ড</a></li><li><a href="#s11">অনুশীলনী প্রশ্ন</a></li><li><a href="#s12">তথ্যসূত্র</a></li></ol></nav>
+<main><p class="muted">DVA-C03 · হাতে-কলমে ল্যাব</p><h1>AWS console-এ AWS Lambda ল্যাব</h1>
+<nav class="ways" aria-label="ল্যাবটি করার উপায়"><a href="lambda.bn.html">AWS CLI</a><a href="lambda-console.bn.html" aria-current="page">AWS console</a></nav><div class="code-picker" role="group" aria-label="Code"><span>Code:</span><button type="button" data-pick="python">Python</button><button type="button" data-pick="node">Node.js</button><button type="button" data-pick="rust">Rust</button></div><p><strong>Domains:</strong> Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization</p>
+<p>এটি Lambda ল্যাবের console সংস্করণ। Command না লিখে click করে একই ছোট order function বানাবেন। প্রতিটি গুরুত্বপূর্ণ পর্দার আসল screenshot দেওয়া আছে। সব code <strong>Python, Node.js ও Rust</strong>-এ আছে।</p>
+<div class="flow"><div class="flow-row"><div><strong>লেভেল 1 থেকে 2:</strong> function তৈরি</div><div>test</div><div>log পড়া</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 3:</strong> timeout ঠিক করা, আর memory দিয়ে বেশি CPU নেওয়া</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 4:</strong> একটি সীমিত permission দিয়ে DynamoDB-তে order সেভ করা</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>লেভেল 5 থেকে 6:</strong> নিরাপদ release, rollback, monitoring ও থামানো</div></div></div>
+<p>কোন অংশ কীভাবে জুড়ে থাকে, তা দেখার সবচেয়ে দ্রুত উপায় হলো console। [CLI সংস্করণটি](lambda.bn.html) আরও এগিয়ে যায়: layer, queue, web address ও AWS SAM। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে।</p>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Create a narrow execution role, and choose it when you create a function"><span>একটি সীমিত execution role তৈরি করা, আর function তৈরির সময় সেটি বেছে নেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Edit, deploy and test code in the browser"><span>Browser-এ code লেখা, deploy ও test করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Recognise a cold start, a timeout and a missing permission on screen"><span>পর্দায় cold start, timeout ও permission-এর অভাব চিনতে পারা</span></label></li><li class="task"><label><input type="checkbox" data-key="Allow one action on one table"><span>একটি table-এ শুধু একটি action-এর অনুমতি দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Split traffic between two versions, and roll back"><span>দুটি version-এর মধ্যে traffic ভাগ করা এবং rollback করা</span></label></li><li class="task"><label><input type="checkbox" data-key="Read a function&#x27;s metrics, and stop it in an emergency"><span>Function-এর metric পড়া, আর জরুরি অবস্থায় function থামানো</span></label></li></ul></section><section id="s1" class="part"><h2>লেভেল 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।</li><li>এমন একটি IAM identity, যা Lambda, IAM, DynamoDB ও CloudWatch Logs পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।</li><li>একটি web browser। Rust-এর জন্য একটি terminal-ও লাগবে।</li></ul>
+<blockquote>ওপরের বোতাম থেকে <strong>আপনার ভাষা বেছে নিন</strong>: Python, Node.js বা Rust। Screenshot-এ Python দেখানো হয়েছে, তবে তিনটির জন্যই পর্দা প্রায় একই।</blockquote>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>কিছু install করতে হবে না। Console-এর code editor-এই Python লিখবেন।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>কিছু install করতে হবে না। Console-এর code editor-এই JavaScript লিখবেন।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Console-এ Rust লেখা বা compile করা যায় না। নিজের computer-এ zip file বানিয়ে upload করবেন। <a href="https://www.rust-lang.org/tools/install">Rust</a> এবং <a href="https://www.cargo-lambda.info/guide/installation.html">Cargo Lambda</a> install করুন, তারপর <code>cargo lambda --version</code> চালিয়ে দুটিই যাচাই করুন।</p></div>
+<blockquote><strong>খরচ:</strong> এই ল্যাবে ব্যবহার খুব কম। আপনার account-এ Lambda, DynamoDB ও CloudWatch-এর free usage থাকলে সাধারণত তার মধ্যেই হয়ে যায়। শেষে অবশ্যই পরিষ্কার করুন।</blockquote>
+<h3>ধাপ 0.1: Region বেছে নিন</h3>
+<ol><li>AWS console-এ sign in করুন।</li><li>ওপরে ডান দিকের Region menu খুলে <strong>Asia Pacific (Singapore)</strong>, <code>ap-southeast-1</code> বেছে নিন। একটিতেই থাকলে যেকোনো Region চলবে।</li></ol>
+<blockquote><strong>Lambda ও DynamoDB একটি Region-এর ভেতরে থাকে, কিন্তু IAM global।</strong> তৈরি করা কোনো জিনিস খুঁজে না পেলে আগে Region menu দেখুন। IAM-এর পাতায় সেখানে <strong>Global</strong> লেখা থাকে।</blockquote>
+<p>Screenshot-গুলো ডিসেম্বর 2026-এ নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবিতে account number-এর জায়গায় উদাহরণের number <code>111122223333</code> দেওয়া হয়েছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="The Region menu shows Singapore"><span>Region menu-তে Singapore দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: আপনার প্রথম function</h2><p><strong>লক্ষ্য:</strong> AWS-এ নিজের code চালানো, এমন একটি role দিয়ে যা খুব কম কাজই করতে পারে।</p>
+<p>একটি function-এর লাগে <strong>code</strong>, সেটি চালানোর <strong>runtime</strong>, আর function কী করতে পারবে তা বলে দেওয়া একটি <strong>execution role</strong>। আগে role তৈরি করুন।</p>
+<h3>ধাপ 1.1: Execution role তৈরি করুন</h3>
+<ol><li>ওপরের search box-এ <code>IAM</code> লিখে <strong>IAM</strong> খুলুন।</li><li><strong>Roles</strong>, তারপর <strong>Create role</strong> বেছে নিন।</li><li><strong>AWS service</strong> রেখে দিন। <strong>Service or use case</strong>-এ <strong>Lambda</strong> বেছে নিন। তারপর <strong>Next</strong>।</li></ol>
+<figure><a href="images/lambda/role-trust.webp"><img src="images/lambda/role-trust.webp" alt="ধাপ 1 বলে দেয় role-টি কে ব্যবহার করতে পারবে। Lambda বেছে নিলে trust policy নিজে থেকেই লেখা হয়ে যায়।" loading="lazy"></a><figcaption>ধাপ 1 বলে দেয় role-টি কে ব্যবহার করতে পারবে। Lambda বেছে নিলে trust policy নিজে থেকেই লেখা হয়ে যায়।</figcaption></figure>
+<ol start="4"><li><code>AWSLambdaBasicExecutionRole</code> খুঁজে টিক দিন, তারপর <strong>Next</strong>। এটি function-কে শুধু CloudWatch-এ log লিখতে দেয়, আর কিছু নয়।</li></ol>
+<figure><a href="images/lambda/role-policy.webp"><img src="images/lambda/role-policy.webp" alt="ধাপ 2 বলে দেয় role-টি কী করতে পারবে। আপাতত একটি ছোট AWS managed policy-ই যথেষ্ট।" loading="lazy"></a><figcaption>ধাপ 2 বলে দেয় role-টি কী করতে পারবে। আপাতত একটি ছোট AWS managed policy-ই যথেষ্ট।</figcaption></figure>
+<ol start="5"><li>Role-এর নাম দিন <code>dva-lab-role</code>, তারপর <strong>Create role</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/role-name.webp"><img src="images/lambda/role-name.webp" alt="ধাপ 3-এ role-এর নাম দেওয়া হয়। নিচের trust policy Lambda service-কে role-টি assume করতে দেয়।" loading="lazy"></a><figcaption>ধাপ 3-এ role-এর নাম দেওয়া হয়। নিচের trust policy Lambda service-কে role-টি assume করতে দেয়।</figcaption></figure>
+<blockquote><strong>পরীক্ষার সঙ্গে সম্পর্ক:</strong> trust policy ঠিক করে <strong>কে role-টি assume করতে পারবে</strong>। Permissions policy ঠিক করে <strong>role-টি কী করতে পারবে</strong>।</blockquote>
+<h3>ধাপ 1.2: Function তৈরি করুন</h3>
+<ol><li><code>Lambda</code> খুঁজে খুলুন, আর Region এখনো Singapore কি না দেখুন।</li><li><strong>Functions</strong>, তারপর event function তৈরি করার বোতামটি বেছে নিন। <strong>Author from scratch</strong> রেখে দিন।</li><li>Function-এর নাম দিন <code>dva-lab-orders</code>, আর নিচের runtime বেছে নিন।</li></ol>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p><strong>Python 3.13</strong> বেছে নিন। তালিকায় এটি <strong>Other supported</strong>-এর নিচে আছে।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p><strong>Node.js 24.x</strong> বেছে নিন। তালিকায় এটি <strong>Other supported</strong>-এর নিচে আছে।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p><strong>Amazon Linux 2023</strong> বেছে নিন। তালিকায় এটিকে Go, Rust ও C++-এর জন্য OS-only runtime বলা হয়েছে। CLI-তে এর নাম <code>provided.al2023</code>।</p></div>
+<figure><a href="images/lambda/create-name.webp"><img src="images/lambda/create-name.webp" alt="নাম ও runtime। Runtime তালিকার ওপরে লেখা আছে code editor কোন কোন ভাষা support করে।" loading="lazy"></a><figcaption>নাম ও runtime। Runtime তালিকার ওপরে লেখা আছে code editor কোন কোন ভাষা support করে।</figcaption></figure>
+<ol start="4"><li><strong>Additional settings</strong> খুলে <strong>ARM64 architecture</strong> চালু করুন। এতে function AWS Graviton processor-এ চলে, যার প্রতি millisecond-এর খরচ কম।</li></ol>
+<figure><a href="images/lambda/create-arm64.webp"><img src="images/lambda/create-arm64.webp" alt="Additional settings-এ ARM64 চালু। পাশেই Custom execution role, যা এখানে এখনো বন্ধ।" loading="lazy"></a><figcaption>Additional settings-এ ARM64 চালু। পাশেই Custom execution role, যা এখানে এখনো বন্ধ।</figcaption></figure>
+<ol start="5"><li><strong>Custom execution role</strong> চালু করুন। <strong>এই ধাপ বাদ দেবেন না।</strong> নিচে একটি panel খুলবে।</li></ol>
+<figure><a href="images/lambda/role-automatic.webp"><img src="images/lambda/role-automatic.webp" alt="Default পছন্দ Automatic permissions। এটি রাখবেন না।" loading="lazy"></a><figcaption>Default পছন্দ Automatic permissions। এটি রাখবেন না।</figcaption></figure>
+<p>নীল message-টি পড়ুন। আপনার account-এ IAM <strong>role manager</strong> চালু থাকলে console এমন একটি role তৈরি করে, যা বেশির ভাগ AWS service ব্যবহার করতে পারে। বেশির ভাগ account-এ এটি বন্ধ থাকে, তবে কিছু নতুন account-এ default হিসেবে চালু। এই ল্যাব পরীক্ষার সময় নতুন role-টির নাম ছিল <code>PowerUserRole</code>, আর তাতে <code>PowerUserAccess</code> policy ছিল। Code-এ কোনো নিরাপত্তার ফাঁক থাকলে আক্রমণকারী account-এ প্রায় সবকিছুই করতে পারত। যে function শুধু log লেখে, তার এসবের দরকার নেই।</p>
+<ol start="6"><li><strong>Use existing role</strong> বেছে নিয়ে <code>dva-lab-role</code> select করুন, তারপর <strong>Save</strong>।</li></ol>
+<figure><a href="images/lambda/role-existing.webp"><img src="images/lambda/role-existing.webp" alt="ধাপ 1.1-এ তৈরি করা সীমিত role।" loading="lazy"></a><figcaption>ধাপ 1.1-এ তৈরি করা সীমিত role।</figcaption></figure>
+<ol start="7"><li>নিচের বোতাম দিয়ে function তৈরি করুন।</li></ol>
+<figure><a href="images/lambda/created.webp"><img src="images/lambda/created.webp" alt="নতুন function। Diagram-এর নিচের tab-গুলো হলো Code, Test, Monitor, Configuration, Aliases ও Versions।" loading="lazy"></a><figcaption>নতুন function। Diagram-এর নিচের tab-গুলো হলো Code, Test, Monitor, Configuration, Aliases ও Versions।</figcaption></figure>
+<p>যেকোনো সময় role দেখতে <strong>Configuration</strong>, তারপর <strong>Permissions</strong> খুলুন। সেখানে <code>dva-lab-role</code> থাকার কথা।</p>
+<h3>ধাপ 1.3: Code যোগ করে deploy করুন</h3>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p><strong>Code</strong> tab খুলুন। <code>lambda_function.py</code>-এর সবকিছু এটি দিয়ে বদলে দিন:</p>
+<pre><code>def lambda_handler(event, context):
+    name = event.get(&quot;name&quot;, &quot;world&quot;)
+    return {&quot;message&quot;: f&quot;Hello, {name}!&quot;}</code></pre>
+<p><strong>Deploy</strong> বেছে নিন। Function-এর handler হলো <code>lambda_function.lambda_handler</code>: আগে file, তারপর তার ভেতরের function।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p><strong>Code</strong> tab খুলুন। <code>index.mjs</code>-এর সবকিছু এটি দিয়ে বদলে দিন:</p>
+<pre><code>export const handler = async (event) =&gt; {
+  const name = event.name ?? &quot;world&quot;;
+  return { message: `Hello, ${name}!` };
+};</code></pre>
+<p><strong>Deploy</strong> বেছে নিন। Function-এর handler হলো <code>index.handler</code>: আগে file, তারপর সেটি যে function export করে।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Terminal-এ একটি project folder তৈরি করুন:</p>
+<pre><code>mkdir -p ~/dva-lambda-console/src/bin
+cd ~/dva-lambda-console</code></pre>
+<p>এটি <code>Cargo.toml</code> নামে সেভ করুন:</p>
+<pre><code>[package]
+name = &quot;dva-lab&quot;
+version = &quot;0.1.0&quot;
+edition = &quot;2024&quot;
+
+[dependencies]
+aws-config = &quot;1&quot;
+aws-sdk-dynamodb = &quot;1&quot;
+lambda_runtime = &quot;1&quot;
+serde_json = &quot;1&quot;
+sha2 = &quot;0.10&quot;
+tokio = { version = &quot;1&quot;, features = [&quot;macros&quot;, &quot;time&quot;] }</code></pre>
+<p>এটি <code>src/bin/dva-lab-orders.rs</code> নামে সেভ করুন:</p>
+<pre><code>use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+
+async fn handler(event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let name = event.payload[&quot;name&quot;].as_str().unwrap_or(&quot;world&quot;);
+    Ok(json!({ &quot;message&quot;: format!(&quot;Hello, {name}!&quot;) }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    run(service_fn(handler)).await
+}</code></pre>
+<p>ARM64 Linux-এর জন্য build করুন:</p>
+<pre><code>cargo lambda build --release --arm64 --output-format zip</code></pre>
+<p>Console-এ <strong>Code</strong> tab খুলে <strong>Update</strong>, তারপর <strong>Update from a .zip file</strong> বেছে নিন। <code>target/lambda/dva-lab-orders/bootstrap.zip</code> upload করে সেভ করুন। <strong>এখন থেকে &quot;deploy&quot; মানে build করে আবার upload করা।</strong> প্রথম build-এ কয়েক মিনিট লাগে।</p></div>
+<figure><a href="images/lambda/undeployed.webp"><img src="images/lambda/undeployed.webp" alt="বদলানো code, যা এখনো চালু হয়নি। Deploy শিরোনামের পাশে Undeployed লেখা আছে।" loading="lazy"></a><figcaption>বদলানো code, যা এখনো চালু হয়নি। Deploy শিরোনামের পাশে Undeployed লেখা আছে।</figcaption></figure>
+<p><strong>সেভ করা মানেই deploy করা নয়।</strong> Deploy না করা পর্যন্ত test পুরোনো code-ই চালায়। কাজ শেষ হলে <code>Undeployed</code> বদলে <code>Current</code> হয়।</p>
+<h3>ধাপ 1.4: Test করুন</h3>
+<ol><li><strong>Test</strong> tab খুলুন। <strong>Create new event</strong> ও <strong>Synchronous</strong> রেখে দিন।</li><li><strong>Event JSON</strong>-এর লেখা এটি দিয়ে বদলে দিন:</li></ol>
+<pre><code>{&quot;name&quot;: &quot;Ayesha&quot;}</code></pre>
+<figure><a href="images/lambda/test-event.webp"><img src="images/lambda/test-event.webp" alt="Event হলো সেই input, যা আপনার function পায়।" loading="lazy"></a><figcaption>Event হলো সেই input, যা আপনার function পায়।</figcaption></figure>
+<ol start="3"><li><strong>Test</strong> বেছে নিন, তারপর <strong>Details</strong> খুলুন।</li></ol>
+<figure><a href="images/lambda/test-result.webp"><img src="images/lambda/test-result.webp" alt="Response এবং এই run-এর সারাংশ।" loading="lazy"></a><figcaption>Response এবং এই run-এর সারাংশ।</figcaption></figure>
+<p>আপনি <code>&quot;message&quot;: &quot;Hello, Ayesha!&quot;</code> দেখবেন। <strong>Function version</strong> হলো <code>$LATEST</code>, অর্থাৎ যে কপিটি আপনি বদলান।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You see your own name in the response"><span>Response-এ নিজের নাম দেখছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="Configuration, Permissions shows dva-lab-role"><span>Configuration, Permissions-এ <code>dva-lab-role</code> দেখাচ্ছে</span></label></li></ul></section><section id="s3" class="part"><h2>লেভেল 2: Log ও cold start</h2><p><strong>লক্ষ্য:</strong> function-এর ভেতরে কী হয়, আর Lambda কখন একই environment আবার ব্যবহার করে, তা দেখা।</p>
+<h3>ধাপ 2.1: কিছু log যোগ করুন</h3>
+<p>আপনার code এই version দিয়ে বদলে deploy করুন। এর কিছু অংশ লেভেল 3-এ কাজে লাগবে।</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import hashlib
+import os
+import time
+
+print(&quot;INIT: runs once for each environment&quot;)
+GREETING = os.environ.get(&quot;GREETING&quot;, &quot;Hello&quot;)
+calls = 0
+
+
+def lambda_handler(event, context):
+    global calls
+    calls += 1
+    print(f&quot;INVOKE: call {calls}&quot;)
+    time.sleep(event.get(&quot;sleep&quot;, 0))
+    started = time.time()
+    digest = b&quot;lab&quot;
+    for _ in range(event.get(&quot;work&quot;, 0)):
+        digest = hashlib.sha256(digest).digest()
+    return {
+        &quot;message&quot;: f&quot;{GREETING}, {event.get(&#x27;name&#x27;, &#x27;world&#x27;)}!&quot;,
+        &quot;calls&quot;: calls,
+        &quot;memoryMb&quot;: int(context.memory_limit_in_mb),
+        &quot;workMs&quot;: round((time.time() - started) * 1000),
+    }</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { createHash } from &quot;node:crypto&quot;;
+import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+
+console.log(&quot;INIT: runs once for each environment&quot;);
+const GREETING = process.env.GREETING ?? &quot;Hello&quot;;
+let calls = 0;
+
+export const handler = async (event, context) =&gt; {
+  calls += 1;
+  console.log(`INVOKE: call ${calls}`);
+  await wait((event.sleep ?? 0) * 1000);
+  const started = Date.now();
+  let digest = Buffer.from(&quot;lab&quot;);
+  for (let i = 0; i &lt; (event.work ?? 0); i++) {
+    digest = createHash(&quot;sha256&quot;).update(digest).digest();
+  }
+  return {
+    message: `${GREETING}, ${event.name ?? &quot;world&quot;}!`,
+    calls,
+    memoryMb: Number(context.memoryLimitInMB),
+    workMs: Date.now() - started,
+  };
+};</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p><code>src/bin/dva-lab-orders.rs</code>-এর সবকিছু বদলে দিন:</p>
+<pre><code>use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+static CALLS: AtomicU32 = AtomicU32::new(0);
+
+async fn handler(event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let calls = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+    println!(&quot;INVOKE: call {calls}&quot;);
+    let input = event.payload;
+    let greeting = std::env::var(&quot;GREETING&quot;).unwrap_or_else(|_| &quot;Hello&quot;.to_string());
+    let name = input[&quot;name&quot;].as_str().unwrap_or(&quot;world&quot;);
+    tokio::time::sleep(Duration::from_secs(input[&quot;sleep&quot;].as_u64().unwrap_or(0))).await;
+
+    let started = Instant::now();
+    let mut digest = b&quot;lab&quot;.to_vec();
+    for _ in 0..input[&quot;work&quot;].as_u64().unwrap_or(0) {
+        digest = Sha256::digest(&amp;digest).to_vec();
+    }
+    std::hint::black_box(&amp;digest);
+    Ok(json!({
+        &quot;message&quot;: format!(&quot;{greeting}, {name}!&quot;),
+        &quot;calls&quot;: calls,
+        &quot;memoryMb&quot;: event.context.env_config.memory,
+        &quot;workMs&quot;: started.elapsed().as_millis() as u64,
+    }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    println!(&quot;INIT: runs once for each environment&quot;);
+    run(service_fn(handler)).await
+}</code></pre>
+<p>যে হিসাবের ফল কখনো ব্যবহার হয় না, compiler তা বাদ দিয়ে দেয়। <code>black_box</code> সেটি আটকায়।</p></div>
+<h3>ধাপ 2.2: Cold start ও warm start তুলনা করুন</h3>
+<ol><li><strong>Test</strong> tab-এ <strong>Test</strong> বেছে নিন, <strong>Details</strong> খুলুন, আর <strong>Log output</strong> পর্যন্ত নামুন।</li></ol>
+<figure><a href="images/lambda/cold-start.webp"><img src="images/lambda/cold-start.webp" alt="প্রথম call। INIT চলেছে, আর REPORT লাইনে 85.36 ms-এর Init Duration আছে।" loading="lazy"></a><figcaption>প্রথম call। INIT চলেছে, আর REPORT লাইনে 85.36 ms-এর Init Duration আছে।</figcaption></figure>
+<ol start="2"><li>মিনিটখানেকের মধ্যে আবার <strong>Test</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/warm-start.webp"><img src="images/lambda/warm-start.webp" alt="দ্বিতীয় call। INIT লাইন নেই, Init Duration-ও নেই, আর গণনা বেড়ে 2 হয়েছে।" loading="lazy"></a><figcaption>দ্বিতীয় call। INIT লাইন নেই, Init Duration-ও নেই, আর গণনা বেড়ে 2 হয়েছে।</figcaption></figure>
+<p>প্রথম call ছিল <strong>cold start</strong>: Lambda একটি environment তৈরি করেছে, code load করেছে, আর handler-এর বাইরের সবকিছু চালিয়েছে। দ্বিতীয় call সেই environment-ই আবার ব্যবহার করেছে, তাই <code>calls</code> variable-টি তখনো ছিল।</p>
+<ul><li>SDK client-এর মতো ধীর প্রস্তুতি handler-এর <strong>বাইরে</strong> রাখুন, যাতে warm call-এ তা আর না লাগে।</li><li>এমন variable-এ কখনো কোনো user-এর data রাখবেন না। পরের call অন্য কারও হতে পারে, বা অন্য environment-এ চলতে পারে।</li><li>প্রথম call-এ <code>Billed Duration</code> ছিল 88 ms, দ্বিতীয়টিতে 2 ms। প্রস্তুতির সময়েরও বিল হয়েছে।</li></ul>
+<h3>ধাপ 2.3: Log খুঁজে বের করুন, আর জমতে দেবেন না</h3>
+<p>Console শুধু শেষ 4 KB দেখায়। সবকিছু থাকে CloudWatch Logs-এ।</p>
+<ol><li><strong>Monitor</strong> tab-এ <strong>View CloudWatch logs</strong> বেছে নিন। Log group হলো <code>/aws/lambda/dva-lab-orders</code>, আর তার <strong>Retention</strong> হলো <strong>Never expire</strong>।</li><li><strong>Actions</strong>, তারপর <strong>Edit retention setting</strong> বেছে নিন।</li><li><strong>1 week (7 days)</strong>, তারপর <strong>Save</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/retention.webp"><img src="images/lambda/retention.webp" alt="বদলানোর পরে log group। Retention এখন 1 week।" loading="lazy"></a><figcaption>বদলানোর পরে log group। Retention এখন 1 week।</figcaption></figure>
+<p>যে log কখনো মোছে না, তা বিল বাড়াতেই থাকে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can point to the line that proves a cold start"><span>কোন লাইন cold start প্রমাণ করে, তা দেখাতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="The log group keeps its logs for one week"><span>Log group এক সপ্তাহের log রাখে</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সঙ্গে সম্পর্ক:</strong> একেবারেই log না থাকলে সাধারণত execution role-এর log লেখার permission নেই। <code>AWSLambdaBasicExecutionRole</code> আছে কি না দেখুন।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: Memory, timeout ও environment variable</h2><p><strong>লক্ষ্য:</strong> একটি timeout ঠিক করা, আর memory আসলে কী দেয় তা দেখা।</p>
+<h3>ধাপ 3.1: Timeout ঘটান</h3>
+<p><strong>Test</strong> tab-এ এই event ব্যবহার করুন। এতে function পাঁচ সেকেন্ড অপেক্ষা করে, যেমন কোনো ধীর service-এর জন্য করতে হয়।</p>
+<pre><code>{&quot;sleep&quot;: 5}</code></pre>
+<figure><a href="images/lambda/timeout.webp"><img src="images/lambda/timeout.webp" alt="Default timeout 3 সেকেন্ড, তাই Lambda function-টি থামিয়ে দিয়েছে।" loading="lazy"></a><figcaption>Default timeout 3 সেকেন্ড, তাই Lambda function-টি থামিয়ে দিয়েছে।</figcaption></figure>
+<h3>ধাপ 3.2: CPU-র কাজ মাপুন</h3>
+<p>এই event ব্যবহার করুন, আর <code>workMs</code> লিখে রাখুন:</p>
+<pre><code>{&quot;work&quot;: 200000}</code></pre>
+<figure><a href="images/lambda/work-128.webp"><img src="images/lambda/work-128.webp" alt="128 MB memory-তে এই Python function-এর 1,958 ms লেগেছে।" loading="lazy"></a><figcaption>128 MB memory-তে এই Python function-এর 1,958 ms লেগেছে।</figcaption></figure>
+<h3>ধাপ 3.3: Setting বদলান</h3>
+<ol><li><strong>Configuration</strong>, তারপর <strong>General configuration</strong> খুলে <strong>Edit</strong> বেছে নিন।</li><li><strong>Memory</strong> দিন <code>1024</code> MB আর <strong>Timeout</strong> <code>0</code> min <code>10</code> sec। Role যে <code>dva-lab-role</code>, তা দেখে <strong>Save</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/settings.webp"><img src="images/lambda/settings.webp" alt="Memory, timeout ও role একই পাতায়। CPU-র কোনো setting নেই।" loading="lazy"></a><figcaption>Memory, timeout ও role একই পাতায়। CPU-র কোনো setting নেই।</figcaption></figure>
+<ol start="3"><li><strong>Configuration</strong>-এর নিচে <strong>Environment variables</strong> খুলুন, <strong>Edit</strong>, তারপর <strong>Add environment variable</strong> বেছে নিন।</li><li>Key দিন <code>GREETING</code> আর value <code>Welcome</code>, তারপর <strong>Save</strong>।</li></ol>
+<figure><a href="images/lambda/env.webp"><img src="images/lambda/env.webp" alt="Environment variable code না বদলেই code-এর আচরণ বদলে দেয়।" loading="lazy"></a><figcaption>Environment variable code না বদলেই code-এর আচরণ বদলে দেয়।</figcaption></figure>
+<h3>ধাপ 3.4: আবার test করুন</h3>
+<p><code>{&quot;work&quot;: 200000}</code> আরেকবার চালান।</p>
+<figure><a href="images/lambda/work-1024.webp"><img src="images/lambda/work-1024.webp" alt="1,024 MB-তে একই কাজে 231 ms লেগেছে। Greeting-ও বদলেছে।" loading="lazy"></a><figcaption>1,024 MB-তে একই কাজে 231 ms লেগেছে। Greeting-ও বদলেছে।</figcaption></figure>
+<p>প্রায় আট গুণ দ্রুত হয়েছে, যদিও code-টির memory প্রায় লাগেই না। <strong>Memory বাড়লে CPU-ও বাড়ে</strong>, আর 1,769 MB-তে পুরো একটি vCPU পাওয়া যায়। আপনার সংখ্যা আলাদা হবে, আর দুই মাপেই Rust অনেক দ্রুত।</p>
+<p>এবার <code>{&quot;sleep&quot;: 5}</code> আবার চালান। এটি সফল হবে, কারণ timeout এখন 10 সেকেন্ড।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You fixed the timeout with configuration only"><span>শুধু configuration বদলে timeout ঠিক করেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why more memory made the function faster"><span>বেশি memory-তে function কেন দ্রুত হলো, তা ব্যাখ্যা করতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সঙ্গে সম্পর্ক:</strong> default timeout 3 সেকেন্ড আর সর্বোচ্চ 30 মিনিট। পুরোনো কোর্সে 15 মিনিট বলা হয়। &quot;CPU-bound&quot; দেখলে memory বাড়ানোর কথা ভাবুন। যে function শুধু অপেক্ষা করে, সেটি এতে তেমন দ্রুত হয় না।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: Least privilege দিয়ে data সেভ করা</h2><p><strong>লক্ষ্য:</strong> একটি permission-এর অভাব দেখা, আর ঠিক সেটিই যোগ করা।</p>
+<h3>ধাপ 4.1: Table তৈরি করুন</h3>
+<ol><li><code>DynamoDB</code> খুঁজে খুলুন, আর Region দেখে নিন।</li><li><strong>Tables</strong>, তারপর <strong>Create table</strong> বেছে নিন।</li><li>Table-এর নাম দিন <code>dva-lab-orders</code>, আর partition key-তে লিখুন <code>orderId</code>। Type <strong>String</strong> রেখে দিন, কারণ এটি আপনার data-র সঙ্গে মিলতে হবে।</li><li><strong>Default settings</strong> রেখে দিন। এতে on-demand capacity থাকে, অর্থাৎ প্রতি request-এর জন্য খরচ। <strong>Create table</strong> বেছে নিন, আর status <strong>Active</strong> হওয়া পর্যন্ত অপেক্ষা করুন।</li></ol>
+<figure><a href="images/lambda/table.webp"><img src="images/lambda/table.webp" alt="Table-এর শুধু একটি নাম ও একটি primary key লাগে। Key-র নামে ছোট ও বড় হাতের অক্ষর আলাদা।" loading="lazy"></a><figcaption>Table-এর শুধু একটি নাম ও একটি primary key লাগে। Key-র নামে ছোট ও বড় হাতের অক্ষর আলাদা।</figcaption></figure>
+<h3>ধাপ 4.2: Order সেভ করুন</h3>
+<p>আপনার code এই version দিয়ে বদলে deploy করুন।</p>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+RELEASE = &quot;one&quot;
+table = boto3.resource(&quot;dynamodb&quot;).Table(os.environ[&quot;TABLE_NAME&quot;])
+
+
+def lambda_handler(event, context):
+    total = sum(item[&quot;priceCents&quot;] * item[&quot;quantity&quot;] for item in event[&quot;items&quot;])
+    item = {&quot;orderId&quot;: event[&quot;orderId&quot;], &quot;totalCents&quot;: total}
+    result = {&quot;release&quot;: RELEASE, &quot;orderId&quot;: event[&quot;orderId&quot;], &quot;duplicate&quot;: False}
+    try:
+        table.put_item(Item=item, ConditionExpression=&quot;attribute_not_exists(orderId)&quot;)
+    except ClientError as error:
+        if error.response[&quot;Error&quot;][&quot;Code&quot;] != &quot;ConditionalCheckFailedException&quot;:
+            raise
+        result[&quot;duplicate&quot;] = True
+    return result</code></pre></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, PutCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const RELEASE = &quot;one&quot;;
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+export const handler = async ({ orderId, items }) =&gt; {
+  const totalCents = items.reduce((sum, item) =&gt; sum + item.priceCents * item.quantity, 0);
+  const result = { release: RELEASE, orderId, duplicate: false };
+  try {
+    await client.send(new PutCommand({
+      TableName: process.env.TABLE_NAME,
+      Item: { orderId, totalCents },
+      ConditionExpression: &quot;attribute_not_exists(orderId)&quot;,
+    }));
+  } catch (error) {
+    if (error.name !== &quot;ConditionalCheckFailedException&quot;) throw error;
+    result.duplicate = true;
+  }
+  return result;
+};</code></pre></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p><code>src/bin/dva-lab-orders.rs</code>-এর সবকিছু বদলে দিন:</p>
+<pre><code>use aws_config::BehaviorVersion;
+use aws_sdk_dynamodb::{Client, error::DisplayErrorContext, types::AttributeValue};
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+
+const RELEASE: &amp;str = &quot;one&quot;;
+
+async fn handler(client: &amp;Client, event: LambdaEvent&lt;Value&gt;) -&gt; Result&lt;Value, Error&gt; {
+    let order = event.payload;
+    let id = order[&quot;orderId&quot;].as_str().ok_or(&quot;orderId is required&quot;)?;
+    let items = order[&quot;items&quot;].as_array().ok_or(&quot;items are required&quot;)?;
+    let total: i64 = items
+        .iter()
+        .map(|item| item[&quot;priceCents&quot;].as_i64().unwrap_or(0) * item[&quot;quantity&quot;].as_i64().unwrap_or(0))
+        .sum();
+    let result = client
+        .put_item()
+        .table_name(std::env::var(&quot;TABLE_NAME&quot;)?)
+        .item(&quot;orderId&quot;, AttributeValue::S(id.to_string()))
+        .item(&quot;totalCents&quot;, AttributeValue::N(total.to_string()))
+        .condition_expression(&quot;attribute_not_exists(orderId)&quot;)
+        .send()
+        .await;
+    let duplicate = match result {
+        Ok(_) =&gt; false,
+        Err(error) if error.as_service_error().is_some_and(|e| e.is_conditional_check_failed_exception()) =&gt; true,
+        Err(error) =&gt; return Err(DisplayErrorContext(error).to_string().into()),
+    };
+    Ok(json!({ &quot;release&quot;: RELEASE, &quot;orderId&quot;: id, &quot;duplicate&quot;: duplicate }))
+}
+
+#[tokio::main]
+async fn main() -&gt; Result&lt;(), Error&gt; {
+    let client = Client::new(&amp;aws_config::load_defaults(BehaviorVersion::latest()).await);
+    run(service_fn(|event| handler(&amp;client, event))).await
+}</code></pre>
+<p><code>DisplayErrorContext</code> পুরো কারণটি দেখায়। এটি ছাড়া SDK error শুধু <code>service error</code> দেখায়।</p></div>
+<figure><a href="images/lambda/order-code.webp"><img src="images/lambda/order-code.webp" alt="Editor-এ order-এর code। Test করার আগে Deploy বেছে নিন।" loading="lazy"></a><figcaption>Editor-এ order-এর code। Test করার আগে Deploy বেছে নিন।</figcaption></figure>
+<ul><li>Database client handler-এর <strong>বাইরে</strong> তৈরি হয়, তাই warm call সেটি আবার ব্যবহার করে।</li><li>ID নতুন হলেই শর্তটি order সেভ করতে দেয়। একই order দুবার পাঠালে ক্ষতি হয় না। একে <strong>idempotent</strong> বলে।</li></ul>
+<p>ধাপ 3.3-এর মতো আরেকটি environment variable যোগ করুন: key <code>TABLE_NAME</code>, value <code>dva-lab-orders</code>।</p>
+<h3>ধাপ 4.3: Permission ছাড়া চালান</h3>
+<p>এই event দিয়ে test করুন:</p>
+<pre><code>{&quot;orderId&quot;: &quot;A1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}</code></pre>
+<figure><a href="images/lambda/access-denied.webp"><img src="images/lambda/access-denied.webp" alt="AccessDeniedException role, action ও resource-এর নাম বলে দেয়।" loading="lazy"></a><figcaption>AccessDeniedException role, action ও resource-এর নাম বলে দেয়।</figcaption></figure>
+<p>Message-টি মন দিয়ে পড়ুন। এতে আছে <strong>role</strong> (<code>dva-lab-role</code>), <strong>action</strong> (<code>dynamodb:PutItem</code>) ও <strong>resource</strong> (table-এর ARN)। আপনার policy-তে শেষ দুটি লাগবে। Message-এ আরও বলা আছে, কোনো <strong>identity-based policy</strong> এর অনুমতি দেয় না। তাই ঠিক করার জায়গা হলো role।</p>
+<h3>ধাপ 4.4: ঠিক ততটুকুই অনুমতি দিন</h3>
+<ol><li><strong>Configuration</strong>, তারপর <strong>Permissions</strong> খুলে role-এর নাম বেছে নিন। এটি IAM-এ খুলবে।</li><li><strong>Add permissions</strong>, তারপর <strong>Create inline policy</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/add-permissions.webp"><img src="images/lambda/add-permissions.webp" alt="Inline policy শুধু এই একটি role-এর, আর role মুছলে এটিও মুছে যায়।" loading="lazy"></a><figcaption>Inline policy শুধু এই একটি role-এর, আর role মুছলে এটিও মুছে যায়।</figcaption></figure>
+<ol start="3"><li><strong>JSON</strong> বেছে নিয়ে লেখাটি এই policy দিয়ে বদলে দিন। <code>111122223333</code>-এর জায়গায় <strong>নিজের account number</strong> দিন। Error message-এ পুরো ARN আছে, সেখান থেকে copy করতে পারেন।</li></ol>
+<pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:PutItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:ap-southeast-1:111122223333:table/dva-lab-orders&quot;
+    }
+  ]
+}</code></pre>
+<figure><a href="images/lambda/policy-json.webp"><img src="images/lambda/policy-json.webp" alt="একটি table-এ একটি action। Function এখনো কিছু পড়তে, মুছতে বা scan করতে পারে না।" loading="lazy"></a><figcaption>একটি table-এ একটি action। Function এখনো কিছু পড়তে, মুছতে বা scan করতে পারে না।</figcaption></figure>
+<ol start="4"><li><strong>Next</strong> বেছে নিন, policy-র নাম দিন <code>save-orders</code>, তারপর <strong>Create policy</strong>।</li></ol>
+<figure><a href="images/lambda/policy-name.webp"><img src="images/lambda/policy-name.webp" alt="Review পাতায় সারকথা: DynamoDB, Limited: Write, একটি table-এ।" loading="lazy"></a><figcaption>Review পাতায় সারকথা: DynamoDB, Limited: Write, একটি table-এ।</figcaption></figure>
+<h3>ধাপ 4.5: দুবার test করুন</h3>
+<p>Function-এ ফিরে গিয়ে একই event test করুন।</p>
+<figure><a href="images/lambda/order-saved.webp"><img src="images/lambda/order-saved.webp" alt="প্রথম call order-টি সেভ করেছে।" loading="lazy"></a><figcaption>প্রথম call order-টি সেভ করেছে।</figcaption></figure>
+<p>তারপর কিছু না বদলে আবার test করুন।</p>
+<figure><a href="images/lambda/order-duplicate.webp"><img src="images/lambda/order-duplicate.webp" alt="দ্বিতীয় call একই ID পেয়েছে, তাই কিছুই বদলায়নি।" loading="lazy"></a><figcaption>দ্বিতীয় call একই ID পেয়েছে, তাই কিছুই বদলায়নি।</figcaption></figure>
+<p>এখনো <code>AccessDeniedException</code> দেখলে কয়েক সেকেন্ড পরে আবার চেষ্টা করুন। নতুন permission ছড়াতে একটু সময় লাগে।</p>
+<p>Data দেখতে DynamoDB-তে table-টি খুলে <strong>Explore table items</strong> বেছে নিন।</p>
+<figure><a href="images/lambda/items.webp"><img src="images/lambda/items.webp" alt="সেভ করা order। ছবিটি লেভেল 5-এর পরে নেওয়া, তাই এতে A2 order-ও আছে। আপাতত আপনি শুধু A1 দেখবেন।" loading="lazy"></a><figcaption>সেভ করা order। ছবিটি লেভেল 5-এর পরে নেওয়া, তাই এতে A2 order-ও আছে। আপাতত আপনি শুধু A1 দেখবেন।</figcaption></figure>
+<ul><li class="task"><label><input type="checkbox" data-key="You can point to the action and the resource in the error message"><span>Error message-এ action ও resource দেখাতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="The repeated order didn&#x27;t add an item"><span>একই order আবার পাঠালেও নতুন item যোগ হয়নি</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সঙ্গে সম্পর্ক:</strong> function তার <strong>execution role</strong> ব্যবহার করে, আপনার নিজের permission নয়। তাই আপনি নিজে DynamoDB ব্যবহার করতে পারলেও এটি ব্যর্থ হয়েছিল।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: নিরাপদে release করা</h2><p><strong>লক্ষ্য:</strong> কিছু traffic নতুন version-এ পাঠানো, তারপর কয়েক সেকেন্ডে ফিরে আসা।</p>
+<p><strong>Version</strong> হলো code ও তার setting-এর একটি স্থির কপি। <strong>Alias</strong> হলো একটি নাম, যা কোনো version-কে দেখায়। Caller alias ব্যবহার করে, তাই পেছনে কী আছে তা আপনি বদলাতে পারেন।</p>
+<h3>ধাপ 5.1: Version 1 publish করুন</h3>
+<ol><li><strong>Versions</strong> tab খুলে <strong>Publish new version</strong> বেছে নিন।</li><li>Description-এ <code>Release one</code> লিখে <strong>Publish</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/publish-version.webp"><img src="images/lambda/publish-version.webp" alt="Publish করলে code ও configuration-এর কপি হয়। সেই version-এর code পরে আর বদলানো যায় না।" loading="lazy"></a><figcaption>Publish করলে code ও configuration-এর কপি হয়। সেই version-এর code পরে আর বদলানো যায় না।</figcaption></figure>
+<p>Console এখন <strong>Version: 1</strong> দেখাচ্ছে। যে function বদলানো যায় সেটিতে ফিরতে ওপরের path থেকে <code>dva-lab-orders</code> বেছে নিন।</p>
+<h3>ধাপ 5.2: Version 2 publish করুন</h3>
+<ol><li><strong>Code</strong> tab-এ <code>RELEASE</code>-এর মান <code>one</code> থেকে <code>two</code> করে deploy করুন।</li><li><code>Release two</code> description দিয়ে আরেকটি version publish করুন।</li></ol>
+<p>Version 1-এ এখনো পুরোনো code আছে।</p>
+<h3>ধাপ 5.3: Alias তৈরি করুন</h3>
+<ol><li>Function-এ ফিরে <strong>Aliases</strong> tab খুলে <strong>Create alias</strong> বেছে নিন।</li><li>নাম দিন <code>prod</code>, version <strong>1</strong> বেছে নিন, তারপর <strong>Save</strong>।</li></ol>
+<figure><a href="images/lambda/alias.webp"><img src="images/lambda/alias.webp" alt="prod alias version 1-কে দেখাচ্ছে।" loading="lazy"></a><figcaption>prod alias version 1-কে দেখাচ্ছে।</figcaption></figure>
+<h3>ধাপ 5.4: অর্ধেক traffic version 2-তে পাঠান</h3>
+<ol><li>Alias-এর পাতায় <strong>General configuration</strong>-এ <strong>Edit</strong> বেছে নিন।</li><li><strong>Weighted alias</strong> খুলুন। Additional version হিসেবে <strong>2</strong> নিন, weight দিন <code>50</code>, তারপর <strong>Save</strong>।</li></ol>
+<figure><a href="images/lambda/alias-weights.webp"><img src="images/lambda/alias-weights.webp" alt="বাকি 50% version 1-এ থাকে। আসল canary release 5% বা 10% দিয়ে শুরু হয়।" loading="lazy"></a><figcaption>বাকি 50% version 1-এ থাকে। আসল canary release 5% বা 10% দিয়ে শুরু হয়।</figcaption></figure>
+<ol start="3"><li>Alias-এ থেকেই তার <strong>Test</strong> tab খুলুন, আর এই event কয়েকবার চালান:</li></ol>
+<pre><code>{&quot;orderId&quot;: &quot;A2&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}</code></pre>
+<figure><a href="images/lambda/alias-two.webp"><img src="images/lambda/alias-two.webp" alt="ওপরের path-এ Alias: prod লেখা, আর উত্তর দিয়েছে Function version 2।" loading="lazy"></a><figcaption>ওপরের path-এ Alias: prod লেখা, আর উত্তর দিয়েছে Function version 2।</figcaption></figure>
+<p><code>release</code> কখনো <code>one</code>, কখনো <code>two</code> হবে। Lambda প্রতিটি call-এর জন্য দৈবভাবে বেছে নেয়, তাই অল্প কয়েকটি call সমান ভাগ হবে না। এই ল্যাব পরীক্ষার সময় প্রথম পাঁচটি call-এ একবার <code>two</code> আর চারবার <code>one</code> এসেছিল।</p>
+<h3>ধাপ 5.5: Rollback করুন</h3>
+<p>Alias আবার edit করুন, additional version <strong>None</strong> করে সেভ করুন। এখন সব call version 1 পাবে। কোনো code deploy করতে হয়নি, caller-দেরও কিছু বদলাতে হয়নি।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="Both releases answered through the same alias"><span>একই alias দিয়ে দুটি release-ই উত্তর দিয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="After the rollback, only one answers"><span>Rollback-এর পরে শুধু <code>one</code> উত্তর দেয়</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সঙ্গে সম্পর্ক:</strong> একটি alias <strong>সর্বোচ্চ দুটি version</strong> দেখাতে পারে, আর দুটিই publish করা হতে হবে। Weighted alias-এ <code>$LATEST</code> ব্যবহার করা যায় না।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Monitor করুন ও থামান</h2><p><strong>লক্ষ্য:</strong> আপনার ঘটানো ব্যর্থতাগুলো দেখা, আর জরুরি brake ব্যবহার করা।</p>
+<h3>ধাপ 6.1: Metric পড়ুন</h3>
+<p>Function-এর <strong>Monitor</strong> tab খুলে <strong>1h</strong> বেছে নিন। নতুন data আসতে কয়েক মিনিট লাগতে পারে।</p>
+<figure><a href="images/lambda/monitor.webp"><img src="images/lambda/monitor.webp" alt="আপনার পুরো session। Duration-এ 3,000 ms-এর চূড়াটি হলো timeout, আর error graph-এর বিন্দুগুলো হলো timeout ও permission-এর অভাব।" loading="lazy"></a><figcaption>আপনার পুরো session। Duration-এ 3,000 ms-এর চূড়াটি হলো timeout, আর error graph-এর বিন্দুগুলো হলো timeout ও permission-এর অভাব।</figcaption></figure>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>যা জানায়</th></tr></thead><tbody><tr><td>Invocations</td><td>Code কতবার চলেছে, ব্যর্থ run-সহ</td></tr><tr><td>Duration</td><td>Handler-এর কত সময় লেগেছে, cold start বাদে। সর্বোচ্চ মানটি timeout-এর সঙ্গে মিলিয়ে দেখুন।</td></tr><tr><td>Errors</td><td>যেসব run error বা timeout-এ শেষ হয়েছে</td></tr><tr><td>Throttles</td><td>খালি concurrency না থাকায় Lambda যেসব request ফিরিয়ে দিয়েছে</td></tr></tbody></table></div>
+<p>Time zone না বদলালে graph-এ UTC সময় থাকে।</p>
+<h3>ধাপ 6.2: জরুরি brake টানুন</h3>
+<p>ধরুন, কোনো ভুলে function নিজেকেই বারবার call করছে।</p>
+<ol><li>ওপরে ডান দিকে <strong>Throttle</strong> বেছে নিন, message পড়ুন, তারপর <strong>Confirm</strong>।</li></ol>
+<figure><a href="images/lambda/throttle.webp"><img src="images/lambda/throttle.webp" alt="Throttle function-এর reserved concurrency শূন্য করে দেয়।" loading="lazy"></a><figcaption>Throttle function-এর reserved concurrency শূন্য করে দেয়।</figcaption></figure>
+<ol start="2"><li><strong>Test</strong> tab-এ <strong>Test</strong> বেছে নিন।</li></ol>
+<figure><a href="images/lambda/throttled.webp"><img src="images/lambda/throttled.webp" alt="Rate Exceeded। Lambda call-টি ফিরিয়ে দিয়েছে, তাই আপনার code চলেইনি।" loading="lazy"></a><figcaption>Rate Exceeded। Lambda call-টি ফিরিয়ে দিয়েছে, তাই আপনার code চলেইনি।</figcaption></figure>
+<p>কোনো program এই function call করলে status code 429-সহ <code>TooManyRequestsException</code> পেত। <strong>Request quota increase</strong> বোতামে এখানে কাজ হবে না, কারণ limit-টি আপনি নিজেই দিয়েছেন।</p>
+<h3>ধাপ 6.3: Brake ছাড়ুন</h3>
+<ol><li>নীল message-এ <strong>Edit concurrency</strong> বেছে নিন।</li><li><strong>Use unreserved account concurrency</strong> বেছে নিয়ে সেভ করুন।</li></ol>
+<figure><a href="images/lambda/concurrency.webp"><img src="images/lambda/concurrency.webp" alt="এখানে Reserve concurrency 0। ওপরের সংখ্যাটি Region-এর সব function ভাগ করে নেয়, আপনার ক্ষেত্রে তা আলাদা হতে পারে।" loading="lazy"></a><figcaption>এখানে Reserve concurrency 0। ওপরের সংখ্যাটি Region-এর সব function ভাগ করে নেয়, আপনার ক্ষেত্রে তা আলাদা হতে পারে।</figcaption></figure>
+<p>Function আবার কাজ করছে কি না, আরেকবার test করে দেখুন।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You found the timeout in the Duration graph"><span>Duration graph-এ timeout খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You stopped the function without deleting it, then started it again"><span>Function না মুছে থামিয়েছেন, তারপর আবার চালু করেছেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার সঙ্গে সম্পর্ক:</strong> reserved concurrency একটি function-এর জন্য capacity নিশ্চিত করে <strong>এবং</strong> তাকে সীমিতও করে। এটি cold start আটকায় না। সে কাজের জন্য provisioned concurrency।</blockquote>
+<h3>এরপর কী করবেন</h3>
+<div class="scroll"><table><thead><tr><th>যা শিখতে চান</th><th>[CLI ল্যাবে](lambda.bn.html) যা করবেন</th></tr></thead><tbody><tr><td>Function-গুলোর মধ্যে code ভাগাভাগি</td><td>লেভেল 5: layer</td></tr><tr><td>Asynchronous call ও ব্যর্থ event</td><td>লেভেল 6: destination</td></tr><tr><td>একসঙ্গে অনেক message process করা</td><td>লেভেল 7: SQS queue</td></tr><tr><td>Web থেকে function call করা</td><td>লেভেল 8: function URL</td></tr><tr><td>Click ছাড়াই এসব আবার করা</td><td>লেভেল 12: AWS SAM template</td></tr></tbody></table></div>
+<p>শেখা ও সমস্যা দেখার জন্য console ভালো। আসল system-এ infrastructure as code ব্যবহার করুন, যাতে প্রতিটি পরিবর্তন review হয় এবং আবার করা যায়।</p></section><section id="s8" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td>Function বা table খুঁজে পাচ্ছেন না</td><td>আপনি অন্য Region-এ আছেন</td><td>Region menu-তে Singapore বেছে নিন</td></tr><tr><td>Test এখনো পুরোনো code চালাচ্ছে</td><td>পরিবর্তন deploy হয়নি, বা আপনি কোনো version বা alias test করছেন</td><td><code>Undeployed</code> লেখা আছে কি না ও ওপরের path দেখুন</td></tr><tr><td>Function-এর role হলো <code>PowerUserRole</code></td><td>তৈরির সময় <strong>Custom execution role</strong> বন্ধ ছিল</td><td>Configuration, General configuration, Edit থেকে <code>dva-lab-role</code> বেছে নিন</td></tr><tr><td><code>Unable to import module</code> বা <code>Cannot find module</code></td><td>File-এর নাম ও handler মিলছে না</td><td>Runtime settings-এর <strong>Handler</strong>-এর সঙ্গে file মিলিয়ে দেখুন</td></tr><tr><td><code>exec format error</code></td><td>Rust program ভুল processor-এর জন্য build হয়েছে</td><td><code>--arm64</code> দিয়ে build করুন, আর function-ও <code>arm64</code> কি না দেখুন</td></tr><tr><td><code>TABLE_NAME</code> উল্লেখ করা error</td><td>Environment variable-টি নেই</td><td>Configuration, Environment variables-এ যোগ করুন</td></tr><tr><td><code>AccessDeniedException</code></td><td>Role-এ কোনো action বা resource নেই, বা ARN-এ ভুল account বা Region</td><td>Error message থেকে দুটিই policy-তে copy করুন</td></tr><tr><td><code>Rate Exceeded</code></td><td>Function throttle করা আছে</td><td>ধাপ 6.2 ফিরিয়ে নিন, বা account-এর concurrency দেখুন</td></tr></tbody></table></div></section><section id="s9" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে তৈরি জিনিস মুছুন। নিশ্চিত করার আগে প্রতিটি box-এ নাম পড়ুন, কারণ মুছলে আর ফেরানো যায় না।</p>
+<ol><li><strong>Function:</strong> Lambda-য় <code>dva-lab-orders</code> খুলুন, <strong>Actions</strong>, তারপর <strong>Delete function</strong> বেছে নিন। এর version ও alias-ও মুছে যাবে।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-orders</code> log group খুলুন, <strong>Actions</strong>, তারপর <strong>Delete log group</strong> বেছে নিন। Function মুছলে তার log মোছে না।</li><li><strong>Table:</strong> DynamoDB-তে <strong>Tables</strong> খুলে <code>dva-lab-orders</code>-এ টিক দিন, তারপর <strong>Delete</strong>। Backup লাগবে না।</li><li><strong>Role:</strong> IAM-এ <strong>Roles</strong> থেকে <code>dva-lab-role</code> খুলে <strong>Delete</strong> বেছে নিন। Inline policy-ও মুছে যাবে।</li></ol>
+<blockquote><strong>Custom execution role ছাড়াই function তৈরি করেছিলেন?</strong> তাহলে IAM-এ নতুন একটি <code>PowerUserRole</code>-ও থাকতে পারে। মোছার আগে তার তৈরির তারিখ দেখুন, আর অন্য কিছু সেটি ব্যবহার করছে না তা নিশ্চিত করুন।</blockquote>
+<div class="code-part" data-code="python"><p class="code-name">Python</p><p>আপনার computer থেকে কিছু মোছার নেই।</p></div>
+<div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>আপনার computer থেকে কিছু মোছার নেই।</p></div>
+<div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Home folder-এর <code>dva-lambda-console</code> folder-টিও মুছতে পারেন।</p></div>
+<ul><li class="task"><label><input type="checkbox" data-key="No dva-lab function, log group, table or role is left"><span>কোনো <code>dva-lab</code> function, log group, table বা role বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="You checked the billing page a day later"><span>এক দিন পরে billing page দেখেছেন</span></label></li></ul></section><section id="s10" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda-র code editor-এ <strong>Undeployed</strong> মানে কী?</span><span class="back">আপনি code বদলেছেন, কিন্তু function এখনো পুরোনোটিই চালায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Function তৈরির সময় <strong>Custom execution role</strong> কেন চালু করবেন?</span><span class="back">যাতে নিজে একটি সীমিত role বেছে নিতে পারেন। Automatic role-এর ক্ষমতা অনেক বেশি হতে পারে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Role-এর কোন অংশ বলে কে সেটি assume করতে পারবে?</span><span class="back">Trust policy।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Log-এর কোন লাইন cold start প্রমাণ করে?</span><span class="back"><code>Init Duration</code>-সহ <code>REPORT</code> লাইন।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Lambda-র default ও সর্বোচ্চ timeout কত?</span><span class="back">3 সেকেন্ড ও 30 মিনিট।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>AccessDeniedException</code> message কোন তিনটি জিনিসের নাম বলে?</span><span class="back">Role, action ও resource।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি alias কয়টি version দেখাতে পারে?</span><span class="back">সর্বোচ্চ দুটি, আর দুটিই publish করা হতে হবে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><strong>Throttle</strong> বোতাম কী বদলায়?</span><span class="back">Function-এর reserved concurrency 0 করে দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">নতুন function-এর log কত দিন থাকে?</span><span class="back">চিরকাল, যতক্ষণ না আপনি retention ঠিক করেন বা log মোছেন।</span></button></div></section><section id="s11" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="B"><h3>প্রশ্ন 1</h3><p>একজন developer Lambda console-এ function-এর code বদলে test চালালেন। Response এলো পুরোনো code থেকে। Editor-এ <code>Undeployed</code> লেখা দেখা যাচ্ছে।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Function-এর timeout বাড়ানো</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Deploy বেছে নিয়ে আবার test করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. নতুন version publish করে আবার test করা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Execution environment-এর মেয়াদ শেষ হওয়া পর্যন্ত অপেক্ষা করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Deploy না করা পর্যন্ত editor-এর পরিবর্তন function-এ পৌঁছায় না। Version publish করলে আগে deploy করা code-এর কপি হয়, অর্থাৎ পুরোনো code-এর। Timeout-এর সঙ্গে এর সম্পর্ক নেই। নতুন environment-এর জন্য অপেক্ষা করলে পুরোনো code-ই আবার load হবে।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 2</h3><p>একটি function শুধু log লেখে আর একটি DynamoDB table-এ item রাখে। Security review-এ দেখা গেল, এর execution role-এ <code>PowerUserAccess</code> policy আছে।</p>
+<p>কোন পরিবর্তনটি least privilege মেনে চলে?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Role রেখে দিয়ে function-এর environment variable encrypt করা</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Function-এ একজন IAM user-এর access key রেখে role সরিয়ে ফেলা</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. <code>AWSLambdaBasicExecutionRole</code> এবং ওই table-এ <code>dynamodb:PutItem</code>-এর অনুমতি দেওয়া একটি policy-সহ role ব্যবহার করা</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Policy-টির জায়গায় <code>AmazonDynamoDBFullAccess</code> দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Basic policy log-এর কাজ মেটায়, আর দ্বিতীয় policy একটি table-এ একটি action-এর অনুমতি দেয়। Encryption role-এর ক্ষমতা কমায় না। Access key দীর্ঘমেয়াদি secret, আর function-এর সব সময় নিজের role ব্যবহার করা উচিত। DynamoDB-র full access-এ সব table ও সব action থাকে, অথচ log-এর অনুমতি থাকে না।</p></div></section><section class="question" data-answer="A"><h3>প্রশ্ন 3</h3><p>একটি function দুই সেকেন্ড ধরে hash হিসাব করে এবং 128 MB memory-র 40 MB ব্যবহার করে। এটি অন্য কোনো service call করে না।</p>
+<p>Code না বদলে developer কীভাবে এটি আরও তাড়াতাড়ি শেষ করাতে পারেন?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Memory setting বাড়ানো</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Timeout বাড়ানো</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Reserved concurrency যোগ করা</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Ephemeral storage বাড়ানো</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Lambda memory-র অনুপাতে function-কে CPU দেয়, তাই বাড়তি memory না লাগলেও CPU-bound কাজ দ্রুত হয়। Timeout বাড়ালে শুধু বেশি সময় পাওয়া যায়। Reserved concurrency ঠিক করে কয়টি কপি চলবে, প্রতিটি কত দ্রুত চলবে তা নয়। Ephemeral storage হলো file রাখার জায়গা।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 4</h3><p>একটি team চায় production request-এর 10% নতুন Lambda code ব্যবহার করুক। Caller-দের কিছু বদলানো চলবে না, আর ফিরে যেতে কয়েক সেকেন্ডের বেশি লাগা চলবে না।</p>
+<p>Team-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q4" value="A"><span>A. Caller-দের <code>$LATEST</code>-এ পাঠিয়ে নতুন code deploy করা</span></label><label class="option"><input type="radio" name="q4" value="B"><span>B. নতুন version publish করা, আর caller-রা যে alias ব্যবহার করে তাতে সেটির weight 10% দেওয়া</span></label><label class="option"><input type="radio" name="q4" value="C"><span>C. দ্বিতীয় একটি function তৈরি করে 10% caller-কে সেটি ব্যবহার করতে বলা</span></label><label class="option"><input type="radio" name="q4" value="D"><span>D. Function-এর reserved concurrency 10 করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Weighted alias দুটি publish করা version-এর মধ্যে request ভাগ করে, আর rollback করতে শুধু alias বদলালেই হয়। <code>$LATEST</code> সব request নতুন code-এ পাঠাত। দ্বিতীয় function হলে caller-দের বদলাতে হতো। Reserved concurrency একসঙ্গে কয়টি request চলবে তা সীমিত করে, version বেছে দেয় না।</p></div></section><section class="question" data-answer="D"><h3>প্রশ্ন 5</h3><p>হঠাৎ একটি function-এর প্রতিটি call <code>TooManyRequestsException</code> দিয়ে ব্যর্থ হচ্ছে। একই account ও Region-এর অন্য function-গুলো স্বাভাবিক চলছে। Function-টির log group-এ নতুন কিছু নেই।</p>
+<p>সবচেয়ে সম্ভাব্য (MOST likely) কারণ কোনটি?</p><label class="option"><input type="radio" name="q5" value="A"><span>A. Function-এর code-এ একটি unhandled error আছে</span></label><label class="option"><input type="radio" name="q5" value="B"><span>B. Function-এর timeout খুব কম</span></label><label class="option"><input type="radio" name="q5" value="C"><span>C. Execution role log লিখতে পারে না</span></label><label class="option"><input type="radio" name="q5" value="D"><span>D. Function-এর reserved concurrency 0 করা হয়েছে</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Reserved concurrency 0 হলে code চলার আগেই Lambda প্রতিটি call ফিরিয়ে দেয়। তাই কোনো log হয় না, আর শুধু এই function-টিই আটকে যায়। Code-এর error বা timeout হলে log থাকত এবং 429 আসত না। Role log লিখতে না পারলে log না থাকার কারণ বোঝা যেত, কিন্তু throttling-এর নয়।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s12" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html">Create your first Lambda function</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html">Defining Lambda function permissions with an execution role</a></li><li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_role-manager.html">Create roles automatically with role manager</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html">Lambda runtimes</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/testing-functions.html">Testing Lambda functions in the console</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Configure Lambda function timeout</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html">Configure Lambda function memory</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-versions.html">Function versions</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html">Weighted aliases</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html">Reserved concurrency</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html">Lambda metrics</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: B</h3><p>Deploy না করা পর্যন্ত editor-এর পরিবর্তন function-এ পৌঁছায় না। Version publish করলে আগে deploy করা code-এর কপি হয়, অর্থাৎ পুরোনো code-এর। Timeout-এর সঙ্গে এর সম্পর্ক নেই। নতুন environment-এর জন্য অপেক্ষা করলে পুরোনো code-ই আবার load হবে।</p></div><div class="key"><h3>প্রশ্ন 2: C</h3><p>Basic policy log-এর কাজ মেটায়, আর দ্বিতীয় policy একটি table-এ একটি action-এর অনুমতি দেয়। Encryption role-এর ক্ষমতা কমায় না। Access key দীর্ঘমেয়াদি secret, আর function-এর সব সময় নিজের role ব্যবহার করা উচিত। DynamoDB-র full access-এ সব table ও সব action থাকে, অথচ log-এর অনুমতি থাকে না।</p></div><div class="key"><h3>প্রশ্ন 3: A</h3><p>Lambda memory-র অনুপাতে function-কে CPU দেয়, তাই বাড়তি memory না লাগলেও CPU-bound কাজ দ্রুত হয়। Timeout বাড়ালে শুধু বেশি সময় পাওয়া যায়। Reserved concurrency ঠিক করে কয়টি কপি চলবে, প্রতিটি কত দ্রুত চলবে তা নয়। Ephemeral storage হলো file রাখার জায়গা।</p></div><div class="key"><h3>প্রশ্ন 4: B</h3><p>Weighted alias দুটি publish করা version-এর মধ্যে request ভাগ করে, আর rollback করতে শুধু alias বদলালেই হয়। <code>$LATEST</code> সব request নতুন code-এ পাঠাত। দ্বিতীয় function হলে caller-দের বদলাতে হতো। Reserved concurrency একসঙ্গে কয়টি request চলবে তা সীমিত করে, version বেছে দেয় না।</p></div><div class="key"><h3>প্রশ্ন 5: D</h3><p>Reserved concurrency 0 হলে code চলার আগেই Lambda প্রতিটি call ফিরিয়ে দেয়। তাই কোনো log হয় না, আর শুধু এই function-টিই আটকে যায়। Code-এর error বা timeout হলে log থাকত এবং 429 আসত না। Role log লিখতে না পারলে log না থাকার কারণ বোঝা যেত, কিন্তু throttling-এর নয়।</p></div></section></main>
+</div>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the language buttons stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // The choice applies to every lab. Without JavaScript, and in the PDF, all three languages show.
+  const KEY = "dva-code";
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const known = buttons.map((button) => button.dataset.pick);
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.pick === code));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* The switch still works on this page. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      // Keep the reader's place: parts for other languages have different heights.
+      const mark = [...document.querySelectorAll("main h2, main h3")].findLast((h) => h.offsetParent && h.getBoundingClientRect().top < header.offsetHeight + 90);
+      const before = mark?.getBoundingClientRect().top;
+      pick(button.dataset.pick);
+      if (mark) window.scrollBy(0, mark.getBoundingClientRect().top - before);
+      try { localStorage.setItem(KEY, button.dataset.pick); } catch { /* As above. */ }
+    });
+  }
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>
