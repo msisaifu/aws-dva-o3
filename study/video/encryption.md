@@ -1,6 +1,6 @@
 # Encryption: KMS, secrets and certificates
 
-**Sources:** labs/encryption.md, manus/day-10.md
+**Sources:** labs/encryption.md, manus/day-10.md, gemini/day-15-16.md
 
 ## It's all about the key
 

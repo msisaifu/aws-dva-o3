@@ -325,6 +325,14 @@ def build(name, video, voice, folder):
     return []
 
 
+def source_name(source):
+    """'manus/day-03.md' -> 'DVA v2, Day 3', and 'labs/iam.md' -> 'the lab's title'"""
+    folder, _, stem = source.removesuffix(".md").partition("/")
+    if folder in study.TRACKS:
+        return f"{study.TRACKS[folder]}, {study.days_label(stem)[0]}"
+    return (STUDY / source).read_text(encoding="utf-8").partition("\n")[0].removeprefix("# ").partition(":")[0]
+
+
 def write_page(name, video, cues, transcript, chapters, checkpoints):
     read = lambda file: (STUDY / file).read_text(encoding="utf-8")
     questions = "".join(f'<div class="checkpoint" id="checkpoint-{q["number"]}" hidden>{study.render_question(q)}'
@@ -338,15 +346,15 @@ def write_page(name, video, cues, transcript, chapters, checkpoints):
         lines = "".join(f'<button type="button" class="line" data-time="{t["start"]}">{html.escape(t["text"])}</button>'
                         for t in transcript if t["scene"] == i)
         words += f'<h3>{html.escape(chapter["title"])}</h3>{lines}'
-    sources = " · ".join(f'<a href="../{html.escape(s.removesuffix(".md"))}.html">{html.escape(s.removesuffix(".md"))}</a>'
-                         for s in video["sources"])
+    sources = " · ".join(f'<a href="../{html.escape(s.removesuffix(".md"))}.html">{html.escape(source_name(s))}</a>' for s in video["sources"])
+    back = "aif/videos" if name.startswith("aif-") else "videos"
     data = json.dumps({"cues": cues, "checkpoints": checkpoints}).replace("</", "<\\/")
     title = html.escape(video["title"])
     (OUT / f"{name}.html").write_text(f"""<!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><style>{read("lesson.css")}{read("player.css")}</style></head>
 <body data-lesson="video/{name}">
-<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<header><a href="../index.html#{back}">All lessons</a><span id="progress"></span></header>
 <main class="watch"><h1>{title}</h1>
 <div class="stage"><div>
 <video id="video" src="{name}.mp4" controls playsinline preload="metadata"></video>

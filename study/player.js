@@ -2,6 +2,21 @@
   const { cues, checkpoints } = window.LESSON;
   const video = document.getElementById("video");
 
+  // Inside a lesson's Video tab: tell the lesson how tall this page is, open links outside the frame, and stop when the tab closes.
+  if (location.hash === "#embed" && parent !== window) {
+    document.body.classList.add("embed");
+    document.head.append(Object.assign(document.createElement("base"), { target: "_parent" }));
+    const tellHeight = () => parent.postMessage({ dvaHeight: Math.ceil(document.body.getBoundingClientRect().height) }, "*");
+    new ResizeObserver(tellHeight).observe(document.body);
+    // The browser can put off the observer in a new frame, so the lesson also asks. A question or the transcript changes the height too.
+    new MutationObserver(tellHeight).observe(document.body, { subtree: true, attributeFilter: ["hidden", "open"] });
+    addEventListener("message", (event) => {
+      if (event.source !== parent) return;
+      if (event.data === "dva-pause") video.pause();
+      if (event.data === "dva-height") tellHeight();
+    });
+  }
+
   // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
   const track = video.addTextTrack("captions", "English", "en");
   for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));

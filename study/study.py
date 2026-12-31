@@ -20,7 +20,9 @@ sys.path.insert(0, str(PROJECT / "mock-exams"))
 from build import parse_question  # noqa: E402  Lessons and mock exams share one question format.
 
 # Tab names. manus and gemini prepare for DVA-C03, aif for AWS Certified AI Practitioner (AIF-C01).
-TRACKS = {"gemini": "DVA Gemini", "manus": "DVA Manus", "aif": "AI Practitioner"}
+TRACKS = {"gemini": "DVA v1", "manus": "DVA v2", "aif": "AI Practitioner"}
+# The names in the address of the index page, such as index.html#dva-v1/videos. tabs.js also knows the older ones.
+TRACK_IDS = {"gemini": "dva-v1", "manus": "dva-v2", "aif": "aif"}
 REQUIRED = ["Objectives", "Exam traps and keywords", "Flashcards", "Sources"]
 REQUIRED_LAB = ["Objectives", "Clean up", "Flashcards", "Sources"]
 # Lessons that have a full lab get a link to it in the header.
@@ -45,9 +47,9 @@ LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "Dy
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
-    "en": {"all": "All lessons", "lab": "Hands-on lab", "code": "Code", "ways": "Ways to do this lab", "console": "AWS console", "track": "track", "roadmap": "AI Practitioner", "contents": "Contents", "question": "Question",
+    "en": {"all": "All lessons", "lesson": "Lesson", "video": "Video", "lab": "Hands-on lab", "code": "Code", "ways": "Ways to do this lab", "console": "AWS console", "contents": "Contents", "question": "Question",
            "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
-    "bn": {"all": "সব পাঠ", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "track": "ট্র্যাক", "roadmap": "AI Practitioner", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+    "bn": {"all": "সব পাঠ", "lesson": "পাঠ", "video": "ভিডিও (ইংরেজি)", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "contents": "সূচিপত্র", "question": "প্রশ্ন",
            "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
            "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
            "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
@@ -325,6 +327,35 @@ def language_switch(en, bn, lang):
             + link("en", "English", en) + link("bn", "বাংলা", bn) + "</span>")
 
 
+def video_lessons(page):
+    """The lessons that a video is made from, such as ['gemini/day-03', 'manus/day-03']."""
+    sources = re.search(r"^\*\*Sources:\*\* (.+)$", page.with_suffix(".md").read_text(encoding="utf-8"), re.M)
+    return [source.strip().removesuffix(".md") for source in sources.group(1).split(",")] if sources else []
+
+
+def lesson_videos(track, base):
+    """[(name, title)] of the finished videos about a lesson. The ones that are mainly about it come first."""
+    found = []
+    for page in (STUDY / "video").glob("*.html"):
+        mine = [lesson for lesson in video_lessons(page) if lesson.startswith(f"{track}/")]
+        if f"{track}/{base}" in mine:
+            title = page.with_suffix(".md").read_text(encoding="utf-8").partition("\n")[0].removeprefix("# ")
+            found.append((mine.index(f"{track}/{base}"), page.stem, title))
+    return [(name, title) for _, name, title in sorted(found)]
+
+
+def with_videos(main, videos, text):
+    """Put a lesson and its videos in two tabs. watch.js opens the player, study/video/<name>.html, inside the page."""
+    choose = "".join(f'<button type="button" data-video="{name}">{inline(title)}</button>' for name, title in videos)
+    links = "".join(f'<p><a href="../video/{name}.html">{inline(title)}</a></p>' for name, title in videos)
+    picker = f'<div class="videos" role="group" aria-label="{text["video"]}"{" hidden" if len(videos) == 1 else ""}>{choose}</div>'
+    return (f'<div role="tablist" class="parts" aria-label="{text["lesson"]} / {text["video"]}">'
+            f'<button type="button" role="tab" id="tab-lesson" aria-controls="panel-lesson" aria-selected="true">{text["lesson"]}</button>'
+            f'<button type="button" role="tab" id="tab-video" aria-controls="panel-video" aria-selected="false" tabindex="-1">{text["video"]}</button></div>'
+            f'<div role="tabpanel" id="panel-lesson" aria-labelledby="tab-lesson">{main}</div>'
+            f'<div role="tabpanel" id="panel-video" aria-labelledby="tab-video" hidden>{picker}<div id="player">{links}</div></div>')
+
+
 def render(path, track, lesson, english=None):
     """Render a lesson page. For a Bangla lesson, pass the parsed English one as well."""
     base = path.name.split(".")[0]
@@ -362,7 +393,9 @@ def render(path, track, lesson, english=None):
                       f'{link(text["console"], f"{topic}-console")}</nav>') + picker
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
-    kind = text["lab"] if track == "labs" else text["roadmap"] if track == "aif" else f'{track.capitalize()} {text["track"]}'
+    kind = text["lab"] if track == "labs" else TRACKS[track]
+    part = "console" if base.endswith("-console") else "cli"
+    back = TRACK_IDS[track] if track in TRACK_IDS else f"aif/{part}" if base.startswith("aif-") else part
     exam = "AIF-C01" if track == "aif" or base.startswith("aif-") else "DVA-C03"
     labs = LABS.get(f"{track}/{base}", [])
     lab_link = "".join(f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}{f": {LAB_NAMES[lab]}" if len(labs) > 1 else ""}</a>'
@@ -374,6 +407,9 @@ def render(path, track, lesson, english=None):
         keys = iter(re.findall(r"^- \[[ x]\] (.+)$", "\n".join(body for _, body in english["sections"]), re.M))
         plain = lambda t: html.escape(re.sub(r"<[^>]+>", "", html.unescape(inline(t))), quote=True)
         main = re.sub(r'<input type="checkbox"><span>', lambda _: f'<input type="checkbox" data-key="{plain(next(keys))}"><span>', main)
+    if videos := lesson_videos(track, base):
+        main = with_videos(main, videos, text)
+        lab_script += f'<script>{(STUDY / "watch.js").read_text(encoding="utf-8")}</script>'
     return f"""<!DOCTYPE html>
 <html lang="{"bn" if english else "en-AU"}">
 <head>
@@ -383,7 +419,7 @@ def render(path, track, lesson, english=None):
 <style>{(STUDY / "lesson.css").read_text(encoding="utf-8")}</style>
 </head>
 <body data-lesson="{track}/{base}">
-<header><a href="../index.html#{track}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a>{lab_link}<span id="progress"></span>{switch}</header>
+<header><a href="../index.html#{back}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a>{lab_link}<span id="progress"></span>{switch}</header>
 <div class="layout">
 <nav aria-label="{text["contents"]}"><ol>{toc}</ol></nav>
 <main><p class="muted">{exam} · {kind}</p><h1>{title}</h1>
@@ -443,6 +479,32 @@ def both(en, bn):
     return f'<span data-l="en">{en}</span><span data-l="bn" lang="bn">{bn}</span>'
 
 
+def days_label(stem):
+    """'day-05-06' -> ('Days 5–6', 'দিন 5–6')"""
+    days = "–".join(str(int(n)) for n in stem.split("-")[1:])
+    return f"{'Days' if '–' in days else 'Day'} {days}", f"দিন {days}"
+
+
+def in_study_order(pages, track, lessons_of):
+    """[(page, (English label, Bangla label))], by the first lesson that a page belongs to.
+
+    A DVA page without a lesson in this track comes last, with the day of the other track."""
+    other = {"gemini": "manus", "manus": "gemini"}.get(track)
+    found = []
+    for page in pages:
+        for late, name in enumerate(filter(None, [track, other])):
+            stems = [lesson.split("/")[1] for lesson in lessons_of(page) if lesson.startswith(f"{name}/")]
+            if stems:
+                label = days_label(stems[0])
+                if late:
+                    label = tuple(f"{TRACKS[name].removeprefix('DVA ')}, {text}" for text in label)
+                found.append((late, stems[0], page.stem, page, label))
+                break
+        else:
+            found.append((2, "", page.stem, page, ("", "")))
+    return [(page, label) for *_, page, label in sorted(found, key=lambda item: item[:3])]
+
+
 def write_index():
     page_title = lambda path: re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8")).group(1)
 
@@ -455,49 +517,47 @@ def write_index():
             link += f' · <a href="../mock-exams/index.html#{day}">{label}</a>'
         return f'<a href="{page.parent.name}/{page.name}">{page_title(page)}</a>{link}'
 
-    english_only = ' <span class="muted">(ইংরেজি)</span>'
-    tabs = []
-    for track, tab in TRACKS.items():  # Tab order. The first tab opens by default.
-        rows = []
-        for page in sorted(p for p in (STUDY / track).glob("day-*.html") if not p.name.endswith(".bn.html")):
-            bangla = page.with_suffix(".bn.html")
-            rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
-        tabs.append((track, tab, rows, f"<code>/{track} day-1</code>"))
-    exam = lambda path: "AI Practitioner (AIF-C01)" if path.stem.startswith("aif-") else "Developer (DVA-C03)"
+    def row(page, label=None, after=""):
+        bangla = page.with_suffix(".bn.html")
+        link = both(entry(page), entry(bangla) if bangla.exists() else entry(page) + ' <span class="muted">(ইংরেজি)</span>') + after
+        return f"<li>{link}</li>" if label is None else f'<li><span class="day">{both(*label)}</span><span>{link}</span></li>'
 
-    def by_exam(pages, row):
-        """The list items, under one heading for each exam if there is more than one."""
-        groups = {}
-        for page in pages:
-            groups.setdefault(exam(page), []).append(row(page))
-        lists = {name: f"<ul>{''.join(rows)}</ul>" for name, rows in groups.items()}
-        return [f"<h2>{name}</h2>{lists[name]}" for name in sorted(lists, reverse=True)] if len(lists) > 1 else list(lists.values())
+    english = lambda folder, pattern="*.html": sorted(p for p in (STUDY / folder).glob(pattern) if not p.name.endswith(".bn.html"))
+    topic = lambda page: page.stem.removesuffix("-console")
+    lab_lessons = lambda page: [lesson for lesson in sorted(LABS) if topic(page) in LABS[lesson]]
+    save = lambda page: f' <button type="button" class="save" data-save="study/video/{page.stem}.mp4" hidden></button>'
 
-    labs = by_exam(sorted((p for p in (STUDY / "labs").glob("*.html") if not p.name.endswith(".bn.html")), key=lambda p: p.stem),
-                   lambda p: f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>")
-    tabs.append(("labs", both("Labs", "ল্যাব"), labs, "<code>study.py build labs lambda</code>"))
-    save = lambda p: f' <button type="button" class="save" data-save="study/video/{p.stem}.mp4" hidden></button>'
+    def parts(track):
+        """The tabs inside a track: (key, label, list items, command that makes the first item)."""
+        # An AI Practitioner lesson can use a DVA lab. DVA shows every lab and video of its own.
+        mine = (lambda p, lessons: any(l.startswith("aif/") for l in lessons(p))) if track == "aif" else (lambda p, lessons: not p.stem.startswith("aif-"))
+        labs = in_study_order([p for p in english("labs") if mine(p, lab_lessons)], track, lab_lessons)
+        videos = in_study_order([p for p in english("video") if mine(p, video_lessons)], track, video_lessons)
+        console = lambda page: page.stem.endswith("-console")
+        return [
+            ("lessons", both("Lessons", "পাঠ"), [row(p) for p in english(track, "day-*.html")], f"<code>/{track} day-1</code>"),
+            ("cli", both("CLI labs", "CLI ল্যাব"), [row(p, label) for p, label in labs if not console(p)], "<code>/lab lambda</code>"),
+            ("console", both("Console labs", "Console ল্যাব"), [row(p, label) for p, label in labs if console(p)], "<code>/lab lambda</code>"),
+            ("videos", both("Videos", "ভিডিও"), [row(p, label, save(p)) for p, label in videos], "<code>/video lambda</code>"),
+        ]
 
-    def video_order(page):
-        """AI Practitioner videos in study order, by the first lesson in their sources. The others by name."""
-        first = re.search(r"\*\*Sources:\*\* (\S+?),?(?:\s|$)", page.with_suffix(".md").read_text(encoding="utf-8"))
-        return (first.group(1) if first and page.stem.startswith("aif-") else "", page.stem)
+    def tablist(name, items, style=""):
+        buttons = "".join(f'<button type="button" role="tab" id="tab-{key}" aria-controls="panel-{key}">{label}</button>' for key, label, _ in items)
+        panels = "".join(f'<section role="tabpanel" id="panel-{key}" aria-labelledby="tab-{key}">{body}</section>' for key, _, body in items)
+        return f'<div role="tablist"{style} aria-label="{name}">{buttons}</div>{panels}'
 
-    videos = by_exam(sorted((STUDY / "video").glob("*.html"), key=video_order), lambda p: f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>")
-    tabs.append(("videos", both("Videos", "ভিডিও"), videos, "<code>/video lambda</code>"))
-    buttons = "".join(f'<button type="button" role="tab" id="tab-{key}" aria-controls="panel-{key}">{label}</button>'
-                      for key, label, _, _ in tabs)
-    panels = "".join(f'<section role="tabpanel" id="panel-{key}" aria-labelledby="tab-{key}">'
-                     + (("".join(rows) if key in ("labs", "videos") else f"<ul>{''.join(rows)}</ul>") if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
-                     + "</section>" for key, _, rows, command in tabs)
+    tracks = []
+    for track, name in TRACKS.items():  # Tab order. The first tab opens by default.
+        inside = [(f"{TRACK_IDS[track]}-{key}", label, f"<ul>{''.join(rows)}</ul>" if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
+                  for key, label, rows, command in parts(track) if rows or key == "lessons"]
+        tracks.append((TRACK_IDS[track], name, tablist(name, inside, ' class="parts"')))
     read = lambda file: (STUDY / file).read_text(encoding="utf-8")
     (STUDY / "index.html").write_text(f"""<!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AWS study lessons</title><style>{read("lesson.css")}</style></head>
 <body><header><a href="../index.html">{both("Home", "হোম")}</a>{language_switch("#", "#", "en")}</header>
 <div class="layout single"><main><h1>{both("AWS study lessons", "AWS পাঠসমূহ")}</h1>
-<div role="tablist" aria-label="Lessons / পাঠ">{buttons}</div>
-{panels}</main></div><script>{read("lang.js")}</script><script>{read("tabs.js")}</script><script src="../offline.js"></script></body></html>
+{tablist("Courses / কোর্স", tracks)}</main></div><script>{read("lang.js")}</script><script>{read("tabs.js")}</script><script src="../offline.js"></script></body></html>
 """, encoding="utf-8")
     offline.write()
 
