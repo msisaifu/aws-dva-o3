@@ -2,7 +2,7 @@
 
 **Domains:** Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization
 
-এটি API Gateway ল্যাবের console সংস্করণ। AWS command না লিখে click করে একই notes API বানাবেন। প্রতিটি গুরুত্বপূর্ণ পর্দার আসল screenshot দেওয়া আছে। **প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।** সব code **Python ও Node.js**-এ আছে।
+এটি API Gateway ল্যাবের console version। AWS command না লিখে click করে একই notes API বানাবেন। প্রতিটি গুরুত্বপূর্ণ screen-এর আসল screenshot দেওয়া আছে। **প্রতিটি লেভেলে আগে ছোট ব্যাখ্যা আছে, তারপর সেটি console-এ হাতে-কলমে করবেন।** সব code **Python ও Node.js**-এ আছে।
 
 ```flow
 **লেভেল 1 থেকে 3:** প্রথম API, তারপর Lambda ও DynamoDB, তারপর ঠিকমতো error
@@ -12,7 +12,7 @@
 **লেভেল 10 থেকে 12:** monitoring, HTTP API ও একটি template
 ```
 
-লেভেলগুলোর নম্বর ও বিষয় [CLI সংস্করণের](api-gateway.bn.html) মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। এক দিনে শেষ করতে হবে না: প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।
+লেভেলগুলোর নম্বর ও বিষয় [CLI version-এর](api-gateway.bn.html) মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি cleanup করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। এক দিনে শেষ করতে হবে না: প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।
 
 Lambda নতুন লাগছে? আগে [Lambda console ল্যাব](lambda-console.bn.html) করুন। এই ল্যাবে role ও function-এর অংশগুলো দ্রুত এগোয়।
 
@@ -24,7 +24,7 @@ Lambda নতুন লাগছে? আগে [Lambda console ল্যাব](
 - [ ] প্রতিটি stage-কে তার নিজের Lambda alias-এ পাঠানো, আর canary release পরীক্ষা করা
 - [ ] Resource policy, Lambda authoriser ও IAM দিয়ে API সুরক্ষিত করা
 - [ ] SQS দিয়ে ধীর কাজ গ্রহণ করা, আর CORS error ঠিক করা
-- [ ] Access log ও alarm দিয়ে ধীর ও ব্যর্থ request খুঁজে বের করা
+- [ ] Access log ও alarm দিয়ে ধীর ও failed request খুঁজে বের করা
 - [ ] REST API ও HTTP API-র মধ্যে সঠিকটি বেছে নেওয়া
 
 ## লেভেল 0: প্রস্তুতি
@@ -36,16 +36,16 @@ Lambda নতুন লাগছে? আগে [Lambda console ল্যাব](
 - একটি web browser
 - API call করার জন্য `curl` ও `openssl` আছে এমন একটি terminal। macOS ও Linux-এ দুটিই থাকে। Windows-এ WSL ব্যবহার করুন। AWS CLI লাগবে না।
 
-> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। Screenshot-এ Python দেখানো হয়েছে, তবে API Gateway-র পর্দা দুটির জন্যই এক।
+> যেকোনো code block-এর ওপরের tab থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। Screenshot-এ Python দেখানো হয়েছে, তবে API Gateway-র screen দুটির জন্যই এক।
 
-> **খরচ:** API Gateway প্রতিটি request-এর জন্য টাকা নেয়, আর এই ল্যাবে প্রায় একশটি request যায়। বাকি সবকিছুর খরচও ব্যবহার অনুযায়ী, খুব সামান্য। **API cache আলাদা: যতক্ষণ এটি থাকে, প্রতি ঘণ্টার জন্য টাকা লাগে**। তাই এই ল্যাবে cache শুধু ব্যাখ্যা করা হয়েছে, চালু করা হয়নি। শেষে অবশ্যই সব পরিষ্কার করুন।
+> **খরচ:** API Gateway প্রতিটি request-এর জন্য টাকা নেয়, আর এই ল্যাবে প্রায় একশটি request যায়। বাকি সবকিছুর খরচও ব্যবহার অনুযায়ী, খুব সামান্য। **API cache আলাদা: যতক্ষণ এটি থাকে, প্রতি ঘণ্টার জন্য টাকা লাগে**। তাই এই ল্যাবে cache শুধু ব্যাখ্যা করা হয়েছে, চালু করা হয়নি। শেষে অবশ্যই সব cleanup করুন।
 
 ### ধাপ 0.1: Region বেছে নিন
 
 1. AWS console-এ sign in করুন।
 2. ওপরে ডান দিকের Region menu খুলে **Asia Pacific (Singapore)**, `ap-southeast-1` বেছে নিন। এই ল্যাবের address ও policy-গুলো এই Region ব্যবহার করে।
 
-Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় `111122223333` মানে আপনার account number, আর `203.0.113.10` মানে আপনার internet address। **দুটির জায়গাতেই নিজেরটি বসান।**
+Screenshot-গুলো 2026 সালের ডিসেম্বরে নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো button অন্য জায়গায় থাকতে পারে। ছবি ও লেখায় `111122223333` মানে আপনার account number, আর `203.0.113.10` মানে আপনার internet address। **দুটির জায়গাতেই নিজেরটি বসান।**
 
 - [ ] Region menu-তে Singapore দেখাচ্ছে
 
@@ -53,7 +53,7 @@ Screenshot-গুলো 2026 সালের ডিসেম্বরে নে�
 
 **লক্ষ্য:** function যোগ করার আগে REST API-র প্রতিটি অংশ দেখা।
 
-### তত্ত্ব: REST API-র অংশগুলো
+### REST API-র অংশগুলো
 
 Amazon API Gateway হলো সামনের দরজা। এটি HTTP request নেয়, যাচাই করে, যে কাজটি করবে তার কাছে পাঠায়, আর উত্তর ফেরত দেয়।
 
@@ -65,7 +65,7 @@ Amazon API Gateway হলো সামনের দরজা। এটি HTTP r
 | Deployment | এই সবকিছুর একটি snapshot |
 | Stage | একটি নাম, যেমন `dev`, যা একটি snapshot-কে address দেয় |
 
-প্রতিটি request চারটি বাক্সের মধ্য দিয়ে যায়। পর্দায় এগুলো আঁকা দেখতে পাবেন:
+প্রতিটি request চারটি বাক্সের মধ্য দিয়ে যায়। Screen-এ এগুলো আঁকা দেখতে পাবেন:
 
 ```flow
 **Method request:** কে call করছে ও কী পাঠিয়েছে, তা যাচাই করে
@@ -81,7 +81,7 @@ Endpoint তিন ধরনের। **Regional** আপনার Region-এর
 ### ধাপ 1.1: API তৈরি করুন
 
 1. ওপরের search box-এ `API Gateway` লিখে সেটি খুলুন। Region যে Singapore, তা দেখে নিন।
-2. API তৈরির বোতাম বেছে নিন। **REST API** খুঁজুন, private-টি নয়, আর **Build** বেছে নিন।
+2. API তৈরির button বেছে নিন। **REST API** খুঁজুন, private-টি নয়, আর **Build** বেছে নিন।
 3. **New API** রেখে দিন। নাম দিন `dva-lab-notes`, আর **Regional** রেখে দিন।
 
 ![Regional endpoint-সহ একটি নতুন REST API।](images/api-gateway/api-form.webp)
@@ -139,7 +139,7 @@ API-র address সবার জন্য খোলা, তাই address পা
 
 3. নতুন method-এ চারটি বাক্স দেখা যায়। **Integration response** tab খুলে default response-এ **Edit** বেছে নিন।
 
-![তত্ত্বের চারটি বাক্স, এবার GET /health-এর জন্য।](images/api-gateway/method-execution.webp)
+![ওপরের চারটি box, এবার GET /health-এর জন্য।](images/api-gateway/method-execution.webp)
 
 4. **Mapping templates** খুলুন। কোনো template না থাকলে একটি যোগ করুন। Content type দিন `application/json`, template body-তে এটি লিখুন, আর সেভ করুন:
 
@@ -151,7 +151,7 @@ API-র address সবার জন্য খোলা, তাই address পা
 
 ### ধাপ 1.4: Call করুন, তারপর deploy করুন
 
-API ID পাতার ওপরে API-র নামের পাশে থাকে। প্রথম লাইনে নিজেরটি বসিয়ে terminal থেকে API-কে call করুন:
+API ID page-এর ওপরে API-র নামের পাশে থাকে। প্রথম লাইনে নিজেরটি বসিয়ে terminal থেকে API-কে call করুন:
 
 ```bash
 API=https://YOUR-API-ID.execute-api.ap-southeast-1.amazonaws.com
@@ -175,7 +175,7 @@ curl -i "$API/dev/health"
 curl -i "$API/dev/nothing"
 ```
 
-প্রথম call 200 ও `{"status": "ok"}` ফেরত দেয়। দ্বিতীয়টি দেয় 403 ও `Missing Authentication Token`। বার্তাটি বিভ্রান্ত করে: এর মানে প্রায়ই হলো **path বা method-টি সেখানে নেই**, আপনি token ভুলে গেছেন তা নয়।
+প্রথম call 200 ও `{"status": "ok"}` ফেরত দেয়। দ্বিতীয়টি দেয় 403 ও `Missing Authentication Token`। Message-টি বিভ্রান্ত করে: এর মানে প্রায়ই হলো **path বা method-টি সেখানে নেই**, আপনি token ভুলে গেছেন তা নয়।
 
 এই terminal খোলা রাখুন। ল্যাবে একই window-তে `API`, আর পরে একটি token ব্যবহার হবে।
 
@@ -188,7 +188,7 @@ curl -i "$API/dev/nothing"
 
 **লক্ষ্য:** একটি note সেভ করা ও আবার পড়া।
 
-### তত্ত্ব: Proxy ও non-proxy integration
+### Proxy ও non-proxy integration
 
 | | Proxy integration | Non-proxy integration |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ curl -i "$API/dev/nothing"
 
 > **Custom execution role ধাপটি বাদ দেবেন না।** কিছু account-এ default হলো এমন একটি নতুন role, যা প্রায় সব AWS service ব্যবহার করতে পারে।
 
-3. **Code** tab-এ সবকিছু মুছে এটি বসান:
+3. **Code** tab-এ সবকিছু delete করে এটি বসান:
 
 ::: python
 File-টি `lambda_function.py`:
@@ -345,7 +345,7 @@ call "$API/dev/notes/$ID"
 ```
 
 - [ ] একটি note সেভ করে আবার পড়েছেন
-- [ ] Test কাজ করার পরও প্রথম call কেন ব্যর্থ হলো, তা বলতে পারেন
+- [ ] Test কাজ করার পরও প্রথম call কেন fail করল, তা বলতে পারেন
 
 > **পরীক্ষার সূত্র:** **500** এলে আর function-এর log-এ কিছু না থাকলে, সাধারণত API Gateway-র function-টি invoke করার permission নেই। Console সেই permission নিজেই যোগ করে, কিন্তু CLI ও বেশির ভাগ template-এ তা লিখে দিতে হয়।
 
@@ -353,19 +353,19 @@ call "$API/dev/notes/$ID"
 
 **লক্ষ্য:** ভেতরের তথ্য না দেখিয়ে এমন error ফেরত দেওয়া, যা caller-কে সাহায্য করে।
 
-### তত্ত্ব: Status code-গুলোর মানে
+### Status code-গুলোর মানে
 
 | Status | কার কারণে | সাধারণ কারণ |
 | --- | --- | --- |
 | 400 | Caller | Request-টি ভুল |
-| 401 বা 403 | Caller | Sign in করা নেই, বা অনুমতি নেই |
+| 401 বা 403 | Caller | Sign in করা নেই, বা permission নেই |
 | 404 | Caller | Item-টি নেই |
 | 429 | Caller | অনেক বেশি request |
-| 500 | আপনার দিক | আপনার code একটি ত্রুটি ধরেছে, বা API Gateway function-টি invoke করতে পারেনি |
-| 502 | আপনার দিক | Function ব্যর্থ হয়েছে, বা ভুল format ফেরত দিয়েছে |
+| 500 | আপনার দিক | আপনার code একটি error ধরেছে, বা API Gateway function-টি invoke করতে পারেনি |
+| 502 | আপনার দিক | Function fail করেছে, বা ভুল format ফেরত দিয়েছে |
 | 504 | আপনার দিক | Backend integration timeout-এর চেয়ে ধীর ছিল |
 
-Caller নিজে সমস্যাটি ঠিক করতে পারলে ভালো API পরিষ্কার বার্তাসহ **4xx** ফেরত দেয়। আপনার দিকের ত্রুটিতে এটি একটি request ID-সহ **5xx** ফেরত দেয়, আর বিস্তারিত log-এ রাখে।
+Caller নিজে সমস্যাটি ঠিক করতে পারলে ভালো API পরিষ্কার message-সহ **4xx** ফেরত দেয়। আপনার দিকের error-এ এটি একটি request ID-সহ **5xx** ফেরত দেয়, আর বিস্তারিত log-এ রাখে।
 
 Function-এর নিজের timeout যাই হোক, integration timeout default হিসেবে 29 সেকেন্ড।
 
@@ -523,8 +523,8 @@ export const handler = async (event, context) => {
 ```
 :::
 
-- Caller-এর ভুলে **4xx** status ও একটি পরিষ্কার বার্তা যায়।
-- আপনার দিকের ত্রুটিতে **500** যায়। বিস্তারিত log-এ যায়, আর caller শুধু একটি request ID পায়, যা সাহায্য চাওয়ার সময় বলতে পারে।
+- Caller-এর ভুলে **4xx** status ও একটি পরিষ্কার message যায়।
+- আপনার দিকের error-এ **500** যায়। বিস্তারিত log-এ যায়, আর caller শুধু একটি request ID পায়, যা সাহায্য চাওয়ার সময় বলতে পারে।
 - `X-Version` ও `ALLOWED_ORIGIN` লেভেল 5 ও 9-এর জন্য।
 
 ### ধাপ 3.3: PUT যোগ করে আবার চেষ্টা করুন
@@ -541,15 +541,15 @@ call "$API/dev/notes/$ID" -X PUT -d '{"title": "Buy oat milk"}'
 
 400, 400, 404 ও 200 দেখার কথা। Lambda update হওয়ামাত্র function-এর নতুন code live হয়। শুধু নতুন `PUT` route-এর জন্য API deployment লেগেছে।
 
-- [ ] প্রতিটি error-এ এখন মানানসই status ও বার্তা আছে
+- [ ] প্রতিটি error-এ এখন মানানসই status ও message আছে
 
-> **পরীক্ষার সূত্র:** Lambda proxy integration-এ **502** মানে function ব্যর্থ হয়েছে বা ভুল format ফেরত দিয়েছে। **504** মানে সময়মতো উত্তর দেয়নি।
+> **পরীক্ষার সূত্র:** Lambda proxy integration-এ **502** মানে function fail করেছে বা ভুল format ফেরত দিয়েছে। **504** মানে সময়মতো উত্তর দেয়নি।
 
 ## লেভেল 4: দরজাতেই ভুল request ফেরান
 
 **লক্ষ্য:** function call-এর খরচ হওয়ার আগেই ভুল request থামানো।
 
-### তত্ত্ব: Model, validator ও gateway response
+### Model, validator ও gateway response
 
 - **Model** হলো একটি JSON schema, যা API Gateway নাম দিয়ে চেনে। এটি সঠিক body কেমন, তা বলে।
 - **Request validator** বলে কী যাচাই করতে হবে: body, parameter, নাকি দুটিই।
@@ -587,7 +587,7 @@ Content type দেখে model বেছে নেওয়া হয়। Cli
 
 4. `/{id}`-এর নিচের **PUT**-এর জন্যও একই কাজ করুন।
 
-### ধাপ 4.3: আরও ভালো বার্তা দিন
+### ধাপ 4.3: আরও ভালো message দিন
 
 Default হিসেবে API Gateway শুধু বলে `Invalid request body`।
 
@@ -598,7 +598,7 @@ Default হিসেবে API Gateway শুধু বলে `Invalid request b
 {"message": $context.error.messageString, "hint": "Send JSON. Every note needs a title of 1 to 100 characters"}
 ```
 
-![Body model-এর সঙ্গে না মিললে caller যে বার্তা পায়।](images/api-gateway/bad-body.webp)
+![Body model-এর সঙ্গে না মিললে caller যে message পায়।](images/api-gateway/bad-body.webp)
 
 3. API-টি `dev`-এ deploy করুন, তারপর চালান:
 
@@ -619,7 +619,7 @@ curl -i -H "Content-Type: text/plain" "$API/dev/notes" -d '{"content": "No title
 
 **লক্ষ্য:** `dev` ও `prod`-কে code-এর আলাদা version দেওয়া, তারপর live traffic-এর একটি অংশে পরিবর্তন পরীক্ষা করা।
 
-### তত্ত্ব: Stage variable, alias ও canary
+### Stage variable, alias ও canary
 
 **Stage variable** হলো এমন একটি setting, যা একটি stage-এর নিজস্ব। **Lambda alias** হলো একটি নাম, যা function-এর একটি version-কে দেখায়। Integration-এ variable-টি বসালে প্রতিটি stage তার নিজের alias-কে call করে:
 
@@ -628,7 +628,7 @@ Stage `dev`-এ `alias=dev` | Stage `prod`-এ `alias=prod`
 Alias `dev` দেখায় `$LATEST`-কে | Alias `prod` দেখায় version 1-কে
 ```
 
-**Canary** একটি stage-এর traffic-এর কিছু অংশ নতুন deployment বা অন্য stage variable-এ পাঠায়। ঠিকঠাক লাগলে **promote** করেন। খারাপ লাগলে মুছে দেন, আর সেটিই rollback।
+**Canary** একটি stage-এর traffic-এর কিছু অংশ নতুন deployment বা অন্য stage variable-এ পাঠায়। ঠিকঠাক লাগলে **promote** করেন। খারাপ লাগলে delete করে দেন, আর সেটিই rollback।
 
 প্রতিটি alias-এর **নিজের** resource-based policy আছে, তাই প্রতিটিকেই API Gateway-কে allow করতে হবে।
 
@@ -669,7 +669,7 @@ Source ARN এই permission-কে এই API-র `/notes` route-গুলো�
 dva-lab-notes:${stageVariables.alias}
 ```
 
-![এখানে console আপনার হয়ে permission যোগ করতে পারে না, তাই সতর্কবার্তা দেখায়। কাজটি আপনি ধাপ 5.2-এ করেছেন।](images/api-gateway/stage-variable-field.webp)
+![এখানে console আপনার হয়ে permission যোগ করতে পারে না, তাই warning দেখায়। কাজটি আপনি ধাপ 5.2-এ করেছেন।](images/api-gateway/stage-variable-field.webp)
 
 4. `/{id}`-এর নিচের **GET** ও **PUT**-এর জন্যও একই কাজ করুন। তারপর API-টি `dev`-এ deploy করুন।
 
@@ -720,7 +720,7 @@ done
 
 **লক্ষ্য:** token বাধ্যতামূলক করা, আর বিপজ্জনক route-টি IAM দিয়ে সুরক্ষিত করা।
 
-### তত্ত্ব: Route সুরক্ষিত করার চারটি উপায়
+### Route সুরক্ষিত করার চারটি উপায়
 
 | পদ্ধতি | কখন ব্যবহার করবেন |
 | --- | --- |
@@ -850,13 +850,13 @@ call "$API/dev/notes/$ID"
 curl -i -X DELETE "$API/dev/notes/$ID"
 ```
 
-403 ও `Missing Authentication Token` পাবেন, আর এবার বার্তাটি সঠিক। এখন caller-কে AWS credentials দিয়ে request **sign** করতে হবে।
+403 ও `Missing Authentication Token` পাবেন, আর এবার message-টি সঠিক। এখন caller-কে AWS credentials দিয়ে request **sign** করতে হবে।
 
-4. এবার console থেকে দরকার নেই এমন একটি note মুছুন। `call "$API/dev/notes" -d '{"title": "Delete me"}'` দিয়ে একটি তৈরি করে তার ID copy করুন। **DELETE** method-এর **Test** tab খুলে `id` পূরণ করুন। Stage variable `alias`-এ `dev` দিন, আর **Test** বেছে নিন।
+4. এবার console থেকে দরকার নেই এমন একটি note delete করুন। `call "$API/dev/notes" -d '{"title": "Delete me"}'` দিয়ে একটি তৈরি করে তার ID copy করুন। **DELETE** method-এর **Test** tab খুলে `id` পূরণ করুন। Stage variable `alias`-এ `dev` দিন, আর **Test** বেছে নিন।
 
 ![Test tab কোনো stage ব্যবহার করে না, তাই stage variable-এর মান দিতে হয়।](images/api-gateway/delete-test.webp)
 
-**Test tab authorisation বাদ দেয়।** এটি প্রমাণ করে integration কাজ করে, route সুরক্ষিত তা নয়। আসল sign করা request পাঠাতে [CLI সংস্করণের](api-gateway.bn.html) ধাপ 6.4 ব্যবহার করুন।
+**Test tab authorisation বাদ দেয়।** এটি প্রমাণ করে integration কাজ করে, route সুরক্ষিত তা নয়। আসল sign করা request পাঠাতে [CLI version-এর](api-gateway.bn.html) ধাপ 6.4 ব্যবহার করুন।
 
 ### ধাপ 6.5: Live stage ভুলবেন না
 
@@ -877,7 +877,7 @@ curl -i "$API/prod/notes/$ID"
 
 **লক্ষ্য:** একটি client-কে quota-সহ key দেওয়া, আর 429 দেখা।
 
-### তত্ত্ব: API key ও usage plan
+### API key ও usage plan
 
 **API key** বলে কোন client call করছে। **Usage plan** ঠিক করে সেই client কত দ্রুত ও কতবার call করতে পারবে।
 
@@ -909,7 +909,7 @@ curl -i "$API/prod/notes/$ID"
 
 ### ধাপ 7.2: Quota শেষ করুন
 
-**API keys** পাতা থেকে key-এর মান copy করুন। প্রথম লাইনটি চালান, key paste করুন, আর Enter চাপুন। Paste করার সময় কিছু দেখা যায় না, আর key আপনার command history-তে থাকে না।
+**API keys** page থেকে key-এর মান copy করুন। প্রথম লাইনটি চালান, key paste করুন, আর Enter চাপুন। Paste করার সময় কিছু দেখা যায় না, আর key আপনার command history-তে থাকে না।
 
 ```bash
 read -rs KEY
@@ -940,7 +940,7 @@ Usage plan খুলে edit করুন, আর quota প্রতিদিন
 
 **লক্ষ্য:** request সরাসরি queue-তে রাখা, আর সঙ্গে সঙ্গে উত্তর দেওয়া।
 
-### তত্ত্ব: Asynchronous API ও mapping template
+### Asynchronous API ও mapping template
 
 অনেক note import করতে 29 সেকেন্ডের integration timeout-এর চেয়ে বেশি সময় লাগতে পারে। তাই কাজটি গ্রহণ করুন, **202 Accepted** উত্তর দিন, আর কাজটি পরে করুন। API Gateway নিজেই SQS-কে call করতে পারে, মাঝে কোনো function লাগে না।
 
@@ -956,14 +956,14 @@ Client সঙ্গে সঙ্গে 202 পায়
 - **Mapping template** format বদলায়। এটি VTL-এ লেখা হয়। `$input.body` হলো client-এর body, আর `$util.urlEncode` সেটিকে form-এ রাখার উপযোগী করে।
 - যে content type-এর template নেই, তার কী হবে তা বলে **passthrough**। **Never** সেটিকে **415** দিয়ে ফিরিয়ে দেয়।
 - SQS-কে call করতে API Gateway এই **execution role** ব্যবহার করে।
-- Integration response-এর **status pattern** backend-এর status-এর সঙ্গে মেলানো হয়। এটি না থাকলে ব্যর্থ call-কেও সফল মনে হতে পারে।
+- Integration response-এর **status pattern** backend-এর status-এর সঙ্গে মেলানো হয়। এটি না থাকলে failed call-কেও সফল মনে হতে পারে।
 
 ### ধাপ 8.1: দুটি queue তৈরি করুন
 
 1. **SQS**-এ `dva-lab-imports-dlq` নামে একটি standard queue তৈরি করুন। Default setting রেখে দিন।
 2. `dva-lab-imports` নামে আরেকটি standard queue তৈরি করুন। Visibility timeout 60 সেকেন্ড দিন। **Dead-letter queue** চালু করে `dva-lab-imports-dlq` বেছে নিন, আর maximum receives দিন 3।
 
-![তিনবার ব্যর্থ হলে message-টি dead-letter queue-তে চলে যায়।](images/api-gateway/queue-dlq.webp)
+![তিনবার fail করলে message-টি dead-letter queue-তে চলে যায়।](images/api-gateway/queue-dlq.webp)
 
 ### ধাপ 8.2: API Gateway-কে message পাঠাতে দিন
 
@@ -1047,7 +1047,7 @@ Action=SendMessage&MessageBody=$util.urlEncode($input.body)
 ### ধাপ 8.4: উত্তর ঠিক করুন
 
 1. **Method response** tab-এ **202** status দিয়ে একটি response তৈরি করুন।
-2. **Integration response** tab-এ default response মুছে নতুন একটি তৈরি করুন। HTTP status regex-এ লিখুন `2\d{2}`, আর method response status হিসেবে **202** বেছে নিন।
+2. **Integration response** tab-এ default response delete করে নতুন একটি তৈরি করুন। HTTP status regex-এ লিখুন `2\d{2}`, আর method response status হিসেবে **202** বেছে নিন।
 
 ![SQS থেকে শুধু 2xx উত্তর এলেই তা 202 হয়।](images/api-gateway/integration-response.webp)
 
@@ -1150,9 +1150,9 @@ curl -i -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" "$API/de
 
 **লক্ষ্য:** একটি CORS error তৈরি করা, আর পুরোটা ঠিক করা।
 
-### তত্ত্ব: CORS কী
+### CORS কী
 
-Browser একটি page-কে তার নিজের site অবাধে call করতে দেয়। **ভিন্ন origin**-এ (অন্য domain, port বা protocol) call করতে হলে সেই server-এর অনুমতি লাগে, যা CORS header দিয়ে দেওয়া হয়। `curl`-এর মতো tool এটি যাচাই করে না, তাই একটি API terminal-এ কাজ করেও page-এ ব্যর্থ হতে পারে।
+Browser একটি page-কে তার নিজের site অবাধে call করতে দেয়। **ভিন্ন origin**-এ (অন্য domain, port বা protocol) call করতে হলে সেই server-এর permission লাগে, যা CORS header দিয়ে দেওয়া হয়। `curl`-এর মতো tool এটি যাচাই করে না, তাই একটি API terminal-এ কাজ করেও page-এ fail করতে পারে।
 
 অনেক call-এর আগে browser `OPTIONS` method দিয়ে একটি **preflight** request পাঠায়। এটি জানতে চায় কোন method ও header চলবে। এতে কখনো token থাকে না, তাই এতে **কোনো authorisation** রাখা যাবে না।
 
@@ -1255,23 +1255,23 @@ curl -i "$API/dev/notes/$ID"
 401-এ এখন `access-control-allow-origin` আছে। Ctrl+C দিয়ে web server বন্ধ করুন।
 
 - [ ] Page থেকে note সেভ করা যায়
-- [ ] Page error-এর বার্তাও পড়তে পারে
+- [ ] Page error-এর message-ও পড়তে পারে
 
 > **পরীক্ষার সূত্র:** "works in curl, fails in the browser" মানে CORS। REST API ও proxy integration-এ আসল উত্তরে header ফেরত দেয় **function**। HTTP API-তে একটি setting থেকে API Gateway-ই তা যোগ করে।
 
 ## লেভেল 10: কাজ করতে দেখুন
 
-**লক্ষ্য:** কোন request ব্যর্থ হচ্ছে, আর API নাকি backend ধীর, তা খুঁজে বের করা।
+**লক্ষ্য:** কোন request fail করছে, আর API নাকি backend ধীর, তা খুঁজে বের করা।
 
-### তত্ত্ব: Log, metric ও caching
+### Log, metric ও caching
 
 | Tool | এটি কী জানায় |
 | --- | --- |
 | Access log | প্রতিটি request-এর জন্য এক লাইন, আপনার বেছে নেওয়া field-সহ |
-| Execution log | API Gateway-র ভেতরের প্রতিটি ধাপ, ত্রুটি খোঁজার জন্য |
+| Execution log | API Gateway-র ভেতরের প্রতিটি ধাপ, error খোঁজার জন্য |
 | `Latency` metric | Request পাওয়া থেকে উত্তর দেওয়া পর্যন্ত সময় |
 | `IntegrationLatency` metric | এর যে অংশ backend-এর অপেক্ষায় কেটেছে |
-| `4XXError` ও `5XXError` metric | Caller-এর ভুল, আর আপনার দিকের ত্রুটি |
+| `4XXError` ও `5XXError` metric | Caller-এর ভুল, আর আপনার দিকের error |
 | X-Ray | একটি request কোন কোন service-এর মধ্য দিয়ে গেছে, তার মানচিত্র |
 
 দুটি latency-ই বেশি হলে function দেখুন। শুধু `Latency` বেশি হলে API Gateway দেখুন, যেমন ধীর একটি authoriser।
@@ -1334,12 +1334,12 @@ filter ispresent(route)
 1. CloudWatch-এ **Alarms** খুলে একটি alarm তৈরি করুন। Metric হিসেবে **ApiGateway**, **By Stage**, তারপর `dva-lab-notes` ও `dev` stage-এর `5XXError` বেছে নিন।
 2. Statistic দিন **Sum** ও period 1 মিনিট। শর্ত দিন 1-এর **Greater/Equal**।
 
-![এক মিনিটে একটি ত্রুটিই যথেষ্ট। আসল system-এ কয়েকটি পর্যন্ত মেনে নেওয়া হয়।](images/api-gateway/alarm-condition.webp)
+![এক মিনিটে একটি error-ই যথেষ্ট। আসল system-এ কয়েকটি পর্যন্ত মেনে নেওয়া হয়।](images/api-gateway/alarm-condition.webp)
 
 3. Notification সরিয়ে দিন, alarm-এর নাম দিন `dva-lab-api-errors`, আর তৈরি করুন।
-4. ইচ্ছা করে একটি ত্রুটি ঘটান। Lambda-তে `dva-lab-notes` খুলে **Throttle**, তারপর **Confirm** বেছে নিন।
+4. ইচ্ছা করে একটি error ঘটান। Lambda-তে `dva-lab-notes` খুলে **Throttle**, তারপর **Confirm** বেছে নিন।
 
-![Throttle function-এর reserved concurrency 0 করে দেয়, তাই প্রতিটি call ব্যর্থ হয়।](images/api-gateway/throttle.webp)
+![Throttle function-এর reserved concurrency 0 করে দেয়, তাই প্রতিটি call fail করে।](images/api-gateway/throttle.webp)
 
 5. API-কে তিনবার call করুন:
 
@@ -1349,7 +1349,7 @@ for i in 1 2 3; do call "$API/dev/notes/$ID"; done
 
 প্রতিটি call 500 ফেরত দেয়। এক-দুই মিনিট অপেক্ষা করে alarm-টি refresh করুন।
 
-![Alarm বেজেছে। এটি caller-এর ভুল নয়, আপনার দিকের ত্রুটি দেখে।](images/api-gateway/alarm-on.webp)
+![Alarm বেজেছে। এটি caller-এর ভুল নয়, আপনার দিকের error দেখে।](images/api-gateway/alarm-on.webp)
 
 6. **Throttle তুলে নিন।** Function-এর **Configuration**-এ **Concurrency** খুলে **Edit**, তারপর **Use unreserved account concurrency** বেছে নিয়ে সেভ করুন। API আবার 200 দিচ্ছে কি না দেখুন।
 
@@ -1364,7 +1364,7 @@ for i in 1 2 3; do call "$API/dev/notes/$ID"; done
 
 **লক্ষ্য:** আরও সহজ ও কম খরচের ধরনের API বানানো, আর কখন এটি বেছে নেবেন তা জানা।
 
-### তত্ত্ব: REST API নাকি HTTP API
+### REST API নাকি HTTP API
 
 | আপনার যা দরকার | REST API | HTTP API |
 | --- | --- | --- |
@@ -1404,7 +1404,7 @@ arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-notes:dev
 
 ![Route-টিতে এখন authoriser ও integration দুটিই আছে।](images/api-gateway/http-route.webp)
 
-3. API-র মূল পাতা থেকে address copy করে call করুন। Address-এ stage-এর নাম নেই, আর আপনাকে deploy-ও করতে হয়নি।
+3. API-র মূল page থেকে address copy করে call করুন। Address-এ stage-এর নাম নেই, আর আপনাকে deploy-ও করতে হয়নি।
 
 ```bash
 HTTP=https://YOUR-HTTP-API-ID.execute-api.ap-southeast-1.amazonaws.com
@@ -1412,7 +1412,7 @@ curl -i "$HTTP/notes/$ID"
 curl -i "$HTTP/nothing"
 ```
 
-**403** ও `Forbidden`, তারপর **404** ও `Not Found` দেখার কথা। অজানা route-এ HTTP API 404 বলে, যা REST API-র 403-এর চেয়ে পরিষ্কার। Note-টি পেতে [CLI সংস্করণের](api-gateway.bn.html) ধাপ 11.2-এর মতো একটি sign করা request পাঠান। এই console ল্যাবের জন্য সেই sign করা call চালানো হয়নি।
+**403** ও `Forbidden`, তারপর **404** ও `Not Found` দেখার কথা। অজানা route-এ HTTP API 404 বলে, যা REST API-র 403-এর চেয়ে পরিষ্কার। Note-টি পেতে [CLI version-এর](api-gateway.bn.html) ধাপ 11.2-এর মতো একটি sign করা request পাঠান। এই console ল্যাবের জন্য সেই sign করা call চালানো হয়নি।
 
 - [ ] Signature ছাড়া request route-টি ফিরিয়ে দেয়
 - [ ] শুধু REST API-তে আছে, এমন তিনটি feature-এর নাম বলতে পারেন
@@ -1423,7 +1423,7 @@ curl -i "$HTTP/nothing"
 
 **লক্ষ্য:** একটি file-এ API-টির বর্ণনা দেওয়া, আর AWS-কে সেটি তৈরি করতে দেওয়া।
 
-### তত্ত্ব: AWS SAM-এ API
+### AWS SAM-এ API
 
 Click review করা যায় না, হুবহু আবার করা যায় না, সব ফিরিয়েও নেওয়া যায় না। **AWS SAM** ছোট একটি template-এ serverless system-এর বর্ণনা দেয়, আর **AWS CloudFormation** সেটি একটি **stack** হিসেবে তৈরি করে।
 
@@ -1732,7 +1732,7 @@ https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml
 
 ![Parameter থাকায় একটি template দুটি ভাষাতেই চলে। Template-এ NoEcho দেওয়া আছে বলে TokenHash লুকানো থাকে।](images/api-gateway/stack-params.webp)
 
-4. পরের পাতায় **Permissions** খুঁজুন। সেখানে stack নিজে থেকে permission পাবে লেখা থাকলে **Customize**, তারপর **Use existing role** বেছে নিন। `dva-lab-cfn-role` select করে সেভ করুন।
+4. পরের page-এ **Permissions** খুঁজুন। সেখানে stack নিজে থেকে permission পাবে লেখা থাকলে **Customize**, তারপর **Use existing role** বেছে নিন। `dva-lab-cfn-role` select করে সেভ করুন।
 
 ![Automatic permission-এর বদলে সীমিত role।](images/api-gateway/stack-role.webp)
 
@@ -1744,7 +1744,7 @@ https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml
 
 ![একটি file থেকে পনেরোটি resource।](images/api-gateway/stack-resources.webp)
 
-> **শুধু options পাতাটি খুললেই** `CloudFormationRoleManager-ap-southeast-1-stack` নামে একটি admin role তৈরি হতে পারে, এমনকি নিজের role বেছে নিলেও। ল্যাবটি পরীক্ষার সময় তাই হয়েছিল। পরিষ্কার করার অংশে এর জন্য একটি ধাপ আছে।
+> **শুধু options page-টি খুললেই** `CloudFormationRoleManager-ap-southeast-1-stack` নামে একটি admin role তৈরি হতে পারে, এমনকি নিজের role বেছে নিলেও। ল্যাবটি পরীক্ষার সময় তাই হয়েছিল। Cleanup অংশে এর জন্য একটি ধাপ আছে।
 
 ### ধাপ 12.5: নতুন API-কে call করুন
 
@@ -1778,7 +1778,7 @@ curl -i "$SAM/notes/no-such-note"
 | Test tab-এ `Invalid stage variable value` | Test tab কোনো stage ব্যবহার করে না | Stage variable `alias`-এ `dev` লিখুন |
 | Quota বাড়ানোর অনেক পরেও 429 | নতুন quota কার্যকর হতে সময় লাগে | দশ মিনিট অপেক্ষা করুন |
 | Function চলার আগেই 500 | API Gateway-র alias invoke করার permission নেই, বা function throttle করা আছে | ধাপ 5.2 দেখুন, আর ধাপ 10.4-এর throttle তুলে নিন |
-| 502 | Function ব্যর্থ হয়েছে বা ভুল format ফেরত দিয়েছে | Function-এর log পড়ুন। `body` অবশ্যই text হতে হবে |
+| 502 | Function fail করেছে বা ভুল format ফেরত দিয়েছে | Function-এর log পড়ুন। `body` অবশ্যই text হতে হবে |
 | পরিবর্তনের কোনো প্রভাব নেই | REST API deploy করা হয়নি, বা অন্য stage-এ deploy হয়েছে | Deploy করে এক মিনিট অপেক্ষা করুন |
 | `CloudWatch Logs role ARN must be set` | Account-এ logging role নেই | ধাপ 10.1 করুন, অপেক্ষা করুন, আবার চেষ্টা করুন |
 | CloudFormation-এ `A role must be selected` | Role-এর ঘরটি খালি | `dva-lab-cfn-role` select করুন |
@@ -1787,27 +1787,27 @@ curl -i "$SAM/notes/no-such-note"
 
 ## Clean up
 
-শুধু এই ল্যাবে তৈরি জিনিস মুছুন। নিশ্চিত করার আগে প্রতিটি বাক্সে নামটি পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। এই ক্রমে কাজ করুন।
+শুধু এই ল্যাবে তৈরি জিনিস delete করুন। নিশ্চিত করার আগে প্রতিটি বাক্সে নামটি পড়ুন, কারণ delete করে ফেললে আর ফেরানো যায় না। এই ক্রমে কাজ করুন।
 
-1. **Stack:** CloudFormation-এ `dva-lab-api` খুলে **Delete stack** বেছে নিন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এতে `dva-lab-cfn-role` লাগে, তাই আগে ওই role মুছবেন না।
+1. **Stack:** CloudFormation-এ `dva-lab-api` খুলে **Delete stack** বেছে নিন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এতে `dva-lab-cfn-role` লাগে, তাই আগে ওই role delete করবেন না।
 2. **Log setting:** ধাপ 10.1-এ log role পূরণ করে থাকলে API Gateway-র **Settings** খুলুন, logging setting edit করে ঘরটি খালি করুন, আর সেভ করুন। ল্যাবের আগে থেকেই কোনো role থাকলে সেটি রেখে দিন।
-3. **Usage plan:** `dva-lab-free` খুলুন। **Associated stages**-এ `dev` select করে **Remove from usage plan** বেছে নিন। তারপর plan-টি মুছুন।
-4. **API key:** `dva-lab-client` মুছুন।
-5. **API:** `dva-lab-notes` ও `dva-lab-http` মুছুন। এদের stage, authoriser ও model সঙ্গে চলে যায়।
-6. **Trigger ও function:** Lambda-তে `dva-lab-importer`-এর trigger মুছুন। তারপর `dva-lab-notes`, `dva-lab-authorizer` ও `dva-lab-importer` মুছুন।
-7. **Queue:** SQS-এ `dva-lab-imports` ও `dva-lab-imports-dlq` মুছুন।
-8. **Table:** DynamoDB-তে `dva-lab-notes` table মুছুন। Backup লাগবে না।
-9. **Alarm:** CloudWatch-এ `dva-lab-api-errors` মুছুন।
-10. **Log:** CloudWatch-এ যেসব log group-এর নামে `dva-lab` আছে, আর যেগুলো `API-Gateway-Execution-Logs_` ও আপনার API-র ID দিয়ে শুরু, সেগুলো মুছুন। `/aws/apigateway/welcome` ল্যাবের দিনেই তৈরি হয়ে থাকলে সেটিও মুছুন। Log role দিলে API Gateway এটি তৈরি করে।
-11. **Bucket:** S3-তে আপনার `dva-lab-code-` bucket খালি করে মুছুন।
-12. **Role:** IAM-এ `dva-lab-notes-role`, `dva-lab-authorizer-role`, `dva-lab-importer-role`, `dva-lab-gateway-role` ও `dva-lab-cfn-role` মুছুন। তারপর `CloudFormationRoleManager-ap-southeast-1-stack` খুঁজুন। এটি ল্যাবের দিনেই তৈরি হয়ে থাকলে, আর এই Region-এ আপনার অন্য কোনো stack না থাকলে, এটিও মুছুন।
+3. **Usage plan:** `dva-lab-free` খুলুন। **Associated stages**-এ `dev` select করে **Remove from usage plan** বেছে নিন। তারপর plan-টি delete করুন।
+4. **API key:** `dva-lab-client` delete করুন।
+5. **API:** `dva-lab-notes` ও `dva-lab-http` delete করুন। এদের stage, authoriser ও model সঙ্গে চলে যায়।
+6. **Trigger ও function:** Lambda-তে `dva-lab-importer`-এর trigger delete করুন। তারপর `dva-lab-notes`, `dva-lab-authorizer` ও `dva-lab-importer` delete করুন।
+7. **Queue:** SQS-এ `dva-lab-imports` ও `dva-lab-imports-dlq` delete করুন।
+8. **Table:** DynamoDB-তে `dva-lab-notes` table delete করুন। Backup লাগবে না।
+9. **Alarm:** CloudWatch-এ `dva-lab-api-errors` delete করুন।
+10. **Log:** CloudWatch-এ যেসব log group-এর নামে `dva-lab` আছে, আর যেগুলো `API-Gateway-Execution-Logs_` ও আপনার API-র ID দিয়ে শুরু, সেগুলো delete করুন। `/aws/apigateway/welcome` ল্যাবের দিনেই তৈরি হয়ে থাকলে সেটিও delete করুন। Log role দিলে API Gateway এটি তৈরি করে।
+11. **Bucket:** S3-তে আপনার `dva-lab-code-` bucket খালি করে delete করুন।
+12. **Role:** IAM-এ `dva-lab-notes-role`, `dva-lab-authorizer-role`, `dva-lab-importer-role`, `dva-lab-gateway-role` ও `dva-lab-cfn-role` delete করুন। তারপর `CloudFormationRoleManager-ap-southeast-1-stack` খুঁজুন। এটি ল্যাবের দিনেই তৈরি হয়ে থাকলে, আর এই Region-এ আপনার অন্য কোনো stack না থাকলে, এটিও delete করুন।
 
 `AWSServiceRoleForAPIGateway`-ও নতুন হতে পারে। প্রথম API তৈরির সময় AWS এটি বানায়, আর এতে কোনো ক্ষতি নেই। রেখে দিতে পারেন।
 
-আপনার computer থেকে `dva-api-console` folder ও `page.html`-ও মুছতে পারেন। Token ও key ভুলে যেতে terminal বন্ধ করুন।
+আপনার computer থেকে `dva-api-console` folder ও `page.html`-ও delete করতে পারেন। Token ও key ভুলে যেতে terminal বন্ধ করুন।
 
 - [ ] কোনো `dva-lab` stack, API, key, plan, function, queue, table, alarm, log group, bucket বা role বাকি নেই
-- [ ] এক দিন পরে billing পাতা দেখেছেন
+- [ ] এক দিন পরে billing page দেখেছেন
 
 ## Flashcards
 
@@ -1819,7 +1819,7 @@ curl -i "$SAM/notes/no-such-note"
 - Identity source না থাকলে 401 কে ফেরত দেয়? :: API Gateway নিজে। Lambda authoriser চলে না।
 - Authoriser-এর 5 মিনিটের cache তার policy-র জন্য কী বোঝায়? :: Caller যত path ব্যবহার করতে পারে, policy-তে সবগুলো থাকতে হবে।
 - Mapping template নেই এমন content type-এ passthrough **Never** কী ফেরত দেয়? :: 415 Unsupported Media Type।
-- Integration response-এ `2\d{2}`-এর মতো status pattern কেন দেবেন? :: যাতে ব্যর্থ backend call সফল হিসেবে না দেখায়।
+- Integration response-এ `2\d{2}`-এর মতো status pattern কেন দেবেন? :: যাতে failed backend call সফল হিসেবে না দেখায়।
 - Console-এর Enable CORS form সেভ করা আছে, কিন্তু সাধারণ উত্তরে CORS header নেই। কেন? :: Proxy integration-এ function-কেই সেটি ফেরত দিতে হয়।
 - কোন setting API Gateway-কে CloudWatch Logs-এ লিখতে দেয়? :: প্রতিটি Region-এ account-এর জন্য একটি role, API Gateway-র settings-এ।
 - অজানা route-এ HTTP API কী ফেরত দেয়? :: 404। REST API দেয় 403, `Missing Authentication Token`।
@@ -1900,15 +1900,15 @@ Developer-এর কী করা উচিত?
 
 - A. Canary promote করা
 - B. API-টি `dev` stage-এ deploy করা
-- C. Stage থেকে canary মুছে ফেলা
-- D. Stage মুছে আবার তৈরি করা
+- C. Stage থেকে canary delete করা
+- D. Stage delete করে আবার তৈরি করা
 
 <details>
 <summary>Answer</summary>
 
 **Answer:** C
 
-**Explanation:** Canary না থাকলে প্রতিটি request stage-এর নিজের deployment-এ যায়, যা কখনো বদলায়নি। Promote করলে সব traffic ত্রুটিপূর্ণ deployment-এ যেত। `dev`-এ deploy করলে `prod`-এ কোনো প্রভাব পড়ে না। Stage মুছলে পুরো API বন্ধ হয়ে যেত।
+**Explanation:** Canary না থাকলে প্রতিটি request stage-এর নিজের deployment-এ যায়, যা কখনো বদলায়নি। Promote করলে সব traffic ত্রুটিপূর্ণ deployment-এ যেত। `dev`-এ deploy করলে `prod`-এ কোনো প্রভাব পড়ে না। Stage delete করলে পুরো API বন্ধ হয়ে যেত।
 
 </details>
 

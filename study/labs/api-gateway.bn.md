@@ -33,7 +33,7 @@ Lambda নতুন লাগছে? আগে Lambda ল্যাবটি ক�
 - AWS CLI version 2, `zip`, `openssl`, `curl` 7.75 বা পরের version, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 - শুধু লেভেল 12-এর জন্য [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 
-> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন।
+> যেকোনো code block-এর ওপরের tab থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন।
 
 ::: python
 আর কিছু install করতে হবে না। Lambda runtime-এ Python-এর AWS SDK `boto3` আগে থেকেই আছে।
@@ -47,7 +47,7 @@ Lambda নতুন লাগছে? আগে Lambda ল্যাবটি ক�
 [Rust](https://www.rust-lang.org/tools/install) এবং [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html) install করুন। `cargo lambda --version` চালিয়ে দুটিই যাচাই করুন।
 :::
 
-> **খরচ:** API Gateway প্রতিটি request-এর জন্য চার্জ করে, আর এই ল্যাবে একশোরও কম request পাঠানো হয়। বাকি সবকিছুর চার্জও ব্যবহার অনুযায়ী, পরিমাণ খুব সামান্য। **API cache আলাদা: এটি যতক্ষণ থাকে, প্রতি ঘণ্টায় চার্জ হয়**, কোনো request না এলেও। তাই এই ল্যাবে এটি শুধু ব্যাখ্যা করা হয়েছে, কখনো চালু করা হয়নি। আগে একটি AWS Budgets alert সেট করুন, আর শেষে অবশ্যই পরিষ্কার করুন।
+> **খরচ:** API Gateway প্রতিটি request-এর জন্য চার্জ করে, আর এই ল্যাবে একশোরও কম request পাঠানো হয়। বাকি সবকিছুর চার্জও ব্যবহার অনুযায়ী, পরিমাণ খুব সামান্য। **API cache আলাদা: এটি যতক্ষণ থাকে, প্রতি ঘণ্টায় চার্জ হয়**, কোনো request না এলেও। তাই এই ল্যাবে এটি শুধু ব্যাখ্যা করা হয়েছে, কখনো চালু করা হয়নি। আগে একটি AWS Budgets alert সেট করুন, আর শেষে অবশ্যই cleanup করুন।
 
 ### ধাপ 0.1: একটি folder ও একটি settings file তৈরি করুন
 
@@ -221,8 +221,8 @@ HTTP 200
 HTTP 403
 ```
 
-- প্রথম call ব্যর্থ হয়েছে, কারণ তখনো কোনো `dev` stage ছিল না।
-- শেষ call ব্যর্থ হয়েছে, কারণ `/nothing` নেই। Message-টি বিভ্রান্তিকর: অনেক সময় এর মানে **path বা method-টি নেই**, token দিতে ভুলে গেছেন তা নয়।
+- প্রথম call fail করেছে, কারণ তখনো কোনো `dev` stage ছিল না।
+- শেষ call fail করেছে, কারণ `/nothing` নেই। Message-টি বিভ্রান্তিকর: অনেক সময় এর মানে **path বা method-টি নেই**, token দিতে ভুলে গেছেন তা নয়।
 
 - [ ] `/health` 200 ফেরত দেয়
 - [ ] দুটি 403-এর কারণ ব্যাখ্যা করতে পারেন
@@ -887,7 +887,7 @@ async fn main() -> Result<(), Error> {
 
 - [ ] প্রতিটি error-এর এখন অর্থপূর্ণ status ও message আছে
 
-> **পরীক্ষার জন্য:** Lambda proxy integration-এ **502** মানে function ব্যর্থ হয়েছে বা ভুল format ফেরত দিয়েছে। **504** মানে সময়মতো উত্তর দেয়নি। Integration timeout default-এ 29 সেকেন্ড, function-এর নিজের timeout যা-ই হোক।
+> **পরীক্ষার জন্য:** Lambda proxy integration-এ **502** মানে function fail করেছে বা ভুল format ফেরত দিয়েছে। **504** মানে সময়মতো উত্তর দেয়নি। Integration timeout default-এ 29 সেকেন্ড, function-এর নিজের timeout যা-ই হোক।
 
 ## লেভেল 4: ভুল request দরজাতেই ফিরিয়ে দিন
 
@@ -1240,7 +1240,7 @@ TOKEN=wrong ./call.sh GET "/notes/$NOTE_ID"
 - **401:** Identity source হিসেবে দেওয়া header-টি ছিল না। API Gateway authoriser না চালিয়েই উত্তর দিয়েছে।
 - **403:** Authoriser চলেছে এবং `Deny` ফেরত দিয়েছে।
 
-### ধাপ 6.4: শুধু AWS identity-কে মুছতে দিন
+### ধাপ 6.4: শুধু AWS identity-কে delete করতে দিন
 
 `add-route.sh` তৃতীয় মান হিসেবে authorisation type নেয়, তাই এই route শুরু থেকেই সুরক্ষিত:
 
@@ -1269,7 +1269,7 @@ TOKEN="" ./call.sh DELETE "/notes/$OLD_ID"
 ./signed-call.sh DELETE "/notes/$OLD_ID"
 ```
 
-Sign না করা call 403 ও `Missing Authentication Token` পায়, আর এবার message-টি সঠিক। Sign করা call মুছে ফেলা note-টি ফেরত দেয়, দ্বিতীয়বার sign করা call 404 দেয়।
+Sign না করা call 403 ও `Missing Authentication Token` পায়, আর এবার message-টি সঠিক। Sign করা call delete করা note-টি ফেরত দেয়, দ্বিতীয়বার sign করা call 404 দেয়।
 
 ### ধাপ 6.5: Live stage-এর কথা ভুলবেন না
 
@@ -1284,7 +1284,7 @@ TOKEN="" STAGE=/prod ./call.sh GET "/notes/$NOTE_ID"
 প্রথম call 200 ফেরত দেয়, দ্বিতীয়টি 401। নিরাপত্তার পরিবর্তন কোনো stage-কে সুরক্ষা দেয় কেবল সেখানে deploy করার পরেই।
 
 - [ ] 401 ও 403 দেখেছেন এবং পার্থক্য বলতে পারেন
-- [ ] শুধু sign করা request note মুছতে পারে
+- [ ] শুধু sign করা request note delete করতে পারে
 
 > **পরীক্ষার জন্য:** একই account-এ IAM caller-এর `Allow` লাগে নিজের policy **অথবা** API-র resource policy থেকে, যেকোনো একটিতে হলেই চলে। অন্য account থেকে হলে **দুটিতেই** লাগে।
 
@@ -1376,7 +1376,7 @@ aws sqs create-queue --queue-name dva-lab-imports \
   --attributes file://imports-queue.json
 ```
 
-কোনো message তিনবার ব্যর্থ হলে সেটি dead-letter queue `dva-lab-imports-dlq`-এ চলে যায়।
+কোনো message তিনবার fail করলে সেটি dead-letter queue `dva-lab-imports-dlq`-এ চলে যায়।
 
 ### ধাপ 8.2: API Gateway-কে message পাঠাতে দিন
 
@@ -1495,7 +1495,7 @@ aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --selection-pattern '2\d{2}' --response-templates file://accepted.json
 ```
 
-Pattern-টি গুরুত্বপূর্ণ। SQS-এর 2xx উত্তরই কেবল 202 হয়। এটি না থাকলে ব্যর্থ `SendMessage`-ও সফল বলে মনে হতো।
+Pattern-টি গুরুত্বপূর্ণ। SQS-এর 2xx উত্তরই কেবল 202 হয়। এটি না থাকলে failed `SendMessage`-ও সফল বলে মনে হতো।
 
 ### ধাপ 8.4: Importer লিখুন
 
@@ -1643,7 +1643,7 @@ aws dynamodb scan --table-name dva-lab-notes --output text \
 
 **লক্ষ্য:** একটি CORS error ঘটানো এবং পুরোটা ঠিক করা।
 
-Browser একটি page-কে তার নিজের site অবাধে call করতে দেয়। **ভিন্ন origin**-এ (অন্য domain, port বা protocol) call করতে সেই server-এর অনুমতি লাগে, যা CORS header দিয়ে দেওয়া হয়। `curl`-এর মতো tool এটি যাচাই করে না, তাই API terminal-এ চললেও page-এ ব্যর্থ হতে পারে।
+Browser একটি page-কে তার নিজের site অবাধে call করতে দেয়। **ভিন্ন origin**-এ (অন্য domain, port বা protocol) call করতে সেই server-এর permission লাগে, যা CORS header দিয়ে দেওয়া হয়। `curl`-এর মতো tool এটি যাচাই করে না, তাই API terminal-এ চললেও page-এ fail করতে পারে।
 
 ### ধাপ 9.1: একটি ছোট page বানান
 
@@ -1793,7 +1793,7 @@ TOKEN="" ./call.sh POST /notes -i -d '{"title": "x"}' | grep -iE '^(access-contr
 
 ## লেভেল 10: কাজ করতে দেখুন
 
-**লক্ষ্য:** কোন request ব্যর্থ হচ্ছে, আর ধীর অংশটি API নাকি backend, তা খুঁজে বের করা।
+**লক্ষ্য:** কোন request fail করছে, আর ধীর অংশটি API নাকি backend, তা খুঁজে বের করা।
 
 ### ধাপ 10.1: API Gateway-কে log লিখতে দিন
 
@@ -1804,7 +1804,7 @@ LOG_ROLE=$(aws apigateway get-account --query cloudwatchRoleArn --output text)
 echo "$LOG_ROLE"
 ```
 
-`None` মানে নেই। পরের command কেবল তখনই সেটি তৈরি করে এবং তা লিখে রাখে, যাতে পরিষ্কার করার সময় অন্য কিছুর দরকারি role মুছে না যায়:
+`None` মানে নেই। পরের command কেবল তখনই সেটি তৈরি করে এবং তা লিখে রাখে, যাতে cleanup-এর সময় অন্য কিছুর দরকারি role delete হয়ে না যায়:
 
 ```bash
 if [ "$LOG_ROLE" = "None" ]; then
@@ -1821,7 +1821,7 @@ fi
 
 ### ধাপ 10.2: Access log চালু করুন
 
-**Access log**-এ প্রতিটি request-এর জন্য একটি লাইন থাকে, আপনার বেছে নেওয়া field-সহ। **Execution log** API Gateway-র ভেতরের প্রতিটি ধাপ বর্ণনা করে, যা ত্রুটি খুঁজতে কাজে লাগে। এটি access log, শুধু error-এর জন্য execution log এবং X-Ray tracing চালু করে:
+**Access log**-এ প্রতিটি request-এর জন্য একটি লাইন থাকে, আপনার বেছে নেওয়া field-সহ। **Execution log** API Gateway-র ভেতরের প্রতিটি ধাপ বর্ণনা করে, যা error খুঁজতে কাজে লাগে। এটি access log, শুধু error-এর জন্য execution log এবং X-Ray tracing চালু করে:
 
 ```bash
 aws logs create-log-group --log-group-name dva-lab-api-access
@@ -1894,7 +1894,7 @@ aws cloudwatch describe-alarms --alarm-names dva-lab-api-errors \
   --query "MetricAlarms[0].MetricName" --output text
 ```
 
-এটি আপনার দিকের ত্রুটির ওপর নজর রাখে। 4xx error-এর alarm ঘন ঘন বাজে, কারণ সেগুলো caller-দের ভুল। আসল alarm SNS topic দিয়ে কাউকে জানাতও।
+এটি আপনার দিকের error-এর ওপর নজর রাখে। 4xx error-এর alarm ঘন ঘন বাজে, কারণ সেগুলো caller-দের ভুল। আসল alarm SNS topic দিয়ে কাউকে জানাতও।
 
 ### Caching কি চালু করবেন?
 
@@ -1979,7 +1979,7 @@ Customer-রা লম্বা AWS ঠিকানা নয়, `api.example.c
 | Regional | API-র **একই Region**-এ |
 | Edge-optimised | **`us-east-1`**-এ, কারণ CloudFront এটি ব্যবহার করে |
 
-এরপর একটি **base path mapping** `/notes`-এর মতো path-কে একটি API ও stage-এর সঙ্গে জুড়ে দেয়। **Private** API internet-এ থাকেই না: client-রা interface VPC endpoint দিয়ে পৌঁছায়, আর এর resource policy-তে তাদের অনুমতি থাকতে হয়।
+এরপর একটি **base path mapping** `/notes`-এর মতো path-কে একটি API ও stage-এর সঙ্গে জুড়ে দেয়। **Private** API internet-এ থাকেই না: client-রা interface VPC endpoint দিয়ে পৌঁছায়, আর এর resource policy-তে তাদের permission থাকতে হয়।
 
 - [ ] একই function দুটি API দিয়েই উত্তর দিয়েছে
 
@@ -2184,7 +2184,7 @@ API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{}'
 | 400 `Invalid request body` | Body model-এর সঙ্গে মেলে না | `note-model.json`-এর সঙ্গে মিলিয়ে দেখুন |
 | 429 | Rate limit বা quota পার হয়েছে | গতি কমান, বা usage plan-এর সীমা বাড়ান |
 | Function চলার আগেই 500 | API Gateway-র function বা alias invoke করার permission নেই | `test-invoke-method` চালান, তারপর permission দিন |
-| 502 | Function ব্যর্থ হয়েছে বা ভুল format ফেরত দিয়েছে | Function-এর log পড়ুন। `body` text হতে হবে |
+| 502 | Function fail করেছে বা ভুল format ফেরত দিয়েছে | Function-এর log পড়ুন। `body` text হতে হবে |
 | 504 | Backend integration timeout-এর চেয়ে বেশি সময় নিয়েছে | সেটি দ্রুত করুন, বা 202 ফেরত দিয়ে queue ব্যবহার করুন |
 | পরিবর্তনের কোনো প্রভাব নেই | REST API deploy করা হয়নি | `./deploy-api.sh` চালান |
 | `CloudWatch Logs role ARN must be set` | Account-এ logging role নেই | ধাপ 10.1 করুন, অপেক্ষা করুন, তারপর আবার চেষ্টা করুন |
@@ -2193,18 +2193,18 @@ API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{}'
 
 ## Clean up
 
-`~/dva-api-lab` folder থেকে এটি চালান। এতে শুধু ল্যাবে তৈরি জিনিসই মুছবে। কোনো লেভেল বাদ দিয়ে থাকলে সেটির "not found" message উপেক্ষা করুন।
+`~/dva-api-lab` folder থেকে এটি চালান। এতে শুধু ল্যাবে তৈরি জিনিসই delete হবে। কোনো লেভেল বাদ দিয়ে থাকলে সেটির "not found" message উপেক্ষা করুন।
 
-### ধাপ 1: SAM system মুছুন
+### ধাপ 1: SAM system delete করুন
 
 ```bash
 source lab.env
 sam delete --stack-name dva-lab-api --region "$AWS_REGION" --no-prompts
 ```
 
-### ধাপ 2: API, key ও plan মুছুন
+### ধাপ 2: API, key ও plan delete করুন
 
-Usage plan থেকে তার stage সরানোর পরেই সেটি মোছা যায়।
+Usage plan থেকে তার stage সরানোর পরেই সেটি delete করা যায়।
 
 ```bash
 aws apigateway update-usage-plan --usage-plan-id "$PLAN_ID" --query name \
@@ -2215,7 +2215,7 @@ aws apigateway delete-rest-api --rest-api-id "$API_ID"
 aws apigatewayv2 delete-api --api-id "$HTTP_API_ID"
 ```
 
-### ধাপ 3: Function, queue ও table মুছুন
+### ধাপ 3: Function, queue ও table delete করুন
 
 ```bash
 for id in $(aws lambda list-event-source-mappings --function-name dva-lab-importer \
@@ -2233,7 +2233,7 @@ done
 aws dynamodb delete-table --table-name dva-lab-notes --query TableDescription.TableStatus
 ```
 
-### ধাপ 4: Log, alarm ও role মুছুন
+### ধাপ 4: Log, alarm ও role delete করুন
 
 ```bash
 aws cloudwatch delete-alarms --alarm-names dva-lab-api-errors
@@ -2273,7 +2273,7 @@ aws iam list-roles --query "Roles[?starts_with(RoleName, 'dva-lab')].RoleName"
 rm lab.env
 ```
 
-চারটিই খালি আসার কথা, যদি না অন্য ল্যাবের কিছু থেকে থাকে। শেষ command আপনার token ও key রাখা file-টি মুছে দেয়।
+চারটিই খালি আসার কথা, যদি না অন্য ল্যাবের কিছু থেকে থাকে। শেষ command আপনার token ও key রাখা file-টি delete করে দেয়।
 
 - [ ] ল্যাবের কোনো API, function বা role বাকি নেই
 - [ ] একদিন পরে billing page দেখেছেন
@@ -2283,7 +2283,7 @@ rm lab.env
 - REST API-র পরিবর্তন কখন live হয়? :: যখন সেটি একটি stage-এ deploy করেন।
 - `Missing Authentication Token`-এর দুটি মানে কী হতে পারে? :: Path বা method ওই stage-এ নেই, অথবা IAM দিয়ে সুরক্ষিত route-এ sign না করা request এসেছে।
 - API Gateway 500 দেয়, আর function-এর কোনো log নেই। সম্ভাব্য কারণ? :: Function বা তার alias invoke করার permission API Gateway-র নেই।
-- Lambda proxy integration-এ 502 কেন হয়? :: Function ব্যর্থ হয়েছে, বা উত্তরের format ভুল, যেমন body text নয়।
+- Lambda proxy integration-এ 502 কেন হয়? :: Function fail করেছে, বা উত্তরের format ভুল, যেমন body text নয়।
 - কোন feature function চলার আগেই ভুল body ফিরিয়ে দেয়? :: REST API-তে model-সহ request validation।
 - প্রতিটি stage কীভাবে আলাদা Lambda alias call করতে পারে? :: Integration-এর function ARN-এ একটি stage variable বসিয়ে।
 - Lambda authoriser তার policy cache করে। Policy-তে কী থাকা উচিত? :: Caller যত path ব্যবহার করতে পারে সব, শুধু যেটি call হয়েছে সেটি নয়।

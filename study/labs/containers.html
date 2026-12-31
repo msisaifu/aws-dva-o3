@@ -1001,6 +1001,41 @@ rm lab.env</code></pre>
       card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
   }
 
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
+  }
+
   // Mark the current part in the contents, and keep it in view there.
   const contents = document.querySelector(".layout > nav");
   if (contents) {

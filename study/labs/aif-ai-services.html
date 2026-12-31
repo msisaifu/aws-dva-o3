@@ -408,7 +408,7 @@ t9AhqxLLZoRxOK83Q5naOuuwr4oN3Sguwiuoabjb3A5hq+juGrhv5OxJjz3dQIfdjKFqNcOEOdDv
 /QaD4Sv/nuAJnoB/9wLv/bsXhH8fyDtD+Atub01mzmABLgAAAABJRU5ErkJggg==</code></pre>
 <pre><code>base64 -d &lt; label.b64 &gt; label.png</code></pre>
 <p>Open <code>label.png</code>. You should see this:</p>
-<figure><a href="images/aif-ai-services/label.webp"><img src="images/aif-ai-services/label.webp" alt="The parcel label. It shows the lines River Parcels, Order: 4521, Item: Kettle, City: Dhaka and Fragile in black on white." loading="lazy"></a><figcaption>The parcel label. It shows the lines River Parcels, Order: 4521, Item: Kettle, City: Dhaka and Fragile in black on white.</figcaption></figure>
+<figure><a href="images/aif-ai-services/label.webp"><img src="images/aif-ai-services/label.webp" alt="The parcel label. It shows the lines River Parcels, Order: 4521, Item: Kettle, City: Dhaka and Fragile in black on white." width="520" height="270" loading="lazy"></a><figcaption>The parcel label. It shows the lines River Parcels, Order: 4521, Item: Kettle, City: Dhaka and Fragile in black on white.</figcaption></figure>
 <h3>Step 5.2: Read it as a document</h3>
 <pre><code>aws textract detect-document-text \
   --document &quot;{\&quot;Bytes\&quot;: \&quot;$(tr -d &#x27;\n&#x27; &lt; label.b64)\&quot;}&quot; \
@@ -599,6 +599,41 @@ rm -f lab.env reply.mp3 transcript.json label.png</code></pre>
   for (const card of document.querySelectorAll(".flashcard")) {
     card.addEventListener("click", () =>
       card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
   }
 
   // Mark the current part in the contents, and keep it in view there.

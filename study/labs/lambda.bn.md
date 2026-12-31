@@ -11,14 +11,14 @@
 **লেভেল 9 থেকে 12:** release, scaling, monitoring ও infrastructure as code
 ```
 
-যেকোনো লেভেলের পরে থেমে পরে আবার শুরু করতে পারেন। লম্বা বিরতির আগে শেষের পরিষ্কার করার ধাপগুলো সেরে নিন।
+যেকোনো লেভেলের পরে থেমে পরে আবার শুরু করতে পারেন। লম্বা বিরতির আগে শেষের cleanup ধাপগুলো সেরে নিন।
 
 ## Objectives
 
 - [ ] Command line থেকে function তৈরি, update ও invoke করা
 - [ ] Function-এর log পড়া এবং cold start ব্যাখ্যা করা
-- [ ] Timeout, permission-এর অভাব ও ব্যর্থ batch ঠিক করা
-- [ ] Synchronous, asynchronous ও queue-ভিত্তিক call-এর ব্যর্থতা সামলানো
+- [ ] Timeout, permission-এর অভাব ও failed batch ঠিক করা
+- [ ] Synchronous, asynchronous ও queue-ভিত্তিক call-এর failure সামলানো
 - [ ] নতুন version ধীরে ধীরে release করা এবং rollback করা
 - [ ] একটি SAM template থেকে পুরো system আবার তৈরি করা
 
@@ -30,7 +30,7 @@
 - এমন একটি IAM identity, যা Lambda, IAM, DynamoDB, SQS, CloudWatch ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - AWS CLI version 2, `zip`, `curl` 7.75 বা পরের version, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 
-> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন। অন্যটি চেষ্টা করতে চাইলে আগে সব পরিষ্কার করুন, তারপর নতুন folder-এ শুরু করুন।
+> যেকোনো code block-এর ওপরের tab থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন। অন্যটি চেষ্টা করতে চাইলে আগে সব cleanup করুন, তারপর নতুন folder-এ শুরু করুন।
 
 ::: python
 আর কিছু install করতে হবে না। Lambda runtime-এ Python-এর AWS SDK `boto3` আগে থেকেই আছে।
@@ -44,7 +44,7 @@
 [Rust](https://www.rust-lang.org/tools/install) এবং [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html) install করুন। Cargo Lambda যেকোনো computer-এ Lambda-র Linux-এর জন্য program বানাতে পারে। `cargo lambda --version` চালিয়ে দুটিই যাচাই করুন।
 :::
 
-> **খরচ:** এই ল্যাবে ব্যবহার খুব কম। আপনার account-এ Lambda, SQS ও DynamoDB-র free usage থাকলে সাধারণত তার মধ্যেই হয়ে যায়। দুটি feature-এর চার্জ হয় সময় হিসেবে, ব্যবহার হিসেবে নয়: provisioned concurrency (লেভেল 10) এবং Python-এর জন্য SnapStart (শুধু ব্যাখ্যা করা হয়েছে, ব্যবহার করা হয়নি)। আগে একটি AWS Budgets alert সেট করুন, আর শেষে অবশ্যই পরিষ্কার করুন।
+> **খরচ:** এই ল্যাবে ব্যবহার খুব কম। আপনার account-এ Lambda, SQS ও DynamoDB-র free usage থাকলে সাধারণত তার মধ্যেই হয়ে যায়। দুটি feature-এর চার্জ হয় সময় হিসেবে, ব্যবহার হিসেবে নয়: provisioned concurrency (লেভেল 10) এবং Python-এর জন্য SnapStart (শুধু ব্যাখ্যা করা হয়েছে, ব্যবহার করা হয়নি)। আগে একটি AWS Budgets alert সেট করুন, আর শেষে অবশ্যই cleanup করুন।
 
 ### ধাপ 0.1: একটি folder ও একটি settings file তৈরি করুন
 
@@ -278,7 +278,7 @@ Runtime হলো `provided.al2023`, এটি একটি **OS-only runtime**:
 :::
 
 - `arm64` দিলে function AWS Graviton processor-এ চলে, যার প্রতি millisecond-এর খরচ `x86_64`-এর চেয়ে কম।
-- `fileb://` file-টিকে binary হিসেবে পাঠায়। `file://` দিলে সেটিকে text ধরে নিত এবং ব্যর্থ হতো।
+- `fileb://` file-টিকে binary হিসেবে পাঠায়। `file://` দিলে সেটিকে text ধরে নিত এবং fail করত।
 - `sleep 10` নতুন role-টি ছড়িয়ে পড়ার জন্য IAM-কে সময় দেয়। এটি না থাকলে `The role defined for the function cannot be assumed by Lambda` দেখতে পারেন। তা হলে একটু অপেক্ষা করে command-টি আবার চালান।
 
 ### ধাপ 1.4: Function-টি call করুন
@@ -428,7 +428,7 @@ INVOKE: call 2, request 8a1d...
 REPORT RequestId: 8a1d... Duration: 1.2 ms ...
 ```
 
-আপনার সংখ্যাগুলো আলাদা হবে। শুধু প্রথম `REPORT` লাইনে `Init Duration` আছে: সেটিই ছিল **cold start**। দ্বিতীয় command-টি 7 দিন পরে log মুছে দেয়, কারণ default হিসেবে log অনির্দিষ্টকাল থেকে যায় এবং তার চার্জও হতে থাকে।
+আপনার সংখ্যাগুলো আলাদা হবে। শুধু প্রথম `REPORT` লাইনে `Init Duration` আছে: সেটিই ছিল **cold start**। দ্বিতীয় command-টি 7 দিন পরে log delete করে দেয়, কারণ default হিসেবে log অনির্দিষ্টকাল থেকে যায় এবং তার চার্জও হতে থাকে।
 
 - [ ] `INIT` লাইনটি একবার এবং `INVOKE` লাইনটি দুবার পেয়েছেন
 - [ ] আবার deploy করে function-টি call করুন এবং দেখুন `calls` আবার 1 হয়েছে
@@ -538,7 +538,7 @@ async fn main() -> Result<(), Error> {
 ./invoke.sh dva-lab-orders '{"sleep": 5}'
 ```
 
-`"FunctionError": "Unhandled"` এবং এমন একটি message দেখবেন, যার শেষে আছে `Task timed out after 3.00 seconds`। Default হলো তিন সেকেন্ড। লক্ষ করুন, `StatusCode` তবু 200: Lambda call-টি গ্রহণ করেছে, কিন্তু আপনার function ব্যর্থ হয়েছে। তাই সব সময় `FunctionError`-ও দেখুন।
+`"FunctionError": "Unhandled"` এবং এমন একটি message দেখবেন, যার শেষে আছে `Task timed out after 3.00 seconds`। Default হলো তিন সেকেন্ড। লক্ষ করুন, `StatusCode` তবু 200: Lambda call-টি গ্রহণ করেছে, কিন্তু আপনার function fail করেছে। তাই সব সময় `FunctionError`-ও দেখুন।
 
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
@@ -777,7 +777,7 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 
 একটি `AccessDeniedException` দেখতে পাবেন। ভালো করে পড়ুন। এতে **role**, **action** (`dynamodb:PutItem`) ও **resource**-এর নাম আছে। আপনার policy-তে ঠিক এই তিনটিই লাগবে।
 
-### ধাপ 4.4: ঠিক ততটুকুই অনুমতি দিন
+### ধাপ 4.4: ঠিক ততটুকুই permission দিন
 
 ```bash
 cat > table-policy.json <<EOF
@@ -822,7 +822,7 @@ aws dynamodb get-item --table-name dva-lab-orders \
 Layer হলো একটি zip file, যা Lambda `/opt`-এ খুলে রাখে। এতে library, custom runtime বা data file থাকতে পারে।
 
 ::: python
-Python layer-এর code খোঁজে `python` নামের folder-এ। অন্য folder-এ রাখলে import ব্যর্থ হবে।
+Python layer-এর code খোঁজে `python` নামের folder-এ। অন্য folder-এ রাখলে import fail করবে।
 :::
 
 ::: node
@@ -966,18 +966,18 @@ cat src/orders.rs
   '{"orderId": "A3", "items": [{"priceCents": 500, "quantity": 500}]}'
 ```
 
-প্রথম call `"totalCents": 1500` ফেরত দেয়। দ্বিতীয়টি `quantity must be 100 or less` দেখিয়ে ব্যর্থ হয়। Function দামের file-টি খুঁজে না পেলে `unzip -l layer.zip` দিয়ে folder-এর নাম মিলিয়ে দেখুন।
+প্রথম call `"totalCents": 1500` ফেরত দেয়। দ্বিতীয়টি `quantity must be 100 or less` দেখিয়ে fail করে। Function দামের file-টি খুঁজে না পেলে `unzip -l layer.zip` দিয়ে folder-এর নাম মিলিয়ে দেখুন।
 
 - [ ] Function-টি layer-সহ কাজ করছে
 - [ ] 500টি item-এর order ফিরিয়ে দেওয়া হয়েছে
 
 > **পরীক্ষার জন্য:** একটি function সর্বোচ্চ 5টি layer ব্যবহার করতে পারে, আর সেগুলো 250 MB unzipped limit-এর মধ্যে গোনা হয়। Package খুব বড় হলে container image ব্যবহার করুন।
 
-## লেভেল 6: Asynchronous call ও ব্যর্থতা
+## লেভেল 6: Asynchronous call ও failure
 
-**লক্ষ্য:** কে retry করে তা দেখা এবং ব্যর্থ event-এর রেকর্ড রাখা।
+**লক্ষ্য:** কে retry করে তা দেখা এবং failed event-এর রেকর্ড রাখা।
 
-### ধাপ 6.1: Function-কে ব্যর্থ হওয়ার সুযোগ দিন
+### ধাপ 6.1: Function-কে fail করার সুযোগ দিন
 
 ::: python
 এটি `app.py` নামে সেভ করুন:
@@ -1060,7 +1060,7 @@ async fn main() -> Result<(), Error> {
 
 এই call-টি **synchronous**: আপনি অপেক্ষা করেছেন এবং error-টি পেয়েছেন। Lambda এটি retry করে না। সে দায়িত্ব caller-এর।
 
-### ধাপ 6.2: ব্যর্থ event রাখার জায়গা দিন
+### ধাপ 6.2: Failed event রাখার জায়গা দিন
 
 ```bash
 aws sqs create-queue --queue-name dva-lab-failures
@@ -1107,7 +1107,7 @@ aws sqs receive-message --queue-url "$FAILURES_URL" --wait-time-seconds 20 \
 Error-টি দুবার দেখা যাবে, প্রায় এক মিনিটের ব্যবধানে। Queue-এর record-এ `requestPayload`-এর নিচে আপনার মূল event এবং `responsePayload`-এর নিচে error-টি থাকে। Queue খালি থাকলে আরও এক মিনিট অপেক্ষা করে শেষ command-টি আবার চালান।
 
 - [ ] Status 202 এবং তারপর log-এ retry দেখেছেন
-- [ ] ব্যর্থতার record-এর ভেতরে মূল event-টি পেয়েছেন
+- [ ] Failure-এর record-এর ভেতরে মূল event-টি পেয়েছেন
 
 > **পরীক্ষার জন্য:** S3, SNS ও EventBridge Lambda-কে asynchronous ভাবে call করে। **Destination** event-এর সঙ্গে ফলাফলও রাখে, আর dead-letter queue শুধু event-টি রাখে। Retry হয় বলে code দুবার চললেও যেন সমস্যা না হয়।
 
@@ -1118,8 +1118,8 @@ Error-টি দুবার দেখা যাবে, প্রায় এ�
 ```flow
 Order-গুলো **dva-lab-jobs**-এ অপেক্ষা করে
 Lambda একটি batch পড়ে **dva-lab-worker**-কে call করে
-ভালো message মুছে যায় | খারাপ message queue-এ ফিরে যায়
-দুবার ব্যর্থ হলে খারাপ message **dva-lab-jobs-dlq**-এ চলে যায়
+ভালো message delete হয়ে যায় | খারাপ message queue-এ ফিরে যায়
+দুবার fail করলে খারাপ message **dva-lab-jobs-dlq**-এ চলে যায়
 ```
 
 ### ধাপ 7.1: Queue-গুলো তৈরি করুন
@@ -1240,7 +1240,7 @@ async fn main() -> Result<(), Error> {
 ```
 :::
 
-এটি শুধু ব্যর্থ message-গুলো ফেরত দেয়। বাকিগুলো Lambda queue থেকে মুছে ফেলে।
+এটি শুধু failed message-গুলো ফেরত দেয়। বাকিগুলো Lambda queue থেকে delete করে ফেলে।
 
 ```bash
 aws iam attach-role-policy --role-name dva-lab-role \
@@ -1266,7 +1266,7 @@ aws lambda create-event-source-mapping --function-name dva-lab-worker \
   --batch-size 10 --function-response-types ReportBatchItemFailures
 ```
 
-এই **event source mapping**-এর কারণে Lambda আপনার হয়ে queue-টি poll করে। SQS নিজে কখনো Lambda-কে call করে না। `ReportBatchItemFailures` না দিলে Lambda আপনার code-এর ফেরত দেওয়া তালিকা উপেক্ষা করত এবং সব message মুছে ফেলত।
+এই **event source mapping**-এর কারণে Lambda আপনার হয়ে queue-টি poll করে। SQS নিজে কখনো Lambda-কে call করে না। `ReportBatchItemFailures` না দিলে Lambda আপনার code-এর ফেরত দেওয়া list উপেক্ষা করত এবং সব message delete করে ফেলত।
 
 ### ধাপ 7.4: দুটি ভালো ও একটি খারাপ order পাঠান
 
@@ -1298,7 +1298,7 @@ aws sqs receive-message --queue-url "$JOBS_DLQ_URL" --wait-time-seconds 20 \
   --query "Messages[0].Body" --output text
 ```
 
-Q1 ও Q3 table-এ আছে। Q2-তে কোনো item নেই, তাই সেটি প্রায় 30 সেকেন্ডের ব্যবধানে দুবার ব্যর্থ হয়ে dead-letter queue-এ গেছে। Mapping চালু হতে এক মিনিট লাগতে পারে, তাই এখনো কিছু না ঘটলে একটু অপেক্ষা করে আবার দেখুন।
+Q1 ও Q3 table-এ আছে। Q2-তে কোনো item নেই, তাই সেটি প্রায় 30 সেকেন্ডের ব্যবধানে দুবার fail করে dead-letter queue-এ গেছে। Mapping চালু হতে এক মিনিট লাগতে পারে, তাই এখনো কিছু না ঘটলে একটু অপেক্ষা করে আবার দেখুন।
 
 - [ ] শুধু খারাপ message-টিরই retry হয়েছে
 - [ ] খারাপ message-টি dead-letter queue-এ আছে
@@ -1421,7 +1421,7 @@ async fn main() -> Result<(), Error> {
 বড় web API-র জন্য `lambda_http` library দেখুন, এটি সাধারণ HTTP request ও response type দেয়।
 :::
 
-ভুল request হলে 400 ফেরত যায়, তাই caller বোঝে ভুলটি তার। অপ্রত্যাশিত error ধরা হয় না, তাই caller একটি 5xx status পায় এবং Lambda সেটিকে ব্যর্থ run হিসেবে গোনে।
+ভুল request হলে 400 ফেরত যায়, তাই caller বোঝে ভুলটি তার। অপ্রত্যাশিত error ধরা হয় না, তাই caller একটি 5xx status পায় এবং Lambda সেটিকে failed run হিসেবে গোনে।
 
 ### ধাপ 8.2: Function ও তার URL তৈরি করুন
 
@@ -1481,12 +1481,12 @@ chmod +x call-api.sh
 ./call-api.sh '{"orderId": "W2"}'
 ```
 
-প্রথমে 201, তারপর একই order-এর জন্য 200, তারপর স্পষ্ট বার্তাসহ 400 দেখতে পাবেন। Request sign করতে script-টি আপনার বর্তমান credentials পড়ে। সেগুলো print বা সেভ করে না।
+প্রথমে 201, তারপর একই order-এর জন্য 200, তারপর স্পষ্ট message-সহ 400 দেখতে পাবেন। Request sign করতে script-টি আপনার বর্তমান credentials পড়ে। সেগুলো print বা সেভ করে না।
 
 - [ ] Sign না করা request 403 পেয়েছে
 - [ ] 201, 200 ও 400 তিনটিই দেখেছেন
 
-> **পরীক্ষার জন্য:** function URL call করতে `lambda:InvokeFunctionUrl` ও `lambda:InvokeFunction` দুটিই লাগে। একই account-এ caller-এর IAM policy-তে এগুলোর অনুমতি দিলেই যথেষ্ট।
+> **পরীক্ষার জন্য:** function URL call করতে `lambda:InvokeFunctionUrl` ও `lambda:InvokeFunction` দুটিই লাগে। একই account-এ caller-এর IAM policy-তে এগুলোর permission দিলেই যথেষ্ট।
 
 ## লেভেল 9: নিরাপদে release করুন
 
@@ -1608,7 +1608,7 @@ Test করার আগে `READY` আসা পর্যন্ত অপেক
 | Cold start একেবারে না থাকা, আর traffic অনুমান করা যায় | Provisioned concurrency | হ্যাঁ, configure করা থাকা পর্যন্ত |
 | লম্বা start কমানো, আর traffic অনিয়মিত | SnapStart | Java-তে না; Python ও .NET-এ হ্যাঁ |
 
-SnapStart Init-এর পরে একটি snapshot রাখে এবং নতুন environment সেখান থেকে শুরু করে। এখানে এটি চালু করা হয়নি, কারণ Python-এ SnapStart ব্যবহার করে এমন প্রতিটি published version-এর জন্য সেটি মুছে ফেলা পর্যন্ত চার্জ হয়।
+SnapStart Init-এর পরে একটি snapshot রাখে এবং নতুন environment সেখান থেকে শুরু করে। এখানে এটি চালু করা হয়নি, কারণ Python-এ SnapStart ব্যবহার করে এমন প্রতিটি published version-এর জন্য সেটি delete করা পর্যন্ত চার্জ হয়।
 
 ::: python
 Python 3.12 ও পরের version-এ SnapStart কাজ করে। ধীর start-এর সাধারণ কারণ হলো বড় library import করা।
@@ -1622,8 +1622,8 @@ Node.js-এ SnapStart সমর্থিত নয়। Start দ্রুত �
 OS-only runtime-এ SnapStart সমর্থিত নয়, তাই Rust-এ এটি নেই। দরকারও কম হয়: compile করা program-এর কোনো language runtime চালু করতে হয় না।
 :::
 
-- [ ] Function-টি না মুছে থামিয়েছেন, তারপর আবার চালু করেছেন
-- [ ] ধাপ 10.3 করে থাকলে provisioned concurrency মুছে ফেলেছেন
+- [ ] Function-টি delete না করে থামিয়েছেন, তারপর আবার চালু করেছেন
+- [ ] ধাপ 10.3 করে থাকলে provisioned concurrency delete করে ফেলেছেন
 
 ## লেভেল 11: ঠিকভাবে monitor করুন
 
@@ -1897,7 +1897,7 @@ aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
 - [ ] আপনার query তিনটি order পেয়েছে
 - [ ] Alarm-টি বেজেছে
 
-> **পরীক্ষার জন্য:** `Errors` metric ব্যর্থ run গোনে। `Throttles` গোনে ফিরিয়ে দেওয়া call, আর সেগুলো `Errors` বা `Invocations`-এর মধ্যে ধরা হয় না।
+> **পরীক্ষার জন্য:** `Errors` metric failed run গোনে। `Throttles` গোনে ফিরিয়ে দেওয়া call, আর সেগুলো `Errors` বা `Invocations`-এর মধ্যে ধরা হয় না।
 
 ## লেভেল 12: AWS SAM দিয়ে আবার তৈরি করুন
 
@@ -2062,9 +2062,9 @@ sam deploy --stack-name dva-lab-sam --region "$AWS_REGION" \
 
 ## Clean up
 
-`~/dva-lambda-lab` folder থেকে এগুলো চালান। শুধু ল্যাবে তৈরি জিনিসই মুছবে। কোনো লেভেল বাদ দিয়ে থাকলে তার "not found" message উপেক্ষা করুন।
+`~/dva-lambda-lab` folder থেকে এগুলো চালান। শুধু ল্যাবে তৈরি জিনিসই delete হবে। কোনো লেভেল বাদ দিয়ে থাকলে তার "not found" message উপেক্ষা করুন।
 
-### ধাপ 1: SAM system মুছুন
+### ধাপ 1: SAM system delete করুন
 
 ```bash
 sam delete --stack-name dva-lab-sam --region "$AWS_REGION" --no-prompts
@@ -2072,7 +2072,7 @@ sam delete --stack-name dva-lab-sam --region "$AWS_REGION" --no-prompts
 
 SAM-এর নিজের bucket `aws-sam-cli-managed-default` stack-এ থাকে এবং ভবিষ্যতের project-এর জন্য থেকে যায়।
 
-### ধাপ 2: Queue-এর সংযোগ ও function মুছুন
+### ধাপ 2: Queue-এর সংযোগ ও function delete করুন
 
 ```bash
 for id in $(aws lambda list-event-source-mappings --function-name dva-lab-worker \
@@ -2086,9 +2086,9 @@ done
 aws lambda delete-layer-version --layer-name dva-lab-pricing --version-number 1
 ```
 
-Function মুছলে তার version, alias ও URL-ও মুছে যায়। Layer একাধিকবার publish করে থাকলে প্রতিটি version মুছুন।
+Function delete করলে তার version, alias ও URL-ও delete হয়ে যায়। Layer একাধিকবার publish করে থাকলে প্রতিটি version delete করুন।
 
-### ধাপ 3: Data, queue ও alarm মুছুন
+### ধাপ 3: Data, queue ও alarm delete করুন
 
 ```bash
 aws dynamodb delete-table --table-name dva-lab-orders
@@ -2099,9 +2099,9 @@ aws cloudwatch delete-alarms --alarm-names dva-lab-unhealthy
 aws cloudwatch delete-alarms --alarm-names dva-lab-errors dva-lab-throttles
 ```
 
-### ধাপ 4: Role মুছুন
+### ধাপ 4: Role delete করুন
 
-Policy-গুলো সরানোর পরেই কেবল role মোছা যায়।
+Policy-গুলো সরানোর পরেই কেবল role delete করা যায়।
 
 ```bash
 for policy in service-role/AWSLambdaBasicExecutionRole \
@@ -2123,7 +2123,7 @@ aws lambda list-functions \
 aws sqs list-queues --queue-name-prefix dva-lab
 ```
 
-দুটিই খালি আসার কথা। মুছে ফেলা queue এক মিনিট পর্যন্ত তালিকায় দেখা যেতে পারে।
+দুটিই খালি আসার কথা। Delete করা queue এক মিনিট পর্যন্ত list-এ দেখা যেতে পারে।
 
 - [ ] ল্যাবের কোনো function বা queue বাকি নেই
 - [ ] এক দিন পরে billing page দেখেছেন
@@ -2138,7 +2138,7 @@ aws sqs list-queues --queue-name-prefix dva-lab
 - Rust function কোন runtime ব্যবহার করে? :: OS-only runtime `provided.al2023`, যা `bootstrap` নামের program চালায়।
 - Asynchronous function error হলে Lambda default হিসেবে কতবার retry করে? :: দুবার, 1 মিনিট ও তারপর 2 মিনিট পরে।
 - Lambda `batchItemFailures` ব্যবহার করার আগে কী চালু করতে হয়? :: Event source mapping-এ `ReportBatchItemFailures`।
-- Function না মুছে কীভাবে দ্রুত থামাবেন? :: Reserved concurrency 0 করে।
+- Function delete না করে কীভাবে দ্রুত থামাবেন? :: Reserved concurrency 0 করে।
 - Embedded metric format কীভাবে metric তৈরি করে? :: Function বিশেষ গঠনের JSON log করে, আর CloudWatch সেখান থেকে metric বের করে।
 - কোন দুটি SAM setting canary release দেয়? :: `AutoPublishAlias` ও `DeploymentPreference`।
 
@@ -2189,7 +2189,7 @@ Developer-এর কী করা উচিত?
 **Domain:** Development with AWS Services
 **Topic:** Amazon SQS
 
-একটি function SQS queue থেকে 10টি message-এর batch পড়ে। ব্যর্থ message-এর জন্য code `batchItemFailures` ফেরত দেয়, কিন্তু সেই message-গুলো হারিয়ে যায় এবং কখনো dead-letter queue-এ পৌঁছায় না।
+একটি function SQS queue থেকে 10টি message-এর batch পড়ে। Failed message-এর জন্য code `batchItemFailures` ফেরত দেয়, কিন্তু সেই message-গুলো হারিয়ে যায় এবং কখনো dead-letter queue-এ পৌঁছায় না।
 
 সবচেয়ে সম্ভাব্য (MOST likely) কারণ কী?
 
@@ -2203,7 +2203,7 @@ Developer-এর কী করা উচিত?
 
 **Answer:** A
 
-**Explanation:** ওই setting ছাড়া Lambda ফেরত দেওয়া তালিকা উপেক্ষা করে। Function কোনো error ছাড়াই শেষ হয়েছে, তাই পুরো batch মুছে যায়। SQS-এর ক্ষেত্রে dead-letter queue থাকে source queue-এ। Function timeout-এর ছয় গুণ visibility timeout-ই সুপারিশ করা মান। Provisioned concurrency শুধু cold start কমায়।
+**Explanation:** ওই setting ছাড়া Lambda ফেরত দেওয়া list উপেক্ষা করে। Function কোনো error ছাড়াই শেষ হয়েছে, তাই পুরো batch delete হয়ে যায়। SQS-এর ক্ষেত্রে dead-letter queue থাকে source queue-এ। Function timeout-এর ছয় গুণ visibility timeout-ই সুপারিশ করা মান। Provisioned concurrency শুধু cold start কমায়।
 
 </details>
 
@@ -2218,7 +2218,7 @@ Developer-এর কী করা উচিত?
 
 - A. Auth type `NONE` করে code-এ request যাচাই করা
 - B. Function-এর execution role-এ permission যোগ করা
-- C. Caller-কে `lambda:InvokeFunctionUrl` ও `lambda:InvokeFunction` ব্যবহারের অনুমতি দেওয়া
+- C. Caller-কে `lambda:InvokeFunctionUrl` ও `lambda:InvokeFunction` ব্যবহারের permission দেওয়া
 - D. একটি API key তৈরি করে request header-এ পাঠানো
 
 <details>
@@ -2226,7 +2226,7 @@ Developer-এর কী করা উচিত?
 
 **Answer:** C
 
-**Explanation:** সঠিক signature প্রমাণ করে caller কে, কিন্তু caller-এর permission-ও লাগে। একই account-এ তার IAM policy দুটি action-এরই অনুমতি দিতে পারে। Execution role ঠিক করে function কী করতে পারবে, কে তাকে call করতে পারবে তা নয়। `NONE` করলে সুরক্ষা চলে যায়। Function URL-এ API key সমর্থিত নয়।
+**Explanation:** সঠিক signature প্রমাণ করে caller কে, কিন্তু caller-এর permission-ও লাগে। একই account-এ তার IAM policy দুটি action-এরই permission দিতে পারে। Execution role ঠিক করে function কী করতে পারবে, কে তাকে call করতে পারবে তা নয়। `NONE` করলে সুরক্ষা চলে যায়। Function URL-এ API key সমর্থিত নয়।
 
 </details>
 

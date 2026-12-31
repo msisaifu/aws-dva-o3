@@ -2,7 +2,7 @@
 
 **Domains:** Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization
 
-This is the console version of the Lambda lab. You will build the same small order system by clicking instead of typing commands, with a real screenshot for each important screen. **Every level starts with the theory, then you do it in the console.** All the code is in **Python, Node.js and Rust**.
+This is the console version of the Lambda lab. You will build the same small order system by clicking instead of typing commands, with a real screenshot for each important screen. **Every level starts with a short explanation, then you do it in the console.** All the code is in **Python, Node.js and Rust**.
 
 ```flow
 **Levels 1 to 3:** create a function | read its logs | set memory and timeout
@@ -64,7 +64,7 @@ The screenshots were taken in December 2026. AWS changes the console often, so a
 
 **Goal:** run your own code in AWS, using a role that can do very little.
 
-### Theory: What Lambda runs
+### What Lambda runs
 
 AWS Lambda runs your code without a server for you to manage. You give it a function, something sends the function an **event**, and you pay for the requests and for the time the code runs. When nothing calls it, you pay nothing for running it.
 
@@ -250,7 +250,7 @@ You should see `"message": "Hello, Ayesha!"`. The **Function version** is `$LATE
 
 **Goal:** see what happens inside the function, and when Lambda reuses an environment.
 
-### Theory: The life of an environment
+### The life of an environment
 
 Lambda runs your code inside an **execution environment**: a small, isolated space with the memory you chose. It goes through three phases.
 
@@ -410,7 +410,7 @@ Logs that never expire keep adding to your bill.
 
 **Goal:** fix a timeout, and see what memory really buys.
 
-### Theory: The settings that matter
+### The settings that matter
 
 | Setting | Values | What to remember |
 | --- | --- | --- |
@@ -476,7 +476,7 @@ Now run `{"sleep": 5}` again. It succeeds, because the timeout is 10 seconds.
 
 **Goal:** meet a missing permission, and add exactly that one.
 
-### Theory: How a function gets permission
+### How a function gets permission
 
 Your code holds no password and no access key. When Lambda starts the function, it **assumes the execution role** and gives the code temporary credentials. The AWS SDK finds them by itself.
 
@@ -674,7 +674,7 @@ To look at the data, open the table in DynamoDB and choose **Explore table items
 
 **Goal:** move code that several functions need out of their packages.
 
-### Theory: What a layer is
+### What a layer is
 
 A **layer** is a zip file that Lambda unpacks into the folder `/opt`. Several functions can use the same layer, so shared code is stored and updated in one place. It can hold libraries, a custom runtime or data files.
 
@@ -976,7 +976,7 @@ Now order 500 of something:
 
 **Goal:** see who retries a failed event, and keep a record of it.
 
-### Theory: Three ways to call a function
+### Three ways to call a function
 
 | | Synchronous | Asynchronous | Event source mapping |
 | --- | --- | --- | --- |
@@ -1074,7 +1074,7 @@ Wait about 90 seconds. Then open the queue `dva-lab-failures` in SQS.
 
 **Goal:** read batches from SQS without letting one bad message spoil the rest.
 
-### Theory: Lambda reads the queue for you
+### Lambda reads the queue for you
 
 SQS never calls Lambda. An **event source mapping** does the work: Lambda polls the queue, collects messages into a **batch**, and calls your function with the whole batch. The console calls this a **trigger**.
 
@@ -1258,7 +1258,7 @@ In DynamoDB, the table has the orders Q1 and Q3. They were saved once, and weren
 
 **Goal:** call the function over HTTPS, and keep strangers out.
 
-### Theory: Function URL or API Gateway
+### Function URL or API Gateway
 
 A **function URL** is an HTTPS address for one function. It costs nothing extra and takes one minute to make.
 
@@ -1427,7 +1427,7 @@ That is status `403`, and your code never ran. To see a signed request, use Step
 
 **Goal:** send some traffic to a new version, then go back in seconds.
 
-### Theory: Versions and aliases
+### Versions and aliases
 
 | Name | What it is | Can it change? |
 | --- | --- | --- |
@@ -1502,7 +1502,7 @@ Edit the alias again, set the additional version to **None**, and save. Every ca
 
 **Goal:** know how many copies can run at once, and use the emergency brake.
 
-### Theory: What concurrency means
+### What concurrency means
 
 **Concurrency** is the number of requests that are running at the same moment. Each one needs its own environment.
 
@@ -1565,7 +1565,7 @@ This step was written from the AWS documentation. It wasn't run for this lab.
 
 **Goal:** make logs searchable, record a business metric, follow a request and raise an alarm.
 
-### Theory: Logs, metrics, traces and alarms
+### Logs, metrics, traces and alarms
 
 | Tool | The question it answers |
 | --- | --- |
@@ -1920,7 +1920,7 @@ Now run `{"fail": true}` a few times on the function's **Test** tab, and wait a 
 
 **Goal:** describe the system in one file, and let AWS create it and release it safely.
 
-### Theory: Infrastructure as code
+### Infrastructure as code
 
 You have clicked hundreds of times. You can't review clicks, repeat them exactly or undo them all. With **infrastructure as code**, a file describes what you want, and AWS makes it.
 

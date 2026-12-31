@@ -13,17 +13,20 @@ Write `day-NN.bn.md` beside `day-NN.md`. Check it with
 - Write durations in Bangla: 30 মিনিট, 5 সেকেন্ড.
 - Don't add, drop or change any fact, number or warning.
 
+- **Prefer the everyday English word** where developers say it in Bangla speech too. Write cleanup, not পরিষ্কার; delete করুন, not মুছুন; fail করে, not ব্যর্থ হয়. In the same way: failed, failure, error, message, warning, permission, button, tab, page, list, screen, version, code block. Start a sentence, heading or table cell with a capital: "Failed event খুঁজুন".
+  The Lambda and API Gateway labs (CLI and console) follow this and are the models. Other pages still have the older words: change them only when the user asks, then add the lab to `PLAIN_BANGLA` in `study/study.py`.
+
 | English | Bangla |
 | --- | --- |
 | request / response | request / response |
-| permission | permission (অনুমতি when used generally) |
+| permission | permission |
 | default | default |
 | caller / client | caller / client |
 | retry | retry, আবার চেষ্টা |
-| error / failure | error / ব্যর্থতা |
+| error / failure | error / failure |
 | Trap: | ফাঁদ: |
 | Older material differs | পুরোনো উপকরণে ভিন্ন তথ্য আছে |
-| Clean up | পরিষ্কার করুন |
+| Clean up | Cleanup, cleanup করুন |
 | If you see / Think | প্রশ্নে যা দেখবেন / যা ভাববেন |
 | Core concepts: X | মূল ধারণা: X |
 | Checkpoint: | যাচাই: |

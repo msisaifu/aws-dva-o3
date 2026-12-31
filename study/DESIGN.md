@@ -33,6 +33,7 @@ Each course has the tabs Lessons, CLI labs, Console labs and Videos. Every list 
 - There are two levels of choice, and they look different. The **first** (a course, Lesson | Video, AWS CLI | AWS console) is underlined tabs. The **second** (a part of a course, which video) is small buttons, filled blue when chosen. Never put two rows of the same kind together.
 - The **code language** is chosen on the code itself: small underlined tabs on top of each block, with Copy at the right. There is no switch for the whole page, but one click changes every block. `study/lab.js` adds the tabs.
 - Links to the PDF, labs and lessons (`.files`) are plain blue links at the right end of the tab line. On a phone they are under it.
+- Switching between English and বাংলা, or between code languages, keeps the reader at the same place (`study/lesson.js` and `study/lab.js`).
 - An element with `hidden` must not get a `display` from the styles. Write `:not([hidden])`.
 - Everything has to work at 390 px and 1280 px, in English and Bangla, in light and dark, with the keyboard, and opened straight from disk.
 

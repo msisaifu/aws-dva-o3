@@ -22,6 +22,7 @@ from build import parse_question  # noqa: E402  Lessons and mock exams share one
 # Tab names. manus and gemini prepare for DVA-C03, aif for AWS Certified AI Practitioner (AIF-C01).
 TRACKS = {"gemini": "DVA v1", "manus": "DVA v2", "aif": "AI Practitioner"}
 # The names in the address of the index page, such as index.html#dva-v1/videos. tabs.js also knows the older ones.
+PLAIN_BANGLA = {"lambda", "api-gateway"}  # Labs whose Bangla already uses the everyday English words in BANGLA.md.
 TRACK_IDS = {"gemini": "dva-v1", "manus": "dva-v2", "aif": "aif"}
 REQUIRED = ["Objectives", "Exam traps and keywords", "Flashcards", "Sources"]
 REQUIRED_LAB = ["Objectives", "Clean up", "Flashcards", "Sources"]
@@ -149,6 +150,22 @@ def table(lines):
 BLOCK_START = re.compile(r"```|:::|!\[|#{1,6} |\||> |- |\d+\. ")
 
 
+def picture_size(source):
+    """' width="…" height="…"' of a lab's .webp picture. The browser then keeps its place free, so the text doesn't move when it loads."""
+    path = STUDY / "labs" / source
+    data = path.read_bytes()[:30] if path.suffix == ".webp" and path.exists() else b""
+    number = lambda start, size: int.from_bytes(data[start:start + size], "little")
+    if data[12:16] == b"VP8X":
+        width, height = number(24, 3) + 1, number(27, 3) + 1
+    elif data[12:16] == b"VP8 ":
+        width, height = number(26, 2) & 0x3FFF, number(28, 2) & 0x3FFF
+    elif data[12:16] == b"VP8L":
+        width, height = (number(21, 4) & 0x3FFF) + 1, (number(21, 4) >> 14 & 0x3FFF) + 1
+    else:
+        return ""
+    return f' width="{width}" height="{height}"'
+
+
 def markdown(text):
     lines, out, i = text.splitlines(), [], 0
 
@@ -182,7 +199,7 @@ def markdown(text):
             i += 1
         elif match := re.match(r"!\[(.+)\]\(([\w./-]+)\)$", line):  # A screenshot, with its description as the caption.
             alt, source = match.groups()
-            out.append(f'<figure><a href="{source}"><img src="{source}" alt="{html.escape(re.sub("[`*]", "", alt), quote=True)}" loading="lazy"></a>'
+            out.append(f'<figure><a href="{source}"><img src="{source}" alt="{html.escape(re.sub("[`*]", "", alt), quote=True)}"{picture_size(source)} loading="lazy"></a>'
                        f"<figcaption>{inline(alt)}</figcaption></figure>")
             i += 1
         elif line.startswith("|"):
@@ -361,6 +378,8 @@ def render(path, track, lesson, english=None):
     base = path.name.split(".")[0]
     lang = "bn" if english else "en"
     text = TEXT[lang]
+    if track == "labs" and base.removesuffix("-console") in PLAIN_BANGLA:
+        text = text | {"Clean up": "Cleanup"}
     label = lambda name: text.get(name, name)
     switch = language_switch(f"{base}.html", f"{base}.bn.html", lang) if (path.parent / f"{base}.bn.md").exists() else ""
     names = [name for name, _ in lesson["sections"]]

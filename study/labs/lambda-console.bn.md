@@ -2,22 +2,22 @@
 
 **Domains:** Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization
 
-এটি Lambda ল্যাবের console সংস্করণ। Command না লিখে click করে একই ছোট order system বানাবেন। প্রতিটি গুরুত্বপূর্ণ পর্দার আসল screenshot দেওয়া আছে। **প্রতিটি লেভেল শুরু হয় তত্ত্ব দিয়ে, তারপর সেটি console-এ হাতে-কলমে করবেন।** সব code **Python, Node.js ও Rust**-এ আছে।
+এটি Lambda ল্যাবের console version। Command না লিখে click করে একই ছোট order system বানাবেন। প্রতিটি গুরুত্বপূর্ণ screen-এর আসল screenshot দেওয়া আছে। **প্রতিটি লেভেলে আগে ছোট ব্যাখ্যা আছে, তারপর সেটি console-এ হাতে-কলমে করবেন।** সব code **Python, Node.js ও Rust**-এ আছে।
 
 ```flow
 **লেভেল 1 থেকে 3:** function তৈরি | log পড়া | memory ও timeout ঠিক করা
 **লেভেল 4:** একটি সীমিত permission দিয়ে DynamoDB-তে order সেভ করা
-**লেভেল 5 থেকে 8:** layer-এ code ভাগাভাগি | ব্যর্থতা সামলানো | queue পড়া | web address যোগ করা
+**লেভেল 5 থেকে 8:** layer-এ code ভাগাভাগি | Failure সামলানো | queue পড়া | web address যোগ করা
 **লেভেল 9 থেকে 10:** নিরাপদ release, rollback ও concurrency নিয়ন্ত্রণ
 **লেভেল 11 থেকে 12:** log, trace ও alarm দিয়ে monitoring | একটি template থেকে সব আবার তৈরি
 ```
 
-লেভেলগুলোর নম্বর ও বিষয় [CLI সংস্করণের](lambda.bn.html) মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। এক দিনে শেষ করতে হবে না: প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।
+লেভেলগুলোর নম্বর ও বিষয় [CLI version-এর](lambda.bn.html) মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি cleanup করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। এক দিনে শেষ করতে হবে না: প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।
 
 ## Objectives
 
 - [ ] একটি সীমিত execution role তৈরি করা, আর function তৈরির সময় সেটি বেছে নেওয়া
-- [ ] পর্দায় cold start, timeout ও permission-এর অভাব চিনতে পারা
+- [ ] Screen-এ cold start, timeout ও permission-এর অভাব চিনতে পারা
 - [ ] Synchronous, asynchronous ও queue-ভিত্তিক invocation ব্যাখ্যা করা, আর কোনটিতে কে retry করে তা বলা
 - [ ] Layer-এ code ভাগাভাগি করা, আর queue trigger ও function URL যোগ করা
 - [ ] দুটি version-এর মধ্যে traffic ভাগ করা এবং rollback করা
@@ -33,7 +33,7 @@
 - এমন একটি IAM identity, যা Lambda, IAM, DynamoDB, SQS, S3, CloudWatch, X-Ray, CloudFormation ও CodeDeploy পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - একটি web browser। Rust-এর জন্য একটি terminal-ও লাগবে।
 
-> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Screenshot-এ Python দেখানো হয়েছে, তবে তিনটির জন্যই পর্দা প্রায় একই।
+> যেকোনো code block-এর ওপরের tab থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Screenshot-এ Python দেখানো হয়েছে, তবে তিনটির জন্যই screen প্রায় একই।
 
 ::: python
 কিছু install করতে হবে না। Console-এর code editor-এই Python লিখবেন।
@@ -47,16 +47,16 @@
 Console-এ Rust লেখা বা compile করা যায় না। নিজের computer-এ zip file বানিয়ে upload করবেন। [Rust](https://www.rust-lang.org/tools/install) এবং [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html) install করুন, তারপর `cargo lambda --version` চালিয়ে দুটিই যাচাই করুন।
 :::
 
-> **খরচ:** এই ল্যাবে ব্যবহার খুব কম। আপনার account-এ Lambda, DynamoDB ও CloudWatch-এর free usage থাকলে সাধারণত তার মধ্যেই হয়ে যায়। শেষে অবশ্যই পরিষ্কার করুন।
+> **খরচ:** এই ল্যাবে ব্যবহার খুব কম। আপনার account-এ Lambda, DynamoDB ও CloudWatch-এর free usage থাকলে সাধারণত তার মধ্যেই হয়ে যায়। শেষে অবশ্যই cleanup করুন।
 
 ### ধাপ 0.1: Region বেছে নিন
 
 1. AWS console-এ sign in করুন।
 2. ওপরে ডান দিকের Region menu খুলে **Asia Pacific (Singapore)**, `ap-southeast-1` বেছে নিন। একটিতেই থাকলে যেকোনো Region চলবে।
 
-> **Lambda ও DynamoDB একটি Region-এর ভেতরে থাকে, কিন্তু IAM global।** তৈরি করা কোনো জিনিস খুঁজে না পেলে আগে Region menu দেখুন। IAM-এর পাতায় সেখানে **Global** লেখা থাকে।
+> **Lambda ও DynamoDB একটি Region-এর ভেতরে থাকে, কিন্তু IAM global।** তৈরি করা কোনো জিনিস খুঁজে না পেলে আগে Region menu দেখুন। IAM-এর page-এ সেখানে **Global** লেখা থাকে।
 
-Screenshot-গুলো ডিসেম্বর 2026-এ নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো বোতাম অন্য জায়গায় থাকতে পারে। ছবিতে account number-এর জায়গায় উদাহরণের number `111122223333` দেওয়া হয়েছে।
+Screenshot-গুলো ডিসেম্বর 2026-এ নেওয়া। AWS প্রায়ই console বদলায়, তাই কোনো button অন্য জায়গায় থাকতে পারে। ছবিতে account number-এর জায়গায় উদাহরণের number `111122223333` দেওয়া হয়েছে।
 
 - [ ] Region menu-তে Singapore দেখাচ্ছে
 
@@ -64,7 +64,7 @@ Screenshot-গুলো ডিসেম্বর 2026-এ নেওয়া। 
 
 **লক্ষ্য:** খুব কম ক্ষমতার একটি role দিয়ে AWS-এ নিজের code চালানো।
 
-### তত্ত্ব: Lambda কী চালায়
+### Lambda কী চালায়
 
 AWS Lambda আপনার code চালায়, কোনো server সামলাতে হয় না। আপনি একটি function দেন, কেউ সেটিকে একটি **event** পাঠায়, আর আপনি request ও code চলার সময়ের জন্য টাকা দেন। কেউ call না করলে function চালানোর কোনো খরচ নেই।
 
@@ -104,22 +104,22 @@ Role-এরও দুটি অংশ আছে। **Trust policy** বলে �
 ### ধাপ 1.2: Function তৈরি করুন
 
 1. `Lambda` খুঁজে খুলুন, আর Region এখনো Singapore কি না দেখুন।
-2. **Functions**, তারপর event function তৈরি করার বোতামটি বেছে নিন। **Author from scratch** রেখে দিন।
+2. **Functions**, তারপর event function তৈরি করার button-টি বেছে নিন। **Author from scratch** রেখে দিন।
 3. Function-এর নাম দিন `dva-lab-orders`, আর নিচের runtime বেছে নিন।
 
 ::: python
-**Python 3.13** বেছে নিন। তালিকায় এটি **Other supported**-এর নিচে আছে।
+**Python 3.13** বেছে নিন। List-এ এটি **Other supported**-এর নিচে আছে।
 :::
 
 ::: node
-**Node.js 24.x** বেছে নিন। তালিকায় এটি **Other supported**-এর নিচে আছে।
+**Node.js 24.x** বেছে নিন। List-এ এটি **Other supported**-এর নিচে আছে।
 :::
 
 ::: rust
-**Amazon Linux 2023** বেছে নিন। তালিকায় এটিকে Go, Rust ও C++-এর জন্য OS-only runtime বলা হয়েছে। CLI-তে এর নাম `provided.al2023`।
+**Amazon Linux 2023** বেছে নিন। List-এ এটিকে Go, Rust ও C++-এর জন্য OS-only runtime বলা হয়েছে। CLI-তে এর নাম `provided.al2023`।
 :::
 
-![নাম ও runtime। Runtime তালিকার ওপরে লেখা আছে code editor কোন কোন ভাষা support করে।](images/lambda/create-name.webp)
+![নাম ও runtime। Runtime list-এর ওপরে লেখা আছে code editor কোন কোন ভাষা support করে।](images/lambda/create-name.webp)
 
 4. **Additional settings** খুলে **ARM64 architecture** চালু করুন। এতে function AWS Graviton processor-এ চলে, যার প্রতি millisecond-এর খরচ কম।
 
@@ -135,7 +135,7 @@ Role-এরও দুটি অংশ আছে। **Trust policy** বলে �
 
 ![ধাপ 1.1-এ তৈরি করা সীমিত role।](images/lambda/role-existing.webp)
 
-7. নিচের বোতাম দিয়ে function তৈরি করুন।
+7. নিচের button দিয়ে function তৈরি করুন।
 
 ![নতুন function। Diagram-এর নিচের tab-গুলো হলো Code, Test, Monitor, Configuration, Aliases ও Versions।](images/lambda/created.webp)
 
@@ -250,7 +250,7 @@ Console-এ **Code** tab খুলে **Update**, তারপর **Update from 
 
 **লক্ষ্য:** function-এর ভেতরে কী হয়, আর Lambda কখন একই environment আবার ব্যবহার করে, তা দেখা।
 
-### তত্ত্ব: একটি environment-এর জীবন
+### একটি environment-এর জীবন
 
 Lambda আপনার code চালায় একটি **execution environment**-এর ভেতরে। এটি একটি ছোট, আলাদা জায়গা, যাতে আপনার বেছে নেওয়া memory থাকে। এর তিনটি ধাপ আছে।
 
@@ -399,7 +399,7 @@ Console শুধু শেষ 4 KB দেখায়। সবকিছু থ
 
 ![বদলানোর পরে log group। Retention এখন 1 week।](images/lambda/retention.webp)
 
-যে log কখনো মোছে না, তা বিল বাড়াতেই থাকে।
+যে log কখনো delete হয় না, তা বিল বাড়াতেই থাকে।
 
 - [ ] কোন লাইন cold start প্রমাণ করে, তা দেখাতে পারেন
 - [ ] Log group এক সপ্তাহের log রাখে
@@ -410,7 +410,7 @@ Console শুধু শেষ 4 KB দেখায়। সবকিছু থ
 
 **লক্ষ্য:** একটি timeout ঠিক করা, আর memory বাড়ালে আসলে কী পাওয়া যায় তা দেখা।
 
-### তত্ত্ব: গুরুত্বপূর্ণ setting
+### গুরুত্বপূর্ণ setting
 
 | Setting | মান | যা মনে রাখবেন |
 | --- | --- | --- |
@@ -450,7 +450,7 @@ Environment variable সংরক্ষণের সময় encrypt করা 
 1. **Configuration**, তারপর **General configuration** খুলে **Edit** বেছে নিন।
 2. **Memory** দিন `1024` MB আর **Timeout** `0` min `10` sec। Role যে `dva-lab-role`, তা দেখে **Save** বেছে নিন।
 
-![Memory, timeout ও role একই পাতায়। CPU-র কোনো setting নেই।](images/lambda/settings.webp)
+![Memory, timeout ও role একই page-এ। CPU-র কোনো setting নেই।](images/lambda/settings.webp)
 
 3. **Configuration**-এর নিচে **Environment variables** খুলুন, **Edit**, তারপর **Add environment variable** বেছে নিন।
 4. Key দিন `GREETING` আর value `Welcome`, তারপর **Save**।
@@ -476,20 +476,20 @@ Environment variable সংরক্ষণের সময় encrypt করা 
 
 **লক্ষ্য:** একটি permission-এর অভাব দেখা, আর ঠিক সেটিই যোগ করা।
 
-### তত্ত্ব: Function কীভাবে permission পায়
+### Function কীভাবে permission পায়
 
 আপনার code-এ কোনো password বা access key থাকে না। Function চালু করার সময় Lambda **execution role-টি assume করে** এবং code-কে অস্থায়ী credential দেয়। AWS SDK নিজে থেকেই সেগুলো খুঁজে নেয়।
 
 ```flow
 আপনার code DynamoDB-কে call করে
 SDK role-এর অস্থায়ী credential দিয়ে request sign করে
-IAM role-এর policy দেখে: এই **resource**-এ এই **action**-এর অনুমতি আছে?
-**অনুমতি আছে:** item সেভ হয় | **কোথাও অনুমতি নেই:** `AccessDeniedException`
+IAM role-এর policy দেখে: এই **resource**-এ এই **action**-এর permission আছে?
+**Permission আছে:** item সেভ হয় | **কোথাও permission নেই:** `AccessDeniedException`
 ```
 
-- **কোনো policy অনুমতি না দিলে সবকিছুই নিষেধ**, আর স্পষ্ট `Deny` সব সময় জেতে।
-- **Least privilege** মানে code যেসব action ব্যবহার করে শুধু সেগুলোর অনুমতি দেওয়া, আর শুধু দরকারি resource-এ।
-- **AWS managed policy** AWS লেখে, আর অনেক role সেটি ব্যবহার করতে পারে। **Inline policy** একটিমাত্র role-এর, আর role মুছলে সেটিও মুছে যায়।
+- **কোনো policy permission না দিলে সবকিছুই নিষেধ**, আর স্পষ্ট `Deny` সব সময় জেতে।
+- **Least privilege** মানে code যেসব action ব্যবহার করে শুধু সেগুলোর permission দেওয়া, আর শুধু দরকারি resource-এ।
+- **AWS managed policy** AWS লেখে, আর অনেক role সেটি ব্যবহার করতে পারে। **Inline policy** একটিমাত্র role-এর, আর role delete করলে সেটিও delete হয়ে যায়।
 
 Code-টিকে **idempotent**-ও করবেন। এর মানে একই request দুবার এলেও কাজটি দুবার হবে না। অনেক AWS service একই event একাধিকবার পাঠাতে পারে, তাই পরের প্রতিটি লেভেলে এটি গুরুত্বপূর্ণ।
 
@@ -619,14 +619,14 @@ async fn main() -> Result<(), Error> {
 
 ![AccessDeniedException role, action ও resource-এর নাম বলে দেয়।](images/lambda/access-denied.webp)
 
-Message-টি মন দিয়ে পড়ুন। এতে আছে **role** (`dva-lab-role`), **action** (`dynamodb:PutItem`) ও **resource** (table-এর ARN)। আপনার policy-তে শেষ দুটি লাগবে। Message-এ আরও বলা আছে, কোনো **identity-based policy** এর অনুমতি দেয় না। তাই ঠিক করার জায়গা হলো role।
+Message-টি মন দিয়ে পড়ুন। এতে আছে **role** (`dva-lab-role`), **action** (`dynamodb:PutItem`) ও **resource** (table-এর ARN)। আপনার policy-তে শেষ দুটি লাগবে। Message-এ আরও বলা আছে, কোনো **identity-based policy** এর permission দেয় না। তাই ঠিক করার জায়গা হলো role।
 
-### ধাপ 4.4: ঠিক ততটুকুই অনুমতি দিন
+### ধাপ 4.4: ঠিক ততটুকুই permission দিন
 
 1. **Configuration**, তারপর **Permissions** খুলে role-এর নাম বেছে নিন। এটি IAM-এ খুলবে।
 2. **Add permissions**, তারপর **Create inline policy** বেছে নিন।
 
-![Inline policy শুধু এই একটি role-এর, আর role মুছলে এটিও মুছে যায়।](images/lambda/add-permissions.webp)
+![Inline policy শুধু এই একটি role-এর, আর role delete করলে এটিও delete হয়ে যায়।](images/lambda/add-permissions.webp)
 
 3. **JSON** বেছে নিয়ে লেখাটি এই policy দিয়ে বদলে দিন। `111122223333`-এর জায়গায় **নিজের account number** দিন। Error message-এ পুরো ARN আছে, সেখান থেকে copy করতে পারেন।
 
@@ -643,11 +643,11 @@ Message-টি মন দিয়ে পড়ুন। এতে আছে **r
 }
 ```
 
-![একটি table-এ একটি action। Function এখনো কিছু পড়তে, মুছতে বা scan করতে পারে না।](images/lambda/policy-json.webp)
+![একটি table-এ একটি action। Function এখনো কিছু পড়তে, delete করতে বা scan করতে পারে না।](images/lambda/policy-json.webp)
 
 4. **Next** বেছে নিন, policy-র নাম দিন `save-orders`, তারপর **Create policy**।
 
-![Review পাতায় সারকথা: DynamoDB, Limited: Write, একটি table-এ।](images/lambda/policy-name.webp)
+![Review page-এ সারকথা: DynamoDB, Limited: Write, একটি table-এ।](images/lambda/policy-name.webp)
 
 ### ধাপ 4.5: দুবার test করুন
 
@@ -668,13 +668,13 @@ Data দেখতে DynamoDB-তে table-টি খুলে **Explore table i
 - [ ] Error message-এ action ও resource দেখাতে পারেন
 - [ ] একই order আবার পাঠালেও নতুন item যোগ হয়নি
 
-> **পরীক্ষার সঙ্গে সম্পর্ক:** function তার **execution role** ব্যবহার করে, আপনার নিজের permission নয়। তাই আপনি নিজে DynamoDB ব্যবহার করতে পারলেও এটি ব্যর্থ হয়েছিল।
+> **পরীক্ষার সঙ্গে সম্পর্ক:** function তার **execution role** ব্যবহার করে, আপনার নিজের permission নয়। তাই আপনি নিজে DynamoDB ব্যবহার করতে পারলেও এটি fail করেছিল।
 
 ## লেভেল 5: Layer দিয়ে code ভাগাভাগি
 
 **লক্ষ্য:** যে code অনেক function-এর লাগে, তা তাদের package থেকে বের করে আনা।
 
-### তত্ত্ব: Layer কী
+### Layer কী
 
 **Layer** হলো একটি zip file, যা Lambda `/opt` folder-এ খুলে রাখে। অনেক function একই layer ব্যবহার করতে পারে, তাই ভাগাভাগি করা code এক জায়গায় থাকে ও এক জায়গায় update হয়। এতে library, custom runtime বা data file রাখা যায়।
 
@@ -879,7 +879,7 @@ Code বদলানোর আগেই layer যোগ করুন, যাত�
 
 ### ধাপ 5.4: Layer ব্যবহার করুন
 
-Function-এর code বদলে এই ছোট সংস্করণটি দিন, তারপর deploy করুন।
+Function-এর code বদলে এই ছোট version-টি দিন, তারপর deploy করুন।
 
 ::: python
 ```python
@@ -972,32 +972,32 @@ Function-টির এখন একটিই কাজ: event নেওয়া
 
 > **পরীক্ষার সূত্র:** layer 250 MB unzipped সীমার মধ্যে গোনা হয়। প্রশ্নে package **খুব বড়** বলা থাকলে layer নয়, container image বেছে নিন।
 
-## লেভেল 6: Asynchronous call ও ব্যর্থতা
+## লেভেল 6: Asynchronous call ও failure
 
-**লক্ষ্য:** ব্যর্থ event কে retry করে তা দেখা, আর তার একটি record রাখা।
+**লক্ষ্য:** failed event কে retry করে তা দেখা, আর তার একটি record রাখা।
 
-### তত্ত্ব: Function call করার তিনটি উপায়
+### Function call করার তিনটি উপায়
 
 | | Synchronous | Asynchronous | Event source mapping |
 | --- | --- | --- | --- |
 | কীভাবে কাজ করে | Caller উত্তরের জন্য অপেক্ষা করে | Lambda event-টি নিজের queue-তে রেখে সঙ্গে সঙ্গে `202` দেয় | Lambda একটি queue বা stream পড়ে, আর function-কে একটি batch দিয়ে call করে |
 | কারা ব্যবহার করে | API Gateway, function URL, SDK | S3, SNS, EventBridge | SQS, Kinesis, DynamoDB Streams |
 | কে retry করে | Caller | Lambda, default-এ আরও দুবার | Lambda, source-এর নিয়ম মেনে |
-| ব্যর্থ event কোথায় যায় | Caller-এর কাছে, error হিসেবে | Destination বা dead-letter queue-তে | Queue-র নিজের dead-letter queue-তে, stream হলে destination-এ |
+| Failed event কোথায় যায় | Caller-এর কাছে, error হিসেবে | Destination বা dead-letter queue-তে | Queue-র নিজের dead-letter queue-তে, stream হলে destination-এ |
 
 এই লেভেল দ্বিতীয় column নিয়ে। পরেরটি তৃতীয় column নিয়ে।
 
 ```flow
 একটি event আসে, Lambda সেটি queue-তে রাখে
-Function চলে, আর ব্যর্থ হয়
+Function চলে, আর fail করে
 Lambda 1 মিনিট অপেক্ষা করে আবার চেষ্টা করে
 Lambda 2 মিনিট অপেক্ষা করে শেষবার চেষ্টা করে
-তবু ব্যর্থ: **on-failure destination**-এ একটি record পাঠায়, destination না থাকলে event হারিয়ে যায়
+তবু fail: **on-failure destination**-এ একটি record পাঠায়, destination না থাকলে event হারিয়ে যায়
 ```
 
-**Destination** ও **dead-letter queue** (DLQ) দুটিই ব্যর্থ event রেখে দেয়। Destination নতুন ও ভালো: এর record-এ event **এবং** error দুটিই থাকে, আর এটি সফলতার খবরও দিতে পারে। Dead-letter queue পায় শুধু আসল event, আর error-এর অল্প কিছু তথ্য।
+**Destination** ও **dead-letter queue** (DLQ) দুটিই failed event রেখে দেয়। Destination নতুন ও ভালো: এর record-এ event **এবং** error দুটিই থাকে, আর এটি সফলতার খবরও দিতে পারে। Dead-letter queue পায় শুধু আসল event, আর error-এর অল্প কিছু তথ্য।
 
-### ধাপ 6.1: ব্যর্থতার জন্য একটি queue বানান
+### ধাপ 6.1: Failure-এর জন্য একটি queue বানান
 
 1. `SQS` লিখে খুঁজুন, **Simple Queue Service** খুলুন, আর Region দেখে নিন।
 2. **Create queue** বেছে নিন। **Standard** রেখে নাম দিন `dva-lab-failures`।
@@ -1022,7 +1022,7 @@ Lambda এই record পাঠায় function-এর নিজের role দ
 
 ### ধাপ 6.3: Destination যোগ করুন
 
-1. Function-এর পাতায় **Configuration**, তারপর **Destinations** খুলে **Add destination** বেছে নিন।
+1. Function-এর page-এ **Configuration**, তারপর **Destinations** খুলে **Add destination** বেছে নিন।
 2. Source হিসেবে **Asynchronous invocation**, আর condition হিসেবে **On failure** বেছে নিন।
 3. Destination type হিসেবে **SQS queue**, তারপর `dva-lab-failures` queue বেছে নিন।
 4. **Permissions** খুলে **Add required permissions**-এর টিক তুলে দিন। আপনি আগেই আরও সীমিত একটি permission দিয়েছেন। তারপর **Save** চাপুন।
@@ -1036,9 +1036,9 @@ Lambda সাধারণত দুবার retry করে, তাতে 3 ম
 1. **Configuration**-এর নিচে **Asynchronous invocation** খুলে **Edit** বেছে নিন।
 2. **Retry attempts** বদলে `1` দিন, তারপর **Save** চাপুন।
 
-![Function throttle হলে একটি event 6 ঘণ্টা পর্যন্ত অপেক্ষাও করতে পারে। পুরোনো dead-letter queue setting-টিও এই পাতায় আছে।](images/lambda/async-settings.webp)
+![Function throttle হলে একটি event 6 ঘণ্টা পর্যন্ত অপেক্ষাও করতে পারে। পুরোনো dead-letter queue setting-টিও এই page-এ আছে।](images/lambda/async-settings.webp)
 
-### ধাপ 6.5: দুইভাবে ব্যর্থ হন
+### ধাপ 6.5: দুইভাবে fail করান
 
 1. **Test** tab-এ **Synchronous** রেখে এই event চালান:
 
@@ -1056,7 +1056,7 @@ Lambda সাধারণত দুবার retry করে, তাতে 3 ম
 
 3. **Invocation type আবার Synchronous করুন।** Console আপনার পছন্দ মনে রাখে, তাই না বদলালে পরের test-গুলোতে কোনো response দেখবেন না।
 
-### ধাপ 6.6: ব্যর্থ event খুঁজুন
+### ধাপ 6.6: Failed event খুঁজুন
 
 প্রায় 90 সেকেন্ড অপেক্ষা করুন। তারপর SQS-এ `dva-lab-failures` queue খুলুন।
 
@@ -1074,15 +1074,15 @@ Lambda সাধারণত দুবার retry করে, তাতে 3 ম
 
 **লক্ষ্য:** SQS থেকে batch পড়া, যাতে একটি খারাপ message বাকিগুলো নষ্ট না করে।
 
-### তত্ত্ব: Queue পড়ে Lambda নিজেই
+### Queue পড়ে Lambda নিজেই
 
 SQS কখনো Lambda-কে call করে না। কাজটি করে একটি **event source mapping**: Lambda queue-টি poll করে, message জড়ো করে একটি **batch** বানায়, আর পুরো batch দিয়ে আপনার function-কে call করে। Console-এ এর নাম **trigger**।
 
 ```flow
 Order অপেক্ষা করে **dva-lab-jobs**-এ
 Lambda একটি batch পড়ে **dva-lab-worker**-কে call করে
-ভালো message মুছে যায় | খারাপ message queue-তে ফিরে যায়
-দুবার ব্যর্থ হলে খারাপ message চলে যায় **dva-lab-jobs-dlq**-তে
+ভালো message delete হয়ে যায় | খারাপ message queue-তে ফিরে যায়
+দুবার fail করলে খারাপ message চলে যায় **dva-lab-jobs-dlq**-তে
 ```
 
 | Setting | কী করে |
@@ -1090,9 +1090,9 @@ Lambda একটি batch পড়ে **dva-lab-worker**-কে call করে
 | Batch size | এক call-এ সর্বোচ্চ কতটি message। Default 10। |
 | Visibility timeout | Process হওয়ার সময় message লুকিয়ে রাখে। AWS-এর পরামর্শ: function-এর timeout-এর অন্তত **6 গুণ**। |
 | Maximum receives | Dead-letter queue-তে যাওয়ার আগে একটি message কতবার পড়া যাবে |
-| Report batch item failures | **কোন** message-গুলো ব্যর্থ হয়েছে, function-কে তা বলতে দেয় |
+| Report batch item failures | **কোন** message-গুলো fail করেছে, function-কে তা বলতে দেয় |
 
-শেষেরটি না থাকলে একটি খারাপ message-এর জন্য পুরো batch ব্যর্থ হয়, আর ভালো message-গুলো আবার process হয়। এটি থাকলে আপনার code ব্যর্থ message-এর ID-র তালিকা ফেরত দেয়, আর Lambda বাকিগুলো মুছে দেয়।
+শেষেরটি না থাকলে একটি খারাপ message-এর জন্য পুরো batch fail করে, আর ভালো message-গুলো আবার process হয়। এটি থাকলে আপনার code failed message-এর ID-র list ফেরত দেয়, আর Lambda বাকিগুলো delete করে দেয়।
 
 Queue-র ক্ষেত্রে dead-letter queue থাকে **source queue**-র সঙ্গে, function-এর সঙ্গে নয়।
 
@@ -1102,11 +1102,11 @@ Queue-র ক্ষেত্রে dead-letter queue থাকে **source queue
 2. `dva-lab-jobs` নামে আরেকটি বানানো শুরু করুন। Visibility timeout **30 সেকেন্ড** রাখুন। Worker-এর timeout 3 সেকেন্ড, তাই যথেষ্ট সময় আছে।
 3. তৈরি করার আগে **Dead-letter queue** **Enabled** করুন। `dva-lab-jobs-dlq` বেছে নিন, আর **Maximum receives** দিন `2`। তারপর **Create queue** চাপুন।
 
-![দুবার ব্যর্থ হলে message অন্য queue-তে যায়। সময় বাঁচাতে এই ল্যাবে 2 দেওয়া হয়েছে, তবে AWS অন্তত 5 দিতে বলে।](images/lambda/queue-dlq.webp)
+![দুবার fail করলে message অন্য queue-তে যায়। সময় বাঁচাতে এই ল্যাবে 2 দেওয়া হয়েছে, তবে AWS অন্তত 5 দিতে বলে।](images/lambda/queue-dlq.webp)
 
 ### ধাপ 7.2: Role-কে queue পড়তে দিন
 
-IAM-এ `dva-lab-role` খুলুন। **Add permissions**, তারপর **Attach policies** বেছে নিন। `AWSLambdaSQSQueueExecutionRole` খুঁজে টিক দিন, আর **Add permissions** চাপুন। এটি Lambda-কে message নেওয়া ও মোছা এবং log লেখার অনুমতি দেয়।
+IAM-এ `dva-lab-role` খুলুন। **Add permissions**, তারপর **Attach policies** বেছে নিন। `AWSLambdaSQSQueueExecutionRole` খুঁজে টিক দিন, আর **Add permissions** চাপুন। এটি Lambda-কে message নেওয়া ও delete করা এবং log লেখার permission দেয়।
 
 ### ধাপ 7.3: Worker তৈরি করুন
 
@@ -1211,13 +1211,13 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 7.4: Trigger যোগ করুন
 
-1. Worker-এর পাতায় **Configuration**, তারপর **Triggers** খুলে **Add trigger** বেছে নিন।
+1. Worker-এর page-এ **Configuration**, তারপর **Triggers** খুলে **Add trigger** বেছে নিন।
 2. Source হিসেবে **SQS**, আর queue হিসেবে `dva-lab-jobs` বেছে নিন। **Activate trigger**-এ টিক রাখুন।
 3. **Report batch item failures**-এ টিক দিয়ে **Add** চাপুন।
 
-![এই box-টি বাদ দেবেন না। এটি ছাড়া Lambda আপনার code-এর ফেরত দেওয়া তালিকা উপেক্ষা করে, আর সব message মুছে দেয়।](images/lambda/trigger.webp)
+![এই box-টি বাদ দেবেন না। এটি ছাড়া Lambda আপনার code-এর ফেরত দেওয়া list উপেক্ষা করে, আর সব message delete করে দেয়।](images/lambda/trigger.webp)
 
-State `Creating` থেকে `Enabled` না হওয়া পর্যন্ত পাতাটি refresh করুন।
+State `Creating` থেকে `Enabled` না হওয়া পর্যন্ত page-টি refresh করুন।
 
 ![তৈরি হওয়া trigger, বিস্তারিত খোলা অবস্থায়।](images/lambda/trigger-on.webp)
 
@@ -1258,7 +1258,7 @@ DynamoDB-র table-এ Q1 ও Q3 order আছে। এগুলো একবা
 
 **লক্ষ্য:** HTTPS দিয়ে function call করা, আর অচেনা লোকদের বাইরে রাখা।
 
-### তত্ত্ব: Function URL নাকি API Gateway
+### Function URL নাকি API Gateway
 
 **Function URL** হলো একটি function-এর HTTPS address। এর জন্য বাড়তি খরচ নেই, আর বানাতে এক মিনিট লাগে।
 
@@ -1274,7 +1274,7 @@ Function URL-এর দুটি **auth type** আছে:
 
 Web request-এর গঠন আলাদা। Order-টি থাকে `body`-র ভেতরে **text** হিসেবে, যা Base64-এ encode করা থাকতে পারে। Function-কে ফেরত দিতে হয় `statusCode`, `headers` আর একটি `body`, সেটিও text।
 
-ঠিক status code দিন: কাজ হলে `2xx`, caller ভুল করলে `4xx`, আর আপনার দিকে সমস্যা হলে `5xx`। Code থেকে অপ্রত্যাশিত error বের হলে caller একটি `5xx` পায়, আর Lambda সেটিকে ব্যর্থ run হিসেবে গোনে।
+ঠিক status code দিন: কাজ হলে `2xx`, caller ভুল করলে `4xx`, আর আপনার দিকে সমস্যা হলে `5xx`। Code থেকে অপ্রত্যাশিত error বের হলে caller একটি `5xx` পায়, আর Lambda সেটিকে failed run হিসেবে গোনে।
 
 ### ধাপ 8.1: Function তৈরি করুন
 
@@ -1416,7 +1416,7 @@ Link-এ click করে browser-এ address-টি খুলুন। এটি
 {"Message":"Forbidden"}
 ```
 
-এটি status `403`, আর আপনার code চলেইনি। Sign করা request দেখতে [CLI সংস্করণের](lambda.bn.html) ধাপ 8.3 ব্যবহার করুন।
+এটি status `403`, আর আপনার code চলেইনি। Sign করা request দেখতে [CLI version-এর](lambda.bn.html) ধাপ 8.3 ব্যবহার করুন।
 
 - [ ] Test tab-এ 201, 200 ও 400 দেখেছেন
 - [ ] Browser Forbidden পেয়েছে
@@ -1427,7 +1427,7 @@ Link-এ click করে browser-এ address-টি খুলুন। এটি
 
 **লক্ষ্য:** নতুন version-এ কিছু traffic পাঠানো, তারপর কয়েক সেকেন্ডে আগের অবস্থায় ফেরা।
 
-### তত্ত্ব: Version ও alias
+### Version ও alias
 
 | নাম | এটি কী | বদলাতে পারে? |
 | --- | --- | --- |
@@ -1472,22 +1472,22 @@ Version 1-এ এখনো পুরোনো code আছে।
 
 ### ধাপ 9.4: অর্ধেক traffic version 2-তে পাঠান
 
-1. Alias-এর পাতায় **General configuration**-এ **Edit** বেছে নিন।
+1. Alias-এর page-এ **General configuration**-এ **Edit** বেছে নিন।
 2. **Weighted alias** খুলুন। Additional version হিসেবে **2** নিন, weight দিন `50`, তারপর **Save** চাপুন।
 
 ![বাকি 50% version 1-এর কাছে থাকে। আসল canary release শুরু হয় 5% বা 10% দিয়ে।](images/lambda/alias-weights.webp)
 
-3. Alias-এর পাতাতেই থেকে **Test** tab খুলুন, আর এই event কয়েকবার চালান। প্রতিবার order ID বদলান।
+3. Alias-এর page-এই থেকে **Test** tab খুলুন, আর এই event কয়েকবার চালান। প্রতিবার order ID বদলান।
 
 ```json
 {"orderId": "R1", "items": [{"priceCents": 500, "quantity": 1}]}
 ```
 
-![ওপরের path-এ Alias: prod লেখা, আর উত্তর দিয়েছে release two। এখানে version 4, কারণ এই function একবার মুছে আবার বানানো হয়েছিল।](images/lambda/alias-two.webp)
+![ওপরের path-এ Alias: prod লেখা, আর উত্তর দিয়েছে release two। এখানে version 4, কারণ এই function একবার delete করে আবার বানানো হয়েছিল।](images/lambda/alias-two.webp)
 
 কখনো `release` হবে `one`, কখনো `two`। Lambda প্রতিটি call-এ এলোমেলোভাবে বেছে নেয়, তাই অল্প কয়েকটি call সমান ভাগ হবে না। এই ল্যাব test করার সময় ছয়টি call-এর পাঁচটি `two` আর একটি `one` দিয়েছিল।
 
-> **আপনার version 3 বা তার বেশি থেকে শুরু হচ্ছে?** Lambda একই version number দুবার ব্যবহার করে না, এমনকি function মুছে একই নামে আবার বানালেও নয়। আপনার নিজের number-গুলোই ব্যবহার করুন।
+> **আপনার version 3 বা তার বেশি থেকে শুরু হচ্ছে?** Lambda একই version number দুবার ব্যবহার করে না, এমনকি function delete করে একই নামে আবার বানালেও নয়। আপনার নিজের number-গুলোই ব্যবহার করুন।
 
 ### ধাপ 9.5: Rollback করুন
 
@@ -1502,7 +1502,7 @@ Alias আবার edit করুন, additional version **None** করে স�
 
 **লক্ষ্য:** একসঙ্গে কতগুলো copy চলতে পারে তা জানা, আর জরুরি brake ব্যবহার করা।
 
-### তত্ত্ব: Concurrency মানে কী
+### Concurrency মানে কী
 
 **Concurrency** হলো একই মুহূর্তে চলতে থাকা request-এর সংখ্যা। প্রতিটির নিজের environment লাগে।
 
@@ -1539,7 +1539,7 @@ concurrency = requests per second x average duration in seconds
 
 ![Rate Exceeded। Lambda call-টি ফিরিয়ে দিয়েছে, তাই আপনার code চলেইনি।](images/lambda/throttled.webp)
 
-কোনো program এই function call করলে status code 429-সহ `TooManyRequestsException` পেত। **Request quota increase** বোতামে এখানে কাজ হবে না, কারণ limit-টি আপনি নিজেই দিয়েছেন।
+কোনো program এই function call করলে status code 429-সহ `TooManyRequestsException` পেত। **Request quota increase** button-এ এখানে কাজ হবে না, কারণ limit-টি আপনি নিজেই দিয়েছেন।
 
 ### ধাপ 10.3: Brake ছাড়ুন
 
@@ -1552,11 +1552,11 @@ Function আবার কাজ করছে কি না, আরেকবা�
 
 ### ধাপ 10.4: Provisioned concurrency কোথায় আছে জানুন
 
-**এখানে কিছু save করবেন না: traffic না থাকলেও, যতক্ষণ চালু থাকে ততক্ষণ টাকা কাটে।** `prod` alias, তারপর **Configuration** খুলে **Provisioned concurrency** খুঁজুন। সেখানে কতগুলো environment তৈরি থাকবে তা লিখতে হয়, আর status **Ready** হওয়া পর্যন্ত অপেক্ষা করতে হয়। Function-এর মূল পাতায় এটি পাওয়া যায় না, কারণ সেটি `$LATEST`।
+**এখানে কিছু save করবেন না: traffic না থাকলেও, যতক্ষণ চালু থাকে ততক্ষণ টাকা কাটে।** `prod` alias, তারপর **Configuration** খুলে **Provisioned concurrency** খুঁজুন। সেখানে কতগুলো environment তৈরি থাকবে তা লিখতে হয়, আর status **Ready** হওয়া পর্যন্ত অপেক্ষা করতে হয়। Function-এর মূল page-এ এটি পাওয়া যায় না, কারণ সেটি `$LATEST`।
 
 এই ধাপটি AWS-এর documentation থেকে লেখা। এই ল্যাবের জন্য এটি চালানো হয়নি।
 
-- [ ] Function না মুছে থামিয়েছেন, তারপর আবার চালু করেছেন
+- [ ] Function delete না করে থামিয়েছেন, তারপর আবার চালু করেছেন
 - [ ] কোন concurrency cold start ঠেকায়, তা বলতে পারেন
 
 > **পরীক্ষার সূত্র:** reserved concurrency একটি function-এর capacity নিশ্চিত করে, **আবার** সীমাও বেঁধে দেয়। "No cold starts" দেখলে provisioned concurrency ভাবুন।
@@ -1565,7 +1565,7 @@ Function আবার কাজ করছে কি না, আরেকবা�
 
 **লক্ষ্য:** log খোঁজার উপযোগী করা, ব্যবসার একটি metric রাখা, একটি request অনুসরণ করা আর alarm তোলা।
 
-### তত্ত্ব: Log, metric, trace ও alarm
+### Log, metric, trace ও alarm
 
 | Tool | যে প্রশ্নের উত্তর দেয় |
 | --- | --- |
@@ -1578,7 +1578,7 @@ Lambda নিজে থেকেই এই metric-গুলো পাঠায�
 
 | Metric | কী বলে |
 | --- | --- |
-| Invocations | Code কতবার চলেছে, ব্যর্থ run-সহ |
+| Invocations | Code কতবার চলেছে, failed run-সহ |
 | Duration | Handler কত সময় নিয়েছে, cold start বাদে। সর্বোচ্চ মানটি timeout-এর সঙ্গে মিলিয়ে দেখুন। |
 | Errors | যেসব run error বা timeout দিয়ে শেষ হয়েছে |
 | Throttles | যেসব call Lambda ফিরিয়ে দিয়েছে। এগুলো Invocations বা Errors-এ গোনা হয় না। |
@@ -1599,7 +1599,7 @@ Time zone না বদলালে graph-এ UTC সময় দেখায�
 
 ### ধাপ 11.2: আরও ভালো log লিখুন
 
-এই সংস্করণ প্রতিটি ফলাফল তার field-সহ log করে, আর প্রতিটি নতুন order-এর মূল্য রেকর্ড করে।
+এই version প্রতিটি ফলাফল তার field-সহ log করে, আর প্রতিটি নতুন order-এর মূল্য রেকর্ড করে।
 
 ::: python
 নিজের computer-এ `python/orders.py` বদলে এটি দিন, আর zip file আবার বানান:
@@ -1887,7 +1887,7 @@ CloudWatch-এ **Metrics**, তারপর **Classic metrics** খুলুন�
 ### ধাপ 11.8: একটি request অনুসরণ করুন
 
 1. CloudWatch-এ **Application Signals (APM)**, তারপর **Traces** খুলুন।
-2. তালিকায় সময়গুলো তুলনা করুন, আর সবচেয়ে ধীরটি খুলুন।
+2. List-এ সময়গুলো তুলনা করুন, আর সবচেয়ে ধীরটি খুলুন।
 
 ![সময়ের মাপে আঁকা একটি cold start। Function-এর নিজের 299 ms-এর আগে Init নিয়েছে 391 ms।](images/lambda/trace.webp)
 
@@ -1920,11 +1920,11 @@ DynamoDB call-কে আলাদা bar হিসেবে দেখতে হ�
 
 **লক্ষ্য:** পুরো system একটি file-এ লেখা, আর AWS-কে দিয়ে সেটি তৈরি ও নিরাপদে release করানো।
 
-### তত্ত্ব: Infrastructure as code
+### Infrastructure as code
 
 আপনি শত শত click করেছেন। Click review করা যায় না, হুবহু আবার করা যায় না, সব একসঙ্গে ফেরানোও যায় না। **Infrastructure as code**-এ আপনি কী চান তা একটি file-এ লেখা থাকে, আর AWS সেটি তৈরি করে।
 
-- **AWS CloudFormation** একটি **template** পড়ে তার resource-গুলো একসঙ্গে তৈরি করে। এই দলটির নাম **stack**। Stack মুছলে resource-গুলোও মুছে যায়।
+- **AWS CloudFormation** একটি **template** পড়ে তার resource-গুলো একসঙ্গে তৈরি করে। এই দলটির নাম **stack**। Stack delete করলে resource-গুলোও delete হয়ে যায়।
 - **AWS SAM** হলো serverless system-এর template লেখার ছোট উপায়। `Transform: AWS::Serverless-2016-10-31` লাইনটি CloudFormation-কে এটি বড় করে নিতে বলে।
 
 | SAM template-এ যা থাকে | যা পাবেন |
@@ -2208,9 +2208,9 @@ Resources:
 3. Stack-এর নাম দিন `dva-lab-sam`। Rust হলে **CodeBucket**-এ আপনার bucket-এর নামও লিখুন। **Next** চাপুন।
 4. **Permissions** দেখুন। Default-এ console CloudFormation-এর জন্য এমন একটি role বানায়, যা আপনার account-এ প্রায় সবকিছু করতে পারে। দেখতে **Customize** বেছে নিন, তারপর default রাখতে **Cancel** চাপুন।
 
-![শেখার account-এ এই default সময় বাঁচায়। কাজের জায়গায় এমন role বেছে নিন, যা শুধু template-এর দরকারি অনুমতি দেয়।](images/lambda/stack-permissions.webp)
+![শেখার account-এ এই default সময় বাঁচায়। কাজের জায়গায় এমন role বেছে নিন, যা শুধু template-এর দরকারি permission দেয়।](images/lambda/stack-permissions.webp)
 
-**Stack মুছলেও এই role থেকে যায়**, তাই পরিষ্কার করার অংশে এর জন্য একটি ধাপ আছে।
+**Stack delete করলেও এই role থেকে যায়**, তাই cleanup অংশে এর জন্য একটি ধাপ আছে।
 
 5. শেষে নেমে তিনটি box পড়ুন। সেগুলো বলে যে এই template IAM role বানায় ও একটি transform ব্যবহার করে। টিক দিন, তারপর **Next**, তারপর **Submit** চাপুন।
 
@@ -2220,7 +2220,7 @@ Resources:
 
 ![একটি ছোট file থেকে এগারোটি resource, যার মধ্যে দুটি role, একটি alias ও একটি CodeDeploy application আছে।](images/lambda/stack-created.webp)
 
-তালিকায় **OrdersFunction** খুঁজে খুলুন। তার **Aliases** tab-এ গিয়ে `live` খুলুন, আর একটি order দিয়ে test করুন। উত্তরে থাকবে `"release": "one"`।
+List-এ **OrdersFunction** খুঁজে খুলুন। তার **Aliases** tab-এ গিয়ে `live` খুলুন, আর একটি order দিয়ে test করুন। উত্তরে থাকবে `"release": "one"`।
 
 ```json
 {"orderId": "S1", "items": [{"priceCents": 2000, "quantity": 2}]}
@@ -2242,7 +2242,7 @@ Resources:
 File-এ কিছু বদলাতে হবে না। পরের ধাপে **CodeKey** বদলে `orders-two.zip` করবেন।
 :::
 
-2. Stack-এর পাতায় **Update stack**, তারপর **Make a direct update** বেছে নিন। **Replace existing template** বেছে নিয়ে file-টি আবার upload করুন। একই ধাপগুলো পার হোন, আর **Submit** চাপার আগে **Changeset preview** পড়ুন: একটি নতুন version, আর alias-এ একটি পরিবর্তন।
+2. Stack-এর page-এ **Update stack**, তারপর **Make a direct update** বেছে নিন। **Replace existing template** বেছে নিয়ে file-টি আবার upload করুন। একই ধাপগুলো পার হোন, আর **Submit** চাপার আগে **Changeset preview** পড়ুন: একটি নতুন version, আর alias-এ একটি পরিবর্তন।
 3. `CodeDeploy` লিখে খুঁজুন, **Deployments** খুলুন, আর যেটি **In progress**, সেটি খুলুন। এটি আসতে প্রায় আধা মিনিট লাগে।
 
 ![Canary। পাঁচ মিনিট ধরে প্রতি দশটি call-এর একটি release two-তে যায়।](images/lambda/canary.webp)
@@ -2284,45 +2284,45 @@ CodeDeploy-তে ফিরে এক-দুই মিনিট অপেক্�
 | `TABLE_NAME` উল্লেখ করা error | Environment variable নেই | Configuration, Environment variables-এ যোগ করুন |
 | `AccessDeniedException` | Role-এ কোনো action বা resource নেই, বা ARN-এ account বা Region ভুল | Error message থেকে দুটিই policy-তে copy করুন |
 | `dva-lab-failures`-এ কিছু আসছে না | Retry শেষ হয়নি, বা `send-failures` policy ভুল | আরও এক মিনিট অপেক্ষা করুন, তারপর policy-তে queue-র ARN দেখুন |
-| Message ভুল queue-তে গেছে | SQS-এর পাতায় আগে খোলা queue-ই রয়ে গেছে | পাতাটি reload করুন, আর ওপরের নাম দেখুন |
+| Message ভুল queue-তে গেছে | SQS-এর page-এ আগে খোলা queue-ই রয়ে গেছে | Page-টি reload করুন, আর ওপরের নাম দেখুন |
 | `Rate Exceeded` | Function throttle করা আছে | ধাপ 10.2 ফিরিয়ে নিন, বা account-এর concurrency দেখুন |
 | প্রথম version 1 নয়, 3 | আগে একই নামের একটি function ছিল | কোনো সমস্যা নেই। নিজের number-গুলো ব্যবহার করুন। |
-| Stack-এ `ROLLBACK` দেখাচ্ছে | কোনো resource ব্যর্থ হয়েছে, বা alarm বেজেছে | **Events** খুলে সবচেয়ে পুরোনো ব্যর্থতা আগে পড়ুন |
+| Stack-এ `ROLLBACK` দেখাচ্ছে | কোনো resource fail করেছে, বা alarm বেজেছে | **Events** খুলে সবচেয়ে পুরোনো failure আগে পড়ুন |
 | Release শুরু হতেই থেমে যাচ্ছে | আগের error-এর জন্য alarm এখনো চালু | **OK** হওয়া পর্যন্ত অপেক্ষা করে আবার update করুন |
 
 ## Clean up
 
-শুধু এই ল্যাবে তৈরি জিনিস মুছুন। নিশ্চিত করার আগে প্রতিটি box-এর নাম পড়ুন, কারণ মুছলে আর ফেরানো যায় না। এই ক্রমে করুন।
+শুধু এই ল্যাবে তৈরি জিনিস delete করুন। নিশ্চিত করার আগে প্রতিটি box-এর নাম পড়ুন, কারণ delete করলে আর ফেরানো যায় না। এই ক্রমে করুন।
 
-1. **Stack:** CloudFormation-এ `dva-lab-sam` খুলে **Delete stack** বেছে নিন। চলে যাওয়া পর্যন্ত অপেক্ষা করুন। Template যা বানিয়েছে, এতে সবই মুছে যায়।
+1. **Stack:** CloudFormation-এ `dva-lab-sam` খুলে **Delete stack** বেছে নিন। চলে যাওয়া পর্যন্ত অপেক্ষা করুন। Template যা বানিয়েছে, এতে সবই delete হয়ে যায়।
 2. **Alarm:** CloudWatch-এ **Alarms** খুলুন, `dva-lab-errors`-এ টিক দিন, তারপর **Actions**, **Delete** বেছে নিন।
-3. **Trigger:** Lambda-তে `dva-lab-worker`, তারপর **Configuration**, **Triggers** খুলুন। Trigger-এ টিক দিয়ে **Delete** চাপুন। Function-এর সঙ্গে এটি সব সময় মোছে না।
-4. **Function:** `dva-lab-orders`, `dva-lab-worker` ও `dva-lab-api` মুছুন। প্রতিটির জন্য **Actions**, তারপর **Delete function** বেছে নিন। Version, alias ও address সঙ্গে মুছে যায়।
-5. **Layer:** **Layers**-এ `dva-lab-shared` খুলে **Delete layer** বেছে নিন। এতে সব version মুছে যায়। শুধু version-গুলো মুছলে খালি layer-টি তালিকায় থেকে যায়।
-6. **Queue:** SQS-এ `dva-lab-failures`, `dva-lab-jobs` ও `dva-lab-jobs-dlq` মুছুন।
+3. **Trigger:** Lambda-তে `dva-lab-worker`, তারপর **Configuration**, **Triggers** খুলুন। Trigger-এ টিক দিয়ে **Delete** চাপুন। Function-এর সঙ্গে এটি সব সময় delete হয় না।
+4. **Function:** `dva-lab-orders`, `dva-lab-worker` ও `dva-lab-api` delete করুন। প্রতিটির জন্য **Actions**, তারপর **Delete function** বেছে নিন। Version, alias ও address সঙ্গে delete হয়ে যায়।
+5. **Layer:** **Layers**-এ `dva-lab-shared` খুলে **Delete layer** বেছে নিন। এতে সব version delete হয়ে যায়। শুধু version-গুলো delete করলে খালি layer-টি list-এ থেকে যায়।
+6. **Queue:** SQS-এ `dva-lab-failures`, `dva-lab-jobs` ও `dva-lab-jobs-dlq` delete করুন।
 7. **Table:** DynamoDB-তে **Tables** বেছে নিন, `dva-lab-orders`-এ টিক দিয়ে **Delete** চাপুন। Backup লাগবে না।
-8. **Log:** CloudWatch-এ log group-গুলো খুলে `dva-lab` খুঁজুন। প্রতিটি মুছুন, `dva-lab-sam`-এরটিও। Function মুছলে তার log মোছে না।
-9. **Role:** IAM-এ **Roles** থেকে `dva-lab-role` খুলে **Delete** চাপুন। Inline policy-গুলো সঙ্গে মুছে যায়। তারপর `CloudFormationRoleManager-ap-southeast-1-stack` খুঁজুন। এটি আপনার ল্যাবের দিনেই তৈরি হয়ে থাকলে, আর এই Region-এ অন্য কোনো stack না থাকলে, এটিও মুছুন।
-10. **Bucket:** S3-তে `cf-templates` দিয়ে শুরু হওয়া নামের bucket খুঁজুন। এই ল্যাব এটি বানিয়ে থাকলে, আর CloudFormation অন্য কাজে ব্যবহার না করলে, খালি করে মুছে দিন।
+8. **Log:** CloudWatch-এ log group-গুলো খুলে `dva-lab` খুঁজুন। প্রতিটি delete করুন, `dva-lab-sam`-এরটিও। Function delete করলে তার log delete হয় না।
+9. **Role:** IAM-এ **Roles** থেকে `dva-lab-role` খুলে **Delete** চাপুন। Inline policy-গুলো সঙ্গে delete হয়ে যায়। তারপর `CloudFormationRoleManager-ap-southeast-1-stack` খুঁজুন। এটি আপনার ল্যাবের দিনেই তৈরি হয়ে থাকলে, আর এই Region-এ অন্য কোনো stack না থাকলে, এটিও delete করুন।
+10. **Bucket:** S3-তে `cf-templates` দিয়ে শুরু হওয়া নামের bucket খুঁজুন। এই ল্যাব এটি বানিয়ে থাকলে, আর CloudFormation অন্য কাজে ব্যবহার না করলে, খালি করে delete করে দিন।
 
-আপনার metric মোছা যায় না। নতুন data না এলে এর খরচ নেই, আর এটি নিজে থেকেই মেয়াদ শেষ করে। Trace-এর মেয়াদ 30 দিন।
+আপনার metric delete করা যায় না। নতুন data না এলে এর খরচ নেই, আর এটি নিজে থেকেই মেয়াদ শেষ করে। Trace-এর মেয়াদ 30 দিন।
 
-> **Custom execution role ছাড়া কোনো function বানিয়েছিলেন?** তাহলে IAM-এ নতুন একটি `PowerUserRole`-ও থাকতে পারে। মোছার আগে তার তৈরির তারিখ দেখুন, আর নিশ্চিত হোন যে অন্য কিছু সেটি ব্যবহার করছে না।
+> **Custom execution role ছাড়া কোনো function বানিয়েছিলেন?** তাহলে IAM-এ নতুন একটি `PowerUserRole`-ও থাকতে পারে। Delete করার আগে তার তৈরির তারিখ দেখুন, আর নিশ্চিত হোন যে অন্য কিছু সেটি ব্যবহার করছে না।
 
 ::: python
-নিজের computer থেকে `layer.zip`, `template.yaml` ও `python` folder-ও মুছতে পারেন।
+নিজের computer থেকে `layer.zip`, `template.yaml` ও `python` folder-ও delete করতে পারেন।
 :::
 
 ::: node
-নিজের computer থেকে `layer.zip`, `template.yaml` ও `nodejs` folder-ও মুছতে পারেন।
+নিজের computer থেকে `layer.zip`, `template.yaml` ও `nodejs` folder-ও delete করতে পারেন।
 :::
 
 ::: rust
-S3-তে আপনার `dva-lab-code-` bucket-টিও খালি করে মুছুন। তারপর home folder-এর `dva-lambda-console` folder মুছতে পারেন।
+S3-তে আপনার `dva-lab-code-` bucket-টিও খালি করে delete করুন। তারপর home folder-এর `dva-lambda-console` folder delete করতে পারেন।
 :::
 
 - [ ] `dva-lab` নামের কোনো stack, alarm, function, layer, queue, table, log group বা role বাকি নেই
-- [ ] এক দিন পরে billing পাতা দেখেছেন
+- [ ] এক দিন পরে billing page দেখেছেন
 
 ## Flashcards
 
@@ -2333,18 +2333,18 @@ S3-তে আপনার `dva-lab-code-` bucket-টিও খালি কর�
 - Lambda-র default ও সর্বোচ্চ timeout কত? :: 3 সেকেন্ড ও 30 মিনিট।
 - `AccessDeniedException` message কোন তিনটি জিনিসের নাম বলে? :: Role, action ও resource।
 - একটি function-এ কতগুলো layer থাকতে পারে, আর সেগুলো কোথায় খোলা হয়? :: সর্বোচ্চ 5টি, `/opt` folder-এ।
-- **Asynchronous** test-এর পরে সবুজ box মানে কী? :: Lambda event-টি নিয়েছে। Code তবু ব্যর্থ হতে পারে।
-- ব্যর্থ asynchronous event Lambda কতবার retry করে? :: Default-এ আরও দুবার, 1 মিনিট ও তারপর 2 মিনিট পরে।
+- **Asynchronous** test-এর পরে সবুজ box মানে কী? :: Lambda event-টি নিয়েছে। Code তবু fail করতে পারে।
+- Failed asynchronous event Lambda কতবার retry করে? :: Default-এ আরও দুবার, 1 মিনিট ও তারপর 2 মিনিট পরে।
 - Dead-letter queue-র চেয়ে destination কেন ভালো? :: এর record-এ event-এর সঙ্গে error-ও থাকে, আর এটি সফলতার খবরও দিতে পারে।
-- **Report batch item failures** কী করে? :: শুধু ব্যর্থ message-গুলো queue-তে ফেরে, আর ভালোগুলো মুছে যায়।
+- **Report batch item failures** কী করে? :: শুধু failed message-গুলো queue-তে ফেরে, আর ভালোগুলো delete হয়ে যায়।
 - Lambda trigger-এর জন্য AWS কত visibility timeout দিতে বলে? :: Function-এর timeout-এর অন্তত 6 গুণ।
 - Function URL-এ `AWS_IAM` auth type-এর জন্য কী লাগে? :: Permission আছে এমন AWS credential দিয়ে sign করা request।
 - একটি alias কতগুলো version-কে দেখাতে পারে? :: সর্বোচ্চ দুটি, আর দুটিই published হতে হবে।
-- **Throttle** বোতাম কী বদলায়? :: Function-এর reserved concurrency 0 করে দেয়।
+- **Throttle** button কী বদলায়? :: Function-এর reserved concurrency 0 করে দেয়।
 - কোন concurrency cold start ঠেকায়? :: Provisioned concurrency। Reserved concurrency ঠেকায় না।
 - Embedded metric format কী? :: একটি বিশেষ JSON log লাইন, যা CloudWatch metric বানিয়ে নেয়।
-- নতুন function-এর log কত দিন থাকে? :: চিরকাল, যতক্ষণ না আপনি retention period দেন বা মুছে ফেলেন।
-- Role বেছে না নিলে console CloudFormation-এর জন্য কী বানাতে পারে? :: খুব বেশি ক্ষমতার একটি role, যা stack মোছার পরেও থেকে যায়।
+- নতুন function-এর log কত দিন থাকে? :: চিরকাল, যতক্ষণ না আপনি retention period দেন বা delete করে ফেলেন।
+- Role বেছে না নিলে console CloudFormation-এর জন্য কী বানাতে পারে? :: খুব বেশি ক্ষমতার একটি role, যা stack delete করার পরেও থেকে যায়।
 - `Canary10Percent5Minutes` কী করে? :: 10% traffic নতুন version-এ পাঠায়, 5 মিনিট অপেক্ষা করে, তারপর বাকিটা পাঠায়।
 
 ## Sources
@@ -2404,7 +2404,7 @@ Developer-এর কী করা উচিত?
 
 - A. Role রেখে দিয়ে function-এর environment variable encrypt করা
 - B. Function-এ একজন IAM user-এর access key রেখে role সরিয়ে ফেলা
-- C. `AWSLambdaBasicExecutionRole` এবং ওই table-এ `dynamodb:PutItem`-এর অনুমতি দেওয়া একটি policy-সহ role ব্যবহার করা
+- C. `AWSLambdaBasicExecutionRole` এবং ওই table-এ `dynamodb:PutItem`-এর permission দেওয়া একটি policy-সহ role ব্যবহার করা
 - D. Policy-টির জায়গায় `AmazonDynamoDBFullAccess` দেওয়া
 
 <details>
@@ -2412,7 +2412,7 @@ Developer-এর কী করা উচিত?
 
 **Answer:** C
 
-**Explanation:** Basic policy log-এর কাজ মেটায়, আর দ্বিতীয় policy একটি table-এ একটি action-এর অনুমতি দেয়। Encryption role-এর ক্ষমতা কমায় না। Access key দীর্ঘমেয়াদি secret, আর function-এর সব সময় নিজের role ব্যবহার করা উচিত। DynamoDB-র full access-এ সব table ও সব action থাকে, অথচ log-এর অনুমতি থাকে না।
+**Explanation:** Basic policy log-এর কাজ মেটায়, আর দ্বিতীয় policy একটি table-এ একটি action-এর permission দেয়। Encryption role-এর ক্ষমতা কমায় না। Access key দীর্ঘমেয়াদি secret, আর function-এর সব সময় নিজের role ব্যবহার করা উচিত। DynamoDB-র full access-এ সব table ও সব action থাকে, অথচ log-এর permission থাকে না।
 
 </details>
 
@@ -2467,7 +2467,7 @@ Team-এর কী করা উচিত?
 **Domain:** Troubleshooting and Optimization
 **Topic:** Throttling
 
-হঠাৎ একটি function-এর প্রতিটি call `TooManyRequestsException` দিয়ে ব্যর্থ হচ্ছে। একই account ও Region-এর অন্য function-গুলো স্বাভাবিক চলছে। Function-টির log group-এ নতুন কিছু নেই।
+হঠাৎ একটি function-এর প্রতিটি call `TooManyRequestsException` দিয়ে fail করছে। একই account ও Region-এর অন্য function-গুলো স্বাভাবিক চলছে। Function-টির log group-এ নতুন কিছু নেই।
 
 সবচেয়ে সম্ভাব্য (MOST likely) কারণ কোনটি?
 

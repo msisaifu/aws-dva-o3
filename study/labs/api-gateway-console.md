@@ -2,7 +2,7 @@
 
 **Domains:** Development with AWS Services, Security, Testing and Deployment, Troubleshooting and Optimization
 
-This is the console version of the API Gateway lab. You build the same notes API by clicking instead of typing AWS commands, with a real screenshot of each important screen. **Every level starts with the theory, then you do it in the console.** All the code is in **Python and Node.js**.
+This is the console version of the API Gateway lab. You build the same notes API by clicking instead of typing AWS commands, with a real screenshot of each important screen. **Every level starts with a short explanation, then you do it in the console.** All the code is in **Python and Node.js**.
 
 ```flow
 **Levels 1 to 3:** a first API, then Lambda and DynamoDB, then proper errors
@@ -53,7 +53,7 @@ The screenshots were taken in December 2026. AWS changes the console often, so a
 
 **Goal:** see every part of a REST API before you add a function.
 
-### Theory: The parts of a REST API
+### The parts of a REST API
 
 Amazon API Gateway is a front door. It receives HTTP requests, checks them, passes them to something that does the work, and returns the answer.
 
@@ -139,7 +139,7 @@ Why a `Deny`, and not just an `Allow` for your address? Later you will add other
 
 3. The new method shows the four boxes. Open the **Integration response** tab, and choose **Edit** on the default response.
 
-![The four boxes of the theory, now for GET /health.](images/api-gateway/method-execution.webp)
+![The four boxes from above, now for GET /health.](images/api-gateway/method-execution.webp)
 
 4. Open **Mapping templates**. If there is no template yet, add one. Set the content type to `application/json`, type this as the template body, and save:
 
@@ -188,7 +188,7 @@ Keep this terminal open. The lab uses `API`, and later a token, in the same wind
 
 **Goal:** save a note and read it back.
 
-### Theory: Proxy and non-proxy integrations
+### Proxy and non-proxy integrations
 
 | | Proxy integration | Non-proxy integration |
 | --- | --- | --- |
@@ -353,7 +353,7 @@ call "$API/dev/notes/$ID"
 
 **Goal:** return errors that help the caller, without showing them your internals.
 
-### Theory: What the status codes mean
+### What the status codes mean
 
 | Status | Who caused it | Usual reason |
 | --- | --- | --- |
@@ -549,7 +549,7 @@ You should see 400, 400, 404 and 200. New function code is live as soon as Lambd
 
 **Goal:** stop invalid requests before they cost you a function call.
 
-### Theory: Models, validators and gateway responses
+### Models, validators and gateway responses
 
 - A **model** is a JSON schema that API Gateway knows by name. It describes a valid body.
 - A **request validator** says what to check: the body, the parameters, or both.
@@ -619,7 +619,7 @@ The first two return 400 with your hint, and the function never ran. The third r
 
 **Goal:** give `dev` and `prod` different versions of the code, then try a change on some of the live traffic.
 
-### Theory: Stage variables, aliases and canaries
+### Stage variables, aliases and canaries
 
 A **stage variable** is a setting that belongs to one stage. A **Lambda alias** is a name that points to a function version. Put the variable in the integration, and each stage calls its own alias:
 
@@ -720,7 +720,7 @@ You should see a mixture of `1` and `$LATEST`. When this lab was tested, 13 call
 
 **Goal:** require a token, and protect the dangerous route with IAM.
 
-### Theory: Four ways to protect a route
+### Four ways to protect a route
 
 | Method | Use it when |
 | --- | --- |
@@ -877,7 +877,7 @@ It returns 200. Deploy the API to `prod`, wait a minute, and run it again. Now i
 
 **Goal:** give a client a key with a quota, and see a 429.
 
-### Theory: API keys and usage plans
+### API keys and usage plans
 
 An **API key** says which client is calling. A **usage plan** sets how fast, and how often, that client may call.
 
@@ -940,7 +940,7 @@ Open the usage plan, edit it, and change the quota to 1,000 requests per day.
 
 **Goal:** put a request straight onto a queue, and answer at once.
 
-### Theory: Asynchronous APIs and mapping templates
+### Asynchronous APIs and mapping templates
 
 Importing many notes could take longer than the 29-second integration timeout. So accept the job, reply **202 Accepted**, and do the work later. API Gateway can call SQS itself, with no function in between.
 
@@ -1150,7 +1150,7 @@ You should see **202** at once, then **400** for the empty import, then **415**.
 
 **Goal:** cause a CORS error, and fix all of it.
 
-### Theory: What CORS is
+### What CORS is
 
 A browser lets a page call its own site freely. A call to a **different origin** (another domain, port or protocol) needs that server's permission, given through CORS headers. Tools such as `curl` don't check, which is why an API can work in the terminal and fail in a page.
 
@@ -1263,7 +1263,7 @@ The 401 now carries `access-control-allow-origin`. Stop the web server with Ctrl
 
 **Goal:** find out which requests fail, and whether the API or the backend is slow.
 
-### Theory: Logs, metrics and caching
+### Logs, metrics and caching
 
 | Tool | What it tells you |
 | --- | --- |
@@ -1364,7 +1364,7 @@ Alarms on 4xx errors are noisy, because callers cause them. A real alarm would a
 
 **Goal:** build the simpler, cheaper kind of API, and know when to choose it.
 
-### Theory: REST API or HTTP API
+### REST API or HTTP API
 
 | You need | REST API | HTTP API |
 | --- | --- | --- |
@@ -1423,7 +1423,7 @@ You should see **403** and `Forbidden`, then **404** and `Not Found`. An HTTP AP
 
 **Goal:** describe the API in one file, and let AWS create it.
 
-### Theory: APIs in AWS SAM
+### APIs in AWS SAM
 
 You can't review clicks, repeat them exactly or undo them all. **AWS SAM** describes a serverless system in a short template, and **AWS CloudFormation** creates it as one **stack**.
 
