@@ -5,7 +5,7 @@ One Markdown file becomes the slides, the voice, the subtitles, the chapters and
 ## Teaching
 
 - Aim for 5 to 8 minutes: 8 to 11 scenes and 750 to 1,150 spoken words. Split a bigger subject into two videos.
-- **Combine, don't concatenate.** Where both docs explain something, use the clearer explanation once. Take breadth and limits from Gemini, and worked examples and the lab from Manus.
+- **Combine, don't concatenate.** Where both docs explain something, use the clearer explanation once. Take breadth and limits from `gemini` (DVA v1), and worked examples and the lab from `manus` (DVA v2).
 - Take facts only from the source docs, which were checked. Don't add new figures.
 - Open with the problem the topic solves, and end with a short recap. Add a question after every two or three scenes.
 - The voice explains; the slide shows the key words. Don't read the slide aloud.

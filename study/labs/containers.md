@@ -31,7 +31,7 @@ In this lab you put a small web app in a container, store it in Amazon ECR, and 
 - [Docker Desktop](https://docs.docker.com/get-started/get-docker/) or another Docker engine, and it must be running
 - AWS CLI version 2, `curl`, and a terminal running bash or zsh. On Windows, use WSL.
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the commands stay the same. You don't need to install the language, because it is inside the image.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the commands stay the same. You don't need to install the language, because it is inside the image.
 
 > **Cost:** one small Fargate task with a public address costs about US$0.02 an hour in Singapore. The lab runs one task most of the time, and three for a few minutes. **Tasks cost money until you delete the service**, so do the clean-up on the same day. There is no load balancer and no NAT gateway, because both are charged by the hour.
 

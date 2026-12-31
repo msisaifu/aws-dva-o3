@@ -34,7 +34,7 @@ The levels have the same numbers and topics as in the [CLI version](vpc.html). D
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** VPCs, subnets, route tables, security groups and gateway endpoints are free. Two things **cost money every hour, even when nobody uses them**: an interface endpoint (Levels 5 and 7, a little more than one US cent an hour for each Availability Zone) and a NAT gateway (Level 8, about six US cents an hour, plus its public address and data).
 

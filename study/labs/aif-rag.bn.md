@@ -30,7 +30,7 @@ Green Corner একটি কাল্পনিক গাছের দোকা�
 - **সাম্প্রতিক** AWS CLI version 2, আর bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন। `aws bedrock-runtime converse help` error দেখালে [CLI update করুন](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)।
 - Python 3.10 বা তার পরের version, অথবা Node.js 20 বা তার পরের version
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শুধু ছোট program-গুলো বদলাবে। Command একই থাকবে।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শুধু ছোট program-গুলো বদলাবে। Command একই থাকবে।
 
 > **খরচ:** আপনি token-এর জন্য টাকা দেন। এই ল্যাব প্রায় 25টি ছোট embedding ও চারটি ছোট উত্তর তৈরি করে, তাতে এক US cent-এর চেয়ে অনেক কম লাগে। আপনার account-এ এটি কিছুই তৈরি করে না, তাই পরে কিছুর জন্য টাকা লাগার উপায় নেই।
 

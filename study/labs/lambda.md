@@ -30,7 +30,7 @@ You can stop after any level and come back later. Before a long break, do the cl
 - An IAM identity that can manage Lambda, IAM, DynamoDB, SQS, CloudWatch and CloudFormation. Don't use the root user.
 - AWS CLI version 2, `zip`, `curl` 7.75 or later, and a terminal running bash or zsh. On Windows, use WSL.
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end. To try another, clean up first and start again in a new folder.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end. To try another, clean up first and start again in a new folder.
 
 ::: python
 Nothing else to install. The Lambda runtime already includes `boto3`, the AWS SDK for Python.

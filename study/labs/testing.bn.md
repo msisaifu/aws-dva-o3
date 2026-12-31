@@ -29,7 +29,7 @@
 - এমন একটি IAM identity, যা Lambda, IAM role, DynamoDB, API Gateway ও log পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - AWS CLI version 2, [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), `zip`, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন।
 
 ::: python
 Python 3.13 বা তার পরের version লাগবে।

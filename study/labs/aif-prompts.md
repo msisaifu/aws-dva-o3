@@ -30,7 +30,7 @@ In this lab you work for Green Corner, a made-up shop that sells plants. You ask
 - A **recent** AWS CLI version 2, and a terminal running bash or zsh. On Windows, use WSL. If `aws bedrock-runtime converse help` shows an error, [update the CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
 - Python 3.10 or later, or Node.js 20 or later
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Only the small programs change. The commands stay the same.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Only the small programs change. The commands stay the same.
 
 > **Cost:** You pay for tokens. This lab sends about 45 short requests to a small model, which costs less than one US cent. Nothing here costs money while it stands still.
 

@@ -32,7 +32,7 @@
 - এমন একটি IAM identity, যা CloudShell ব্যবহার করতে, EKS console খুলতে, আর একটি IAM role তৈরি করতে পারে। Root user ব্যবহার করবেন না।
 - একটি web browser। কিছু install করতে হয় না। Console-এর ভেতরের terminal, CloudShell-এ Docker, Python ও `kubectl` আগে থেকেই আছে।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
 > **খরচ:** শূন্য, যতক্ষণ আপনি EKS-এর form-এ **Create না চাপেন**। আসল cluster-এর খরচ ঘণ্টায় US$0.10, আর সঙ্গে তার node-এর খরচ। ভুলে গেলে শুধু cluster-এর জন্যই মাসে US$70-এর বেশি।
 

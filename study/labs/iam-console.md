@@ -32,7 +32,7 @@ The levels have the same numbers and topics as in the [CLI version](iam.html). D
 - A web browser. A few tests need commands, and you run them in **AWS CloudShell**, a terminal inside the console. You install nothing.
 - For Level 9 only, a way to make a zip file on your computer
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Only Levels 7 and 9 contain code.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Only Levels 7 and 9 contain code.
 
 > **Cost:** IAM, STS and CloudShell are free. The lab stores a few tiny files in S3 and runs a function a few times, so it costs almost nothing.
 

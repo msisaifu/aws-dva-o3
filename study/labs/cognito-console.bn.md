@@ -35,7 +35,7 @@
 
 Lambda বা API Gateway নতুন লাগছে? আগে [Lambda](lambda-console.bn.html) ও [API Gateway](api-gateway-console.bn.html) console ল্যাব দুটি করুন। এই ল্যাবে function ও route-এর অংশ দ্রুত এগিয়েছে।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
 > **খরচ:** প্রায় শূন্য। Lite ও Essentials plan-এ যারা সরাসরি sign-in করেন, মাসে এমন প্রথম 10,000 সক্রিয় user-এর জন্য Cognito ফ্রি। নতুন user pool Essentials ব্যবহার করে। এখানে Plus plan বেছে নেবেন না, কারণ তাতে কোনো free tier নেই।
 

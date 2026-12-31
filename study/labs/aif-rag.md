@@ -30,7 +30,7 @@ Green Corner, a made-up shop that sells plants, has a policy document. A languag
 - A **recent** AWS CLI version 2, and a terminal running bash or zsh. On Windows, use WSL. If `aws bedrock-runtime converse help` shows an error, [update the CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
 - Python 3.10 or later, or Node.js 20 or later
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Only the small programs change. The commands stay the same.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Only the small programs change. The commands stay the same.
 
 > **Cost:** You pay for tokens. This lab makes about 25 short embeddings and four short answers, which costs far less than one US cent. It creates nothing in your account, so nothing can cost money later.
 

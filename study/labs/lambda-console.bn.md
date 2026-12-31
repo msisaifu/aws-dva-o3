@@ -33,7 +33,7 @@
 - এমন একটি IAM identity, যা Lambda, IAM, DynamoDB, SQS, S3, CloudWatch, X-Ray, CloudFormation ও CodeDeploy পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - একটি web browser। Rust-এর জন্য একটি terminal-ও লাগবে।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Screenshot-এ Python দেখানো হয়েছে, তবে তিনটির জন্যই পর্দা প্রায় একই।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Screenshot-এ Python দেখানো হয়েছে, তবে তিনটির জন্যই পর্দা প্রায় একই।
 
 ::: python
 কিছু install করতে হবে না। Console-এর code editor-এই Python লিখবেন।

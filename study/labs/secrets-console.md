@@ -34,7 +34,7 @@ The levels have the same numbers and topics as in the [CLI version](secrets.html
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** a few cents at most, if you clean up on the same day. A secret costs US$0.40 a month and is charged only while it exists. Standard parameters are free. One alarm, one metric and a few log lines usually fall in the free tier.
 

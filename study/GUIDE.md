@@ -2,6 +2,8 @@
 
 Shared instructions for the `/manus`, `/gemini` and `/aif` skills. Run commands from the project root.
 
+The builder makes the layout: the rules are in `study/DESIGN.md`. Pages show `gemini` as **DVA v1** and `manus` as **DVA v2**, so use those names in anything the reader sees.
+
 ## Steps
 
 1. **Plan.** Run `python3 study/study.py plan <track> <days>`. It prints each lesson's file, whether it already exists, and the exact source text for those days. If no days were given, ask which ones.

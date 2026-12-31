@@ -31,7 +31,7 @@
 - লেভেল 6 ও 7-এর জন্য: শেখার জন্য আলাদা একটি AWS account, **সাম্প্রতিক** AWS CLI version 2, আর একটি IAM identity, root user নয়, যা `bedrock:InvokeModel` ও `bedrock:ListEvaluationJobs` ব্যবহার করতে পারে। বাকি সব লেভেল শুধু আপনার computer-এ চলে।
 - 60 থেকে 90 মিনিট সময়
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। Code বদলাবে, কিন্তু অন্য command একই থাকবে।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। Code বদলাবে, কিন্তু অন্য command একই থাকবে।
 
 ::: python
 Python 3.10 বা তার পরের version লাগবে। `python3 --version` দিয়ে দেখে নিন।

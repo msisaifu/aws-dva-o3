@@ -34,7 +34,8 @@ Save this as `app.py`:
 ```
 
 - Parts come in threes, in that order, under the same heading. The build fails if a language is missing.
-- For a console version, or if the user asks for a lab without Rust, leave out every `::: rust` part. The page then shows only two buttons, and parts come in pairs.
+- For a console version, or if the user asks for a lab without Rust, leave out every `::: rust` part. The page then shows only two languages, and parts come in pairs.
+- The page puts language tabs on top of every code block in a part, and above a part that has only text. One click changes the whole page. Don't write "the buttons at the top".
 - **Keep everything else shared.** Commands, policies, results and explanations are written once, outside the parts. To make that possible, put the differences in files the reader makes at the start: `lab.env` sets `RUNTIME` and `SOURCE`, and `build.sh` puts one zip per function in `dist/`.
 - All three must behave the same and return the same fields. Write each one the way an experienced developer in that language would, not as a translation of the Python.
 - Say what is different where it matters for the exam: Python and Node.js have managed runtimes that include an AWS SDK, while Rust is compiled for the OS-only runtime `provided.al2023`.
@@ -66,7 +67,7 @@ Labs called `aif-<topic>` belong to AIF-C01 (see `AIF.md`). The rules on this pa
 
 ## A console version
 
-`<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` and `study/labs/api-gateway-console.md` are the models. Both pages get a switch between **AWS CLI** and **AWS console**.
+`<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` and `study/labs/api-gateway-console.md` are the models. Both pages get a switch between **AWS CLI** and **AWS console**, and the index lists them under **CLI labs** and **Console labs**.
 
 - Always work as **`saiful-admin`** in the user's Chrome. Check the name at the top right first. If it is another user, stop and ask.
 - That user has administrator access to a real account. Create and delete only this lab's `dva-lab-…` items, and touch nothing else. **Ask the user** before anything that is billed by the hour or that changes something the lab didn't create.

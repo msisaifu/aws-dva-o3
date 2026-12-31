@@ -31,7 +31,7 @@ Green Corner, a made-up shop that sells plants, wants an assistant for its custo
 - A **recent** AWS CLI version 2, and a terminal running bash or zsh. On Windows, use WSL. If `aws bedrock-runtime apply-guardrail help` shows an error, [update the CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
 - Python 3.10 or later, or Node.js 20 or later
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Only the small programs change. The commands stay the same.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Only the small programs change. The commands stay the same.
 
 > **Cost:** A guardrail costs nothing while it waits. You pay for the text that it checks, in units of up to 1,000 characters. In Singapore, 1,000 units cost 0.15 US dollars for content filters, 0.15 for denied topics, 0.10 for personal data and 0.10 for the grounding check (AWS price list of December 2026). Word filters are free. This lab uses about 40 checks and two model calls, which costs about two US cents.
 

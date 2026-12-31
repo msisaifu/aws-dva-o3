@@ -34,7 +34,7 @@ The levels have the same numbers and topics as in the [CLI version](encryption.h
 
 New to Lambda or S3? Do the [Lambda](lambda-console.html) and [S3](s3-console.html) console labs first.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** a few cents, if you clean up on the same day. A key costs US$1 a month and a secret US$0.40 a month, both charged by the hour. Each of the first two rotations of a key adds US$1 a month. A key that waits for its deletion is free.
 

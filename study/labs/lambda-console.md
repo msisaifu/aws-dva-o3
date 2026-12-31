@@ -33,7 +33,7 @@ The levels have the same numbers and topics as the [CLI version](lambda.html). D
 - An IAM identity that can manage Lambda, IAM, DynamoDB, SQS, S3, CloudWatch, X-Ray, CloudFormation and CodeDeploy. Don't use the root user.
 - A web browser. For Rust, you also need a terminal.
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The screenshots show Python, but the screens are almost the same for all three.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The screenshots show Python, but the screens are almost the same for all three.
 
 ::: python
 Nothing to install. You will write Python in the console's code editor.

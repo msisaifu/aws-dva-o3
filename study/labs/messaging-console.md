@@ -35,7 +35,7 @@ The levels have the same numbers and topics as in the [CLI version](messaging.ht
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first. This one explains messaging in full and moves quickly through roles and functions.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** these services charge for requests, events and workflow steps, and this lab uses a few hundred at most, so it costs very little. A Lambda trigger keeps checking its queue even when nothing is happening, and those checks are requests too. Always finish with the clean-up, and set up an AWS Budgets alert first.
 

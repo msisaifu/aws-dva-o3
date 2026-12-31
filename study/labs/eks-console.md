@@ -32,7 +32,7 @@ The levels have the same numbers and topics as in the [CLI version](eks.html), w
 - An IAM identity that can use CloudShell, open the EKS console, and create an IAM role. Don't use the root user.
 - A web browser. Nothing has to be installed. CloudShell, a terminal in the console, already has Docker, Python and `kubectl`.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** nothing, as long as you **don't choose Create** in the EKS form. A real cluster costs US$0.10 an hour, plus its nodes. If you forget it, that's more than US$70 a month for the cluster alone.
 

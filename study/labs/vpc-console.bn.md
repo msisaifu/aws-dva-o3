@@ -34,7 +34,7 @@
 
 Lambda নতুন লাগছে? আগে [Lambda console ল্যাব](lambda-console.bn.html) করুন।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
 > **খরচ:** VPC, subnet, route table, security group ও gateway endpoint বিনামূল্যে। দুটি জিনিসে **প্রতি ঘণ্টায় টাকা লাগে, কেউ ব্যবহার না করলেও**: একটি interface endpoint (লেভেল 5 ও 7, প্রতিটি Availability Zone-এর জন্য ঘণ্টায় এক US সেন্টের একটু বেশি), আর একটি NAT gateway (লেভেল 8, ঘণ্টায় প্রায় ছয় US সেন্ট, সঙ্গে তার public address ও data)।
 

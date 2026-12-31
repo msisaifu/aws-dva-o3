@@ -34,7 +34,7 @@
 
 Lambda নতুন লাগছে? আগে [Lambda console ল্যাবটি](lambda-console.bn.html) করুন। এই ল্যাবে DynamoDB বিস্তারিত বোঝানো হয়েছে, আর role ও function-এর অংশ দ্রুত এগিয়েছে।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
 > **খরচ:** table-গুলো on-demand mode-এ চলে, তাই প্রতিটি request ও storage-এর জন্য টাকা দেন। এই ল্যাবে কয়েকশো ছোট request হয়। লেভেল 10-এ point-in-time recovery চালু হয়, যার দাম table-এর আকার অনুযায়ী, আর এই table-গুলো খুবই ছোট। আগে একটি AWS Budgets alert বানান, আর শেষে অবশ্যই পরিষ্কার করুন।
 

@@ -31,7 +31,7 @@ Green Corner একটি কাল্পনিক গাছের দোকা�
 - **সাম্প্রতিক** AWS CLI version 2, আর bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন। `aws bedrock-runtime apply-guardrail help` error দেখালে [CLI update করুন](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)।
 - Python 3.10 বা তার পরের version, অথবা Node.js 20 বা তার পরের version
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শুধু ছোট program-গুলো বদলাবে। Command একই থাকবে।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শুধু ছোট program-গুলো বদলাবে। Command একই থাকবে।
 
 > **খরচ:** Guardrail বসে থাকলে কোনো খরচ নেই। যে লেখা সে যাচাই করে, তার জন্য টাকা দেন, সর্বোচ্চ 1,000 অক্ষরের unit ধরে। Singapore-এ 1,000 unit-এর দাম content filter-এ 0.15 US dollar, denied topic-এ 0.15, ব্যক্তিগত data-য় 0.10 ও grounding check-এ 0.10 (ডিসেম্বর 2026-এর AWS price list)। Word filter বিনামূল্যে। এই ল্যাবে প্রায় 40টি যাচাই ও দুটি model call হয়, তাতে প্রায় দুই US cent লাগে।
 

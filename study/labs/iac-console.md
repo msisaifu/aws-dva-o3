@@ -32,7 +32,7 @@ The levels have the same numbers and topics as in the [CLI version](iac.html). D
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** CloudFormation, SAM and the CDK have no charge for the resources in this lab. The functions, tables, logs and small files stay in the free tier or cost a fraction of a cent. The two alarms would cost about US$0.20 for a whole month, and you delete them today.
 

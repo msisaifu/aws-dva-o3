@@ -30,7 +30,7 @@
 - এমন একটি IAM identity, যা Lambda, IAM, DynamoDB, SQS, CloudWatch ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - AWS CLI version 2, `zip`, `curl` 7.75 বা পরের version, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন। অন্যটি চেষ্টা করতে চাইলে আগে সব পরিষ্কার করুন, তারপর নতুন folder-এ শুরু করুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু AWS command একই থাকবে। শেষ পর্যন্ত একটি ভাষাতেই থাকুন। অন্যটি চেষ্টা করতে চাইলে আগে সব পরিষ্কার করুন, তারপর নতুন folder-এ শুরু করুন।
 
 ::: python
 আর কিছু install করতে হবে না। Lambda runtime-এ Python-এর AWS SDK `boto3` আগে থেকেই আছে।

@@ -32,7 +32,7 @@
 
 Lambda নতুন লাগছে? আগে [Lambda console ল্যাব](lambda-console.bn.html) করুন।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
 > **খরচ:** এই ল্যাবের resource-এর জন্য CloudFormation, SAM ও CDK কোনো টাকা নেয় না। Function, table, log ও ছোট file-গুলো free tier-এ থাকে, বা এক cent-এর সামান্য অংশ লাগে। দুটি alarm-এর খরচ পুরো মাসে প্রায় US$0.20 হতো, আর সেগুলো আপনি আজই মুছে ফেলবেন।
 

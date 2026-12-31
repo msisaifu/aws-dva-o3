@@ -47,9 +47,9 @@ LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "Dy
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
-    "en": {"all": "All lessons", "lesson": "Lesson", "video": "Video", "lab": "Hands-on lab", "code": "Code", "ways": "Ways to do this lab", "console": "AWS console", "contents": "Contents", "question": "Question",
+    "en": {"all": "All lessons", "lesson": "Lesson", "video": "Video", "lab": "Hands-on lab", "ways": "Ways to do this lab", "console": "AWS console", "contents": "Contents", "question": "Question",
            "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
-    "bn": {"all": "সব পাঠ", "lesson": "পাঠ", "video": "ভিডিও (ইংরেজি)", "lab": "হাতে-কলমে ল্যাব", "code": "Code", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+    "bn": {"all": "সব পাঠ", "lesson": "পাঠ", "video": "ভিডিও (ইংরেজি)", "lab": "হাতে-কলমে ল্যাব", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "contents": "সূচিপত্র", "question": "প্রশ্ন",
            "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
            "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
            "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
@@ -345,13 +345,13 @@ def lesson_videos(track, base):
 
 
 def with_videos(main, videos, text):
-    """Put a lesson and its videos in two tabs. watch.js opens the player, study/video/<name>.html, inside the page."""
+    """Put a lesson and its videos in two tabs: (tabs, panels). watch.js opens the player, study/video/<name>.html, inside the page."""
     choose = "".join(f'<button type="button" data-video="{name}">{inline(title)}</button>' for name, title in videos)
     links = "".join(f'<p><a href="../video/{name}.html">{inline(title)}</a></p>' for name, title in videos)
     picker = f'<div class="videos" role="group" aria-label="{text["video"]}"{" hidden" if len(videos) == 1 else ""}>{choose}</div>'
-    return (f'<div role="tablist" class="parts" aria-label="{text["lesson"]} / {text["video"]}">'
+    return (f'<div role="tablist" aria-label="{text["lesson"]} / {text["video"]}">'
             f'<button type="button" role="tab" id="tab-lesson" aria-controls="panel-lesson" aria-selected="true">{text["lesson"]}</button>'
-            f'<button type="button" role="tab" id="tab-video" aria-controls="panel-video" aria-selected="false" tabindex="-1">{text["video"]}</button></div>'
+            f'<button type="button" role="tab" id="tab-video" aria-controls="panel-video" aria-selected="false" tabindex="-1">{text["video"]}</button></div>',
             f'<div role="tabpanel" id="panel-lesson" aria-labelledby="tab-lesson">{main}</div>'
             f'<div role="tabpanel" id="panel-video" aria-labelledby="tab-video" hidden>{picker}<div id="player">{links}</div></div>')
 
@@ -380,17 +380,15 @@ def render(path, track, lesson, english=None):
         answers = "".join(f'<div class="key"><h3>{text["question"]} {q["number"]}: {", ".join(q["answer"])}</h3>'
                           f'{markdown(q["explanation"])}</div>' for q in lesson["questions"])
         content.append(f'<section class="answer-key"><h2>{text["answers"]}</h2>{answers}</section>')
-    picker = ""
+    switcher = ""  # The tabs, or the two kinds of a lab.
     if track == "labs":
-        buttons = "".join(f'<button type="button" data-pick="{key}">{name}</button>' for key, name in lab_languages(path.read_text(encoding="utf-8")).items())
-        picker = f'<div class="code-picker" role="group" aria-label="{text["code"]}"><span>{text["code"]}:</span>{buttons}</div>'
         # A lab can have a second page for the AWS console: <topic>-console.md
         topic = base.removesuffix("-console")
         if (path.parent / f"{topic}-console.md").exists():
             ending = ".bn.html" if english else ".html"
             link = lambda name, target: f'<a href="{target}{ending}"' + (' aria-current="page"' if target == base else "") + f">{name}</a>"
-            picker = (f'<nav class="ways" aria-label="{text["ways"]}">{link("AWS CLI", topic)}'
-                      f'{link(text["console"], f"{topic}-console")}</nav>') + picker
+            switcher = (f'<nav class="ways" aria-label="{text["ways"]}">{link("AWS CLI", topic)}'
+                      f'{link(text["console"], f"{topic}-console")}</nav>')
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
     kind = text["lab"] if track == "labs" else TRACKS[track]
@@ -407,8 +405,8 @@ def render(path, track, lesson, english=None):
         keys = iter(re.findall(r"^- \[[ x]\] (.+)$", "\n".join(body for _, body in english["sections"]), re.M))
         plain = lambda t: html.escape(re.sub(r"<[^>]+>", "", html.unescape(inline(t))), quote=True)
         main = re.sub(r'<input type="checkbox"><span>', lambda _: f'<input type="checkbox" data-key="{plain(next(keys))}"><span>', main)
-    if videos := lesson_videos(track, base):
-        main = with_videos(main, videos, text)
+    if track != "labs" and (videos := lesson_videos(track, base)):
+        switcher, main = with_videos(main, videos, text)
         lab_script += f'<script>{(STUDY / "watch.js").read_text(encoding="utf-8")}</script>'
     return f"""<!DOCTYPE html>
 <html lang="{"bn" if english else "en-AU"}">
@@ -419,16 +417,64 @@ def render(path, track, lesson, english=None):
 <style>{(STUDY / "lesson.css").read_text(encoding="utf-8")}</style>
 </head>
 <body data-lesson="{track}/{base}">
-<header><a href="../index.html#{back}">{text["all"]}</a><a href="{path.stem}.pdf">PDF</a>{lab_link}<span id="progress"></span>{switch}</header>
-<div class="layout">
+<header><a href="../index.html#{back}">{text["all"]}</a><span id="progress"></span>{switch}</header>
+<main class="layout">
+<div class="top"><p class="muted">{exam} · {kind}</p><h1>{title}</h1>
+<div class="bar">{switcher}<span class="files"><a href="{path.stem}.pdf">PDF</a>{lab_link}</span></div></div>
 <nav aria-label="{text["contents"]}"><ol>{toc}</ol></nav>
-<main><p class="muted">{exam} · {kind}</p><h1>{title}</h1>
-{picker}{main}</main>
-</div>
+<div class="text">{main}</div>
+</main>
 <script>{(STUDY / "lang.js").read_text(encoding="utf-8")}</script><script>{(STUDY / "lesson.js").read_text(encoding="utf-8")}</script>{lab_script}<script src="../../offline.js"></script>
 </body>
 </html>
 """
+
+
+def source_name(source):
+    """'manus/day-03.md' -> 'DVA v2, Day 3', and 'labs/iam.md' -> the lab's title."""
+    folder, _, stem = source.removesuffix(".md").partition("/")
+    if folder in TRACKS:
+        return f"{TRACKS[folder]}, {days_label(stem)[0]}"
+    return (STUDY / source).read_text(encoding="utf-8").partition("\n")[0].removeprefix("# ").partition(":")[0]
+
+
+def video_page(name, title, sources, stage, transcript, data):
+    """The page of a video. video.py makes the stage (player, questions and chapters), the transcript and the data."""
+    read = lambda file: (STUDY / file).read_text(encoding="utf-8")
+    ai = name.startswith("aif-")
+    title = html.escape(title)
+    links = "".join(f'<a href="../{html.escape(s.removesuffix(".md"))}.html">{html.escape(source_name(s))}</a>' for s in sources)
+    return f"""<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title><style>{read("lesson.css")}{read("player.css")}</style></head>
+<body data-lesson="video/{name}">
+<header><a href="../index.html#{"aif/videos" if ai else "videos"}">All lessons</a><span id="progress"></span></header>
+<main class="watch"><div class="top"><p class="muted">{"AIF-C01" if ai else "DVA-C03"} · Video</p><h1>{title}</h1>
+<div class="bar"><span class="files">{links}</span></div></div>
+{stage}
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript">{transcript}</div></details>
+</main>
+<script>window.LESSON = {data};</script><script>{read("lang.js")}</script><script>{read("lesson.js")}</script><script>{read("player.js")}</script><script src="../../offline.js"></script>
+</body></html>
+"""
+
+
+def refresh_pages():
+    """Write every page again after a change to the design. The PDFs, videos and recordings stay as they are."""
+    failed = False
+    for track in [*TRACKS, "labs"]:
+        paths = sorted(p for p in (STUDY / track).glob("*.md") if not p.name.endswith(".bn.md"))
+        failed |= build(track, [(p, None, None) for p in paths], ["en", "bn"], False, pdf=False)
+    for page in sorted((STUDY / "video").glob("*.html")):
+        old = page.read_text(encoding="utf-8")
+        part = lambda pattern: re.search(pattern, old, re.S).group(1)
+        script = page.with_suffix(".md").read_text(encoding="utf-8")
+        sources = [f"{lesson}.md" for lesson in video_lessons(page)]
+        page.write_text(video_page(page.stem, script.partition("\n")[0].removeprefix("# "), sources, part(r'(<div class="stage">.*?</nav></div>)'),
+                                   part(r'<div class="transcript">(.*?)</div></details>'), part(r"window\.LESSON = (.*?);</script>")), encoding="utf-8")
+        print(f"wrote {page.relative_to(PROJECT)}")
+    write_index()
+    return failed
 
 
 def print_copy(source, folder):
@@ -515,7 +561,8 @@ def write_index():
         if page.parent.name == "manus" and (PROJECT / f"mock-exams/questions/{day}.md").exists():
             label = "মক পরীক্ষা" if page.stem.endswith(".bn") else "Mock exam"
             link += f' · <a href="../mock-exams/index.html#{day}">{label}</a>'
-        return f'<a href="{page.parent.name}/{page.name}">{page_title(page)}</a>{link}'
+        title = re.sub(r"^(Days?|দিন) [\d–-]+: ", "", page_title(page))  # The day has its own column.
+        return f'<a href="{page.parent.name}/{page.name}">{title}</a>{link}'
 
     def row(page, label=None, after=""):
         bangla = page.with_suffix(".bn.html")
@@ -535,7 +582,7 @@ def write_index():
         videos = in_study_order([p for p in english("video") if mine(p, video_lessons)], track, video_lessons)
         console = lambda page: page.stem.endswith("-console")
         return [
-            ("lessons", both("Lessons", "পাঠ"), [row(p) for p in english(track, "day-*.html")], f"<code>/{track} day-1</code>"),
+            ("lessons", both("Lessons", "পাঠ"), [row(p, days_label(p.stem)) for p in english(track, "day-*.html")], f"<code>/{track} day-1</code>"),
             ("cli", both("CLI labs", "CLI ল্যাব"), [row(p, label) for p, label in labs if not console(p)], "<code>/lab lambda</code>"),
             ("console", both("Console labs", "Console ল্যাব"), [row(p, label) for p, label in labs if console(p)], "<code>/lab lambda</code>"),
             ("videos", both("Videos", "ভিডিও"), [row(p, label, save(p)) for p, label in videos], "<code>/video lambda</code>"),
@@ -615,13 +662,17 @@ def build(track, chosen, langs, open_after, pdf=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["plan", "build"])
-    parser.add_argument("track", choices=[*TRACKS, "labs"])
-    parser.add_argument("days", nargs="+", help="for example day-1,2,3 or 4-6; for labs, a name such as lambda")
+    parser.add_argument("command", choices=["plan", "build", "pages"], help="pages: write every page again after a change to the design, without PDFs")
+    parser.add_argument("track", nargs="?", choices=[*TRACKS, "labs"])
+    parser.add_argument("days", nargs="*", help="for example day-1,2,3 or 4-6; for labs, a name such as lambda")
     parser.add_argument("--open", action="store_true", help="open the result in the browser")
     parser.add_argument("--lang", choices=["en", "bn"], help="build one language only")
     parser.add_argument("--no-pdf", action="store_true", help="update the web pages only")
     args = parser.parse_args()
+    if args.command == "pages":
+        sys.exit(refresh_pages())
+    if not args.days:
+        parser.error("give a track and days, for example: build manus day-1,2")
     if args.track == "labs":
         chosen = [(STUDY / "labs" / f"{name}.md", [], "") for name in args.days]
     else:

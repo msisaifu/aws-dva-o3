@@ -31,7 +31,7 @@
 - [Docker Desktop](https://docs.docker.com/get-started/get-docker/) বা অন্য কোনো Docker engine, আর সেটি চালু থাকতে হবে
 - AWS CLI version 2, `curl`, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলায়, command একই থাকে। ভাষাটি আলাদা করে install করতে হবে না, কারণ সেটি image-এর ভেতরেই থাকে।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলায়, command একই থাকে। ভাষাটি আলাদা করে install করতে হবে না, কারণ সেটি image-এর ভেতরেই থাকে।
 
 > **খরচ:** Singapore-তে public address-সহ একটি ছোট Fargate task-এর খরচ ঘণ্টায় প্রায় US$0.02। ল্যাবে বেশির ভাগ সময় একটি task চলে, আর কয়েক মিনিটের জন্য তিনটি। **Service না মোছা পর্যন্ত task-এর খরচ চলতেই থাকে**, তাই একই দিনে পরিষ্কার করুন। এখানে load balancer বা NAT gateway নেই, কারণ দুটিরই ঘণ্টা হিসেবে খরচ হয়।
 

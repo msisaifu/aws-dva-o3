@@ -33,7 +33,7 @@ The levels have the same numbers and topics as in the [CLI version](containers.h
 - A default VPC in Singapore. New accounts have one.
 - A web browser. Nothing has to be installed. CloudShell, a terminal in the console, already has Docker.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** close to nothing. ECS itself is free, and so is a service with **0 tasks**. You pay for running tasks, and this lab starts none: your container runs in CloudShell instead. Storing the images for a day costs less than one US cent. One step, marked **optional**, starts a real Fargate task for about US$0.02 an hour.
 

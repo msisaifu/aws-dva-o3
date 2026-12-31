@@ -30,7 +30,7 @@ In this lab you deploy the same small application three times: with CloudFormati
 - For Level 7, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 - For Level 8, [Node.js](https://nodejs.org/) 22 or later, in every language: the CDK's command line tool needs it
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
 
 ::: python
 Nothing else to install. The Lambda runtime already includes `boto3`, the AWS SDK for Python.

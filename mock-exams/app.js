@@ -167,6 +167,7 @@
       el("option", { value: "exam" }, t("Exam: timed, answers at the end", "পরীক্ষা: সময় ধরে, শেষে উত্তর")),
       el("option", { value: "practice" }, t("Practice: untimed, check each answer", "অনুশীলন: সময়সীমা নেই, প্রতিটি উত্তর যাচাই")));
     show(
+      el("p", { className: "eyebrow" }, t("DVA-C03 · Mock exam", "DVA-C03 · মক পরীক্ষা")),
       el("h1", {}, t("Choose a mock exam", "একটি মক পরীক্ষা বেছে নিন")),
       saved && el("div", { className: "card row" },
         el("span", {}, saved.finished ? t("Your last attempt is saved.", "আপনার শেষ পরীক্ষাটি সংরক্ষিত আছে।") : t("You have an unfinished attempt. Starting a new one replaces it.", "আপনার একটি অসমাপ্ত পরীক্ষা আছে। নতুন শুরু করলে সেটি মুছে যাবে।")),
@@ -296,6 +297,7 @@
     }
     draw();
     show(
+      el("p", { className: "eyebrow" }, t("DVA-C03 · Mock exam", "DVA-C03 · মক পরীক্ষা")),
       el("h1", {}, `${exam.title}: ${t("results", "ফলাফল")}`),
       el("div", { className: "card" },
         el("p", { className: "score" }, `${percent}%`),

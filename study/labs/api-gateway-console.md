@@ -36,7 +36,7 @@ New to Lambda? Do the [Lambda console lab](lambda-console.html) first. This one 
 - A web browser
 - A terminal with `curl` and `openssl`, to call your API. macOS and Linux have both. On Windows, use WSL. You don't need the AWS CLI.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. The screenshots show Python, but the API Gateway screens are the same for both.
+> **Choose your language** with the tabs on any code block: Python or Node.js. The screenshots show Python, but the API Gateway screens are the same for both.
 
 > **Cost:** API Gateway charges for each request, and this lab sends about a hundred. Everything else is also charged by use, in tiny amounts. **An API cache is different: it is charged for every hour it exists**, so this lab explains it but never turns it on. Finish with the clean-up.
 

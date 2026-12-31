@@ -30,7 +30,7 @@
 - **সাম্প্রতিক** AWS CLI version 2, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 - 60 থেকে 90 মিনিট সময়
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। Code বদলাবে, কিন্তু AWS command একই থাকবে।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। Code বদলাবে, কিন্তু AWS command একই থাকবে।
 
 ::: python
 Python 3.10 বা তার পরের version লাগবে। `python3 --version` দিয়ে দেখে নিন।

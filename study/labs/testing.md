@@ -29,7 +29,7 @@ In this lab you write tests for a small order service, and then you attack them.
 - An IAM identity that may manage Lambda, IAM roles, DynamoDB, API Gateway and logs. Don't use the root user.
 - AWS CLI version 2, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), `zip`, and a terminal running bash or zsh. On Windows, use WSL.
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
 
 ::: python
 You need Python 3.13 or later.

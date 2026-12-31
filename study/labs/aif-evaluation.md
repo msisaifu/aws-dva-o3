@@ -31,7 +31,7 @@ Study plan: Levels 1 to 3 belong to Day 7, Levels 5 to 8 to Day 21, and Level 4 
 - For Levels 6 and 7: an AWS account that you use for learning, a **recent** AWS CLI version 2, and an IAM identity, not the root user, that may use `bedrock:InvokeModel` and `bedrock:ListEvaluationJobs`. All the other levels run only on your computer.
 - 60 to 90 minutes
 
-> **Choose your language** with the buttons at the top: Python or Node.js. The code changes, and the other commands stay the same.
+> **Choose your language** with the tabs on any code block: Python or Node.js. The code changes, and the other commands stay the same.
 
 ::: python
 You need Python 3.10 or newer. Check with `python3 --version`.

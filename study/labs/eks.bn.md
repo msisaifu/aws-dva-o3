@@ -31,7 +31,7 @@
 - [`kubectl`](https://kubernetes.io/docs/tasks/tools/) ও [`eksctl`](https://docs.aws.amazon.com/eks/latest/eksctl/installation.html)
 - AWS CLI version 2, `curl`, এবং bash বা zsh চলে এমন terminal। Windows-এ WSL ব্যবহার করুন।
 
-> ওপরের বোতাম থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু command একই থাকবে। ভাষাটি install করতে হবে না, কারণ সেটি image-এর ভেতরেই আছে।
+> যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python, Node.js বা Rust। Code বদলাবে, কিন্তু command একই থাকবে। ভাষাটি install করতে হবে না, কারণ সেটি image-এর ভেতরেই আছে।
 
 > **খরচ: এই course-এর সবচেয়ে দামি ল্যাব এটি।** Singapore-তে cluster-এর খরচ ঘণ্টায় US$0.10, আর disk ও public address সহ দুটি ছোট node-এর প্রায় US$0.06। দুই ঘণ্টায় প্রায় US$0.35, কিন্তু ভুলে যাওয়া cluster-এর খরচ মাসে US$110-এর বেশি। **একই দিনে পরিষ্কার করুন।** এখানে কোনো load balancer বা NAT gateway নেই।
 

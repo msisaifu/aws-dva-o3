@@ -36,7 +36,7 @@ The levels have the same numbers and topics as in the [CLI version](s3.html). Do
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first. This one explains S3 in full and moves quickly through roles and functions.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** S3 charges for storage, requests and downloads. This lab stores about 20 MB and makes a few hundred requests, so it costs very little. The bucket keeps old versions, and you pay for those too, so always finish with the clean-up. Set up an AWS Budgets alert first.
 

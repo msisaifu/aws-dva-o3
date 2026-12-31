@@ -34,7 +34,7 @@ The levels have the same numbers and topics as in the [CLI version](dynamodb.htm
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first. This one explains DynamoDB in full and moves quickly through roles and functions.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** the tables use on-demand mode, so you pay for each request and for storage. This lab makes a few hundred small requests. Level 10 turns on point-in-time recovery, which is charged by table size, and these tables are tiny. Set up an AWS Budgets alert first, and always finish with the clean-up.
 

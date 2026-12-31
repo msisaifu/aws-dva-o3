@@ -33,7 +33,7 @@ The levels have the same numbers and topics as in the [CLI version](bedrock.html
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** You pay for tokens, and a guardrail charges for the text that it checks. This lab sends a few dozen short messages to a small model, which costs a few US cents at most. Nothing here costs money while it stands still.
 

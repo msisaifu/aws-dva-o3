@@ -29,7 +29,7 @@ In this lab you build a pipeline for a small price calculator: it tests, package
 - An IAM identity that may manage Lambda, IAM roles, S3, CodeBuild, CodePipeline, CloudWatch and logs. Don't use the root user.
 - AWS CLI version 2, `zip`, and a terminal running bash or zsh. On Windows, use WSL.
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
 
 ::: python
 You need Python 3.13 or later.

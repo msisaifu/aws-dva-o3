@@ -30,7 +30,7 @@ In this lab you build two things with a language model. The first sorts support 
 - A **recent** AWS CLI version 2, `zip`, and a terminal running bash or zsh. On Windows, use WSL. If `aws bedrock-runtime converse help` shows an error, [update the CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
 - For Level 9 only, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
 
 ::: python
 Nothing else to install. The Lambda runtime already includes `boto3`, the AWS SDK for Python.

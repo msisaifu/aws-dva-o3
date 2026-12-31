@@ -31,7 +31,7 @@ In this lab you write a Kubernetes manifest, run it on a small Amazon EKS cluste
 - [`kubectl`](https://kubernetes.io/docs/tasks/tools/) and [`eksctl`](https://docs.aws.amazon.com/eks/latest/eksctl/installation.html)
 - AWS CLI version 2, `curl`, and a terminal running bash or zsh. On Windows, use WSL.
 
-> **Choose your language** with the buttons at the top: Python, Node.js or Rust. The code changes, and the commands stay the same. You don't need to install the language, because it is inside the image.
+> **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the commands stay the same. You don't need to install the language, because it is inside the image.
 
 > **Cost: this is the most expensive lab of the course.** The cluster costs US$0.10 an hour in Singapore, and two small nodes with their disks and public addresses about US$0.06 more. Two hours are about US$0.35, but a forgotten cluster costs more than US$110 a month. **Do the clean-up on the same day.** There is no load balancer and no NAT gateway.
 

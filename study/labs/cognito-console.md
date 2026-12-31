@@ -35,7 +35,7 @@ The levels have the same numbers and topics as in the [CLI version](cognito.html
 
 New to Lambda or API Gateway? Do the [Lambda](lambda-console.html) and [API Gateway](api-gateway-console.html) console labs first. This one moves quickly through functions and routes.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** close to zero. Cognito is free for the first 10,000 monthly active users who sign in directly, on the Lite and Essentials plans. A new user pool uses Essentials. Don't choose the Plus plan here, because it has no free tier.
 

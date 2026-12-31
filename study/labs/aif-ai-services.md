@@ -30,7 +30,7 @@ A customer writes to a small online shop in Bangla. In this lab, her message goe
 - A **recent** AWS CLI version 2 and a terminal running bash or zsh. On Windows, use WSL.
 - 60 to 90 minutes
 
-> **Choose your language** with the buttons at the top: Python or Node.js. The code changes, and the AWS commands stay the same.
+> **Choose your language** with the tabs on any code block: Python or Node.js. The code changes, and the AWS commands stay the same.
 
 ::: python
 You need Python 3.10 or newer. Check with `python3 --version`.

@@ -33,7 +33,7 @@ The levels have the same numbers and topics as in the [CLI version](testing.html
 
 New to Lambda? Do the [Lambda console lab](lambda-console.html) first.
 
-> **Choose your language** with the buttons at the top: Python or Node.js. Stay with it until the end.
+> **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
 > **Cost:** CloudShell and the unit tests are free. The few requests in Levels 3 to 7 fit in the free tier or cost a fraction of a cent. Nothing here costs money while it stands still.
 
