@@ -32,7 +32,7 @@ Each course has the tabs Lessons, CLI labs, Console labs and Videos. Every list 
 - Colours, sizes and buttons are in `study/lesson.css`. Use its variables, never a new colour. `mock-exams/style.css` repeats the same colours and sizes, so change both.
 - There are two levels of choice, and they look different. The **first** (a course, Lesson | Video, AWS CLI | AWS console) is underlined tabs. The **second** (a part of a course, which video) is small buttons, filled blue when chosen. Never put two rows of the same kind together.
 - The **code language** is chosen on the code itself: small underlined tabs on top of each block, with Copy at the right. There is no switch for the whole page, but one click changes every block. `study/lab.js` adds the tabs.
-- In the console labs listed in `COPY_VALUES` in `study/study.py`, each name or value in a step has a small copy icon. `study/values.js` adds it to numbered steps and to the text under a "Step 1.2" heading, so the Markdown needs nothing special.
+- In the labs, each name or value in a step has a small copy icon. `study/values.js` adds it to numbered steps and to the text under a "Step 1.2" heading, so the Markdown needs nothing special.
 - Links to the PDF, labs and lessons (`.files`) are plain blue links at the right end of the tab line. On a phone they are under it.
 - Switching between English and বাংলা, or between code languages, keeps the reader at the same place (`study/lesson.js` and `study/lab.js`).
 - An element with `hidden` must not get a `display` from the styles. Write `:not([hidden])`.

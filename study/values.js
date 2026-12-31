@@ -1,4 +1,4 @@
-// Console labs: copy a name or a value from a step with one click. Only the pages in COPY_VALUES (study.py) get this.
+// Labs: copy a name or a value from a step with one click.
 (() => {
   const bangla = document.documentElement.lang === "bn";
   const words = bangla ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];

@@ -373,10 +373,6 @@ def with_videos(main, videos, text):
             f'<div role="tabpanel" id="panel-video" aria-labelledby="tab-video" hidden>{picker}<div id="player">{links}</div></div>')
 
 
-# Console labs whose steps have a copy button beside each name and value (values.js and values.css).
-COPY_VALUES = {"lambda-console", "api-gateway-console"}
-
-
 def render(path, track, lesson, english=None):
     """Render a lesson page. For a Bangla lesson, pass the parsed English one as well."""
     base = path.name.split(".")[0]
@@ -423,7 +419,7 @@ def render(path, track, lesson, english=None):
                        for lab in labs)
     lab_script = f'<script>{(STUDY / "lab.js").read_text(encoding="utf-8")}</script>' if track == "labs" else ""
     styles = (STUDY / "lesson.css").read_text(encoding="utf-8")
-    if track == "labs" and base in COPY_VALUES:
+    if track == "labs":  # A copy button beside each name and value in the steps.
         styles += (STUDY / "values.css").read_text(encoding="utf-8")
         lab_script += f'<script>{(STUDY / "values.js").read_text(encoding="utf-8")}</script>'
     main = f"""{markdown(lesson["intro"])}
