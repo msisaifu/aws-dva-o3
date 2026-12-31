@@ -92,8 +92,18 @@ export RUNTIME=provided.al2023
 ```bash
 umask 077
 echo "export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9" >> lab.env
+```
+
+পরে লাগবে এমন একটি bucket-এর নাম ঠিক করুন, আর settings load করুন:
+
+```bash
 echo "export BUCKET=dva-lab-files-$(openssl rand -hex 5)" >> lab.env
 source lab.env
+```
+
+কোন identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -111,16 +121,28 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 
 ### ধাপ 1.1: Pool ও client তৈরি করুন
 
+User pool তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
 ```bash
 POOL_ID=$(aws cognito-idp create-user-pool --pool-name dva-lab-users \
   --username-attributes email --query UserPool.Id --output text)
 echo "export POOL_ID=$POOL_ID" >> lab.env
+```
+
+App client তৈরি করুন, আর এর ID-ও রাখুন:
+
+```bash
 CLIENT_ID=$(aws cognito-idp create-user-pool-client --user-pool-id "$POOL_ID" \
   --client-name dva-lab-app --no-generate-secret \
   --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH \
   --prevent-user-existence-errors ENABLED \
   --query UserPoolClient.ClientId --output text)
 echo "export CLIENT_ID=$CLIENT_ID" >> lab.env
+```
+
+দুটি ID load করুন, আর দেখুন:
+
+```bash
 source lab.env
 echo "$POOL_ID $CLIENT_ID"
 ```
@@ -131,9 +153,16 @@ echo "$POOL_ID $CLIENT_ID"
 
 ### ধাপ 1.2: Ana-কে sign-up করান
 
+Ana হিসেবে sign up করুন:
+
 ```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username ana@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Ana হিসেবে sign in করার চেষ্টা করুন:
+
+```bash
 aws cognito-idp initiate-auth --client-id "$CLIENT_ID" --auth-flow USER_PASSWORD_AUTH \
   --auth-parameters "USERNAME=ana@example.com,PASSWORD=$PASSWORD"
 ```
@@ -142,9 +171,24 @@ aws cognito-idp initiate-auth --client-id "$CLIENT_ID" --auth-flow USER_PASSWORD
 
 ```bash
 aws cognito-idp admin-confirm-sign-up --user-pool-id "$POOL_ID" --username ana@example.com
+```
+
+Ben-কে sign up করান:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username ben@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Ben-কেও confirm করুন:
+
+```bash
 aws cognito-idp admin-confirm-sign-up --user-pool-id "$POOL_ID" --username ben@example.com
+```
+
+User-দের list দেখুন:
+
+```bash
 aws cognito-idp list-users --user-pool-id "$POOL_ID" \
   --query "Users[].[Username, UserStatus]" --output text
 ```
@@ -190,10 +234,22 @@ echo "$claims" | openssl base64 -d -A | tr ',' '\n'
 echo
 ```
 
+Ana হিসেবে sign in করুন:
+
 ```bash
 chmod +x sign-in.sh show.sh
 ./sign-in.sh ana
+```
+
+Ana-র ID token পড়ুন:
+
+```bash
 ./show.sh ana id
+```
+
+Ana-র access token পড়ুন:
+
+```bash
 ./show.sh ana access
 ```
 
@@ -441,12 +497,24 @@ Function নিজে কোনো token যাচাই করে না। API
 
 ### ধাপ 3.2: Table ও function তৈরি করুন
 
+Table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-user-notes \
   --attribute-definitions AttributeName=owner,AttributeType=S AttributeName=id,AttributeType=S \
   --key-schema AttributeName=owner,KeyType=HASH AttributeName=id,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Table ready হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-user-notes
+```
+
+Trust policy লিখুন, যা Lambda-কে role ব্যবহার করতে দেয়:
+
+```bash
 cat > lambda-trust.json <<EOF
 {
   "Version": "2012-10-17",
@@ -459,6 +527,11 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+শুধু এই table-এর জন্য একটি policy লিখুন:
+
+```bash
 cat > notes-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -471,51 +544,108 @@ cat > notes-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Log লিখতে পারে এমন দুটি role তৈরি করুন। দ্বিতীয়টি লেভেল 6-এর জন্য:
+
+```bash
 for name in notes check-sign-up; do
   aws iam create-role --role-name "dva-lab-user-$name-role" \
     --assume-role-policy-document file://lambda-trust.json --query Role.Arn
   aws iam attach-role-policy --role-name "dva-lab-user-$name-role" \
     --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 done
+```
+
+Notes function-কে table ব্যবহারের permission দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-user-notes-role \
   --policy-name notes --policy-document file://notes-policy.json
+```
+
+Code package করুন:
+
+```bash
 chmod +x build.sh
 ./build.sh
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-user-notes \
   --runtime "$RUNTIME" --architectures arm64 --handler notes.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-notes-role" \
   --zip-file fileb://dist/notes.zip --timeout 15 --memory-size 256 \
   --environment "Variables={TABLE_NAME=dva-lab-user-notes}" --query FunctionName
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-user-notes
 ```
 
 ### ধাপ 3.3: API ও তার authoriser তৈরি করুন
 
+API তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
 ```bash
 API_ID=$(aws apigatewayv2 create-api --name dva-lab-user-notes \
   --protocol-type HTTP --query ApiId --output text)
 echo "export API_ID=$API_ID" >> lab.env
+```
+
+আপনার pool-এর token যাচাই করে এমন একটি authoriser যোগ করুন:
+
+```bash
 AUTHORIZER_ID=$(aws apigatewayv2 create-authorizer --api-id "$API_ID" \
   --name dva-lab-users --authorizer-type JWT \
   --identity-source '$request.header.Authorization' \
   --jwt-configuration "Audience=$CLIENT_ID,Issuer=https://cognito-idp.${AWS_REGION}.amazonaws.com/${POOL_ID}" \
   --query AuthorizerId --output text)
+```
+
+Function-টি যুক্ত করুন:
+
+```bash
 INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id "$API_ID" \
   --integration-type AWS_PROXY --payload-format-version 2.0 \
   --integration-uri "arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-user-notes" \
   --query IntegrationId --output text)
+```
+
+তিনটি route যোগ করুন, যেগুলোতে token লাগবে:
+
+```bash
 for route in "POST /notes" "GET /notes" "GET /all-notes"; do
   aws apigatewayv2 create-route --api-id "$API_ID" --route-key "$route" \
     --authorization-type JWT --authorizer-id "$AUTHORIZER_ID" \
     --target "integrations/$INTEGRATION_ID" --query RouteKey
 done
+```
+
+এমন একটি stage তৈরি করুন যা প্রতিটি পরিবর্তন নিজেই deploy করে:
+
+```bash
 aws apigatewayv2 create-stage --api-id "$API_ID" \
   --stage-name '$default' --auto-deploy --query StageName
+```
+
+API-কে function call করার permission দিন:
+
+```bash
 aws lambda add-permission --function-name dva-lab-user-notes \
   --statement-id allow-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
   --source-arn "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*" --query Statement > /dev/null
+```
+
+API-র address `lab.env`-এ রাখুন, আর load করুন:
+
+```bash
 echo "export API_URL=https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com" >> lab.env
 source lab.env
 ```
@@ -534,12 +664,29 @@ curl -s -w ' [%{http_code}]\n' -X "$2" "$API_URL$3" \
   -H "authorization: Bearer $token" -H "content-type: application/json" ${5:+-d "$5"}
 ```
 
+Token ছাড়া API call করুন:
+
 ```bash
 chmod +x call.sh
 sleep 5
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes"
+```
+
+একটি নকল token দিয়ে call করুন:
+
+```bash
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes" -H "authorization: Bearer not.a.token"
+```
+
+Ana হিসেবে একটি note সেভ করুন:
+
+```bash
 ./call.sh ana POST /notes access '{"text": "Buy tea"}'
+```
+
+Ana-র note পড়ুন:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -567,7 +714,17 @@ API Gateway জানে Ben একজন আসল user। কোন data ত�
 ./sign-in.sh ben
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
+```
+
+Ana-র list পড়ুন:
+
+```bash
 ./call.sh ana GET /notes
+```
+
+Ben-এর list পড়ুন:
+
+```bash
 ./call.sh ben GET /notes
 ```
 
@@ -582,15 +739,47 @@ Ana-র তালিকা বদলায়নি, আর note-টি Ben-এ�
 
 ### ধাপ 5.1: Ana-কে administrator করুন
 
+Group তৈরি করুন:
+
 ```bash
 aws cognito-idp create-group --user-pool-id "$POOL_ID" \
   --group-name admins --query Group.GroupName
+```
+
+Ana-কে সেখানে যোগ করুন:
+
+```bash
 aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL_ID" \
   --username ana@example.com --group-name admins
+```
+
+Ana হিসেবে সব note চান:
+
+```bash
 ./call.sh ana GET /all-notes
+```
+
+Ana হিসেবে আবার sign in করুন:
+
+```bash
 ./sign-in.sh ana
+```
+
+নতুন token-এ group-টি খুঁজুন:
+
+```bash
 ./show.sh ana access | grep groups
+```
+
+আবার সব note চান:
+
+```bash
 ./call.sh ana GET /all-notes
+```
+
+এবার Ben হিসেবে চান:
+
+```bash
 ./call.sh ben GET /all-notes
 ```
 
@@ -613,7 +802,17 @@ for route in $(aws apigatewayv2 get-routes --api-id "$API_ID" \
     --authorization-scopes aws.cognito.signin.user.admin --query RouteKey
 done
 sleep 5
+```
+
+ID token দিয়ে call করুন:
+
+```bash
 ./call.sh ana GET /notes id
+```
+
+Access token দিয়ে call করুন:
+
+```bash
 ./call.sh ana GET /notes access
 ```
 
@@ -682,24 +881,61 @@ async fn main() -> Result<(), Error> {
 ```
 :::
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Function তৈরি করুন:
+
+```bash
 aws lambda create-function --function-name dva-lab-check-sign-up \
   --runtime "$RUNTIME" --architectures arm64 --handler check_sign_up.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-check-sign-up-role" \
   --zip-file fileb://dist/check_sign_up.zip --timeout 5 --query FunctionName
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-check-sign-up
+```
+
+User pool-কে এটি call করার permission দিন:
+
+```bash
 aws lambda add-permission --function-name dva-lab-check-sign-up \
   --statement-id allow-user-pool --action lambda:InvokeFunction \
   --principal cognito-idp.amazonaws.com \
   --source-arn "arn:aws:cognito-idp:${AWS_REGION}:${ACCOUNT_ID}:userpool/${POOL_ID}" \
   --query Statement > /dev/null
+```
+
+প্রতিটি sign-up-এর আগে এটি call করতে pool-কে বলুন:
+
+```bash
 aws cognito-idp update-user-pool --user-pool-id "$POOL_ID" --lambda-config \
   "PreSignUp=arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-check-sign-up"
+```
+
+অন্য company-র address দিয়ে Eve-কে sign up করানোর চেষ্টা করুন:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username eve@other.example --password "$PASSWORD"
+```
+
+অনুমোদিত address দিয়ে Cara-কে sign up করান:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username cara@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Cara হিসেবে sign in করুন:
+
+```bash
 ./sign-in.sh cara
 ```
 
@@ -730,17 +966,34 @@ User pool উত্তর দেয় "আপনি কে?" **Identity pool** 
 
 ### ধাপ 7.1: Identity pool ও তার role তৈরি করুন
 
+Bucket তৈরি করুন:
+
 ```bash
 aws s3api create-bucket --bucket "$BUCKET" \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION" --query Location
+```
+
+Provider হিসেবে আপনার user pool-এর নাম রাখুন:
+
+```bash
 PROVIDER="cognito-idp.${AWS_REGION}.amazonaws.com/${POOL_ID}"
 echo "export PROVIDER=$PROVIDER" >> lab.env
+```
+
+Identity pool তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
+```bash
 IDENTITY_POOL_ID=$(aws cognito-identity create-identity-pool \
   --identity-pool-name dva-lab-identities --no-allow-unauthenticated-identities \
   --cognito-identity-providers "ProviderName=$PROVIDER,ClientId=$CLIENT_ID,ServerSideTokenCheck=true" \
   --query IdentityPoolId --output text)
 echo "export IDENTITY_POOL_ID=$IDENTITY_POOL_ID" >> lab.env
 source lab.env
+```
+
+Trust policy লিখুন:
+
+```bash
 cat > files-trust.json <<EOF
 {
   "Version": "2012-10-17",
@@ -757,6 +1010,11 @@ cat > files-trust.json <<EOF
   ]
 }
 EOF
+```
+
+শুধু user-এর নিজের folder-এর permission দিয়ে একটি policy লিখুন:
+
+```bash
 cat > files-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -769,10 +1027,25 @@ cat > files-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-user-files-role \
   --assume-role-policy-document file://files-trust.json --query Role.Arn
+```
+
+Policy-টি এতে যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-user-files-role \
   --policy-name own-files --policy-document file://files-policy.json
+```
+
+Identity pool-এর signed-in user-দের এই role দিন:
+
+```bash
 aws cognito-identity set-identity-pool-roles --identity-pool-id "$IDENTITY_POOL_ID" \
   --roles "authenticated=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-files-role"
 ```
@@ -823,19 +1096,51 @@ fi
 
 `files.sh ana ben get` মানে: Ana হিসেবে Ben-এর folder থেকে পড়া।
 
+Script দুটি চালানোর permission দিন, আর একটি ছোট file তৈরি করুন:
+
 ```bash
 chmod +x get-keys.sh files.sh
 echo "Hello from S3" > hello.txt
+```
+
+Token ছাড়া একটি identity চান:
+
+```bash
 sleep 10
 aws cognito-identity get-id --identity-pool-id "$IDENTITY_POOL_ID"
+```
+
+Ana-র জন্য temporary key নিন:
+
+```bash
 ./get-keys.sh ana
+```
+
+Ben-এর জন্য temporary key নিন:
+
+```bash
 ./get-keys.sh ben
+```
+
+Ana হিসেবে Ana-র folder-এ file-টি সেভ করুন:
+
+```bash
 ./files.sh ana ana put
+```
+
+Ana হিসেবে file-টি পড়ুন:
+
+```bash
 ./files.sh ana ana get
+```
+
+Ben হিসেবে এটি পড়ার চেষ্টা করুন:
+
+```bash
 ./files.sh ben ana get
 ```
 
-প্রথম command-এ token নেই। এই pool অতিথি মানে না, তাই ফিরিয়ে দেওয়া হয়। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান `AccessDenied`। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।
+Token ছাড়া request-টি ফিরিয়ে দেওয়া হয়, কারণ এই pool অতিথি মানে না। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান `AccessDenied`। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।
 
 - [ ] Ana নিজের file সেভ করতে ও পড়তে পারেন, Ben সেটি পড়তে পারেন না
 - [ ] User pool ও identity pool এক বাক্যে করে ব্যাখ্যা করতে পারেন
@@ -858,11 +1163,28 @@ aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
   --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
 ```
 
+Ana-র জন্য নতুন token নিন:
+
 ```bash
 chmod +x refresh.sh
 ./refresh.sh ana
+```
+
+Ana-কে সব জায়গা থেকে sign out করান:
+
+```bash
 aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL_ID" --username ana@example.com
+```
+
+আবার refresh করার চেষ্টা করুন:
+
+```bash
 ./refresh.sh ana
+```
+
+Ana-র কাছে থাকা token দিয়েই API call করুন:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -996,9 +1318,16 @@ Outputs:
     Value: !Ref App
 ```
 
+Template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-users --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

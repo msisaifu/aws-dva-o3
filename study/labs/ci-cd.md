@@ -85,17 +85,36 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Add the name of a bucket to `lab.env`, and load the settings:
+
 ```bash
 echo 'export BUCKET=dva-lab-cicd-${ACCOUNT_ID}-${AWS_REGION}' >> lab.env
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
+```
+
+If the ARN ends in `:root`, stop and switch to another identity.
+
+Create the bucket:
+
+```bash
 aws s3api create-bucket --bucket "$BUCKET" --query Location \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION"
+```
+
+Turn on versioning:
+
+```bash
 aws s3api put-bucket-versioning --bucket "$BUCKET" \
   --versioning-configuration Status=Enabled
 ```
 
-If the ARN ends in `:root`, stop and switch to another identity. Versioning is needed because the pipeline has to know which version of your code it works with.
+Versioning is needed because the pipeline has to know which version of your code it works with.
 
 > **Each time you open a new terminal**, run `cd ~/dva-cicd-lab` and then `source lab.env`.
 
@@ -280,9 +299,16 @@ cp target/lambda/price/bootstrap dist/
 The first build takes a few minutes, and later ones are quick.
 :::
 
+Run the tests:
+
 ```bash
 chmod +x test.sh build.sh
 ./test.sh
+```
+
+Build the package:
+
+```bash
 ./build.sh
 ```
 
@@ -293,6 +319,8 @@ The pipeline will use exactly these two scripts. So you can always try on your o
 ## Level 1: Versions and an alias
 
 **Goal:** give your callers an address that never changes.
+
+Write the trust policy, which lets Lambda use the role:
 
 ```bash
 cat > lambda-trust.json <<EOF
@@ -307,18 +335,48 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-price-role --query Role.Arn \
   --assume-role-policy-document file://lambda-trust.json
+```
+
+Let the function write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-price-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Zip the code and create the function, once the new role is ready:
+
+```bash
 sleep 10
 (cd dist && zip -qr ../function.zip .)
 aws lambda create-function --function-name dva-lab-price --query FunctionName \
   --runtime "$RUNTIME" --architectures arm64 --handler price.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-price-role" \
   --zip-file fileb://function.zip --timeout 10 --memory-size 256
+```
+
+Wait until the function is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-price
+```
+
+Publish version 1:
+
+```bash
 aws lambda publish-version --function-name dva-lab-price --query Version
+```
+
+Create the alias `live`, and point it at version 1:
+
+```bash
 aws lambda create-alias --function-name dva-lab-price --name live \
   --function-version 1 --query AliasArn
 ```
@@ -344,14 +402,41 @@ seq "$1" | xargs -P 5 -I{} aws lambda invoke --function-name dva-lab-price:live 
 
 Version 2 gets more memory. Send a quarter of the requests to it:
 
+Allow the script to run:
+
 ```bash
 chmod +x traffic.sh
+```
+
+Raise the memory to 512 MB:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-price \
   --memory-size 512 --query MemorySize
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-price
+```
+
+Publish version 2:
+
+```bash
 aws lambda publish-version --function-name dva-lab-price --query Version
+```
+
+Give it 25% of the requests:
+
+```bash
 aws lambda update-alias --function-name dva-lab-price --name live \
   --routing-config 'AdditionalVersionWeights={2=0.25}' --query RoutingConfig
+```
+
+Send 40 requests:
+
+```bash
 ./traffic.sh 40
 ```
 
@@ -362,6 +447,11 @@ Version 2 works, so it gets everything:
 ```bash
 aws lambda update-alias --function-name dva-lab-price --name live \
   --function-version 2 --routing-config 'AdditionalVersionWeights={}' --query FunctionVersion
+```
+
+Send 10 requests:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -466,6 +556,8 @@ echo 'export FILES="buildspec.yml test.sh build.sh Cargo.toml Cargo.lock src"' >
 
 The build may write its own logs and use this one bucket, nothing else:
 
+Write the trust policy:
+
 ```bash
 cat > build-trust.json <<EOF
 {
@@ -479,6 +571,11 @@ cat > build-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Write the policy with the permissions:
+
+```bash
 cat > build-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -501,6 +598,11 @@ cat > build-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Write the settings of the project:
+
+```bash
 cat > project.json <<EOF
 {
   "name": "dva-lab-price",
@@ -514,10 +616,25 @@ cat > project.json <<EOF
   "serviceRole": "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-build-role"
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-build-role --query Role.Arn \
   --assume-role-policy-document file://build-trust.json
+```
+
+Attach the policy to it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-build-role --policy-name build \
   --policy-document file://build-policy.json
+```
+
+Create the project, once the new role is ready:
+
+```bash
 sleep 10
 aws codebuild create-project --cli-input-json file://project.json --query project.arn
 ```
@@ -548,10 +665,17 @@ aws logs get-log-events --log-group-name /aws/codebuild/dva-lab-price \
   --log-stream-name "${id#*:}" --query "events[].[message]" --output text | tail -n 12
 ```
 
+Load the settings, and upload the source:
+
 ```bash
 source lab.env
 chmod +x upload.sh cloud-build.sh
 ./upload.sh
+```
+
+Start the build:
+
+```bash
 ./cloud-build.sh
 ```
 
@@ -582,8 +706,15 @@ It counts only errors that come through the alias, so only those that customers 
 
 The pipeline does all this in your name, so its role is the longest of the lab:
 
+Make its trust policy from the one for the build:
+
 ```bash
 sed 's/codebuild.amazonaws/codepipeline.amazonaws/' build-trust.json > pipeline-trust.json
+```
+
+Write the policy with the permissions:
+
+```bash
 cat > pipeline-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -631,8 +762,18 @@ cat > pipeline-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-pipeline-role --query Role.Arn \
   --assume-role-policy-document file://pipeline-trust.json
+```
+
+Attach the policy to it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-pipeline-role --policy-name pipeline \
   --policy-document file://pipeline-policy.json
 ```
@@ -713,9 +854,19 @@ From now on, the project gets its code from the pipeline:
 ```bash
 aws codebuild update-project --name dva-lab-price --source type=CODEPIPELINE \
   --artifacts type=CODEPIPELINE --query project.source.type
+```
+
+Create the pipeline:
+
+```bash
 sleep 10
 aws codepipeline create-pipeline --cli-input-json file://pipeline.json \
   --query pipeline.version
+```
+
+Keep the ID of its first run in `run.txt`:
+
+```bash
 sleep 5
 aws codepipeline list-pipeline-executions --pipeline-name dva-lab-price --max-results 1 \
   --query "pipelineExecutionSummaries[0].pipelineExecutionId" --output text > run.txt
@@ -772,7 +923,17 @@ chmod +x wait.sh approve.sh
 
 ```bash
 ./approve.sh
+```
+
+Wait for the end:
+
+```bash
 ./wait.sh
+```
+
+Send 10 requests:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -814,9 +975,16 @@ perl -pi -e 's/PERCENT: u64 = 10/PERCENT: u64 = 20/' src/bin/price.rs
 ```
 :::
 
+Release it:
+
 ```bash
 chmod +x release.sh
 ./release.sh
+```
+
+See what the customers get:
+
+```bash
 ./traffic.sh 5
 ```
 
@@ -842,12 +1010,34 @@ perl -pi -e 's/9000/8000/' src/bin/price.rs
 ```
 :::
 
+Release it again:
+
 ```bash
 ./release.sh
+```
+
+Approve, and send customers straight away, while the canary runs:
+
+```bash
 ./approve.sh
 ./traffic.sh 40
+```
+
+Wait for the end:
+
+```bash
 ./wait.sh
+```
+
+Send customers again:
+
+```bash
 ./traffic.sh 10
+```
+
+Keep the ID of this good release:
+
+```bash
 cp run.txt good.txt
 ```
 
@@ -977,22 +1167,44 @@ mod tests {
 ```
 :::
 
-Do you see the mistake? The tests don't. Release it, and send customers while the canary runs:
+Do you see the mistake? The tests don't. Release it:
 
 ```bash
 ./release.sh
+```
+
+Approve, and send customers straight away, while the canary runs:
+
+```bash
 ./approve.sh
 ./traffic.sh 60
+```
+
+Wait for the end:
+
+```bash
 ./wait.sh
 ```
 
 Most customers have no coupon, and for them version 5 crashes. The alarm fires, and the deployment ends as `Failed`. Look at what is left:
 
+The history of the alarm:
+
 ```bash
 aws cloudwatch describe-alarm-history --alarm-name dva-lab-price-errors \
   --history-item-type StateUpdate --query "AlarmHistoryItems[].HistorySummary"
+```
+
+The alias:
+
+```bash
 aws lambda get-alias --function-name dva-lab-price --name live \
   --query "[FunctionVersion, RoutingConfig]"
+```
+
+What the customers get:
+
+```bash
 ./traffic.sh 20
 ```
 
@@ -1011,8 +1223,23 @@ cat >> test_price.py <<EOF
     def test_no_coupon(self):
         self.assertEqual(handler({"cents": 9999}, None)["cents"], 9999)
 EOF
+```
+
+Run the tests:
+
+```bash
 ./test.sh
+```
+
+Correct the code:
+
+```bash
 perl -pi -e 's/event\["coupon"\]/event.get("coupon", "")/' price.py
+```
+
+Run the tests again:
+
+```bash
 ./test.sh
 ```
 :::
@@ -1025,8 +1252,23 @@ test("no coupon", async () => {
   assert.equal((await handler({ cents: 9999 })).cents, 9999);
 });
 EOF
+```
+
+Run the tests:
+
+```bash
 ./test.sh
+```
+
+Correct the code:
+
+```bash
 perl -pi -e 's/cents, coupon \}/cents, coupon = "" }/' price.mjs
+```
+
+Run the tests again:
+
+```bash
 ./test.sh
 ```
 :::
@@ -1040,8 +1282,23 @@ fn no_coupon() {
     assert_eq!(price(&json!({ "cents": 9999 })).unwrap(), 9999);
 }
 EOF
+```
+
+Run the tests:
+
+```bash
 ./test.sh
+```
+
+Correct the code:
+
+```bash
 perl -pi -e 's/ok_or\("no coupon"\)\?/unwrap_or_default()/' src/bin/price.rs
+```
+
+Run the tests again:
+
+```bash
 ./test.sh
 ```
 :::
@@ -1051,10 +1308,30 @@ The first run fails: now a test knows the mistake. The second passes. Wait until
 ```bash
 while [ "$(aws cloudwatch describe-alarms --alarm-names dva-lab-price-errors \
   --query 'MetricAlarms[0].StateValue' --output text)" = ALARM ]; do sleep 10; done
+```
+
+Release the correction:
+
+```bash
 ./release.sh
+```
+
+Approve, and send customers straight away, while the canary runs:
+
+```bash
 ./approve.sh
 ./traffic.sh 40
+```
+
+Wait for the end:
+
+```bash
 ./wait.sh
+```
+
+Send customers again:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -1071,7 +1348,17 @@ There are no errors, but the coupon was announced for next week. No alarm can kn
 aws codepipeline rollback-stage --pipeline-name dva-lab-price --stage-name Deploy \
   --target-pipeline-execution-id "$(cat good.txt)" \
   --query pipelineExecutionId --output text > run.txt
+```
+
+Wait for the end:
+
+```bash
 ./wait.sh
+```
+
+Send 10 requests:
+
+```bash
 ./traffic.sh 10
 ```
 

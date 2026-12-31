@@ -54,8 +54,15 @@ export EMBED_REGION=ap-south-1
 export EMBED_MODEL=amazon.titan-embed-text-v2:0
 ```
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -126,9 +133,16 @@ aws bedrock-runtime invoke-model --region "$EMBED_REGION" --model-id "$EMBED_MOD
 grep -o '"inputTextTokenCount": *[0-9]*' vector.json
 ```
 
+ইংরেজি বাক্যটি গুনুন:
+
 ```bash
 chmod +x embed.sh
 ./embed.sh "My parcel is late."
+```
+
+বাংলা বাক্যটি গুনুন:
+
+```bash
 ./embed.sh "আমার পার্সেল আসতে দেরি হচ্ছে।"
 ```
 
@@ -143,8 +157,15 @@ chmod +x embed.sh
 
 ### ধাপ 2.1: ভেতরে দেখুন
 
+বাক্যটিকে আবার vector বানান:
+
 ```bash
 ./embed.sh "My parcel is late."
+```
+
+File-এর শুরুর অংশ দেখুন:
+
+```bash
 head -c 150 vector.json
 echo
 ```
@@ -437,9 +458,16 @@ Chunk-গুলো কোথায় শেষ হয়, পড়ুন। �
 
 ### ধাপ 5.1: শব্দ ধরে খুঁজুন
 
+প্রশ্নটি রাখুন, আর policy-তে তার একটি শব্দ খুঁজুন:
+
 ```bash
 QUESTION="My fern arrived snapped in two. Can I get my money back?"
 grep -i -c "snapped" policy.md
+```
+
+প্রশ্নের আরেকটি অংশ খুঁজুন:
+
+```bash
 grep -i -c "money back" policy.md
 ```
 
@@ -527,9 +555,21 @@ if (process.argv[1].endsWith("find.mjs")) {
 ```
 :::
 
+Index বানান:
+
 ```bash
 ./run.sh index
+```
+
+ধাপ 5.1-এর প্রশ্ন দিয়ে খুঁজুন:
+
+```bash
 ./run.sh find "$QUESTION"
+```
+
+অন্য একটি প্রশ্ন দিয়ে খুঁজুন:
+
+```bash
 ./run.sh find "When can I visit you at the weekend?"
 ```
 
@@ -674,8 +714,15 @@ Source [2]: policy.md, section Plants damaged on arrival
 
 ### ধাপ 6.4: উত্তরহীন একটি প্রশ্ন
 
+Search কী খুঁজে পায়, দেখুন:
+
 ```bash
 ./run.sh find "Do you sell garden furniture?"
+```
+
+Model কী উত্তর দেয়, দেখুন:
+
+```bash
 ./run.sh answer "Do you sell garden furniture?"
 ```
 

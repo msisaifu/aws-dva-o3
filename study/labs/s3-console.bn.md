@@ -352,11 +352,16 @@ Prefix বেছে নেয় function নিজেই, আর নামও �
 ```
 
 2. Details খুলে `url`-এর মান কপি করুন, উদ্ধৃতি চিহ্ন ছাড়া।
-3. ওপরের icon দিয়ে **CloudShell** খুলুন। সেখানে file-টি বানান, আর single quote-এর মাঝখানে আপনার link বসান:
+3. ওপরের icon দিয়ে **CloudShell** খুলুন। সেখানে file-টি বানান:
 
 ```bash
 mkdir -p ~/dva-s3 && cd ~/dva-s3
 printf 'date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n' > march.csv
+```
+
+Single quote-এর মাঝখানে আপনার link বসান, আর file-টি upload করুন:
+
+```bash
 URL='PASTE-YOUR-LINK-HERE'
 curl -s -w 'HTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" "$URL"
 ```
@@ -365,8 +370,15 @@ curl -s -w 'HTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" "$URL"
 
 ### ধাপ 4.5: Link-এর অপব্যবহার করে দেখুন
 
+অন্য content type ব্যবহার করুন:
+
 ```bash
 curl -s -w '\nHTTP %{http_code}\n' -T march.csv -H "Content-Type: text/html" "$URL"
+```
+
+অন্য file-এর নাম ব্যবহার করুন:
+
+```bash
 curl -s -w '\nHTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" \
   "$(echo "$URL" | sed 's/march/other/')"
 ```
@@ -696,7 +708,17 @@ CloudShell-এ চালান, দ্বিতীয় লাইনে আপ�
 cd ~/dva-s3; export AWS_PAGER=""
 BUCKET=YOUR-BUCKET
 head -c 12000000 /dev/urandom > video.bin
+```
+
+এটি upload করুন:
+
+```bash
 aws s3 cp video.bin "s3://$BUCKET/demo/video.bin"
+```
+
+এর ETag ও আকার দেখুন:
+
+```bash
 aws s3api head-object --bucket "$BUCKET" --key demo/video.bin --query '[ETag, ContentLength]'
 ```
 
@@ -704,10 +726,22 @@ ETag শেষ হয় `-2` দিয়ে, যা ভাগের সংখ�
 
 ### ধাপ 7.2: একটি upload অসমাপ্ত রাখুন
 
+6 MB-র একটি ভাগ বানান:
+
 ```bash
 head -c 6000000 video.bin > part
+```
+
+একটি upload শুরু করুন:
+
+```bash
 UPLOAD=$(aws s3api create-multipart-upload --bucket "$BUCKET" --key demo/lost.bin \
   --query UploadId --output text)
+```
+
+ভাগটি পাঠান, আর কিছু নয়:
+
+```bash
 aws s3api upload-part --bucket "$BUCKET" --key demo/lost.bin --upload-id "$UPLOAD" \
   --part-number 1 --body part --query ETag
 ```

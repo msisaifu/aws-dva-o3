@@ -350,15 +350,18 @@ export const handler = async ({ action, name, key, seconds = 300 }) =&gt; {
 <h3>ধাপ 4.4: Link দিয়ে upload করুন</h3>
 <ol><li><strong>Test</strong> tab-এ এই event দিয়ে <strong>Test</strong> চাপুন:</li></ol>
 <pre><code>{ &quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;march trip.csv&quot; }</code></pre>
-<ol start="2"><li>Details খুলে <code>url</code>-এর মান কপি করুন, উদ্ধৃতি চিহ্ন ছাড়া।</li><li>ওপরের icon দিয়ে <strong>CloudShell</strong> খুলুন। সেখানে file-টি বানান, আর single quote-এর মাঝখানে আপনার link বসান:</li></ol>
+<ol start="2"><li>Details খুলে <code>url</code>-এর মান কপি করুন, উদ্ধৃতি চিহ্ন ছাড়া।</li><li>ওপরের icon দিয়ে <strong>CloudShell</strong> খুলুন। সেখানে file-টি বানান:</li></ol>
 <pre><code>mkdir -p ~/dva-s3 &amp;&amp; cd ~/dva-s3
-printf &#x27;date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n&#x27; &gt; march.csv
-URL=&#x27;PASTE-YOUR-LINK-HERE&#x27;
+printf &#x27;date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n&#x27; &gt; march.csv</code></pre>
+<p>Single quote-এর মাঝখানে আপনার link বসান, আর file-টি upload করুন:</p>
+<pre><code>URL=&#x27;PASTE-YOUR-LINK-HERE&#x27;
 curl -s -w &#x27;HTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; &quot;$URL&quot;</code></pre>
 <p><strong>200</strong> পাবেন, আর <code>curl</code> কোনো AWS credentials ব্যবহার করেনি। File-টি নতুন <code>incoming</code> folder-এ আছে। Link-টি দেখুন: <code>X-Amz-Expires</code> হলো সেকেন্ডে এর মেয়াদ, <code>X-Amz-SignedHeaders</code> বলে কী কী sign করা হয়েছে, আর <code>X-Amz-Signature</code> সবকিছু সুরক্ষিত রাখে।</p>
 <h3>ধাপ 4.5: Link-এর অপব্যবহার করে দেখুন</h3>
-<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/html&quot; &quot;$URL&quot;
-curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; \
+<p>অন্য content type ব্যবহার করুন:</p>
+<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/html&quot; &quot;$URL&quot;</code></pre>
+<p>অন্য file-এর নাম ব্যবহার করুন:</p>
+<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; \
   &quot;$(echo &quot;$URL&quot; | sed &#x27;s/march/other/&#x27;)&quot;</code></pre>
 <p>তারপর এই event-গুলোর প্রতিটি দিয়ে function পরীক্ষা করুন। প্রথমটির link দশ সেকেন্ড পরে ব্যবহার করুন:</p>
 <pre><code>{ &quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;late.csv&quot;, &quot;seconds&quot;: 5 }</code></pre>
@@ -559,15 +562,20 @@ export const handler = async ({ Records }) =&gt; {
 <p>CloudShell-এ চালান, দ্বিতীয় লাইনে আপনার bucket-এর নাম বসিয়ে:</p>
 <pre><code>cd ~/dva-s3; export AWS_PAGER=&quot;&quot;
 BUCKET=YOUR-BUCKET
-head -c 12000000 /dev/urandom &gt; video.bin
-aws s3 cp video.bin &quot;s3://$BUCKET/demo/video.bin&quot;
-aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/video.bin --query &#x27;[ETag, ContentLength]&#x27;</code></pre>
+head -c 12000000 /dev/urandom &gt; video.bin</code></pre>
+<p>এটি upload করুন:</p>
+<pre><code>aws s3 cp video.bin &quot;s3://$BUCKET/demo/video.bin&quot;</code></pre>
+<p>এর ETag ও আকার দেখুন:</p>
+<pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/video.bin --query &#x27;[ETag, ContentLength]&#x27;</code></pre>
 <p>ETag শেষ হয় <code>-2</code> দিয়ে, যা ভাগের সংখ্যা, তাই এটি file-এর <strong>MD5 নয়</strong>। File-এর বিষয়বস্তু যাচাই করতে SHA-256-এর মতো S3 checksum ব্যবহার করুন।</p>
 <h3>ধাপ 7.2: একটি upload অসমাপ্ত রাখুন</h3>
-<pre><code>head -c 6000000 video.bin &gt; part
-UPLOAD=$(aws s3api create-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bin \
-  --query UploadId --output text)
-aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot; \
+<p>6 MB-র একটি ভাগ বানান:</p>
+<pre><code>head -c 6000000 video.bin &gt; part</code></pre>
+<p>একটি upload শুরু করুন:</p>
+<pre><code>UPLOAD=$(aws s3api create-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bin \
+  --query UploadId --output text)</code></pre>
+<p>ভাগটি পাঠান, আর কিছু নয়:</p>
+<pre><code>aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot; \
   --part-number 1 --body part --query ETag</code></pre>
 <p>এবার console-এ <code>lost.bin</code> খুঁজুন।</p>
 <figure><a href="images/s3/no-lost-file.webp"><img src="images/s3/no-lost-file.webp" alt="তালিকায় lost.bin নেই, কিন্তু তার 6 MB জমা আছে।" width="1492" height="696" loading="lazy"></a><figcaption>তালিকায় lost.bin নেই, কিন্তু তার 6 MB জমা আছে।</figcaption></figure>

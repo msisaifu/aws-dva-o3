@@ -1073,11 +1073,16 @@ Outputs:
 EOF
 ```
 
-3. এই block আপনার তিনটি function-এর code download করে bucket-এ রাখে। `YOUR-BUCKET` বদলান:
+3. Template-টি bucket-এ upload করুন। `YOUR-BUCKET` বদলান:
 
 ```bash
 BUCKET=YOUR-BUCKET
 aws s3 cp template.yaml "s3://$BUCKET/template.yaml"
+```
+
+তারপর আপনার তিনটি function-এর code download করে একই bucket-এ রাখুন:
+
+```bash
 for name in classify tools assistant; do
   url=$(aws lambda get-function --function-name "dva-lab-$name" --query Code.Location --output text)
   curl -s -o "$name.zip" "$url"

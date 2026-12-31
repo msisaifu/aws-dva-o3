@@ -92,8 +92,18 @@ The test users share one random password, which stays in this folder:
 ```bash
 umask 077
 echo "export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9" >> lab.env
+```
+
+Choose a name for a bucket that you need later, and load the settings:
+
+```bash
 echo "export BUCKET=dva-lab-files-$(openssl rand -hex 5)" >> lab.env
 source lab.env
+```
+
+Check which identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -111,16 +121,28 @@ A **user pool** is a directory of users that also signs them in. An **app client
 
 ### Step 1.1: Create the pool and the client
 
+Create the user pool, and keep its ID in `lab.env`:
+
 ```bash
 POOL_ID=$(aws cognito-idp create-user-pool --pool-name dva-lab-users \
   --username-attributes email --query UserPool.Id --output text)
 echo "export POOL_ID=$POOL_ID" >> lab.env
+```
+
+Create the app client, and keep its ID too:
+
+```bash
 CLIENT_ID=$(aws cognito-idp create-user-pool-client --user-pool-id "$POOL_ID" \
   --client-name dva-lab-app --no-generate-secret \
   --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH \
   --prevent-user-existence-errors ENABLED \
   --query UserPoolClient.ClientId --output text)
 echo "export CLIENT_ID=$CLIENT_ID" >> lab.env
+```
+
+Load both IDs, and show them:
+
+```bash
 source lab.env
 echo "$POOL_ID $CLIENT_ID"
 ```
@@ -131,9 +153,16 @@ echo "$POOL_ID $CLIENT_ID"
 
 ### Step 1.2: Sign Ana up
 
+Sign up as Ana:
+
 ```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username ana@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Try to sign in as her:
+
+```bash
 aws cognito-idp initiate-auth --client-id "$CLIENT_ID" --auth-flow USER_PASSWORD_AUTH \
   --auth-parameters "USERNAME=ana@example.com,PASSWORD=$PASSWORD"
 ```
@@ -142,9 +171,24 @@ aws cognito-idp initiate-auth --client-id "$CLIENT_ID" --auth-flow USER_PASSWORD
 
 ```bash
 aws cognito-idp admin-confirm-sign-up --user-pool-id "$POOL_ID" --username ana@example.com
+```
+
+Sign Ben up:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username ben@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Confirm Ben too:
+
+```bash
 aws cognito-idp admin-confirm-sign-up --user-pool-id "$POOL_ID" --username ben@example.com
+```
+
+List the users:
+
+```bash
 aws cognito-idp list-users --user-pool-id "$POOL_ID" \
   --query "Users[].[Username, UserStatus]" --output text
 ```
@@ -190,10 +234,22 @@ echo "$claims" | openssl base64 -d -A | tr ',' '\n'
 echo
 ```
 
+Sign in as Ana:
+
 ```bash
 chmod +x sign-in.sh show.sh
 ./sign-in.sh ana
+```
+
+Read her ID token:
+
+```bash
 ./show.sh ana id
+```
+
+Read her access token:
+
+```bash
 ./show.sh ana access
 ```
 
@@ -441,12 +497,24 @@ The function never checks a token. API Gateway has done that, and passes on the 
 
 ### Step 3.2: Create the table and the function
 
+Create the table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-user-notes \
   --attribute-definitions AttributeName=owner,AttributeType=S AttributeName=id,AttributeType=S \
   --key-schema AttributeName=owner,KeyType=HASH AttributeName=id,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-user-notes
+```
+
+Write the trust policy, which lets Lambda use a role:
+
+```bash
 cat > lambda-trust.json <<EOF
 {
   "Version": "2012-10-17",
@@ -459,6 +527,11 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Write a policy for this one table:
+
+```bash
 cat > notes-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -471,51 +544,108 @@ cat > notes-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create two roles that may write logs. The second one is for Level 6:
+
+```bash
 for name in notes check-sign-up; do
   aws iam create-role --role-name "dva-lab-user-$name-role" \
     --assume-role-policy-document file://lambda-trust.json --query Role.Arn
   aws iam attach-role-policy --role-name "dva-lab-user-$name-role" \
     --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 done
+```
+
+Let the notes function use the table:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-user-notes-role \
   --policy-name notes --policy-document file://notes-policy.json
+```
+
+Package the code:
+
+```bash
 chmod +x build.sh
 ./build.sh
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-user-notes \
   --runtime "$RUNTIME" --architectures arm64 --handler notes.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-notes-role" \
   --zip-file fileb://dist/notes.zip --timeout 15 --memory-size 256 \
   --environment "Variables={TABLE_NAME=dva-lab-user-notes}" --query FunctionName
+```
+
+Wait until the function is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-user-notes
 ```
 
 ### Step 3.3: Create the API and its authoriser
 
+Create the API, and keep its ID in `lab.env`:
+
 ```bash
 API_ID=$(aws apigatewayv2 create-api --name dva-lab-user-notes \
   --protocol-type HTTP --query ApiId --output text)
 echo "export API_ID=$API_ID" >> lab.env
+```
+
+Add an authoriser that checks your pool's tokens:
+
+```bash
 AUTHORIZER_ID=$(aws apigatewayv2 create-authorizer --api-id "$API_ID" \
   --name dva-lab-users --authorizer-type JWT \
   --identity-source '$request.header.Authorization' \
   --jwt-configuration "Audience=$CLIENT_ID,Issuer=https://cognito-idp.${AWS_REGION}.amazonaws.com/${POOL_ID}" \
   --query AuthorizerId --output text)
+```
+
+Connect the function:
+
+```bash
 INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id "$API_ID" \
   --integration-type AWS_PROXY --payload-format-version 2.0 \
   --integration-uri "arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-user-notes" \
   --query IntegrationId --output text)
+```
+
+Add three routes that need a token:
+
+```bash
 for route in "POST /notes" "GET /notes" "GET /all-notes"; do
   aws apigatewayv2 create-route --api-id "$API_ID" --route-key "$route" \
     --authorization-type JWT --authorizer-id "$AUTHORIZER_ID" \
     --target "integrations/$INTEGRATION_ID" --query RouteKey
 done
+```
+
+Create a stage that deploys every change by itself:
+
+```bash
 aws apigatewayv2 create-stage --api-id "$API_ID" \
   --stage-name '$default' --auto-deploy --query StageName
+```
+
+Let the API call the function:
+
+```bash
 aws lambda add-permission --function-name dva-lab-user-notes \
   --statement-id allow-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
   --source-arn "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*" --query Statement > /dev/null
+```
+
+Keep the API's address in `lab.env`, and load it:
+
+```bash
 echo "export API_URL=https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com" >> lab.env
 source lab.env
 ```
@@ -534,12 +664,29 @@ curl -s -w ' [%{http_code}]\n' -X "$2" "$API_URL$3" \
   -H "authorization: Bearer $token" -H "content-type: application/json" ${5:+-d "$5"}
 ```
 
+Call the API without a token:
+
 ```bash
 chmod +x call.sh
 sleep 5
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes"
+```
+
+Call it with a token that isn't real:
+
+```bash
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes" -H "authorization: Bearer not.a.token"
+```
+
+Save a note as Ana:
+
+```bash
 ./call.sh ana POST /notes access '{"text": "Buy tea"}'
+```
+
+Read Ana's notes:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -567,7 +714,17 @@ API Gateway knows that Ben is a real user. Only your code knows which data is hi
 ./sign-in.sh ben
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
+```
+
+Read Ana's list:
+
+```bash
 ./call.sh ana GET /notes
+```
+
+Read Ben's list:
+
+```bash
 ./call.sh ben GET /notes
 ```
 
@@ -582,15 +739,47 @@ Ana's list is unchanged, and the note belongs to Ben. The function ignored the `
 
 ### Step 5.1: Make Ana an administrator
 
+Create the group:
+
 ```bash
 aws cognito-idp create-group --user-pool-id "$POOL_ID" \
   --group-name admins --query Group.GroupName
+```
+
+Add Ana to it:
+
+```bash
 aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL_ID" \
   --username ana@example.com --group-name admins
+```
+
+Ask for all notes as Ana:
+
+```bash
 ./call.sh ana GET /all-notes
+```
+
+Sign in as Ana again:
+
+```bash
 ./sign-in.sh ana
+```
+
+Look for the group in her new token:
+
+```bash
 ./show.sh ana access | grep groups
+```
+
+Ask for all notes again:
+
+```bash
 ./call.sh ana GET /all-notes
+```
+
+Ask for them as Ben:
+
+```bash
 ./call.sh ben GET /all-notes
 ```
 
@@ -613,7 +802,17 @@ for route in $(aws apigatewayv2 get-routes --api-id "$API_ID" \
     --authorization-scopes aws.cognito.signin.user.admin --query RouteKey
 done
 sleep 5
+```
+
+Call with the ID token:
+
+```bash
 ./call.sh ana GET /notes id
+```
+
+Call with the access token:
+
+```bash
 ./call.sh ana GET /notes access
 ```
 
@@ -682,24 +881,61 @@ async fn main() -> Result<(), Error> {
 ```
 :::
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Create the function:
+
+```bash
 aws lambda create-function --function-name dva-lab-check-sign-up \
   --runtime "$RUNTIME" --architectures arm64 --handler check_sign_up.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-check-sign-up-role" \
   --zip-file fileb://dist/check_sign_up.zip --timeout 5 --query FunctionName
+```
+
+Wait until it is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-check-sign-up
+```
+
+Let the user pool call it:
+
+```bash
 aws lambda add-permission --function-name dva-lab-check-sign-up \
   --statement-id allow-user-pool --action lambda:InvokeFunction \
   --principal cognito-idp.amazonaws.com \
   --source-arn "arn:aws:cognito-idp:${AWS_REGION}:${ACCOUNT_ID}:userpool/${POOL_ID}" \
   --query Statement > /dev/null
+```
+
+Tell the pool to call it before every sign-up:
+
+```bash
 aws cognito-idp update-user-pool --user-pool-id "$POOL_ID" --lambda-config \
   "PreSignUp=arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-check-sign-up"
+```
+
+Sign Eve up, with an address from another company:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username eve@other.example --password "$PASSWORD"
+```
+
+Sign Cara up, with an allowed address:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username cara@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Sign in as Cara:
+
+```bash
 ./sign-in.sh cara
 ```
 
@@ -730,17 +966,34 @@ A user pool answers "who are you?". An **identity pool** answers "which AWS reso
 
 ### Step 7.1: Create the identity pool and its role
 
+Create the bucket:
+
 ```bash
 aws s3api create-bucket --bucket "$BUCKET" \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION" --query Location
+```
+
+Keep the name of your user pool as a provider:
+
+```bash
 PROVIDER="cognito-idp.${AWS_REGION}.amazonaws.com/${POOL_ID}"
 echo "export PROVIDER=$PROVIDER" >> lab.env
+```
+
+Create the identity pool, and keep its ID in `lab.env`:
+
+```bash
 IDENTITY_POOL_ID=$(aws cognito-identity create-identity-pool \
   --identity-pool-name dva-lab-identities --no-allow-unauthenticated-identities \
   --cognito-identity-providers "ProviderName=$PROVIDER,ClientId=$CLIENT_ID,ServerSideTokenCheck=true" \
   --query IdentityPoolId --output text)
 echo "export IDENTITY_POOL_ID=$IDENTITY_POOL_ID" >> lab.env
 source lab.env
+```
+
+Write the trust policy:
+
+```bash
 cat > files-trust.json <<EOF
 {
   "Version": "2012-10-17",
@@ -757,6 +1010,11 @@ cat > files-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Write a policy that allows only a user's own folder:
+
+```bash
 cat > files-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -769,10 +1027,25 @@ cat > files-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-user-files-role \
   --assume-role-policy-document file://files-trust.json --query Role.Arn
+```
+
+Attach the policy to it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-user-files-role \
   --policy-name own-files --policy-document file://files-policy.json
+```
+
+Give this role to signed-in users of the identity pool:
+
+```bash
 aws cognito-identity set-identity-pool-roles --identity-pool-id "$IDENTITY_POOL_ID" \
   --roles "authenticated=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-files-role"
 ```
@@ -823,19 +1096,51 @@ fi
 
 `files.sh ana ben get` means: as Ana, read from Ben's folder.
 
+Allow the scripts to run, and make a small file:
+
 ```bash
 chmod +x get-keys.sh files.sh
 echo "Hello from S3" > hello.txt
+```
+
+Ask for an identity without a token:
+
+```bash
 sleep 10
 aws cognito-identity get-id --identity-pool-id "$IDENTITY_POOL_ID"
+```
+
+Get temporary keys for Ana:
+
+```bash
 ./get-keys.sh ana
+```
+
+Get temporary keys for Ben:
+
+```bash
 ./get-keys.sh ben
+```
+
+Save the file in Ana's folder, as Ana:
+
+```bash
 ./files.sh ana ana put
+```
+
+Read it as Ana:
+
+```bash
 ./files.sh ana ana get
+```
+
+Try to read it as Ben:
+
+```bash
 ./files.sh ben ana get
 ```
 
-The first command has no token. This pool allows no guests, so it is refused. Ana can use her folder, and Ben gets `AccessDenied` on it. No code of yours ran: IAM decided.
+The request without a token is refused, because this pool allows no guests. Ana can use her folder, and Ben gets `AccessDenied` on it. No code of yours ran: IAM decided.
 
 - [ ] Ana can save and read her file, and Ben can't read it
 - [ ] You can explain user pool and identity pool in one sentence each
@@ -858,11 +1163,28 @@ aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
   --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
 ```
 
+Get new tokens for Ana:
+
 ```bash
 chmod +x refresh.sh
 ./refresh.sh ana
+```
+
+Sign Ana out everywhere:
+
+```bash
 aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL_ID" --username ana@example.com
+```
+
+Try to refresh again:
+
+```bash
 ./refresh.sh ana
+```
+
+Call the API with the token she already has:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -996,9 +1318,16 @@ Outputs:
     Value: !Ref App
 ```
 
+Check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-users --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

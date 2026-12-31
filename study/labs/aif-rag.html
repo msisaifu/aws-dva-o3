@@ -206,8 +206,10 @@ export AWS_PAGER=&quot;&quot;
 export MODEL_ID=apac.amazon.nova-lite-v1:0
 export EMBED_REGION=ap-south-1
 export EMBED_MODEL=amazon.titan-embed-text-v2:0</code></pre>
-<pre><code>source lab.env
-aws sts get-caller-identity</code></pre>
+<p>Load the settings:</p>
+<pre><code>source lab.env</code></pre>
+<p>Check which account and identity you are using:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/aif-rag-lab</code> and then <code>source lab.env</code>.</blockquote>
 <p>You use two models:</p>
@@ -237,14 +239,18 @@ echo &quot;{\&quot;inputText\&quot;: \&quot;$1\&quot;, \&quot;dimensions\&quot;:
 aws bedrock-runtime invoke-model --region &quot;$EMBED_REGION&quot; --model-id &quot;$EMBED_MODEL&quot; \
   --body fileb://body.json vector.json &gt; /dev/null
 grep -o &#x27;&quot;inputTextTokenCount&quot;: *[0-9]*&#x27; vector.json</code></pre>
+<p>Count the English sentence:</p>
 <pre><code>chmod +x embed.sh
-./embed.sh &quot;My parcel is late.&quot;
-./embed.sh &quot;আমার পার্সেল আসতে দেরি হচ্ছে।&quot;</code></pre>
+./embed.sh &quot;My parcel is late.&quot;</code></pre>
+<p>Count the Bangla sentence:</p>
+<pre><code>./embed.sh &quot;আমার পার্সেল আসতে দেরি হচ্ছে।&quot;</code></pre>
 <p><code>invoke-model</code> sends a request in the model&#x27;s own format, here with the field <code>inputText</code>, and saves the reply in <code>vector.json</code>. The two sentences mean the same, but the Bangla one usually needs more tokens. More tokens mean a higher price, and less room in the model&#x27;s context window.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You can say what a token is</span></label></li><li class="task"><label><input type="checkbox"><span>You have two token counts for the same meaning</span></label></li></ul></section><section id="s3" class="part"><h2>Level 2: Embeddings</h2><p><strong>Goal:</strong> look at the numbers that stand for a meaning.</p>
 <h3>Step 2.1: Look inside</h3>
-<pre><code>./embed.sh &quot;My parcel is late.&quot;
-head -c 150 vector.json
+<p>Turn the sentence into a vector again:</p>
+<pre><code>./embed.sh &quot;My parcel is late.&quot;</code></pre>
+<p>Show the beginning of the file:</p>
+<pre><code>head -c 150 vector.json
 echo</code></pre>
 <p>An example of the beginning:</p>
 <pre class=output><code>{&quot;embedding&quot;:[-0.0721,0.0384,0.0112,-0.0935,0.0506, ...</code></pre>
@@ -389,9 +395,11 @@ Now each chunk is one complete rule with its title. Keep this version: the next 
 - [ ] You found a sentence that a fixed-size cut tore apart
 - [ ] `chunks.json` holds six chunks, one for each section</code></pre></section><section id="s12" class="part"><h2>Level 5: Search by meaning</h2><p><strong>Goal:</strong> find the right chunk although the question uses other words.</p>
 <h3>Step 5.1: Search for words</h3>
+<p>Save the question, and look for one of its words in the policy:</p>
 <pre><code>QUESTION=&quot;My fern arrived snapped in two. Can I get my money back?&quot;
-grep -i -c &quot;snapped&quot; policy.md
-grep -i -c &quot;money back&quot; policy.md</code></pre>
+grep -i -c &quot;snapped&quot; policy.md</code></pre>
+<p>Look for another part of it:</p>
+<pre><code>grep -i -c &quot;money back&quot; policy.md</code></pre>
 <p>Both answers are <code>0</code>. The policy says &quot;harmed in transit&quot; and &quot;reimbursed&quot;. A search for words finds nothing.</p>
 <h3>Step 5.2: Build an index and search it</h3>
 <p>The index is a file with the embedding of every chunk. A real system keeps it in a <strong>vector store</strong>.</p>
@@ -453,9 +461,12 @@ if (process.argv[1].endsWith(&quot;find.mjs&quot;)) {
     console.log(`${score.toFixed(2)}  [${id}] ${title}`);
   }
 }</code></pre></div>
-<pre><code>./run.sh index
-./run.sh find &quot;$QUESTION&quot;
-./run.sh find &quot;When can I visit you at the weekend?&quot;</code></pre>
+<p>Build the index:</p>
+<pre><code>./run.sh index</code></pre>
+<p>Search with the question from Step 5.1:</p>
+<pre><code>./run.sh find &quot;$QUESTION&quot;</code></pre>
+<p>Search with another question:</p>
+<pre><code>./run.sh find &quot;When can I visit you at the weekend?&quot;</code></pre>
 <p>An example for the first question:</p>
 <pre class=output><code>0.49  [2] Plants damaged on arrival
 0.31  [4] Plant care guarantee
@@ -554,8 +565,10 @@ Source [2]: policy.md, section Plants damaged on arrival</code></pre>
 <p>Now look at the prompt above the answer. It has three parts: the retrieved excerpts, the question, and in the system prompt the rules. That is all of RAG: <strong>retrieve</strong> the chunks, <strong>augment</strong> the prompt with them, <strong>generate</strong> the answer. The model itself hasn&#x27;t changed.</p>
 <p>The last lines come from the program, not from the model. The program checks that the number belongs to a chunk that it really sent. It doesn&#x27;t check that the sentence matches the chunk. For that, the reader can open the source, or you can use the grounding check in the lab <code>aif-guardrails</code>.</p>
 <h3>Step 6.4: A question without an answer</h3>
-<pre><code>./run.sh find &quot;Do you sell garden furniture?&quot;
-./run.sh answer &quot;Do you sell garden furniture?&quot;</code></pre>
+<p>See what the search finds:</p>
+<pre><code>./run.sh find &quot;Do you sell garden furniture?&quot;</code></pre>
+<p>See what the model answers:</p>
+<pre><code>./run.sh answer &quot;Do you sell garden furniture?&quot;</code></pre>
 <p>The search <strong>always</strong> returns three chunks, even when none fits. Look at the scores: the best one is usually lower than before. The model should say that it can&#x27;t find the answer. It can do this only because the rules allow it: without that sentence, many models start to guess.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You compared the invented answer with the one from the document</span></label></li><li class="task"><label><input type="checkbox"><span>The answer names its source, and the program found it</span></label></li><li class="task"><label><input type="checkbox"><span>The question about furniture got no invented answer</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> RAG adds current or private knowledge <strong>without training</strong> the model. It lowers the number of hallucinations and allows source citations. It doesn&#x27;t make them impossible.</blockquote></section><section id="s14" class="part"><h2>Level 7: The same at scale</h2><p><strong>Goal:</strong> know which AWS service takes over each of your files. You only read here, and create nothing.</p>

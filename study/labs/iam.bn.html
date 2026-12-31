@@ -216,24 +216,31 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Bucket-এর নাম ঠিক করুন, আর settings load করুন:</p>
 <pre><code>echo &quot;export BUCKET=dva-lab-teams-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity</code></pre>
+source lab.env</code></pre>
+<p>কোন identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>ARN-এর শেষে <code>:root</code> থাকলে থামুন এবং অন্য identity ব্যবহার করুন।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-iam-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
 <h3>ধাপ 0.2: Bucket ও তিনটি file তৈরি করুন</h3>
+<p>Bucket তৈরি করুন:</p>
 <pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
-  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location
-echo &quot;red plan&quot; &gt; red-plan.txt
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location</code></pre>
+<p>তিনটি ছোট file তৈরি করুন:</p>
+<pre><code>echo &quot;red plan&quot; &gt; red-plan.txt
 echo &quot;red budget&quot; &gt; red-budget.txt
-echo &quot;blue plan&quot; &gt; blue-plan.txt
-aws s3 cp red-plan.txt &quot;s3://$BUCKET/red/plan.txt&quot; --quiet
+echo &quot;blue plan&quot; &gt; blue-plan.txt</code></pre>
+<p>দুটি red team-এর জন্য, একটি blue team-এর জন্য upload করুন:</p>
+<pre><code>aws s3 cp red-plan.txt &quot;s3://$BUCKET/red/plan.txt&quot; --quiet
 aws s3 cp red-budget.txt &quot;s3://$BUCKET/red/budget.txt&quot; --quiet
-aws s3 cp blue-plan.txt &quot;s3://$BUCKET/blue/plan.txt&quot; --quiet
-aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
+aws s3 cp blue-plan.txt &quot;s3://$BUCKET/blue/plan.txt&quot; --quiet</code></pre>
+<p>File-গুলোর list দেখুন:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The bucket has three files"><span>Bucket-এ তিনটি file আছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: এমন একটি role, যা কিছুই করতে পারে না</h2><p><strong>লক্ষ্য:</strong> একটি role assume করা, এবং দেখা যে বিশ্বাস করা আর অনুমতি দেওয়া এক কথা নয়।</p>
 <p>Role-এর দুটি দিক আছে। <strong>Trust policy</strong> বলে কে এটি ব্যবহার করতে পারবে। <strong>Permissions policy</strong> বলে এটি কী করতে পারবে। আপাতত শুধু প্রথমটি লিখব।</p>
 <h3>ধাপ 1.1: Role তৈরি করুন</h3>
+<p>Trust policy লিখুন:</p>
 <pre><code>cat &gt; trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -245,8 +252,9 @@ aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-reader \
   --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
 <p>এখানে <code>:root</code> মানে root user নয়। এর মানে <strong>পুরো account</strong>: এই account-এর যে identity-র নিজের policy এই role-এ <code>sts:AssumeRole</code> অনুমোদন করে, সে-ই। আপনারটি করে, কারণ আপনি administrator।</p>
 <h3>ধাপ 1.2: Role assume করুন</h3>
@@ -275,17 +283,21 @@ source session.env
 <p>এটি <code>read.sh</code> নামে সেভ করুন:</p>
 <pre><code>#!/bin/bash
 aws s3api get-object --bucket &quot;$BUCKET&quot; --key &quot;$1&quot; file.txt &gt; /dev/null &amp;&amp; cat file.txt</code></pre>
+<p>Role ready হওয়ার জন্য একটু অপেক্ষা করে সেটি assume করুন:</p>
 <pre><code>chmod +x session.sh as.sh read.sh
 sleep 10
-./session.sh reader
-./as.sh aws sts get-caller-identity
-./as.sh ./read.sh red/plan.txt</code></pre>
+./session.sh reader</code></pre>
+<p>এখন আপনি কে, দেখুন:</p>
+<pre><code>./as.sh aws sts get-caller-identity</code></pre>
+<p>একটি file পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
 <p>ARN এখন <code>assumed-role/dva-lab-reader/lab</code>: role ও আপনার session-এর নাম। এই নাম CloudTrail-এ দেখা যায়, তাই আসল session-এর নামে যেন বোঝা যায় পেছনে কে আছে।</p>
 <p>File পড়তে দেওয়া হয়নি। Role ব্যবহারের সময় আপনার থাকে <strong>শুধু</strong> তার permission, নিজেরগুলো নয়। কোনো policy অনুমতি না দেওয়া পর্যন্ত কিছুই করা যায় না। একে বলে <strong>implicit deny</strong>।</p>
 <blockquote><strong>প্রতিদিনের কাজে</strong> এটি CLI-কে করতে দিন। <code>~/.aws/config</code>-এ <code>role_arn</code> ও <code>source_profile</code>-সহ একটি profile যোগ করে <code>--profile</code> ব্যবহার করুন। তখন CLI নিজেই role assume করে ও session নবায়ন করে।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="get-caller-identity shows an assumed role"><span><code>get-caller-identity</code> একটি assumed role দেখায়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the two sides of a role"><span>Role-এর দুটি দিক বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;এটি আসলে কোন identity?&quot; এর উত্তর দেয় <code>get-caller-identity</code>, আর এর জন্য কোনো permission লাগে না। Session default-এ 1 ঘণ্টা, সর্বনিম্ন 15 মিনিট, আর সর্বোচ্চ role-এর নিজের সীমা, যা 12 ঘণ্টা পর্যন্ত হতে পারে।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: ঠিক যতটুকু দরকার</h2><p><strong>লক্ষ্য:</strong> role-কে red file-গুলোর তালিকা দেখতে ও পড়তে দেওয়া, আর কিছুই নয়।</p>
 <h3>ধাপ 2.1: সাধারণ একটি ভুলসহ policy</h3>
+<p>Policy লিখুন:</p>
 <pre><code>cat &gt; reader-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -297,18 +309,22 @@ sleep 10
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
-sleep 10
-./as.sh ./read.sh red/plan.txt
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+sleep 10</code></pre>
+<p>একটি red file পড়ুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Red file-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
 <p>পড়া যায়, আর নতুন session-ও লাগেনি: AWS <strong>প্রতিটি request-এ</strong> role-এর policy দেখে। কিন্তু তালিকা দেখা ব্যর্থ হয়, যদিও policy-তে <code>s3:ListBucket</code> আছে। Message-টি পড়ুন:</p>
 <pre class=output><code>User: arn:aws:sts::…:assumed-role/dva-lab-reader/lab is not authorized to perform:
 s3:ListBucket on resource: &quot;arn:aws:s3:::dva-lab-teams-…&quot;
 because no identity-based policy allows the s3:ListBucket action</code></pre>
 <p>এতে আছে <strong>কে</strong>, <strong>কোন action</strong>, <strong>কোন resource</strong> ও <strong>কোন ধরনের policy</strong>। Resource হলো bucket নিজেই, <code>/red/*</code> ছাড়া। তালিকা দেখা bucket-এর ওপর একটি action, আর আমাদের policy-তে bucket-এর উল্লেখই নেই।</p>
 <h3>ধাপ 2.2: ঠিক করুন</h3>
+<p>Policy-টি আবার লিখুন, প্রতিটি resource-এর ধরনের জন্য একটি করে statement দিয়ে:</p>
 <pre><code>cat &gt; reader-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -326,16 +342,21 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-reader \
+EOF</code></pre>
+<p>পুরোনোটির জায়গায় এটি বসান, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
-sleep 10
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix blue/ --query &quot;Contents[].Key&quot;
-./as.sh ./read.sh blue/plan.txt</code></pre>
+sleep 10</code></pre>
+<p>Red file-গুলোর list দেখুন:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Blue file-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix blue/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>একটি blue file পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
 <p>Red file-গুলোর তালিকা আসে। Blue-এর দুটি request-ই ফিরিয়ে দেওয়া হয়। কোন prefix-এর তালিকা দেখা যাবে, <strong>condition</strong> সেটি সীমিত করে, কারণ শুধু bucket-এর ARN দিয়ে তা বলা যায় না।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Red works, and blue doesn&#x27;t"><span>Red কাজ করে, blue করে না</span></label></li><li class="task"><label><input type="checkbox" data-key="You know which ARN ListBucket needs, and which one GetObject needs"><span><code>ListBucket</code>-এর কোন ARN আর <code>GetObject</code>-এর কোন ARN লাগে, জানেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: Deny করুন, আর না চালিয়েই পরীক্ষা করুন</h2><p><strong>লক্ষ্য:</strong> একটি file আটকানো, এবং ঘটার আগেই সিদ্ধান্ত অনুমান করা।</p>
 <h3>ধাপ 3.1: একটি explicit deny যোগ করুন</h3>
+<p>একটি file-এর ওপর সবকিছু deny করে এমন একটি policy লিখুন:</p>
 <pre><code>cat &gt; secret-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -347,8 +368,9 @@ sleep 10
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name protect-budget --policy-document file://secret-policy.json</code></pre>
 <p>এবার নিজে চেষ্টা না করে IAM-কেই জিজ্ঞেস করুন কী হতো:</p>
 <pre><code>sleep 10
@@ -357,8 +379,9 @@ aws iam simulate-principal-policy \
   --action-names s3:GetObject \
   --resource-arns &quot;arn:aws:s3:::${BUCKET}/red/plan.txt&quot; \
     &quot;arn:aws:s3:::${BUCKET}/red/budget.txt&quot; &quot;arn:aws:s3:::${BUCKET}/blue/plan.txt&quot; \
-  --query &quot;EvaluationResults[].[EvalResourceName, EvalDecision]&quot; --output text
-./as.sh ./read.sh red/budget.txt</code></pre>
+  --query &quot;EvaluationResults[].[EvalResourceName, EvalDecision]&quot; --output text</code></pre>
+<p>এবার আসল একটি request-এর সঙ্গে মিলিয়ে দেখুন:</p>
+<pre><code>./as.sh ./read.sh red/budget.txt</code></pre>
 <p>তিনটি আলাদা সিদ্ধান্ত দেখবেন: <code>allowed</code>, <code>explicitDeny</code> ও <code>implicitDeny</code>। আসল request-ও একই কথা বলে, আর তার message শেষ হয় <code>with an explicit deny in an identity-based policy</code> দিয়ে।</p>
 <div class="flow"><div class="flow-row"><div>প্রযোজ্য কোনো policy কি <strong>Deny</strong> বলে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: আর যা-ই অনুমোদিত থাকুক, ফিরিয়ে দেওয়া হয়</div><div>না: এগিয়ে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Boundary ও session policy থাকলে, সেগুলো কি অনুমোদন করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>না: ফিরিয়ে দেওয়া হয়</div><div>হ্যাঁ: এগিয়ে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>কোনো policy কি <strong>allow</strong> করে?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>হ্যাঁ: <strong>অনুমোদিত</strong></div><div>না: ফিরিয়ে দেওয়া হয়</div></div></div>
 <p>আরেকটি allow যোগ করে explicit deny কখনো কাটানো যায় না। Deny-টিই বদলাতে বা সরাতে হয়।</p>
@@ -376,6 +399,7 @@ aws iam simulate-principal-policy \
 <ul><li class="task"><label><input type="checkbox" data-key="You can explain the difference between the two kinds of deny"><span>দুই ধরনের deny-র পার্থক্য ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You tested a decision without making the request"><span>Request না পাঠিয়েই একটি সিদ্ধান্ত পরীক্ষা করেছেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> policy simulator বলে একটি policy কী <strong>করত</strong>। Access Analyzer policy-র ভুল <strong>যাচাই</strong> করে, CloudTrail-এর কার্যকলাপ থেকে policy <strong>লিখতে</strong> পারে, আর account-এর বাইরে share করা resource খুঁজে বের করে।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: একটি session সীমিত করুন</h2><p><strong>লক্ষ্য:</strong> role যা অনুমোদন করে তার চেয়ে কম দেওয়া, অল্প সময়ের জন্য।</p>
 <p><strong>Session policy</strong> পাঠানো হয় <code>AssumeRole</code>-এর সঙ্গে। Session শুধু সেটুকুই পায়, যা role <strong>এবং</strong> session policy দুটিই অনুমোদন করে।</p>
+<p>একটি red ও একটি blue file-এর জন্য session policy লিখুন:</p>
 <pre><code>cat &gt; one-file.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -390,16 +414,22 @@ aws iam simulate-principal-policy \
     }
   ]
 }
-EOF
-./session.sh reader --policy file://one-file.json --duration-seconds 900
-./as.sh ./read.sh red/plan.txt
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
-./as.sh ./read.sh blue/plan.txt
-./session.sh reader --duration-seconds 7200</code></pre>
+EOF</code></pre>
+<p>এটি দিয়ে 15 মিনিটের একটি session শুরু করুন:</p>
+<pre><code>./session.sh reader --policy file://one-file.json --duration-seconds 900</code></pre>
+<p>Red plan পড়ুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Red file-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Blue plan পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>2 ঘণ্টার একটি session চান:</p>
+<pre><code>./session.sh reader --duration-seconds 7200</code></pre>
 <ul><li>Red plan পড়া যায়, কারণ দুই দিকই অনুমোদন করে।</li><li>তালিকা দেখা ব্যর্থ হয় <code>because no session policy allows the s3:ListBucket action</code> দিয়ে। Role অনুমোদন করে, কিন্তু session policy করে না।</li><li>Blue plan-ও ব্যর্থ হয়। Session policy <strong>কখনো</strong> permission যোগ করে না।</li><li>শেষ command ফিরিয়ে দেওয়া হয়, কারণ এই role-এর session সর্বোচ্চ 1 ঘণ্টা। <code>aws iam update-role --max-session-duration</code> দিয়ে এটি 12 ঘণ্টা পর্যন্ত বাড়ানো যায়।</li></ul>
 <ul><li class="task"><label><input type="checkbox" data-key="You can explain why the blue file failed"><span>Blue file কেন ব্যর্থ হলো, ব্যাখ্যা করতে পারেন</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: সব team-এর জন্য একটিই role</h2><p><strong>লক্ষ্য:</strong> প্রতিটি team-এর আলাদা role-এর বদলে tag ব্যবহার করে এমন একটি role রাখা।</p>
 <p>50টি team হলে প্রায় একই রকম 50টি role আপনি চাইবেন না। Team-এর নাম tag হিসেবে <strong>session</strong>-এ দিন, আর policy-কে মেলাতে দিন। একে বলে <strong>attribute-based access control</strong> (ABAC)।</p>
 <h3>ধাপ 5.1: Tag-সহ trust</h3>
+<p>Team tag বাধ্যতামূলক করে একটি trust policy লিখুন:</p>
 <pre><code>cat &gt; team-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -412,8 +442,9 @@ EOF
     }
   ]
 }
-EOF
-cat &gt; team-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Tag-টি ব্যবহার করে একটি policy লিখুন, আর variable-টি ঠিকমতো আছে কি না দেখুন:</p>
+<pre><code>cat &gt; team-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -431,25 +462,35 @@ cat &gt; team-policy.json &lt;&lt;EOF
   ]
 }
 EOF
-grep PrincipalTag team-policy.json
-aws iam create-role --role-name dva-lab-team \
-  --assume-role-policy-document file://team-trust.json --query Role.Arn
-aws iam put-role-policy --role-name dva-lab-team \
+grep PrincipalTag team-policy.json</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-team \
+  --assume-role-policy-document file://team-trust.json --query Role.Arn</code></pre>
+<p>Policy-টি এতে যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-team \
   --policy-name own-files --policy-document file://team-policy.json</code></pre>
 <p><code>${aws:PrincipalTag/team}</code> একটি <strong>policy variable</strong>। AWS প্রতিটি request-এর জন্য এটি পূরণ করে। Command-এর backslash শুধু আপনার shell-কে এটি বদলানো থেকে আটকায়, আর <code>grep</code> দেখায় যে এটি ঠিকই আছে।</p>
 <h3>ধাপ 5.2: দুটি session, দুই রকম দৃশ্য</h3>
+<p>Red team-এর একটি session শুরু করুন:</p>
 <pre><code>sleep 10
-./session.sh team --tags Key=team,Value=red
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=blue
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=admin
-./session.sh team</code></pre>
+./session.sh team --tags Key=team,Value=red</code></pre>
+<p>Red file-গুলোর list দেখুন:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Blue plan পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Blue team-এর একটি session শুরু করুন:</p>
+<pre><code>./session.sh team --tags Key=team,Value=blue</code></pre>
+<p>Blue plan আবার পড়ুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>অনুমোদিত নয় এমন একটি team চান:</p>
+<pre><code>./session.sh team --tags Key=team,Value=admin</code></pre>
+<p>Tag ছাড়া একটি session চান:</p>
+<pre><code>./session.sh team</code></pre>
 <p>একই role এক session-কে red file আর অন্যটিকে blue file দেখায়। শেষ দুটি command ব্যর্থ হয়, কারণ trust policy <code>team</code> নামের একটি tag চায়, যার মান দুটির একটি হতে হবে। এই condition না থাকলে caller যেকোনো মান দিতে পারত, আর পুরো ধারণাটিই অনিরাপদ হতো।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="One policy served both teams"><span>একটি policy-তেই দুই team-এর কাজ হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the trust policy must check the tag"><span>Trust policy-কে কেন tag যাচাই করতে হয়, জানেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;many teams or projects, and new ones shouldn&#x27;t need new policies&quot; মানে ABAC, যেখানে <code>aws:PrincipalTag</code> একটি path বা <code>aws:ResourceTag</code>-এর সঙ্গে মেলানো হয়।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: সর্বোচ্চ সীমা বসান</h2><p><strong>লক্ষ্য:</strong> কেউ যে policy-ই যোগ করুক, একটি role সর্বোচ্চ কী করতে পারবে তা বেঁধে দেওয়া।</p>
 <p><strong>Permissions boundary</strong> হলো একটি managed policy, যা সর্বোচ্চ সীমা ঠিক করে। এটি নিজে কোনো অনুমতি দেয় না।</p>
+<p>Boundary লিখুন:</p>
 <pre><code>cat &gt; boundary.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -457,27 +498,35 @@ aws iam put-role-policy --role-name dva-lab-team \
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:*&quot;, &quot;logs:*&quot;], &quot;Resource&quot;: &quot;*&quot; }
   ]
 }
-EOF
-cat &gt; generous-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Role-এর নিজের policy লিখুন:</p>
+<pre><code>cat &gt; generous-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:ListAllMyBuckets&quot;, &quot;sqs:ListQueues&quot;], &quot;Resource&quot;: &quot;*&quot; }
   ]
 }
-EOF
-aws iam create-policy --policy-name dva-lab-boundary \
-  --policy-document file://boundary.json --query Policy.Arn
-aws iam create-role --role-name dva-lab-limited \
+EOF</code></pre>
+<p>Boundary-টি managed policy হিসেবে তৈরি করুন:</p>
+<pre><code>aws iam create-policy --policy-name dva-lab-boundary \
+  --policy-document file://boundary.json --query Policy.Arn</code></pre>
+<p>এই boundary দিয়ে একটি role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-limited \
   --assume-role-policy-document file://trust.json \
-  --permissions-boundary &quot;arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary&quot; --query Role.Arn
-aws iam put-role-policy --role-name dva-lab-limited \
+  --permissions-boundary &quot;arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary&quot; --query Role.Arn</code></pre>
+<p>Role-এর নিজের policy যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-limited \
   --policy-name generous --policy-document file://generous-policy.json
-sleep 10
-./session.sh limited
-./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;
-./as.sh aws sqs list-queues
-./as.sh ./read.sh red/plan.txt</code></pre>
+sleep 10</code></pre>
+<p>একটি session শুরু করুন:</p>
+<pre><code>./session.sh limited</code></pre>
+<p>কয়টি bucket আছে, গুনুন:</p>
+<pre><code>./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;</code></pre>
+<p>Queue-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh aws sqs list-queues</code></pre>
+<p>একটি file পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
 <div class="scroll"><table><thead><tr><th>Request</th><th>Role-এর policy</th><th>Boundary</th><th>ফল</th></tr></thead><tbody><tr><td>Bucket-এর তালিকা</td><td>অনুমোদন করে</td><td>অনুমোদন করে</td><td>অনুমোদিত</td></tr><tr><td>Queue-র তালিকা</td><td>অনুমোদন করে</td><td>করে না</td><td>Denied: <code>because no permissions boundary allows</code></td></tr><tr><td>একটি file পড়া</td><td>করে না</td><td>অনুমোদন করে</td><td>Denied: <code>because no identity-based policy allows</code></td></tr></tbody></table></div>
 <p>Boundary দিয়ে নিরাপদে দায়িত্ব ভাগ করা যায়। Developer role তৈরি করতে পারবেন, কিন্তু শুধু সেই role, যাতে আপনার boundary আছে। এটি <code>delegate-policy.json</code> নামে সেভ করুন:</p>
 <pre><code>{
@@ -493,14 +542,16 @@ sleep 10
     }
   ]
 }</code></pre>
+<p>Policy-টিকে একটিমাত্র text-এর list বানান, কারণ পরের command সেটিই চায়:</p>
 <pre><code>sed -e &#x27;s/&quot;/\\&quot;/g&#x27; delegate-policy.json | tr -d &#x27;\n&#x27; \
-  | sed -e &#x27;s/^/[&quot;/&#x27; -e &#x27;s/$/&quot;]/&#x27; &gt; policy-list.json
-for boundary in dva-lab-boundary AdministratorAccess; do
+  | sed -e &#x27;s/^/[&quot;/&#x27; -e &#x27;s/$/&quot;]/&#x27; &gt; policy-list.json</code></pre>
+<p>আপনার boundary সহ একটি role, তারপর অন্য policy সহ একটি role নিয়ে IAM-কে জিজ্ঞেস করুন:</p>
+<pre><code>for boundary in dva-lab-boundary AdministratorAccess; do
   aws iam simulate-custom-policy --policy-input-list file://policy-list.json \
     --action-names iam:CreateRole --query &quot;EvaluationResults[0].EvalDecision&quot; --context-entries \
     &quot;ContextKeyName=iam:PermissionsBoundary,ContextKeyType=string,ContextKeyValues=arn:aws:iam::${ACCOUNT_ID}:policy/$boundary&quot;
 done</code></pre>
-<p>প্রথমটি <code>allowed</code>, দ্বিতীয়টি <code>implicitDeny</code>। <code>sed</code>-এর লাইনগুলো শুধু policy-টিকে একটিমাত্র text-এর তালিকায় বদলায়, এই command সেটিই চায়। পূর্ণাঙ্গ policy developer-কে boundary সরানো বা তার policy বদলানো থেকেও আটকায়।</p>
+<p>প্রথমটি <code>allowed</code>, দ্বিতীয়টি <code>implicitDeny</code>। পূর্ণাঙ্গ policy developer-কে boundary সরানো বা তার policy বদলানো থেকেও আটকায়।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You can predict each row of the table"><span>Table-এর প্রতিটি সারির ফল অনুমান করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say how a boundary differs from a normal policy"><span>Boundary সাধারণ policy থেকে কীভাবে আলাদা, বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;developers must create roles, but never exceed certain permissions&quot; মানে permissions boundary। পুরো account-এর জন্য একই ধরনের সীমা হলো AWS Organizations-এর <strong>service control policy</strong>।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: Code-কে role বদলাতে দিন</h2><p><strong>লক্ষ্য:</strong> দুই team-এর কাজ করে, কিন্তু কখনো গুলিয়ে ফেলতে পারে না এমন একটি function।</p>
 <p>Function-এর নিজের role কোনো file পড়তে পারে না। প্রতিটি request-এ এটি সঠিক tag দিয়ে <code>dva-lab-team</code> assume করে। Code-এ bug থাকলে ও ভুল file চাইলে IAM তবু ফিরিয়ে দেয়।</p>
@@ -703,6 +754,7 @@ cp target/lambda/team_files/bootstrap.zip dist/team_files.zip</code></pre>
 <p>প্রথম build-এ কয়েক মিনিট লাগে, পরেরগুলো দ্রুত হয়।</p></div>
 <p>ল্যাব ছোট রাখতে function team-এর নাম request থেকে নেয়। আসল system-এ এটি নিন <strong>যাচাই করা token</strong> থেকে, caller নিজে লিখতে পারে এমন কিছু থেকে কখনো নয়।</p>
 <h3>ধাপ 7.2: তৈরি করুন</h3>
+<p>Trust policy লিখুন:</p>
 <pre><code>cat &gt; lambda-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -714,30 +766,37 @@ cp target/lambda/team_files/bootstrap.zip dist/team_files.zip</code></pre>
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-team-files-role \
-  --assume-role-policy-document file://lambda-trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-team-files-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-chmod +x build.sh
-./build.sh
-sleep 10
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-team-files-role \
+  --assume-role-policy-document file://lambda-trust.json --query Role.Arn</code></pre>
+<p>Role-কে log লেখার permission দিন:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-team-files-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>Code package করুন:</p>
+<pre><code>chmod +x build.sh
+./build.sh</code></pre>
+<p>নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:</p>
+<pre><code>sleep 10
 aws lambda create-function --function-name dva-lab-team-files \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler team_files.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team-files-role&quot; \
   --zip-file fileb://dist/team_files.zip --timeout 30 --memory-size 256 \
   --environment &quot;Variables={BUCKET=$BUCKET,ROLE_ARN=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team}&quot; \
-  --query FunctionName
-aws lambda wait function-active-v2 --function-name dva-lab-team-files</code></pre>
+  --query FunctionName</code></pre>
+<p>Function active হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-team-files</code></pre>
 <p>এইমাত্র আপনি একটি service-কে role দিলেন। এর জন্য <code>lambda:CreateFunction</code>-এর সঙ্গে <code>iam:PassRole</code>-ও লাগে। Administrator-এর দুটিই আছে, কিন্তু developer বা pipeline-এর প্রায়ই প্রথমটি থাকে না।</p>
 <h3>ধাপ 7.3: Role বদলানোর অনুমতি দিন</h3>
 <p>এটি <code>call.sh</code> নামে সেভ করুন:</p>
 <pre><code>#!/bin/bash
 aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<p>Red team-এর জন্য function-টি call করুন:</p>
 <pre><code>chmod +x call.sh
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;
-cat &gt; switch-policy.json &lt;&lt;EOF
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;</code></pre>
+<p>Role বদলানোর permission দিয়ে একটি policy লিখুন:</p>
+<pre><code>cat &gt; switch-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -748,22 +807,30 @@ cat &gt; switch-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-team-files-role \
+EOF</code></pre>
+<p>Policy-টি function-এর role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-team-files-role \
   --policy-name switch --policy-document file://switch-policy.json
-sleep 10
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;blue/plan.txt&quot;}&#x27;
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;red/plan.txt&quot;}&#x27;
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;green&quot;}&#x27;</code></pre>
+sleep 10</code></pre>
+<p>একই call আবার করুন:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;</code></pre>
+<p>Blue team-কে নিজের file পড়তে দিন:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;blue/plan.txt&quot;}&#x27;</code></pre>
+<p>Blue team-কে দিয়ে একটি red file পড়ার চেষ্টা করুন:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;red/plan.txt&quot;}&#x27;</code></pre>
+<p>এমন একটি team দিয়ে চেষ্টা করুন যা নেই:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;green&quot;}&#x27;</code></pre>
 <ul><li>প্রথম call ফিরিয়ে দেওয়া হয়। Team role পুরো account-কে বিশ্বাস করে, কিন্তু function-এর role-এর এটি assume করার permission ছিল না। পুরো account-কে trust করলে <strong>দুই দিককেই</strong> হ্যাঁ বলতে হয়।</li><li>Policy যোগের পরে red-এর তালিকা ও blue file পাওয়া যায়।</li><li>Blue team red file পড়তে পারে না, অথচ code সেটি কোথাও যাচাই করে না।</li><li><code>green</code>-কে trust policy ফিরিয়ে দেয়।</li></ul>
 <p>একটি role অন্য role assume করলে তাকে বলে <strong>role chaining</strong>, আর এমন session টেকে <strong>সর্বোচ্চ 1 ঘণ্টা</strong>। আমাদের code প্রতিটি call-এ STS-কে জিজ্ঞেস করে। ব্যস্ত function হলে প্রতিটি team-এর credentials মেয়াদ শেষের একটু আগে পর্যন্ত রেখে দিত।</p>
 <h3>ধাপ 7.4: লম্বা তালিকা, আর ব্যস্ত service</h3>
 <p>AWS লম্বা তালিকা page-এ ভাগ করে দেয়, আর বেশি ব্যস্ত client-কে <code>Throttling</code> বলতে পারে। কীভাবে করতে হবে বলে দিলে CLI ও SDK দুটিই সামলায়:</p>
+<p>শুধু 5টি item চান:</p>
 <pre><code>aws iam list-policies --scope AWS --max-items 5 \
-  --query &quot;[Policies[].PolicyName, NextToken]&quot;
-aws iam list-policies --scope AWS --page-size 50 --query &quot;length(Policies)&quot;
-AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account</code></pre>
+  --query &quot;[Policies[].PolicyName, NextToken]&quot;</code></pre>
+<p>পুরো list নিন, প্রতি page-এ 50টি করে:</p>
+<pre><code>aws iam list-policies --scope AWS --page-size 50 --query &quot;length(Policies)&quot;</code></pre>
+<p>CLI কীভাবে retry করবে, ঠিক করে দিন:</p>
+<pre><code>AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account</code></pre>
 <ul><li><strong><code>--max-items</code></strong> ঠিক করে <strong>আপনি</strong> কয়টি পাবেন। <code>NextToken</code> দিয়ে <code>--starting-token</code>-এর সাহায্যে তালিকা এগোয়।</li><li><strong><code>--page-size</code></strong> ঠিক করে <strong>AWS-এ প্রতিটি call</strong> কত বড় হবে। আপনি তবুও সবই পান, শুধু বেশি সংখ্যক ছোট call-এ। বড় call time out হলে এটি কাজে লাগে।</li><li>Code-এ SDK-র <strong>paginator</strong> ব্যবহার করুন। শুধু প্রথম page নিলে test-এ ঠিক দেখায়, কিন্তু আসল data-তে ভুল হয়।</li><li>Retry mode <strong><code>standard</code></strong> default-এ মোট 3 বার চেষ্টা করে, আর প্রতিবার একটু বেশি অপেক্ষা করে, যার একটি অংশ এলোমেলো (<strong>exponential backoff with jitter</strong>)। AWS throttle করলে <strong><code>adaptive</code></strong> client-কে ধীরও করে দেয়।</li></ul>
 <p><code>AccessDenied</code> বা <code>ValidationException</code>-এর মতো error-এ আবার চেষ্টা করা হয় না, কারণ উত্তর একই থাকত।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The function read files that its own role can&#x27;t read"><span>নিজের role পড়তে পারে না এমন file function পড়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can tell --max-items from --page-size"><span><code>--max-items</code> আর <code>--page-size</code>-এর পার্থক্য বলতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the two permissions that the switch needed"><span>Role বদলাতে যে দুটি permission লেগেছে, বলতে পারেন</span></label></li></ul>
@@ -782,13 +849,17 @@ AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query A
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-partner \
+EOF</code></pre>
+<p>এটি দিয়ে role তৈরি করুন, আর IAM-কে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-partner \
   --assume-role-policy-document file://partner-trust.json --query Role.Arn
-sleep 10
-./session.sh partner
-./session.sh partner --external-id customer-9999
-./session.sh partner --external-id customer-4711</code></pre>
+sleep 10</code></pre>
+<p>External ID ছাড়া চেষ্টা করুন:</p>
+<pre><code>./session.sh partner</code></pre>
+<p>ভুল external ID দিয়ে চেষ্টা করুন:</p>
+<pre><code>./session.sh partner --external-id customer-9999</code></pre>
+<p>সঠিকটি ব্যবহার করুন:</p>
+<pre><code>./session.sh partner --external-id customer-4711</code></pre>
 <p>শুধু শেষেরটি কাজ করে। এখানে দুই company-র ভূমিকাতেই আমরা, তাই principal আপনার নিজের account। বাস্তবে সেখানে থাকবে company-র account ID। External ID কোনো password নয়, AWS-ও একে গোপন কিছু হিসেবে ধরে না।</p>
 <h3>ধাপ 8.2: Share করার উপায়গুলো তুলনা করুন</h3>
 <div class="scroll"><table><thead><tr><th>যা চান</th><th>যা ব্যবহার করবেন</th><th>কাকে অনুমোদন করতে হবে</th></tr></thead><tbody><tr><td>অন্য account আপনারটিতে কাজ করবে</td><td>সেই account-কে trust করে এমন role</td><td>আপনার trust policy <strong>এবং</strong> caller-এর নিজের policy</td></tr><tr><td>অন্য account একটি bucket, queue বা key পড়বে</td><td>সেই account-এর নামসহ resource-based policy</td><td>সেই policy <strong>এবং</strong> caller-এর নিজের policy</td></tr><tr><td>একটি AWS service আপনার resource ব্যবহার করবে</td><td><code>Service</code> principal-সহ resource-based policy</td><td>সেই policy, <code>aws:SourceArn</code> বা <code>aws:SourceAccount</code>-সহ</td></tr><tr><td>AWS key ছাড়া GitHub বা অন্য system</td><td>OpenID Connect provider-সহ role</td><td>Trust policy, শুধু আপনার repository-তে সীমিত</td></tr></tbody></table></div>
@@ -875,9 +946,11 @@ Resources:
 Outputs:
   TeamFiles:
     Value: !Ref TeamFiles</code></pre>
+<p>Template-এ ভুল আছে কি না দেখুন:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-teams --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-teams --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
 <ul><li>SAM নিজেই function-এর role বানায় এবং নাম দেয় <code>TeamFilesRole</code>: function-এর নামের সঙ্গে <code>Role</code>।</li><li><code>${!aws:PrincipalTag/team}</code>-এ বিস্ময়চিহ্ন আছে, কারণ এটি <code>!Sub</code>-এর ভেতরে। এটি CloudFormation-কে বলে variable-টি IAM-এর জন্য রেখে দিতে।</li><li><code>--capabilities CAPABILITY_IAM</code> দিয়ে আপনি নিশ্চিত করেন যে এই template role তৈরি করতে পারে। Template role-এর নির্দিষ্ট নাম দিলে <code>CAPABILITY_NAMED_IAM</code> লাগে।</li></ul>

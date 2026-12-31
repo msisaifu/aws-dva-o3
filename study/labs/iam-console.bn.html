@@ -285,10 +285,14 @@ aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix &quot;$1&quot; -
 END
 chmod +x *.sh</code></pre>
 <p><strong>Switch role</strong> যা করে, <code>session.sh</code>-ও তা-ই করে: একটি role assume করে তিনটি মান রেখে দেয়। <code>as.sh</code> সেগুলো দিয়ে একটি command চালায়। পরে CloudShell বন্ধ হয়ে গেলে প্রথম তিনটি লাইন আবার চালান।</p>
-<pre><code>./session.sh reader
-./as.sh aws sts get-caller-identity
-./as.sh ./read.sh red/plan.txt
-./as.sh ./list.sh red/</code></pre>
+<p>Role-টি assume করুন:</p>
+<pre><code>./session.sh reader</code></pre>
+<p>এখন আপনি কে, দেখুন:</p>
+<pre><code>./as.sh aws sts get-caller-identity</code></pre>
+<p>একটি red file পড়ুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Red file-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./list.sh red/</code></pre>
 <p>Identity এখন <code>assumed-role/dva-lab-reader/lab</code>: role-এর নাম ও session-এর নাম। File পড়া যায়। কিন্তু policy-তে <code>s3:ListBucket</code> থাকলেও তালিকা দেখা যায় না:</p>
 <pre class=output><code>User: arn:aws:sts::111122223333:assumed-role/dva-lab-reader/lab is not authorized to perform:
 s3:ListBucket on resource: &quot;arn:aws:s3:::YOUR-BUCKET&quot;
@@ -315,9 +319,11 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
 }</code></pre>
 <figure><a href="images/iam/policy-right.webp"><img src="images/iam/policy-right.webp" alt="দুটি statement: একটি bucket-এর জন্য, একটি object-এর জন্য।" width="1492" height="752" loading="lazy"></a><figcaption>দুটি statement: একটি bucket-এর জন্য, একটি object-এর জন্য।</figcaption></figure>
 <p>সতর্কবার্তাটি আর নেই। CloudShell-এ আবার পরীক্ষা করুন:</p>
-<pre><code>./as.sh ./list.sh red/
-./as.sh ./list.sh blue/
-./as.sh ./read.sh blue/plan.txt</code></pre>
+<pre><code>./as.sh ./list.sh red/</code></pre>
+<p>Blue file-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./list.sh blue/</code></pre>
+<p>একটি blue file পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
 <p>Red file-গুলোর তালিকা আসে, আর blue-র দুটি request-ই ফিরিয়ে দেওয়া হয়। নতুন session লাগেনি, কারণ AWS <strong>প্রতিটি request-এ</strong> role-এর policy যাচাই করে। কোন prefix-এর তালিকা দেখা যাবে, <strong>condition</strong> সেটি সীমিত করে, কারণ শুধু bucket-এর ARN দিয়ে তা বলা যায় না।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Red works, and blue doesn&#x27;t"><span>Red কাজ করে, blue করে না</span></label></li><li class="task"><label><input type="checkbox" data-key="You know which ARN ListBucket needs, and which one GetObject needs"><span><code>ListBucket</code>-এর কোন ARN লাগে আর <code>GetObject</code>-এর কোনটি, জানেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;can download, but listing returns <code>AccessDenied</code>&quot; মানে <strong>bucket-এর</strong> ARN-এ <code>s3:ListBucket</code> নেই, অর্থাৎ <code>/*</code> ছাড়া ARN-টিতে।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: Deny করুন, আর না চালিয়েই পরীক্ষা করুন</h2><p><strong>লক্ষ্য:</strong> একটি file আটকে দেওয়া, আর সিদ্ধান্ত কী হবে তা আগেই বলা।</p>
@@ -363,6 +369,7 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
 <div class="scroll"><table><thead><tr><th></th><th>Role-এর policy</th><th>Session policy</th><th>Session</th></tr></thead><tbody><tr><td>Red plan পড়া</td><td>Allow</td><td>Allow</td><td><strong>Allowed</strong></td></tr><tr><td>Red file-এর তালিকা</td><td>Allow</td><td>কিছু নেই</td><td>Denied</td></tr><tr><td>Blue plan পড়া</td><td>কিছু নেই</td><td>Allow</td><td>Denied</td></tr></tbody></table></div>
 <p>Session policy <strong>কখনো</strong> permission যোগ করে না। Console-এর <strong>Switch role</strong> পাতা দিয়ে এটি পাঠানো যায় না, তাই এই লেভেল CloudShell-এ চলে।</p>
 <h3>ধাপ 4.1: একটি session policy পাঠান</h3>
+<p>একটি red ও একটি blue file-এর জন্য session policy লিখুন:</p>
 <pre><code>cat &gt; one-file.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -377,12 +384,17 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
     }
   ]
 }
-EOF
-./session.sh reader --policy file://one-file.json --duration-seconds 900
-./as.sh ./read.sh red/plan.txt
-./as.sh ./list.sh red/
-./as.sh ./read.sh blue/plan.txt
-./session.sh reader --duration-seconds 7200</code></pre>
+EOF</code></pre>
+<p>এটি দিয়ে 15 মিনিটের একটি session শুরু করুন:</p>
+<pre><code>./session.sh reader --policy file://one-file.json --duration-seconds 900</code></pre>
+<p>Red plan পড়ুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Red file-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./list.sh red/</code></pre>
+<p>Blue plan পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>2 ঘণ্টার একটি session চান:</p>
+<pre><code>./session.sh reader --duration-seconds 7200</code></pre>
 <ul><li>Red plan পড়া যায়।</li><li>তালিকা দেখা যায় না, message বলে <code>because no session policy allows the s3:ListBucket action</code>। এবার policy-র ধরনটি আলাদা।</li><li>Blue plan-ও পড়া যায় না, কারণ role সেটি অনুমোদন করে না।</li><li>শেষ command-টি ফিরিয়ে দেওয়া হয়: <code>The requested DurationSeconds exceeds the MaxSessionDuration set for this role</code>।</li></ul>
 <p>এই সীমাটি role-এর পাতায় <strong>Maximum session duration</strong>-এর নিচে দেখতে পাবেন। <strong>Summary</strong>-র পাশের <strong>Edit</strong> দিয়ে এটি সর্বাধিক 12 ঘণ্টা করা যায়। এখানে 1 ঘণ্টাই রাখুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You can explain why the blue file failed"><span>Blue file কেন পড়া গেল না, ব্যাখ্যা করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You found the role&#x27;s maximum session duration"><span>Role-এর maximum session duration খুঁজে পেয়েছেন</span></label></li></ul>
@@ -426,13 +438,20 @@ EOF
 <ol start="3"><li><strong>Next</strong> চাপুন। Role-এর নাম দিন <code>dva-lab-team</code>, আর inline policy-র নাম বদলে <code>own-files</code> করুন। Role-টি তৈরি করুন।</li></ol>
 <h3>ধাপ 5.2: দুটি session, দুই রকম দৃশ্য</h3>
 <p><strong>Switch role</strong> দিয়ে tag পাঠানো যায় না, তাই CloudShell ব্যবহার করুন:</p>
-<pre><code>./session.sh team --tags Key=team,Value=red
-./as.sh ./list.sh red/
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=blue
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=admin
-./session.sh team</code></pre>
+<p>Red team-এর একটি session শুরু করুন:</p>
+<pre><code>./session.sh team --tags Key=team,Value=red</code></pre>
+<p>Red file-গুলোর list দেখুন:</p>
+<pre><code>./as.sh ./list.sh red/</code></pre>
+<p>Blue plan পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Blue team-এর একটি session শুরু করুন:</p>
+<pre><code>./session.sh team --tags Key=team,Value=blue</code></pre>
+<p>Blue plan আবার পড়ুন:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>অনুমোদিত নয় এমন একটি team চান:</p>
+<pre><code>./session.sh team --tags Key=team,Value=admin</code></pre>
+<p>Tag ছাড়া একটি session চান:</p>
+<pre><code>./session.sh team</code></pre>
 <p>একই role এক session-কে red file আর অন্যটিকে blue file দেখায়। শেষ দুটি command ব্যর্থ হয়। <code>admin</code>-সহ command-টির <code>sts:TagSession</code>-এর অনুমতি নেই, আর tag ছাড়া command-টির <code>sts:AssumeRole</code>-এর অনুমতি নেই।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="One policy served both teams"><span>একটি policy-তেই দুই team-এর কাজ হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the trust policy must check the tag"><span>Trust policy-কে কেন tag যাচাই করতে হয়, জানেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;many teams or projects, and new ones shouldn&#x27;t need new policies&quot; মানে ABAC, যেখানে <code>aws:PrincipalTag</code> একটি path বা <code>aws:ResourceTag</code>-এর সঙ্গে মেলানো হয়।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: সর্বোচ্চ সীমা বসান</h2><p><strong>লক্ষ্য:</strong> কেউ যে policy-ই যোগ করুক, একটি role সর্বোচ্চ কী করতে পারবে তা বেঁধে দেওয়া।</p>
@@ -462,10 +481,14 @@ EOF
 <ol start="4"><li><strong>Next</strong> চাপুন। Role-এর নাম দিন <code>dva-lab-limited</code>, আর inline policy-র নাম <code>generous</code>। Role-টি তৈরি করুন।</li></ol>
 <figure><a href="images/iam/boundary-role.webp"><img src="images/iam/boundary-role.webp" alt="Role-এর পাতায় policy ও boundary দুটি আলাদা জায়গায় দেখানো হয়।" width="1492" height="752" loading="lazy"></a><figcaption>Role-এর পাতায় policy ও boundary দুটি আলাদা জায়গায় দেখানো হয়।</figcaption></figure>
 <h3>ধাপ 6.3: Table-টি মিলিয়ে দেখুন</h3>
-<pre><code>./session.sh limited
-./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;
-./as.sh aws sqs list-queues
-./as.sh ./read.sh red/plan.txt</code></pre>
+<p>একটি session শুরু করুন:</p>
+<pre><code>./session.sh limited</code></pre>
+<p>কয়টি bucket আছে, গুনুন:</p>
+<pre><code>./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;</code></pre>
+<p>Queue-গুলোর list দেখার চেষ্টা করুন:</p>
+<pre><code>./as.sh aws sqs list-queues</code></pre>
+<p>একটি file পড়ার চেষ্টা করুন:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
 <p>ফলগুলো ওপরের table-এর তিনটি সারির সঙ্গে মেলে।</p>
 <p>Boundary দিয়ে নিরাপদে দায়িত্ব ভাগ করা যায়। Developer role তৈরি করতে পারবেন, কিন্তু শুধু সেই role, যাতে আপনার boundary আছে। সেই developer-এর policy এমন হবে। এটি আপনাকে তৈরি করতে হবে না:</p>
 <pre><code>{
@@ -611,9 +634,12 @@ export const handler = async ({ team, key }) =&gt; {
 <figure><a href="images/iam/external-id.webp"><img src="images/iam/external-id.webp" alt="Console সতর্ক করে যে Switch Role দিয়ে external ID পাঠানো যায় না।" width="1492" height="752" loading="lazy"></a><figcaption>Console সতর্ক করে যে Switch Role দিয়ে external ID পাঠানো যায় না।</figcaption></figure>
 <ol start="3"><li>কোনো policy যোগ না করে দুবার <strong>Next</strong> চাপুন। Role-এর নাম দিন <code>dva-lab-partner</code>, আর তৈরি করুন। Trust policy-তে এখন <code>sts:ExternalId</code>-এর ওপর একটি condition আছে।</li></ol>
 <p>CloudShell-এ পরীক্ষা করুন:</p>
-<pre><code>./session.sh partner
-./session.sh partner --external-id customer-9999
-./session.sh partner --external-id customer-4711</code></pre>
+<p>External ID ছাড়া চেষ্টা করুন:</p>
+<pre><code>./session.sh partner</code></pre>
+<p>ভুল external ID দিয়ে চেষ্টা করুন:</p>
+<pre><code>./session.sh partner --external-id customer-9999</code></pre>
+<p>সঠিকটি ব্যবহার করুন:</p>
+<pre><code>./session.sh partner --external-id customer-4711</code></pre>
 <p>শুধু শেষেরটি কাজ করে।</p>
 <h3>ধাপ 8.2: Console-এ প্রত্যাখ্যানের কারণ পড়ুন</h3>
 <p>প্রথম দুটি command-এর message-এর শেষে একটি address থাকে। একই browser-এ সেগুলোর একটি খুলুন।</p>

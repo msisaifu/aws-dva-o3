@@ -54,8 +54,15 @@ export EMBED_REGION=ap-south-1
 export EMBED_MODEL=amazon.titan-embed-text-v2:0
 ```
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -126,9 +133,16 @@ aws bedrock-runtime invoke-model --region "$EMBED_REGION" --model-id "$EMBED_MOD
 grep -o '"inputTextTokenCount": *[0-9]*' vector.json
 ```
 
+Count the English sentence:
+
 ```bash
 chmod +x embed.sh
 ./embed.sh "My parcel is late."
+```
+
+Count the Bangla sentence:
+
+```bash
 ./embed.sh "আমার পার্সেল আসতে দেরি হচ্ছে।"
 ```
 
@@ -143,8 +157,15 @@ chmod +x embed.sh
 
 ### Step 2.1: Look inside
 
+Turn the sentence into a vector again:
+
 ```bash
 ./embed.sh "My parcel is late."
+```
+
+Show the beginning of the file:
+
+```bash
 head -c 150 vector.json
 echo
 ```
@@ -437,9 +458,16 @@ Now each chunk is one complete rule with its title. Keep this version: the next 
 
 ### Step 5.1: Search for words
 
+Save the question, and look for one of its words in the policy:
+
 ```bash
 QUESTION="My fern arrived snapped in two. Can I get my money back?"
 grep -i -c "snapped" policy.md
+```
+
+Look for another part of it:
+
+```bash
 grep -i -c "money back" policy.md
 ```
 
@@ -527,9 +555,21 @@ if (process.argv[1].endsWith("find.mjs")) {
 ```
 :::
 
+Build the index:
+
 ```bash
 ./run.sh index
+```
+
+Search with the question from Step 5.1:
+
+```bash
 ./run.sh find "$QUESTION"
+```
+
+Search with another question:
+
+```bash
 ./run.sh find "When can I visit you at the weekend?"
 ```
 
@@ -674,8 +714,15 @@ The last lines come from the program, not from the model. The program checks tha
 
 ### Step 6.4: A question without an answer
 
+See what the search finds:
+
 ```bash
 ./run.sh find "Do you sell garden furniture?"
+```
+
+See what the model answers:
+
+```bash
 ./run.sh answer "Do you sell garden furniture?"
 ```
 

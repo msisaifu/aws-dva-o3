@@ -216,24 +216,31 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Choose a name for the bucket, and load the settings:</p>
 <pre><code>echo &quot;export BUCKET=dva-lab-teams-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity</code></pre>
+source lab.env</code></pre>
+<p>Check which identity you are using:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-iam-lab</code> and then <code>source lab.env</code>.</blockquote>
 <h3>Step 0.2: Create the bucket and three files</h3>
+<p>Create the bucket:</p>
 <pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
-  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location
-echo &quot;red plan&quot; &gt; red-plan.txt
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location</code></pre>
+<p>Make three small files:</p>
+<pre><code>echo &quot;red plan&quot; &gt; red-plan.txt
 echo &quot;red budget&quot; &gt; red-budget.txt
-echo &quot;blue plan&quot; &gt; blue-plan.txt
-aws s3 cp red-plan.txt &quot;s3://$BUCKET/red/plan.txt&quot; --quiet
+echo &quot;blue plan&quot; &gt; blue-plan.txt</code></pre>
+<p>Upload two for the red team and one for the blue team:</p>
+<pre><code>aws s3 cp red-plan.txt &quot;s3://$BUCKET/red/plan.txt&quot; --quiet
 aws s3 cp red-budget.txt &quot;s3://$BUCKET/red/budget.txt&quot; --quiet
-aws s3 cp blue-plan.txt &quot;s3://$BUCKET/blue/plan.txt&quot; --quiet
-aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
+aws s3 cp blue-plan.txt &quot;s3://$BUCKET/blue/plan.txt&quot; --quiet</code></pre>
+<p>List them:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li><li class="task"><label><input type="checkbox"><span>The bucket has three files</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: A role that can do nothing</h2><p><strong>Goal:</strong> assume a role, and see that being trusted isn&#x27;t the same as being allowed.</p>
 <p>A role has two sides. The <strong>trust policy</strong> says who may use it. The <strong>permissions policies</strong> say what it may do. We write only the first one for now.</p>
 <h3>Step 1.1: Create the role</h3>
+<p>Write the trust policy:</p>
 <pre><code>cat &gt; trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -245,8 +252,9 @@ aws s3 ls &quot;s3://$BUCKET&quot; --recursive</code></pre>
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Create the role:</p>
+<pre><code>aws iam create-role --role-name dva-lab-reader \
   --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
 <p><code>:root</code> here doesn&#x27;t mean the root user. It means <strong>the whole account</strong>: any identity in it whose own policy allows <code>sts:AssumeRole</code> on this role. Yours does, because you are an administrator.</p>
 <h3>Step 1.2: Assume it</h3>
@@ -275,17 +283,21 @@ source session.env
 <p>Save this as <code>read.sh</code>:</p>
 <pre><code>#!/bin/bash
 aws s3api get-object --bucket &quot;$BUCKET&quot; --key &quot;$1&quot; file.txt &gt; /dev/null &amp;&amp; cat file.txt</code></pre>
+<p>Assume the role, once it is ready:</p>
 <pre><code>chmod +x session.sh as.sh read.sh
 sleep 10
-./session.sh reader
-./as.sh aws sts get-caller-identity
-./as.sh ./read.sh red/plan.txt</code></pre>
+./session.sh reader</code></pre>
+<p>Check who you are now:</p>
+<pre><code>./as.sh aws sts get-caller-identity</code></pre>
+<p>Try to read a file:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
 <p>The ARN is now <code>assumed-role/dva-lab-reader/lab</code>: the role and the name of your session. That name appears in CloudTrail, so real sessions should say who is behind them.</p>
 <p>The file is refused. While you use a role, you have <strong>only</strong> its permissions, not your own as well. Nothing is allowed until a policy allows it. This is an <strong>implicit deny</strong>.</p>
 <blockquote><strong>In daily work</strong>, let the CLI do this for you. Add a profile with <code>role_arn</code> and <code>source_profile</code> to <code>~/.aws/config</code>, and use <code>--profile</code>. The CLI then assumes the role and renews the session by itself.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span><code>get-caller-identity</code> shows an assumed role</span></label></li><li class="task"><label><input type="checkbox"><span>You can name the two sides of a role</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> <code>get-caller-identity</code> answers &quot;which identity is this really?&quot;, and needs no permission. A session lasts 1 hour by default, from 15 minutes up to the role&#x27;s maximum of at most 12 hours.</blockquote></section><section id="s3" class="part"><h2>Level 2: Exactly enough</h2><p><strong>Goal:</strong> let the role list and read the red files, and nothing else.</p>
 <h3>Step 2.1: A policy with a common mistake</h3>
+<p>Write the policy:</p>
 <pre><code>cat &gt; reader-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -297,18 +309,22 @@ sleep 10
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Attach it to the role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
-sleep 10
-./as.sh ./read.sh red/plan.txt
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+sleep 10</code></pre>
+<p>Read a red file:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Try to list the red files:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
 <p>Reading works, and you didn&#x27;t need a new session: AWS checks the role&#x27;s policies on <strong>every request</strong>. Listing fails, although <code>s3:ListBucket</code> is in the policy. Read the message:</p>
 <pre class=output><code>User: arn:aws:sts::…:assumed-role/dva-lab-reader/lab is not authorized to perform:
 s3:ListBucket on resource: &quot;arn:aws:s3:::dva-lab-teams-…&quot;
 because no identity-based policy allows the s3:ListBucket action</code></pre>
 <p>It names <strong>who</strong>, <strong>which action</strong>, <strong>which resource</strong> and <strong>which kind of policy</strong>. The resource is the bucket itself, without <code>/red/*</code>. Listing is an action on the bucket, and our policy never mentions the bucket.</p>
 <h3>Step 2.2: Correct it</h3>
+<p>Write the policy again, with one statement for each kind of resource:</p>
 <pre><code>cat &gt; reader-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -326,16 +342,21 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Replace the old one, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
-sleep 10
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix blue/ --query &quot;Contents[].Key&quot;
-./as.sh ./read.sh blue/plan.txt</code></pre>
+sleep 10</code></pre>
+<p>List the red files:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Try to list the blue files:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix blue/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Try to read a blue file:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
 <p>The red files are listed. Both blue requests are refused. The <strong>condition</strong> limits which prefix may be listed, because the bucket&#x27;s ARN alone can&#x27;t say that.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Red works, and blue doesn&#x27;t</span></label></li><li class="task"><label><input type="checkbox"><span>You know which ARN <code>ListBucket</code> needs, and which one <code>GetObject</code> needs</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: Deny, and test without trying</h2><p><strong>Goal:</strong> block one file, and predict decisions before they happen.</p>
 <h3>Step 3.1: Add an explicit deny</h3>
+<p>Write a policy that denies everything on one file:</p>
 <pre><code>cat &gt; secret-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -347,8 +368,9 @@ sleep 10
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-reader \
+EOF</code></pre>
+<p>Attach it to the role:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name protect-budget --policy-document file://secret-policy.json</code></pre>
 <p>Now ask IAM what would happen, instead of trying:</p>
 <pre><code>sleep 10
@@ -357,8 +379,9 @@ aws iam simulate-principal-policy \
   --action-names s3:GetObject \
   --resource-arns &quot;arn:aws:s3:::${BUCKET}/red/plan.txt&quot; \
     &quot;arn:aws:s3:::${BUCKET}/red/budget.txt&quot; &quot;arn:aws:s3:::${BUCKET}/blue/plan.txt&quot; \
-  --query &quot;EvaluationResults[].[EvalResourceName, EvalDecision]&quot; --output text
-./as.sh ./read.sh red/budget.txt</code></pre>
+  --query &quot;EvaluationResults[].[EvalResourceName, EvalDecision]&quot; --output text</code></pre>
+<p>Compare that with a real request:</p>
+<pre><code>./as.sh ./read.sh red/budget.txt</code></pre>
 <p>You see three different decisions: <code>allowed</code>, <code>explicitDeny</code> and <code>implicitDeny</code>. The real request agrees, and its message ends with <code>with an explicit deny in an identity-based policy</code>.</p>
 <div class="flow"><div class="flow-row"><div>Does any policy that applies say <strong>Deny</strong>?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: denied, whatever else is allowed</div><div>No: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Do the boundary and session policy, if there are any, allow it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>No: denied</div><div>Yes: keep going</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Does a policy <strong>allow</strong> it?</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Yes: <strong>allowed</strong></div><div>No: denied</div></div></div>
 <p>Adding another allow never fixes an explicit deny. You have to change or remove the deny.</p>
@@ -376,6 +399,7 @@ aws iam simulate-principal-policy \
 <ul><li class="task"><label><input type="checkbox"><span>You can explain the difference between the two kinds of deny</span></label></li><li class="task"><label><input type="checkbox"><span>You tested a decision without making the request</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> the policy simulator tells you what a policy <strong>would</strong> do. Access Analyzer <strong>checks</strong> a policy for mistakes, can <strong>write</strong> one from CloudTrail activity, and finds resources that are shared outside your account.</blockquote></section><section id="s5" class="part"><h2>Level 4: Narrow one session</h2><p><strong>Goal:</strong> give away less than the role allows, for a short time.</p>
 <p>A <strong>session policy</strong> is passed with <code>AssumeRole</code>. The session gets only what the role <strong>and</strong> the session policy both allow.</p>
+<p>Write a session policy for one red and one blue file:</p>
 <pre><code>cat &gt; one-file.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -390,16 +414,22 @@ aws iam simulate-principal-policy \
     }
   ]
 }
-EOF
-./session.sh reader --policy file://one-file.json --duration-seconds 900
-./as.sh ./read.sh red/plan.txt
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
-./as.sh ./read.sh blue/plan.txt
-./session.sh reader --duration-seconds 7200</code></pre>
+EOF</code></pre>
+<p>Start a session with it, for 15 minutes:</p>
+<pre><code>./session.sh reader --policy file://one-file.json --duration-seconds 900</code></pre>
+<p>Read the red plan:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Try to list the red files:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Try to read the blue plan:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Ask for a session of two hours:</p>
+<pre><code>./session.sh reader --duration-seconds 7200</code></pre>
 <ul><li>The red plan works, because both sides allow it.</li><li>Listing fails, with <code>because no session policy allows the s3:ListBucket action</code>. The role allows it, but the session policy doesn&#x27;t.</li><li>The blue plan fails too. A session policy <strong>never adds</strong> a permission.</li><li>The last command is refused, because this role&#x27;s maximum session is 1 hour. You can raise it to 12 hours with <code>aws iam update-role --max-session-duration</code>.</li></ul>
 <ul><li class="task"><label><input type="checkbox"><span>You can explain why the blue file failed</span></label></li></ul></section><section id="s6" class="part"><h2>Level 5: One role for every team</h2><p><strong>Goal:</strong> replace a role for each team with a single role that uses tags.</p>
 <p>With 50 teams, you don&#x27;t want 50 almost equal roles. Put the team&#x27;s name on the <strong>session</strong> as a tag, and let the policy compare. This is called <strong>attribute-based access control</strong> (ABAC).</p>
 <h3>Step 5.1: Trust, with tags</h3>
+<p>Write a trust policy that demands a team tag:</p>
 <pre><code>cat &gt; team-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -412,8 +442,9 @@ EOF
     }
   ]
 }
-EOF
-cat &gt; team-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Write a policy that uses the tag, and check that the variable is still in it:</p>
+<pre><code>cat &gt; team-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -431,25 +462,35 @@ cat &gt; team-policy.json &lt;&lt;EOF
   ]
 }
 EOF
-grep PrincipalTag team-policy.json
-aws iam create-role --role-name dva-lab-team \
-  --assume-role-policy-document file://team-trust.json --query Role.Arn
-aws iam put-role-policy --role-name dva-lab-team \
+grep PrincipalTag team-policy.json</code></pre>
+<p>Create the role:</p>
+<pre><code>aws iam create-role --role-name dva-lab-team \
+  --assume-role-policy-document file://team-trust.json --query Role.Arn</code></pre>
+<p>Attach the policy to it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-team \
   --policy-name own-files --policy-document file://team-policy.json</code></pre>
 <p><code>${aws:PrincipalTag/team}</code> is a <strong>policy variable</strong>. AWS fills it in for each request. The backslash in the command only stops your shell from replacing it, and the <code>grep</code> shows that it is still there.</p>
 <h3>Step 5.2: Two sessions, two views</h3>
+<p>Start a session for the red team:</p>
 <pre><code>sleep 10
-./session.sh team --tags Key=team,Value=red
-./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=blue
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=admin
-./session.sh team</code></pre>
+./session.sh team --tags Key=team,Value=red</code></pre>
+<p>List the red files:</p>
+<pre><code>./as.sh aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix red/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Try to read the blue plan:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Start a session for the blue team:</p>
+<pre><code>./session.sh team --tags Key=team,Value=blue</code></pre>
+<p>Read the blue plan again:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Ask for a team that isn&#x27;t allowed:</p>
+<pre><code>./session.sh team --tags Key=team,Value=admin</code></pre>
+<p>Ask for a session without a tag:</p>
+<pre><code>./session.sh team</code></pre>
 <p>The same role shows red files to one session and blue files to the other. The last two commands fail, because the trust policy demands a tag called <code>team</code> with one of two values. Without that condition, a caller could choose any value, and the whole idea would be unsafe.</p>
 <ul><li class="task"><label><input type="checkbox"><span>One policy served both teams</span></label></li><li class="task"><label><input type="checkbox"><span>You know why the trust policy must check the tag</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> &quot;many teams or projects, and new ones shouldn&#x27;t need new policies&quot; means ABAC, with <code>aws:PrincipalTag</code> compared to a path or to <code>aws:ResourceTag</code>.</blockquote></section><section id="s7" class="part"><h2>Level 6: Set a limit</h2><p><strong>Goal:</strong> cap what a role can ever do, whatever policies somebody adds.</p>
 <p>A <strong>permissions boundary</strong> is a managed policy that sets the maximum. It grants nothing by itself.</p>
+<p>Write the boundary:</p>
 <pre><code>cat &gt; boundary.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -457,27 +498,35 @@ aws iam put-role-policy --role-name dva-lab-team \
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:*&quot;, &quot;logs:*&quot;], &quot;Resource&quot;: &quot;*&quot; }
   ]
 }
-EOF
-cat &gt; generous-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Write the role&#x27;s own policy:</p>
+<pre><code>cat &gt; generous-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;s3:ListAllMyBuckets&quot;, &quot;sqs:ListQueues&quot;], &quot;Resource&quot;: &quot;*&quot; }
   ]
 }
-EOF
-aws iam create-policy --policy-name dva-lab-boundary \
-  --policy-document file://boundary.json --query Policy.Arn
-aws iam create-role --role-name dva-lab-limited \
+EOF</code></pre>
+<p>Create the boundary as a managed policy:</p>
+<pre><code>aws iam create-policy --policy-name dva-lab-boundary \
+  --policy-document file://boundary.json --query Policy.Arn</code></pre>
+<p>Create a role with this boundary:</p>
+<pre><code>aws iam create-role --role-name dva-lab-limited \
   --assume-role-policy-document file://trust.json \
-  --permissions-boundary &quot;arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary&quot; --query Role.Arn
-aws iam put-role-policy --role-name dva-lab-limited \
+  --permissions-boundary &quot;arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary&quot; --query Role.Arn</code></pre>
+<p>Attach the role&#x27;s own policy, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-limited \
   --policy-name generous --policy-document file://generous-policy.json
-sleep 10
-./session.sh limited
-./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;
-./as.sh aws sqs list-queues
-./as.sh ./read.sh red/plan.txt</code></pre>
+sleep 10</code></pre>
+<p>Start a session:</p>
+<pre><code>./session.sh limited</code></pre>
+<p>Count the buckets:</p>
+<pre><code>./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;</code></pre>
+<p>Try to list the queues:</p>
+<pre><code>./as.sh aws sqs list-queues</code></pre>
+<p>Try to read a file:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
 <div class="scroll"><table><thead><tr><th>Request</th><th>Role&#x27;s policy</th><th>Boundary</th><th>Result</th></tr></thead><tbody><tr><td>List buckets</td><td>Allows</td><td>Allows</td><td>Allowed</td></tr><tr><td>List queues</td><td>Allows</td><td>Doesn&#x27;t</td><td>Denied: <code>because no permissions boundary allows</code></td></tr><tr><td>Read a file</td><td>Doesn&#x27;t</td><td>Allows</td><td>Denied: <code>because no identity-based policy allows</code></td></tr></tbody></table></div>
 <p>Boundaries let you delegate safely. A developer may create roles, but only roles that carry your boundary. Save this as <code>delegate-policy.json</code>:</p>
 <pre><code>{
@@ -493,14 +542,16 @@ sleep 10
     }
   ]
 }</code></pre>
+<p>Turn the policy into a list with one piece of text, which the next command expects:</p>
 <pre><code>sed -e &#x27;s/&quot;/\\&quot;/g&#x27; delegate-policy.json | tr -d &#x27;\n&#x27; \
-  | sed -e &#x27;s/^/[&quot;/&#x27; -e &#x27;s/$/&quot;]/&#x27; &gt; policy-list.json
-for boundary in dva-lab-boundary AdministratorAccess; do
+  | sed -e &#x27;s/^/[&quot;/&#x27; -e &#x27;s/$/&quot;]/&#x27; &gt; policy-list.json</code></pre>
+<p>Ask IAM about a role with your boundary, then one with another policy:</p>
+<pre><code>for boundary in dva-lab-boundary AdministratorAccess; do
   aws iam simulate-custom-policy --policy-input-list file://policy-list.json \
     --action-names iam:CreateRole --query &quot;EvaluationResults[0].EvalDecision&quot; --context-entries \
     &quot;ContextKeyName=iam:PermissionsBoundary,ContextKeyType=string,ContextKeyValues=arn:aws:iam::${ACCOUNT_ID}:policy/$boundary&quot;
 done</code></pre>
-<p>The first is <code>allowed</code> and the second is <code>implicitDeny</code>. The <code>sed</code> lines only turn the policy into a list with one piece of text, which is what this command expects. A complete version also stops the developer from removing the boundary or changing its policy.</p>
+<p>The first is <code>allowed</code> and the second is <code>implicitDeny</code>. A complete version also stops the developer from removing the boundary or changing its policy.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You can predict each row of the table</span></label></li><li class="task"><label><input type="checkbox"><span>You can say how a boundary differs from a normal policy</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> &quot;developers must create roles, but never exceed certain permissions&quot; means a permissions boundary. The same limit for whole accounts is a <strong>service control policy</strong> in AWS Organizations.</blockquote></section><section id="s8" class="part"><h2>Level 7: Let your code switch roles</h2><p><strong>Goal:</strong> a function that serves both teams, and can&#x27;t mix them up.</p>
 <p>The function&#x27;s own role can&#x27;t read any files. For each request it assumes <code>dva-lab-team</code> with the right tag. If the code has a bug and asks for the wrong file, IAM still refuses.</p>
@@ -703,6 +754,7 @@ cp target/lambda/team_files/bootstrap.zip dist/team_files.zip</code></pre>
 <p>The first build takes a few minutes, and later ones are quick.</p></div>
 <p>The function takes the team from the request to keep the lab short. In a real system, take it from a <strong>verified token</strong>, never from something that the caller can type.</p>
 <h3>Step 7.2: Create it</h3>
+<p>Write the trust policy:</p>
 <pre><code>cat &gt; lambda-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -714,30 +766,37 @@ cp target/lambda/team_files/bootstrap.zip dist/team_files.zip</code></pre>
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-team-files-role \
-  --assume-role-policy-document file://lambda-trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-team-files-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-chmod +x build.sh
-./build.sh
-sleep 10
+EOF</code></pre>
+<p>Create the role:</p>
+<pre><code>aws iam create-role --role-name dva-lab-team-files-role \
+  --assume-role-policy-document file://lambda-trust.json --query Role.Arn</code></pre>
+<p>Let it write logs:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-team-files-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>Package the code:</p>
+<pre><code>chmod +x build.sh
+./build.sh</code></pre>
+<p>Create the function, once the new role is ready:</p>
+<pre><code>sleep 10
 aws lambda create-function --function-name dva-lab-team-files \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler team_files.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team-files-role&quot; \
   --zip-file fileb://dist/team_files.zip --timeout 30 --memory-size 256 \
   --environment &quot;Variables={BUCKET=$BUCKET,ROLE_ARN=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team}&quot; \
-  --query FunctionName
-aws lambda wait function-active-v2 --function-name dva-lab-team-files</code></pre>
+  --query FunctionName</code></pre>
+<p>Wait until the function is active:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-team-files</code></pre>
 <p>You passed a role to a service just now. That needs <code>iam:PassRole</code> as well as <code>lambda:CreateFunction</code>. An administrator has both, but a developer or a pipeline often misses the first.</p>
 <h3>Step 7.3: Allow the switch</h3>
 <p>Save this as <code>call.sh</code>:</p>
 <pre><code>#!/bin/bash
 aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<p>Call the function for the red team:</p>
 <pre><code>chmod +x call.sh
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;
-cat &gt; switch-policy.json &lt;&lt;EOF
+./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;</code></pre>
+<p>Write a policy that allows the switch:</p>
+<pre><code>cat &gt; switch-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -748,22 +807,30 @@ cat &gt; switch-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-team-files-role \
+EOF</code></pre>
+<p>Attach it to the function&#x27;s role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-team-files-role \
   --policy-name switch --policy-document file://switch-policy.json
-sleep 10
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;blue/plan.txt&quot;}&#x27;
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;red/plan.txt&quot;}&#x27;
-./call.sh team-files &#x27;{&quot;team&quot;: &quot;green&quot;}&#x27;</code></pre>
+sleep 10</code></pre>
+<p>Make the same call again:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;red&quot;}&#x27;</code></pre>
+<p>Let the blue team read its own file:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;blue/plan.txt&quot;}&#x27;</code></pre>
+<p>Let the blue team try a red file:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;blue&quot;, &quot;key&quot;: &quot;red/plan.txt&quot;}&#x27;</code></pre>
+<p>Try a team that doesn&#x27;t exist:</p>
+<pre><code>./call.sh team-files &#x27;{&quot;team&quot;: &quot;green&quot;}&#x27;</code></pre>
 <ul><li>The first call is denied. The team role trusts the account, but the function&#x27;s role had no permission to assume it. With a trust in the whole account, <strong>both sides</strong> must say yes.</li><li>After the policy, the red list and the blue file work.</li><li>The blue team can&#x27;t read a red file, although the code never checks that.</li><li><code>green</code> is refused by the trust policy.</li></ul>
 <p>A role that assumes another role is called <strong>role chaining</strong>, and such a session lasts <strong>1 hour at most</strong>. Our code asks STS on every call. A busy function would keep each team&#x27;s credentials until shortly before they expire.</p>
 <h3>Step 7.4: Long lists, and busy services</h3>
 <p>AWS answers a long list in pages, and may answer a busy client with <code>Throttling</code>. The CLI and the SDKs handle both, if you tell them how:</p>
+<p>Ask for five items only:</p>
 <pre><code>aws iam list-policies --scope AWS --max-items 5 \
-  --query &quot;[Policies[].PolicyName, NextToken]&quot;
-aws iam list-policies --scope AWS --page-size 50 --query &quot;length(Policies)&quot;
-AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account</code></pre>
+  --query &quot;[Policies[].PolicyName, NextToken]&quot;</code></pre>
+<p>Get the whole list, in pages of 50:</p>
+<pre><code>aws iam list-policies --scope AWS --page-size 50 --query &quot;length(Policies)&quot;</code></pre>
+<p>Choose how the CLI retries:</p>
+<pre><code>AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account</code></pre>
 <ul><li><strong><code>--max-items</code></strong> limits what <strong>you</strong> get. The <code>NextToken</code> continues the list with <code>--starting-token</code>.</li><li><strong><code>--page-size</code></strong> limits each <strong>call to AWS</strong>. You still get everything, in more and smaller calls. That helps when a large call times out.</li><li>In code, use the SDK&#x27;s <strong>paginator</strong>. The first page alone looks right in a test, and is wrong with real data.</li><li>The retry mode <strong><code>standard</code></strong> tries 3 times by default, and waits a little longer each time, with a random part (<strong>exponential backoff with jitter</strong>). <strong><code>adaptive</code></strong> also slows the client down when AWS throttles it.</li></ul>
 <p>An error such as <code>AccessDenied</code> or <code>ValidationException</code> isn&#x27;t tried again, because the answer would be the same.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The function read files that its own role can&#x27;t read</span></label></li><li class="task"><label><input type="checkbox"><span>You can tell <code>--max-items</code> from <code>--page-size</code></span></label></li><li class="task"><label><input type="checkbox"><span>You can name the two permissions that the switch needed</span></label></li></ul>
@@ -782,13 +849,17 @@ AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query A
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-partner \
+EOF</code></pre>
+<p>Create the role with it, and give IAM a few seconds:</p>
+<pre><code>aws iam create-role --role-name dva-lab-partner \
   --assume-role-policy-document file://partner-trust.json --query Role.Arn
-sleep 10
-./session.sh partner
-./session.sh partner --external-id customer-9999
-./session.sh partner --external-id customer-4711</code></pre>
+sleep 10</code></pre>
+<p>Try without an external ID:</p>
+<pre><code>./session.sh partner</code></pre>
+<p>Try with the wrong one:</p>
+<pre><code>./session.sh partner --external-id customer-9999</code></pre>
+<p>Use the right one:</p>
+<pre><code>./session.sh partner --external-id customer-4711</code></pre>
 <p>Only the last one works. We play both companies here, so the principal is your own account. In real life it is the company&#x27;s account ID. An external ID isn&#x27;t a password, and AWS doesn&#x27;t treat it as a secret.</p>
 <h3>Step 8.2: Compare the ways to share</h3>
 <div class="scroll"><table><thead><tr><th>You want</th><th>Use</th><th>Who must allow it</th></tr></thead><tbody><tr><td>Another account works in yours</td><td>A role that trusts that account</td><td>Your trust policy <strong>and</strong> the caller&#x27;s own policy</td></tr><tr><td>Another account reads one bucket, queue or key</td><td>A resource-based policy that names the account</td><td>That policy <strong>and</strong> the caller&#x27;s own policy</td></tr><tr><td>An AWS service reaches your resource</td><td>A resource-based policy with a <code>Service</code> principal</td><td>That policy, with <code>aws:SourceArn</code> or <code>aws:SourceAccount</code></td></tr><tr><td>GitHub or another system without AWS keys</td><td>A role with an OpenID Connect provider</td><td>The trust policy, limited to your repository</td></tr></tbody></table></div>
@@ -875,9 +946,11 @@ Resources:
 Outputs:
   TeamFiles:
     Value: !Ref TeamFiles</code></pre>
+<p>Check the template for mistakes:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-teams --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Deploy the stack:</p>
+<pre><code>sam deploy --stack-name dva-lab-teams --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
 <ul><li>SAM creates the function&#x27;s role by itself and calls it <code>TeamFilesRole</code>: the function&#x27;s name plus <code>Role</code>.</li><li><code>${!aws:PrincipalTag/team}</code> has an exclamation mark because it is inside <code>!Sub</code>. It tells CloudFormation to leave the variable for IAM.</li><li><code>--capabilities CAPABILITY_IAM</code> is your confirmation that this template may create roles. If a template gives them fixed names, you need <code>CAPABILITY_NAMED_IAM</code>.</li></ul>

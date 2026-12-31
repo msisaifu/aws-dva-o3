@@ -196,10 +196,27 @@ chmod +x *.sh
 
 **Switch role** যা করে, `session.sh`-ও তা-ই করে: একটি role assume করে তিনটি মান রেখে দেয়। `as.sh` সেগুলো দিয়ে একটি command চালায়। পরে CloudShell বন্ধ হয়ে গেলে প্রথম তিনটি লাইন আবার চালান।
 
+Role-টি assume করুন:
+
 ```bash
 ./session.sh reader
+```
+
+এখন আপনি কে, দেখুন:
+
+```bash
 ./as.sh aws sts get-caller-identity
+```
+
+একটি red file পড়ুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Red file-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh ./list.sh red/
 ```
 
@@ -244,7 +261,17 @@ Role-এর পাতায় `read-red` খুলে **Edit** চাপুন,
 
 ```bash
 ./as.sh ./list.sh red/
+```
+
+Blue file-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh ./list.sh blue/
+```
+
+একটি blue file পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
 ```
 
@@ -357,6 +384,8 @@ Session policy **কখনো** permission যোগ করে না। Console
 
 ### ধাপ 4.1: একটি session policy পাঠান
 
+একটি red ও একটি blue file-এর জন্য session policy লিখুন:
+
 ```bash
 cat > one-file.json <<EOF
 {
@@ -373,10 +402,35 @@ cat > one-file.json <<EOF
   ]
 }
 EOF
+```
+
+এটি দিয়ে 15 মিনিটের একটি session শুরু করুন:
+
+```bash
 ./session.sh reader --policy file://one-file.json --duration-seconds 900
+```
+
+Red plan পড়ুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Red file-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh ./list.sh red/
+```
+
+Blue plan পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+2 ঘণ্টার একটি session চান:
+
+```bash
 ./session.sh reader --duration-seconds 7200
 ```
 
@@ -454,13 +508,45 @@ EOF
 
 **Switch role** দিয়ে tag পাঠানো যায় না, তাই CloudShell ব্যবহার করুন:
 
+Red team-এর একটি session শুরু করুন:
+
 ```bash
 ./session.sh team --tags Key=team,Value=red
+```
+
+Red file-গুলোর list দেখুন:
+
+```bash
 ./as.sh ./list.sh red/
+```
+
+Blue plan পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Blue team-এর একটি session শুরু করুন:
+
+```bash
 ./session.sh team --tags Key=team,Value=blue
+```
+
+Blue plan আবার পড়ুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+অনুমোদিত নয় এমন একটি team চান:
+
+```bash
 ./session.sh team --tags Key=team,Value=admin
+```
+
+Tag ছাড়া একটি session চান:
+
+```bash
 ./session.sh team
 ```
 
@@ -526,10 +612,27 @@ EOF
 
 ### ধাপ 6.3: Table-টি মিলিয়ে দেখুন
 
+একটি session শুরু করুন:
+
 ```bash
 ./session.sh limited
+```
+
+কয়টি bucket আছে, গুনুন:
+
+```bash
 ./as.sh aws s3api list-buckets --query "length(Buckets)"
+```
+
+Queue-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh aws sqs list-queues
+```
+
+একটি file পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
 ```
 
@@ -770,9 +873,21 @@ External ID password নয়, আর AWS এটিকে গোপন কি�
 
 CloudShell-এ পরীক্ষা করুন:
 
+External ID ছাড়া চেষ্টা করুন:
+
 ```bash
 ./session.sh partner
+```
+
+ভুল external ID দিয়ে চেষ্টা করুন:
+
+```bash
 ./session.sh partner --external-id customer-9999
+```
+
+সঠিকটি ব্যবহার করুন:
+
+```bash
 ./session.sh partner --external-id customer-4711
 ```
 

@@ -57,9 +57,21 @@ case "$(uname -m)" in
 esac
 ```
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
+```
+
+Node-এর জন্য কোন ধরনের server বেছে নেওয়া হয়েছে, দেখুন:
+
+```bash
 echo "$NODE"
 ```
 
@@ -68,6 +80,8 @@ ARN-এর শেষে `:root` থাকলে থামুন, আর অন�
 > **প্রতিবার নতুন terminal খুললে** `cd ~/dva-eks-lab`, তারপর `source lab.env` চালান।
 
 ### ধাপ 0.2: Cluster তৈরি করুন
+
+একটি file-এ cluster-এর বর্ণনা লিখুন:
 
 ```bash
 cat > cluster.yaml <<EOF
@@ -92,11 +106,21 @@ managedNodeGroups:
     maxSize: 2
     volumeSize: 20
 EOF
+```
+
+Cluster তৈরি করুন:
+
+```bash
 eksctl create cluster -f cluster.yaml
-kubectl get nodes
 ```
 
 এতে প্রায় 15 থেকে 20 মিনিট লাগে। এর মধ্যে দ্বিতীয় একটি terminal-এ লেভেল 1 চালিয়ে যান।
+
+প্রস্তুত হলে node-গুলোর তালিকা দেখুন:
+
+```bash
+kubectl get nodes
+```
 
 - **AWS** control plane চালায়: API server ও তার পেছনের database।
 - দুটি **node** হলো আপনার account-এর EC2 instance। আপনার pod সেখানেই চলে।
@@ -439,12 +463,24 @@ docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION="$1" -t "$IMAGE:$1" . && docker push "$IMAGE:$1"
 ```
 
+Script-টি চালানোর permission দিন, আর repository তৈরি করুন:
+
 ```bash
 chmod +x push.sh
 aws ecr create-repository --repository-name dva-lab-pod \
   --image-tag-mutability IMMUTABLE --query repository.repositoryUri
+```
+
+Registry-তে sign in করুন:
+
+```bash
 aws ecr get-login-password | docker login --username AWS \
   --password-stdin "${IMAGE%/*}"
+```
+
+Version 1 build করে push করুন:
+
+```bash
 ./push.sh 1
 ```
 
@@ -544,13 +580,45 @@ EOF
 
 ### ধাপ 2.2: Apply করুন
 
+একটি namespace তৈরি করুন:
+
 ```bash
 kubectl create namespace dva-lab
+```
+
+এখন থেকে সব command-এ এটিই ব্যবহার করতে বলুন:
+
+```bash
 kubectl config set-context --current --namespace dva-lab
+```
+
+App-এর জন্য একটি service account তৈরি করুন:
+
+```bash
 kubectl create serviceaccount web
+```
+
+আগে file-টি পরীক্ষা করুন:
+
+```bash
 kubectl apply -f app.yaml --dry-run=server
+```
+
+Apply করুন:
+
+```bash
 kubectl apply -f app.yaml
+```
+
+Pod-গুলোর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+তালিকা দেখুন:
+
+```bash
 kubectl get pods
 ```
 
@@ -571,10 +639,22 @@ echo
 kill $! 2> /dev/null
 ```
 
+App-টি call করুন:
+
 ```bash
 chmod +x call.sh
 ./call.sh /
+```
+
+Service-টি দেখুন:
+
+```bash
 kubectl get service web
+```
+
+এর পেছনের ঠিকানাগুলো দেখুন:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -591,7 +671,17 @@ kubectl get endpointslices -l kubernetes.io/service-name=web
 
 ```bash
 kubectl get pods
+```
+
+প্রথমটি মুছুন:
+
+```bash
 kubectl delete "$(kubectl get pods -o name | head -n 1)"
+```
+
+আবার দেখুন:
+
+```bash
 kubectl get pods
 ```
 
@@ -601,8 +691,23 @@ kubectl get pods
 
 ```bash
 kubectl scale deployment/web --replicas 3
+```
+
+নতুন pod-এর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+কয়টি কপি আছে, দেখুন:
+
+```bash
 kubectl get deployment web
+```
+
+এবার আপনার file-টি আবার apply করুন:
+
+```bash
 kubectl apply -f app.yaml
 ```
 
@@ -659,22 +764,58 @@ kubectl rollout status deployment/web
 
 ### ধাপ 4.1: তিনটি pod, যা চালুই হয় না
 
+1 নম্বর ভুলটি করুন:
+
 ```bash
 chmod +x break.sh look.sh repair.sh
 ./break.sh 1
+```
+
+দেখুন, আর ভুলটি কী, নিজে ভেবে বের করুন:
+
+```bash
 ./look.sh
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
+
+2 নম্বর ভুলটি করুন:
 
 ```bash
 ./break.sh 2
+```
+
+দেখুন:
+
+```bash
 ./look.sh
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
+4 নম্বর ভুলটি করুন:
+
 ```bash
 ./break.sh 4
+```
+
+দেখুন:
+
+```bash
 ./look.sh
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
@@ -686,8 +827,15 @@ chmod +x break.sh look.sh repair.sh
 
 ### ধাপ 4.2: দুটি pod, যা চালু হয়ে মারা যায়
 
+6 নম্বর ভুলটি করুন:
+
 ```bash
 ./break.sh 6
+```
+
+দেখুন:
+
+```bash
 ./look.sh
 ```
 
@@ -705,9 +853,16 @@ kubectl get "$pod" --output \
   jsonpath='{.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}'
 ```
 
+App-এর শেষ কথা পড়ুন:
+
 ```bash
 chmod +x last-words.sh
 ./last-words.sh
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
@@ -715,8 +870,23 @@ App নিজেই বলে দেয়: `TABLE_NAME is missing`, exit code 1
 
 ```bash
 ./break.sh 5
+```
+
+দেখুন:
+
+```bash
 ./look.sh
+```
+
+এর শেষ কথা পড়ুন:
+
+```bash
 ./last-words.sh
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
@@ -724,21 +894,65 @@ App নিজেই বলে দেয়: `TABLE_NAME is missing`, exit code 1
 
 ### ধাপ 4.3: দুটি, যা সুস্থ দেখায়
 
+3 নম্বর ভুলটি করুন:
+
 ```bash
 ./break.sh 3
+```
+
+দেখুন:
+
+```bash
 ./look.sh
+```
+
+Rollout-এর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web --timeout 90s
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
 `Running`, কিন্তু `0/1`: app চলছে, কিন্তু কেউ তাকে কিছু জিজ্ঞেস করছে না, কারণ readiness probe কড়া নাড়ছে 9090 port-এ। `progressDeadlineSeconds` পার হলে rollout ব্যর্থতার কথা জানায়। এটি নিজে থেকে ফিরে যায় না। Amazon ECS তা পারে, যদি **rollback সহ** circuit breaker চালু রাখেন।
 
+এবার 7 নম্বর ভুলটি করুন:
+
 ```bash
 ./break.sh 7
+```
+
+দেখুন:
+
+```bash
 ./look.sh
+```
+
+Service-এর পেছনের ঠিকানাগুলো দেখুন:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
+```
+
+App-টি call করুন:
+
+```bash
 ./call.sh /
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
+```
+
+App-টি আবার call করুন:
+
+```bash
 ./call.sh /
 ```
 
@@ -762,6 +976,11 @@ kubectl get endpointslices -l kubernetes.io/service-name=web
 
 ```bash
 ./break.sh
+```
+
+একবার দেখে নিন:
+
+```bash
 ./look.sh
 ```
 
@@ -769,6 +988,11 @@ kubectl get endpointslices -l kubernetes.io/service-name=web
 
 ```bash
 kubectl diff -f app.yaml
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
@@ -781,14 +1005,51 @@ kubectl diff -f app.yaml
 
 **লক্ষ্য:** release করা, আর ফিরিয়ে নেওয়া।
 
+Version 2 build করে push করুন:
+
 ```bash
 ./push.sh 2
+```
+
+Deployment-কে এটি ব্যবহার করতে বলুন:
+
+```bash
 kubectl set image deployment/web "web=$IMAGE:2"
+```
+
+নতুন pod-গুলোর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+App-টি call করুন:
+
+```bash
 ./call.sh /
+```
+
+History দেখুন:
+
+```bash
 kubectl rollout history deployment/web
+```
+
+Version 1-এ ফিরে যান:
+
+```bash
 kubectl rollout undo deployment/web
+```
+
+আবার pod-গুলোর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+App-টি আবার call করুন:
+
+```bash
 ./call.sh /
 ```
 
@@ -804,19 +1065,38 @@ kubectl rollout status deployment/web
 
 ### ধাপ 6.1: Role ছাড়া
 
+একটি table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH --billing-mode PAY_PER_REQUEST \
   --query TableDescription.TableStatus
+```
+
+Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-visits
+```
+
+একটি visit গোনার চেষ্টা করুন:
+
+```bash
 ./call.sh /visits POST
+```
+
+App-এর log পড়ুন:
+
+```bash
 kubectl logs --selector app=web --tail 3
 ```
 
 App গুনতে পারছে না। Log বলছে, এর অনুমতি নেই, বা এর কোনো credential নেই। সহজ পথ হতো **node**-এর role-এ permission দেওয়া। তাহলে সেই node-এর সব pod তা পেয়ে যেত, অন্য team-এর গুলোও।
 
 ### ধাপ 6.2: Service account-এর জন্য একটি role
+
+Pod-এর জন্য একটি trust policy লিখুন:
 
 ```bash
 cat > pod-trust.json <<EOF
@@ -831,6 +1111,11 @@ cat > pod-trust.json <<EOF
   ]
 }
 EOF
+```
+
+শুধু একটি table-এ একটি কাজের permission দিয়ে একটি policy লিখুন:
+
+```bash
 cat > pod-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -843,18 +1128,53 @@ cat > pod-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-pod-role --query Role.Arn \
   --assume-role-policy-document file://pod-trust.json
+```
+
+Policy-টি এতে যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-pod-role --policy-name visits \
   --policy-document file://pod-policy.json
+```
+
+Role-টিকে service account-এর সঙ্গে যুক্ত করুন:
+
+```bash
 aws eks create-pod-identity-association --cluster-name dva-lab \
   --namespace dva-lab --service-account web \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-pod-role" \
   --query association.serviceAccount
+```
+
+কয়েক সেকেন্ড অপেক্ষা করুন, তারপর pod-গুলো restart করুন:
+
+```bash
 sleep 15
 kubectl rollout restart deployment/web
+```
+
+নতুন pod-গুলোর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+একটি visit গুনুন:
+
+```bash
 ./call.sh /visits POST
+```
+
+আরেকটি গুনুন:
+
+```bash
 ./call.sh /visits POST
 ```
 
@@ -879,6 +1199,11 @@ IAM ঠিক করে **আপনি কে**, আর Kubernetes ঠিক ক
 
 ```bash
 kubectl create rolebinding viewers --clusterrole view --group viewers
+```
+
+Group-এর সদস্য Dana কী কী করতে পারে, দেখুন:
+
+```bash
 while read -r verb thing; do
   echo "$verb $thing: $(kubectl auth can-i "$verb" "$thing" --as dana --as-group viewers)"
 done <<EOF

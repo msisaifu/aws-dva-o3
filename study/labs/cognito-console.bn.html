@@ -226,8 +226,9 @@ export CLIENT_ID=$(aws cognito-idp list-user-pool-clients --user-pool-id $POOL_I
   --query &quot;UserPoolClients[0].ClientId&quot; --output text)
 END
 echo &quot;export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9&quot; &gt;&gt; lab.env
-source lab.env
-for name in ana ben; do
+source lab.env</code></pre>
+<p>দুজন user-কে sign up করান:</p>
+<pre><code>for name in ana ben; do
   aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
     --username $name@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
 done</code></pre>
@@ -270,10 +271,13 @@ while [ $(( ${#claims} % 4 )) -ne 0 ]; do claims=&quot;$claims=&quot;; done
 echo &quot;$claims&quot; | openssl base64 -d -A | tr &#x27;,&#x27; &#x27;\n&#x27;
 echo
 END
-chmod +x *.sh
-./sign-in.sh ana
-./show.sh ana id
-./show.sh ana access</code></pre>
+chmod +x *.sh</code></pre>
+<p>Ana হিসেবে sign in করুন:</p>
+<pre><code>./sign-in.sh ana</code></pre>
+<p>Ana-র ID token পড়ুন:</p>
+<pre><code>./show.sh ana id</code></pre>
+<p>Ana-র access token পড়ুন:</p>
+<pre><code>./show.sh ana access</code></pre>
 <p>কোনো key ছাড়াই দুটি token পড়লেন। প্রতিটিতে <code>token_use</code>, <code>sub</code>, <code>iss</code> ও <code>exp</code> খুঁজুন। Access token-এ <code>aws.cognito.signin.user.admin</code> scope-ও আছে, যা দিয়ে Ana Cognito-তে নিজের profile পড়তে ও বদলাতে পারেন।</p>
 <blockquote><strong>Token-কে password-এর মতোই আগলে রাখুন।</strong> মেয়াদ শেষ না হওয়া পর্যন্ত যার কাছে এটি আছে, সে ওই user হয়ে কাজ করতে পারে। আসল token কোনো website-এ paste করে খুলবেন না।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="You found the claim that tells the two tokens apart"><span>কোন claim দুটি token আলাদা করে, খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why a token must not contain secrets"><span>Token-এ কেন গোপন কিছু রাখা যায় না, বলতে পারেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: Token যাচাই করে এমন API</h2><p><strong>লক্ষ্য:</strong> আপনার code চলার আগেই API Gateway-কে দিয়ে অচেনা কাউকে ফিরিয়ে দেওয়া।</p>
@@ -392,11 +396,15 @@ source &quot;$1.tokens&quot; || exit 1
 curl -s -w &#x27; [%{http_code}]\n&#x27; -X &quot;$2&quot; &quot;$API_URL$3&quot; \
   -H &quot;authorization: Bearer $token&quot; -H &quot;content-type: application/json&quot; ${5:+-d &quot;$5&quot;}
 END
-chmod +x call.sh
-curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot;
-curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;authorization: Bearer not.a.token&quot;
-./call.sh ana POST /notes access &#x27;{&quot;text&quot;: &quot;Buy tea&quot;}&#x27;
-./call.sh ana GET /notes</code></pre>
+chmod +x call.sh</code></pre>
+<p>Token ছাড়া API call করুন:</p>
+<pre><code>curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot;</code></pre>
+<p>একটি নকল token দিয়ে call করুন:</p>
+<pre><code>curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;authorization: Bearer not.a.token&quot;</code></pre>
+<p>Ana হিসেবে একটি note সেভ করুন:</p>
+<pre><code>./call.sh ana POST /notes access &#x27;{&quot;text&quot;: &quot;Buy tea&quot;}&#x27;</code></pre>
+<p>Ana-র note পড়ুন:</p>
+<pre><code>./call.sh ana GET /notes</code></pre>
 <p>প্রথম দুটি <code>401</code> ফেরত দেয়, আর function চলেইনি, তাই তার খরচও হয়নি। এরপর Ana নিজের note সেভ করেন ও পড়েন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="All three routes have the label JWT Auth"><span>তিনটি route-এই <strong>JWT Auth</strong> লেখা আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="Requests without a valid token get 401, and Ana can save a note"><span>বৈধ token ছাড়া request 401 পায়, আর Ana একটি note সেভ করতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> HTTP API-এর <strong>JWT authoriser</strong> যেকোনো OpenID Connect provider-এর সঙ্গে কাজ করে। REST API-তে প্রচলিত পছন্দ হলো <strong>Cognito user pool authoriser</strong>।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: বৈধ token-ই যথেষ্ট নয়</h2><p><strong>লক্ষ্য:</strong> Ben যেন Ana-র note-এ পৌঁছাতে না পারেন, তা নিশ্চিত করা।</p>
@@ -406,9 +414,11 @@ curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;aut
 <p>Ben চেষ্টা করছেন Ana-র নামে একটি note সেভ করতে:</p>
 <pre><code>./sign-in.sh ben
 ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;&quot;&#x27; -f4)
-./call.sh ben POST /notes access &quot;{\&quot;text\&quot;: \&quot;Ben was here\&quot;, \&quot;owner\&quot;: \&quot;$ANA_SUB\&quot;}&quot;
-./call.sh ana GET /notes
-./call.sh ben GET /notes</code></pre>
+./call.sh ben POST /notes access &quot;{\&quot;text\&quot;: \&quot;Ben was here\&quot;, \&quot;owner\&quot;: \&quot;$ANA_SUB\&quot;}&quot;</code></pre>
+<p>Ana-র list পড়ুন:</p>
+<pre><code>./call.sh ana GET /notes</code></pre>
+<p>Ben-এর list পড়ুন:</p>
+<pre><code>./call.sh ben GET /notes</code></pre>
 <p>Ana-র তালিকা বদলায়নি, আর note-টি Ben-এর হয়েছে। Function body-র <code>owner</code> উপেক্ষা করে claim ব্যবহার করেছে। Table-এ দেখতে চাইলে DynamoDB-তে <strong>Explore table items</strong> খুলুন: প্রতিটি item-এ আছে যিনি আসলে পাঠিয়েছেন তাঁর <code>sub</code>।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Ben&#x27;s note is in Ben&#x27;s list only"><span>Ben-এর note শুধু Ben-এর তালিকায় আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say who checks what: API Gateway the token, your code the owner"><span>কে কী যাচাই করে, বলতে পারেন: API Gateway token, আপনার code মালিক</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: Group ও scope</h2><p><strong>লক্ষ্য:</strong> একজন user-কে বেশি অধিকার দেওয়া, আর শুধু সঠিক ধরনের token গ্রহণ করা।</p>
 <h3>তত্ত্ব: Token-এর ভেতরের অধিকার</h3>
@@ -418,11 +428,15 @@ ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;
 <ol><li>User pool-এ <strong>Groups</strong>, তারপর <strong>Create group</strong> চাপুন। <code>admins</code> নাম দিয়ে তৈরি করুন।</li><li>Group-টি খুলে <strong>Add user to group</strong> চাপুন, Ana-কে select করুন, আর <strong>Add</strong> চাপুন।</li></ol>
 <figure><a href="images/cognito/add-to-group.webp"><img src="images/cognito/add-to-group.webp" alt="Ana admins group-এ যোগ দিচ্ছেন।" width="1492" height="696" loading="lazy"></a><figcaption>Ana admins group-এ যোগ দিচ্ছেন।</figcaption></figure>
 <ol start="3"><li>CloudShell-এ চালিয়ে দেখুন:</li></ol>
-<pre><code>./call.sh ana GET /all-notes
-./sign-in.sh ana
-./show.sh ana access | grep groups
-./call.sh ana GET /all-notes
-./call.sh ben GET /all-notes</code></pre>
+<pre><code>./call.sh ana GET /all-notes</code></pre>
+<p>Ana হিসেবে আবার sign in করুন:</p>
+<pre><code>./sign-in.sh ana</code></pre>
+<p>নতুন token-এ group-টি খুঁজুন:</p>
+<pre><code>./show.sh ana access | grep groups</code></pre>
+<p>আবার সব note চান:</p>
+<pre><code>./call.sh ana GET /all-notes</code></pre>
+<p>এবার Ben হিসেবে চান:</p>
+<pre><code>./call.sh ben GET /all-notes</code></pre>
 <p>Ana-র প্রথম call <code>403</code> ফেরত দেয়, যদিও তিনি ততক্ষণে group-এ আছেন: তাঁর token তার চেয়ে পুরোনো। নতুন করে sign-in করলে কাজ করে। Ben এখনো <code>403</code> পান।</p>
 <p>HTTP API তালিকাটি function-কে <code>[admins]</code> text হিসেবে পাঠায়, তাই code bracket সরিয়ে নেয়।</p>
 <h3>ধাপ 5.2: শুধু access token গ্রহণ করুন</h3>
@@ -430,8 +444,9 @@ ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;
 <ol><li>API Gateway-তে <strong>Authorization</strong> চাপুন, আর <code>/all-notes</code>-এর নিচের <strong>GET</strong> বেছে নিন।</li><li><strong>Authorization scopes</strong>-এ <strong>Add scope</strong> চাপুন, <code>aws.cognito.signin.user.admin</code> দিন, আর <strong>Save</strong> চাপুন।</li></ol>
 <figure><a href="images/cognito/scope.webp"><img src="images/cognito/scope.webp" alt="Route এখন এমন একটি scope চায়, যা শুধু access token-এ আছে।" width="1492" height="696" loading="lazy"></a><figcaption>Route এখন এমন একটি scope চায়, যা শুধু access token-এ আছে।</figcaption></figure>
 <ol start="3"><li><code>/notes</code>-এর দুটি route-এও তা-ই করুন, আর দুটি token দিয়েই চেষ্টা করুন:</li></ol>
-<pre><code>./call.sh ana GET /notes id
-./call.sh ana GET /notes access</code></pre>
+<pre><code>./call.sh ana GET /notes id</code></pre>
+<p>এবার access token:</p>
+<pre><code>./call.sh ana GET /notes access</code></pre>
 <p>এখন ID token পায় <code>403</code>, আর access token কাজ করে। আসল system user pool-এর <strong>Resource servers</strong>-এ <code>notes/read</code>-এর মতো নিজের scope বানায়। Token সেগুলো পায় managed login বা OAuth endpoint দিয়ে, <code>InitiateAuth</code> দিয়ে নয়।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You know why a new group needs a new token"><span>নতুন group-এর জন্য কেন নতুন token লাগে, জানেন</span></label></li><li class="task"><label><input type="checkbox" data-key="An ID token is refused"><span>ID token ফিরিয়ে দেওয়া হয়</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> <code>401</code> মানে &quot;আপনার token মানছি না&quot;। <code>403</code> মানে &quot;token মানছি, কিন্তু আপনি এটি করতে পারেন না&quot;।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Sign-up-এ আপনার নিজের নিয়ম</h2><p><strong>লক্ষ্য:</strong> sign-up-এর সময় নিজের code চালিয়ে শুধু সহকর্মীদের গ্রহণ করা।</p>
@@ -459,11 +474,14 @@ ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;
 <figure><a href="images/cognito/trigger.webp"><img src="images/cognito/trigger.webp" alt="Trigger। নীল বাক্সে লেখা আছে যে console আপনার হয়ে permission যোগ করে।" width="1492" height="696" loading="lazy"></a><figcaption>Trigger। নীল বাক্সে লেখা আছে যে console আপনার হয়ে permission যোগ করে।</figcaption></figure>
 <ol start="3"><li><strong>Add Lambda trigger</strong> চাপুন। CLI-তে permission নিজেকেই যোগ করতে হতো।</li></ol>
 <h3>ধাপ 6.3: চালিয়ে দেখুন</h3>
+<p>অন্য company-র address দিয়ে Eve-কে sign up করানোর চেষ্টা করুন:</p>
 <pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
-  --username eve@other.example --password &quot;$PASSWORD&quot;
-aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
-  --username cara@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
-./sign-in.sh cara</code></pre>
+  --username eve@other.example --password &quot;$PASSWORD&quot;</code></pre>
+<p>অনুমোদিত address দিয়ে Cara-কে sign up করান:</p>
+<pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username cara@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed</code></pre>
+<p>Cara হিসেবে sign in করুন:</p>
+<pre><code>./sign-in.sh cara</code></pre>
 <p>Eve-কে <code>UserLambdaValidationException</code> ও আপনার message দিয়ে ফিরিয়ে দেওয়া হয়। Cara সঙ্গে সঙ্গে confirm হয়ে যান ও sign-in করতে পারেন।</p>
 <blockquote><strong>শুধু ল্যাবে:</strong> ঠিকানাটি Cara-র কি না, তা যাচাই না করেই তাঁকে confirm করছি। তাই যে কেউ যেকোনো <code>@example.com</code> ঠিকানা নিজের বলে দাবি করতে পারত। আসল pool-এ <code>autoConfirmUser</code> বন্ধ রাখুন, আর Cognito-কে code পাঠাতে দিন।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="Eve can&#x27;t sign up, and Cara can"><span>Eve sign-up করতে পারে না, Cara পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know what a trigger must return"><span>Trigger-কে কী ফেরত দিতে হয়, জানেন</span></label></li></ul>
@@ -541,12 +559,17 @@ END
 chmod +x *.sh
 echo &quot;Hello from S3&quot; &gt; hello.txt</code></pre>
 <p><code>files.sh ben ana get</code> মানে: Ben হিসেবে Ana-র folder থেকে পড়া।</p>
-<pre><code>aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;
-for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done
-./files.sh ana ana put
-./files.sh ana ana get
-./files.sh ben ana get</code></pre>
-<p>প্রথম command-এ token নেই। এই pool অতিথি মানে না, তাই ফিরিয়ে দেওয়া হয়। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান <code>AccessDenied</code>। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।</p>
+<p>Token ছাড়া একটি identity চান:</p>
+<pre><code>aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;</code></pre>
+<p>দুজন user-কে sign in করান, আর তাদের জন্য temporary key নিন:</p>
+<pre><code>for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done</code></pre>
+<p>Ana হিসেবে Ana-র folder-এ file-টি সেভ করুন:</p>
+<pre><code>./files.sh ana ana put</code></pre>
+<p>Ana হিসেবে file-টি পড়ুন:</p>
+<pre><code>./files.sh ana ana get</code></pre>
+<p>Ben হিসেবে এটি পড়ার চেষ্টা করুন:</p>
+<pre><code>./files.sh ben ana get</code></pre>
+<p>Token ছাড়া request-টি ফিরিয়ে দেওয়া হয়, কারণ এই pool অতিথি মানে না। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান <code>AccessDenied</code>। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The trust policy contains your real identity pool ID"><span>Trust policy-তে আপনার আসল identity pool ID আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="Ana can save and read her file, and Ben can&#x27;t read it"><span>Ana নিজের file সেভ করতে ও পড়তে পারেন, Ben সেটি পড়তে পারেন না</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> &quot;users upload directly to S3 or DynamoDB with temporary credentials&quot; ও &quot;guest access&quot; দুটিরই মানে <strong>identity pool</strong>।</blockquote></section><section id="s9" class="part"><h2>লেভেল 8: Sign-out, আর সঠিক tool বাছাই</h2><p><strong>লক্ষ্য:</strong> sign-out-এর পরে token-এর কী হয়, তা দেখা।</p>
 <h3>তত্ত্ব: Sign-out যা পারে না</h3>
@@ -561,14 +584,17 @@ aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; \
   --auth-flow REFRESH_TOKEN_AUTH --auth-parameters &quot;REFRESH_TOKEN=$REFRESH_TOKEN&quot; \
   --query &quot;AuthenticationResult.[TokenType, ExpiresIn]&quot; --output text
 END
-chmod +x refresh.sh
-./sign-in.sh ana
-./refresh.sh ana</code></pre>
+chmod +x refresh.sh</code></pre>
+<p>Ana হিসেবে sign in করুন:</p>
+<pre><code>./sign-in.sh ana</code></pre>
+<p>Ana-র জন্য নতুন token নিন:</p>
+<pre><code>./refresh.sh ana</code></pre>
 <ol start="2"><li>User pool-এ Ana-র পাতা খুলুন। <strong>Actions</strong>, তারপর <strong>Sign out user</strong> চাপুন ও নিশ্চিত করুন।</li></ol>
 <figure><a href="images/cognito/user-actions.webp"><img src="images/cognito/user-actions.webp" alt="একজন user-এর জন্য administrator যা যা করতে পারেন।" width="1492" height="696" loading="lazy"></a><figcaption>একজন user-এর জন্য administrator যা যা করতে পারেন।</figcaption></figure>
 <ol start="3"><li>দুটিই আবার চেষ্টা করুন:</li></ol>
-<pre><code>./refresh.sh ana
-./call.sh ana GET /notes</code></pre>
+<pre><code>./refresh.sh ana</code></pre>
+<p>Ana-র কাছে থাকা token দিয়েই API call করুন:</p>
+<pre><code>./call.sh ana GET /notes</code></pre>
 <p>Refresh ব্যর্থ হয় <code>Refresh Token has been revoked</code> দিয়ে। API call <strong>এখনো কাজ করে</strong>।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You saw a token work after a sign-out"><span>Sign-out-এর পরেও একটি token কাজ করতে দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why short access tokens are safer"><span>কম মেয়াদের access token কেন নিরাপদ, ব্যাখ্যা করতে পারেন</span></label></li></ul>
 <h3>ধাপ 8.2: সঠিক tool বেছে নিন</h3>
@@ -764,15 +790,21 @@ Outputs:
 <ol start="3"><li><strong>Permissions</strong>-এ <code>dva-lab-cfn-role</code> select করুন।</li><li>শেষের বাক্সগুলো পড়ে টিক দিন, আর <strong>Create stack</strong> চাপুন। প্রায় দুই মিনিট লাগে।</li></ol>
 <h3>ধাপ 9.4: চালিয়ে দেখুন</h3>
 <p><strong>Outputs</strong> tab থেকে দুটি মান নিন, আর এটি CloudShell-এ paste করুন:</p>
-<pre><code>export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID
-aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
-  --username sam@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
-./sign-in.sh sam
-./call.sh sam POST /notes access &#x27;{&quot;text&quot;: &quot;From the stack&quot;}&#x27;
-./call.sh sam GET /notes
-./call.sh sam GET /notes id
-source lab.env</code></pre>
-<p>Trigger Sam-কে confirm করে, access token কাজ করে, আর ID token পায় <code>403</code>। শেষ লাইনটি প্রথম system-এ ফিরিয়ে নেয়।</p>
+<pre><code>export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID</code></pre>
+<p>Sam-কে sign up করান:</p>
+<pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username sam@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed</code></pre>
+<p>Sam হিসেবে sign in করুন:</p>
+<pre><code>./sign-in.sh sam</code></pre>
+<p>একটি note সেভ করুন:</p>
+<pre><code>./call.sh sam POST /notes access &#x27;{&quot;text&quot;: &quot;From the stack&quot;}&#x27;</code></pre>
+<p>Access token দিয়ে note-টি পড়ুন:</p>
+<pre><code>./call.sh sam GET /notes</code></pre>
+<p>ID token দিয়ে চেষ্টা করুন:</p>
+<pre><code>./call.sh sam GET /notes id</code></pre>
+<p>প্রথম system-এর settings-এ ফিরে যান:</p>
+<pre><code>source lab.env</code></pre>
+<p>Trigger Sam-কে confirm করে, access token কাজ করে, আর ID token পায় <code>403</code>।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The stack is complete, and Sam can save a note"><span>Stack complete, আর Sam একটি note সেভ করতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why a default authoriser is safer"><span>Default authoriser কেন বেশি নিরাপদ, জানেন</span></label></li></ul></section><section id="s11" class="part"><h2>কোনো সমস্যা হলে</h2><div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>সম্ভাব্য কারণ</th><th>যা করবেন</th></tr></thead><tbody><tr><td><code>UserNotConfirmedException</code></td><td>User ঠিকানা confirm করেননি</td><td>Code দিয়ে, বা administrator হিসেবে confirm করুন</td></tr><tr><td><code>NotAuthorizedException: Incorrect username or password</code></td><td>ভুল password, বা অজানা user</td><td>কোনটি, pool ইচ্ছা করেই বলে না</td></tr><tr><td><code>InvalidParameterException: USER_PASSWORD_AUTH flow not enabled</code></td><td>App client এই flow অনুমোদন করে না</td><td>ধাপ 1.2-এ টিক দিন</td></tr><tr><td>নতুন token দিয়েও API থেকে <code>401</code></td><td>Authoriser-এ ভুল issuer বা audience</td><td>Token-এর <code>iss</code> ও <code>client_id</code>-র সঙ্গে মেলান</td></tr><tr><td>এক ঘণ্টা পরে <code>401</code></td><td>Token-এর মেয়াদ শেষ</td><td>আবার sign-in বা refresh করুন</td></tr><tr><td>API থেকে <code>500</code>, আর log-এ <code>jwt</code> বা <code>authorizer</code></td><td>Route-এ authoriser নেই, তাই claim-ও নেই</td><td>ওই route-এ সেটি যুক্ত করুন</td></tr><tr><td><code>Forbidden</code>-সহ <code>403</code></td><td>Token-এ route-এর scope নেই</td><td>ID token নয়, access token পাঠান</td></tr><tr><td>Group-এ যোগ দেওয়ার পরে <code>403</code></td><td>Token পরিবর্তনের আগের</td><td>আবার sign-in বা refresh করুন</td></tr><tr><td><code>UserLambdaValidationException</code></td><td>আপনার trigger user-কে ফিরিয়ে দিয়েছে</td><td>Message ও function-এর log পড়ুন</td></tr><tr><td><code>Policy parameters incomplete</code></td><td>নতুন role-এ identity pool ID নেই</td><td>ধাপ 7.1-এর <strong>Define parameters</strong> চাপুন</td></tr><tr><td><code>InvalidIdentityPoolConfigurationException</code></td><td>Role-এর trust policy-তে অন্য pool-এর নাম</td><td>ধাপ 7.2-এ ID ঠিক করুন</td></tr><tr><td>User pool মোছা যাচ্ছে না</td><td>Deletion protection চালু, বা domain রয়ে গেছে</td><td>Clean up-এর ধাপ 4 অনুসরণ করুন</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>পরিষ্কার করা</h2><p>শুধু এই ল্যাবে যা তৈরি হয়েছে, তা-ই মুছুন। নিশ্চিত করার আগে প্রতিটি পাতার নাম পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। কোনো লেভেল বাদ দিয়ে থাকলে এখানেও সেটির জিনিস বাদ দিন।</p>
 <ol><li><strong>Stack:</strong> CloudFormation-এ <code>dva-lab-users</code> stack খুলে <strong>Delete stack</strong> চাপুন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর জন্য <code>dva-lab-cfn-role</code> লাগে, তাই সেই role আগে মুছবেন না।</li><li><strong>API:</strong> API Gateway-তে <code>dva-lab-user-notes</code> মুছুন।</li><li><strong>Identity pool:</strong> Cognito-তে <code>dva-lab-identities</code> মুছুন।</li><li><strong>User pool:</strong> Cognito-তে <code>dva-lab-users</code> খুলে <strong>Delete user pool</strong> চাপুন। Domain ও deletion protection, দুটি বাক্সেই টিক দিন, আর pool-এর নাম লিখুন।</li><li><strong>Function ও table:</strong> Lambda-তে <code>dva-lab-user-notes</code> ও <code>dva-lab-check-sign-up</code> function, আর DynamoDB-তে <code>dva-lab-user-notes</code> table মুছুন।</li><li><strong>Bucket:</strong> S3-তে আপনার <code>dva-lab-files-</code> bucket select করুন। <strong>Empty</strong>, তারপর <strong>Delete</strong> চাপুন।</li><li><strong>Role ও policy:</strong> IAM-এ <code>dva-lab-user-notes-role</code>, <code>dva-lab-user-check-sign-up-role</code>, <code>dva-lab-user-files-role</code> ও <code>dva-lab-cfn-role</code> মুছুন। <strong>Policies</strong>-এ <code>dva-lab-user-files-rolePolicy</code> মুছুন, যা console role-টির সঙ্গে বানিয়েছিল। API Gateway হয়তো <code>AWSServiceRoleForAPIGateway</code>-ও বানিয়েছে। এর কোনো খরচ নেই, তাই রেখে দিতে পারেন।</li><li><strong>Log:</strong> CloudWatch-এ <code>/aws/lambda/dva-lab-</code> দিয়ে শুরু log group-গুলো মুছুন, যদি সেগুলো এই ল্যাবের হয়।</li><li><strong>Token ও password:</strong> CloudShell-এ <code>rm -r ~/dva-cognito</code> চালান। CloudShell আপনার file রেখে দেয়, তাই এটি জরুরি।</li></ol>
 <ul><li class="task"><label><input type="checkbox" data-key="No dva-lab pool, API, function, table, bucket, role, policy or stack is left"><span>কোনো <code>dva-lab</code> pool, API, function, table, bucket, role, policy বা stack বাকি নেই</span></label></li><li class="task"><label><input type="checkbox" data-key="The folder with the tokens is gone"><span>Token-এর folder-টি আর নেই</span></label></li></ul></section><section id="s13" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">User pool কী করে?</span><span class="back">User-দের রাখে, sign-in করায়, আর app-কে token দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Identity pool কী করে?</span><span class="back">Token-এর বদলে একটি IAM role-এর temporary AWS credentials দেয়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">API-র কোন token গ্রহণ করা উচিত?</span><span class="back">Access token।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন claim ID token ও access token আলাদা করে?</span><span class="back"><code>token_use</code>।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">JWT কি encrypted?</span><span class="back">না। এটি signed: সবাই পড়তে পারে, কিন্তু ধরা না পড়ে কেউ বদলাতে পারে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">User-এর data-র key কোন claim হওয়া উচিত?</span><span class="back"><code>sub</code>, কারণ এটি কখনো বদলায় না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">JWT authoriser কী যাচাই করে?</span><span class="back">Signature, issuer, audience বা client ID, সময়, আর route যে scope চায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">নতুন group সঙ্গে সঙ্গে কাজ করে না কেন?</span><span class="back">পুরোনো token-এ সেটি নেই। User-এর নতুন token লাগে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন trigger নতুন user-কে ফিরিয়ে দিতে পারে?</span><span class="back">Pre sign-up।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন trigger token-এ claim যোগ করে?</span><span class="back">Pre token generation।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Sign-out করলে কি API Gateway-তে access token থেমে যায়?</span><span class="back">না। মেয়াদ শেষ না হওয়া পর্যন্ত কাজ করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন policy variable প্রত্যেক identity pool user-কে নিজের folder দেয়?</span><span class="back"><code>${cognito-identity.amazonaws.com:sub}</code></span></button></div></section><section id="s14" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="A"><h3>প্রশ্ন 1</h3><p>একটি mobile app-এ user-দের email ও password দিয়ে sign-up করতে দিতে হবে। Sign-in-এর পরে প্রত্যেক user সরাসরি একটি Amazon S3 bucket-এ নিজের prefix-এ ছবি upload করেন।</p>

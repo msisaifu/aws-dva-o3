@@ -216,46 +216,60 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Bucket-এর নাম ঠিক করুন, আর settings load করুন:</p>
 <pre><code>echo &quot;export BUCKET=dva-lab-sealed-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity</code></pre>
+source lab.env</code></pre>
+<p>কোন identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>ARN-এর শেষে <code>:root</code> থাকলে থামুন এবং অন্য identity ব্যবহার করুন।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-encryption-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: আপনার প্রথম key</h2><p><strong>লক্ষ্য:</strong> এমন একটি key দিয়ে phone number encrypt করা, যা আপনি কখনো দেখতে পারবেন না।</p>
 <h3>ধাপ 1.1: Key ও তার alias তৈরি করুন</h3>
+<p>Key তৈরি করুন, আর এর ARN <code>lab.env</code>-এ রাখুন:</p>
 <pre><code>KEY_ARN=$(aws kms create-key --description &quot;DVA lab key&quot; \
   --query KeyMetadata.Arn --output text)
-echo &quot;export KEY_ARN=$KEY_ARN&quot; &gt;&gt; lab.env
-aws kms create-alias --alias-name alias/dva-lab-key --target-key-id &quot;$KEY_ARN&quot;
-source lab.env
+echo &quot;export KEY_ARN=$KEY_ARN&quot; &gt;&gt; lab.env</code></pre>
+<p>এর একটি alias দিন:</p>
+<pre><code>aws kms create-alias --alias-name alias/dva-lab-key --target-key-id &quot;$KEY_ARN&quot;</code></pre>
+<p>Key-র settings দেখুন:</p>
+<pre><code>source lab.env
 aws kms describe-key --key-id alias/dva-lab-key \
   --query &quot;KeyMetadata.[KeyManager, KeySpec, KeyUsage, KeyState]&quot; --output text</code></pre>
 <p>এটি একটি <strong>customer managed key</strong>: এর policy, rotation ও শেষ, সবই আপনি ঠিক করেন। <strong>Alias</strong> একটি সহজ নাম। এর পেছনে অন্য key বসালেও আপনার code একই নাম ব্যবহার করতে পারে।</p>
 <h3>ধাপ 1.2: Encrypt ও decrypt করুন</h3>
+<p>একটি phone number encrypt করুন:</p>
 <pre><code>echo &quot;0491 570 006&quot; &gt; phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed
-openssl base64 -in phone.sealed
-aws kms decrypt --ciphertext-blob fileb://phone.sealed \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed</code></pre>
+<p>Ciphertext-টি দেখুন:</p>
+<pre><code>openssl base64 -in phone.sealed</code></pre>
+<p>এটি decrypt করুন:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A</code></pre>
 <p>Decrypt করার সময় কোনো key-র নাম দেননি। Symmetric key-র ciphertext-এর ভেতরেই key-র ID থাকে। Key নিজে কখনো KMS ছেড়ে যায়নি: আপনি data-কে key-র কাছে পাঠিয়েছেন, key-কে data-র কাছে নয়।</p>
 <h3>ধাপ 1.3: সীমাটি খুঁজে বের করুন</h3>
-<pre><code>head -c 5000 /dev/zero &gt; big.txt
-aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
+<p>5,000 byte-এর একটি file তৈরি করুন:</p>
+<pre><code>head -c 5000 /dev/zero &gt; big.txt</code></pre>
+<p>এটি encrypt করার চেষ্টা করুন:</p>
+<pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId</code></pre>
 <p>এটি ব্যর্থ হয়, কারণ <code>Encrypt</code> সর্বোচ্চ <strong>4,096 byte</strong> নেয়। এর উপায় আছে লেভেল 3-এ।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You got the phone number back"><span>Phone number ফেরত পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why decrypt didn&#x27;t need the key&#x27;s name"><span><code>decrypt</code>-এর কেন key-র নাম লাগেনি, জানেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> <code>aws/s3</code>-এর মতো AWS <strong>managed</strong> key-র মাসিক খরচ নেই, কিন্তু তার policy বদলানো যায় না, অন্য account থেকেও ব্যবহার করা যায় না। প্রশ্নে এর কোনোটি লাগলে customer managed key বেছে নিন।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: Label লাগান</h2><p><strong>লক্ষ্য:</strong> Ana-র data-কে যেন Ben-এর বলে চালানো না যায়, তা নিশ্চিত করা।</p>
 <p><strong>Encryption context</strong> হলো কিছু নাম ও মান, যা encrypt করার সময় দেন। KMS এটি ciphertext-এর সঙ্গে বেঁধে দেয়, আর decrypt করতে হুবহু একই context লাগে।</p>
+<p>Ana-র জন্য number-টি encrypt করুন:</p>
 <pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --encryption-context customer=ana \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ana.sealed
-aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ana.sealed</code></pre>
+<p>Ben-এর জন্য encrypt করুন:</p>
+<pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --encryption-context customer=ben \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ben.sealed
-aws kms decrypt --ciphertext-blob fileb://ana.sealed \
-  --encryption-context customer=ana --query Plaintext --output text | openssl base64 -d -A
-aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ben.sealed</code></pre>
+<p>Ana-র নাম দিয়ে Ana-র data decrypt করুন:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+  --encryption-context customer=ana --query Plaintext --output text | openssl base64 -d -A</code></pre>
+<p>Ben-এর নাম দিয়ে সেটি decrypt করার চেষ্টা করুন:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext</code></pre>
 <p>শেষ command <code>InvalidCiphertextException</code> দিয়ে ব্যর্থ হয়। কেউ Ana-র ciphertext কপি করে Ben-এর record-এ বসালে আপনার code তা ধরতে পারে।</p>
 <p>Context <strong>গোপন নয়</strong>। এটি CloudTrail-এ সাধারণ text হিসেবে লেখা হয়, আর তাতেই log কাজের হয়: কোন গ্রাহকের জন্য key ব্যবহার হয়েছে, দেখতে পান। এতে কখনো স্পর্শকাতর data রাখবেন না।</p>
@@ -279,16 +293,21 @@ plain=$(aws kms decrypt --ciphertext-blob &quot;fileb://$1.key&quot; \
   --encryption-context &quot;file=$1&quot; --query Plaintext --output text) || exit 1
 hex=$(echo &quot;$plain&quot; | openssl base64 -d -A | od -An -v -tx1 | tr -d &#x27; \n&#x27;)
 openssl enc -d -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1.sealed&quot;</code></pre>
+<p>Script দুটি চালানোর permission দিন, আর একটি বড় file তৈরি করুন:</p>
 <pre><code>chmod +x seal-file.sh open-file.sh
-yes &quot;customer record&quot; | head -n 100000 &gt; records.txt
-./seal-file.sh records.txt
-ls -l records.txt records.txt.sealed records.txt.key
-./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
+yes &quot;customer record&quot; | head -n 100000 &gt; records.txt</code></pre>
+<p>এটি encrypt করুন:</p>
+<pre><code>./seal-file.sh records.txt</code></pre>
+<p>Size-গুলো তুলনা করুন:</p>
+<pre><code>ls -l records.txt records.txt.sealed records.txt.key</code></pre>
+<p>Decrypt করুন, আর ফলটি মূল file-এর সঙ্গে মিলিয়ে দেখুন:</p>
+<pre><code>./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
 <p>File-টি 1 MB-র বেশি, কিন্তু KMS দেখেছে শুধু ছোট key-টি। এটি দ্রুততর, আর আকারের সীমা নেই। S3, EBS ও অন্যান্য service একইভাবে কাজ করে।</p>
 <blockquote><strong>আসল code-এ</strong> ব্যবহার করুন <strong>AWS Encryption SDK</strong>। এটি এই ধাপগুলো নিজেই করে, key-টি encrypted file-এর ভেতরে রাখে, আর কেউ data বদলালে ধরতে পারে। আমাদের script তা ধরতে পারে না, আর command-এ দেওয়া key computer-এর অন্য program দেখতে পারে।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="The opened file is identical"><span>খোলা file-টি হুবহু এক</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why the encrypted data key may lie next to the file"><span>Encrypted data key কেন file-এর পাশেই থাকতে পারে, ব্যাখ্যা করতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;encrypt a large file with KMS&quot; মানে <code>GenerateDataKey</code>, নিজের দিকে encrypt করা, আর encrypted data key রেখে দেওয়া। যে key পরে লাগবে, তার জন্য <code>GenerateDataKeyWithoutPlaintext</code>।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: কে key ব্যবহার করতে পারে?</h2><p><strong>লক্ষ্য:</strong> একটি role-কে শুধু Ana-র data খুলতে দেওয়া।</p>
 <h3>ধাপ 4.1: কোনো permission ছাড়া একটি role</h3>
+<p>Trust policy লিখুন:</p>
 <pre><code>cat &gt; trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -300,10 +319,12 @@ ls -l records.txt records.txt.sealed records.txt.key
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-key-user \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws kms get-key-policy --key-id &quot;$KEY_ARN&quot; --policy-name default \
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-key-user \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Key-র নিজের policy পড়ুন:</p>
+<pre><code>aws kms get-key-policy --key-id &quot;$KEY_ARN&quot; --policy-name default \
   --query Policy --output text</code></pre>
 <p>প্রতিটি key-র একটি <strong>key policy</strong> থাকে। এটি default policy। এতে account-এর (<code>:root</code>) নাম আছে এবং <code>kms:*</code> অনুমোদন করা আছে। তাতে সবাই ঢুকতে পারে না: এর মানে <strong>এই account-এর IAM policy সিদ্ধান্ত নিতে পারে</strong>। এই statement না থাকলে কোনো IAM policy-ই access দিতে পারত না, administrator-এরটিও নয়।</p>
 <h3>ধাপ 4.2: চেষ্টা করুন, তারপর অনুমতি দিন</h3>
@@ -320,10 +341,12 @@ unset AWS_PROFILE
 <pre><code>#!/bin/bash
 aws kms decrypt --ciphertext-blob &quot;fileb://$1.sealed&quot; \
   --encryption-context &quot;customer=$1&quot; --query Plaintext --output text | openssl base64 -d -A</code></pre>
+<p>Role হিসেবে Ana-র data খোলার চেষ্টা করুন:</p>
 <pre><code>chmod +x as-user.sh open.sh
 sleep 10
-./as-user.sh ./open.sh ana
-cat &gt; user-policy.json &lt;&lt;EOF
+./as-user.sh ./open.sh ana</code></pre>
+<p>শুধু Ana-র data decrypt করার permission দিয়ে একটি policy লিখুন:</p>
+<pre><code>cat &gt; user-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -335,32 +358,41 @@ cat &gt; user-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-key-user \
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name open-ana --policy-document file://user-policy.json
-sleep 10
-./as-user.sh ./open.sh ana
-./as-user.sh ./open.sh ben</code></pre>
+sleep 10</code></pre>
+<p>Ana-র data খুলুন:</p>
+<pre><code>./as-user.sh ./open.sh ana</code></pre>
+<p>Ben-এর data খোলার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>প্রথমে কিছুই কাজ করে না। তারপর role Ana-র data খুলতে পারে, Ben-এরটি নয়, কারণ policy encryption context দেখে।</p>
 <blockquote><strong>Policy-তে key-র ARN লাগে।</strong> <code>Resource</code>-এ alias দিলে তার পেছনের key-তে access পাওয়া যায় না।</blockquote>
 <h3>ধাপ 4.3: Grant দিয়ে key ধার দিন</h3>
+<p>Encrypt করার permission দিয়ে একটি grant তৈরি করুন, আর কয়েক সেকেন্ড সময় দিন:</p>
 <pre><code>GRANT_ID=$(aws kms create-grant --key-id &quot;$KEY_ARN&quot; --operations Encrypt \
   --grantee-principal &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user&quot; \
   --query GrantId --output text)
-sleep 10
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
-  --plaintext fileb://phone.txt --query KeyId
-aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
-sleep 10
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+sleep 10</code></pre>
+<p>Role হিসেবে encrypt করুন:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+  --plaintext fileb://phone.txt --query KeyId</code></pre>
+<p>Grant-টি ফিরিয়ে নিন, আর আবার একটু অপেক্ষা করুন:</p>
+<pre><code>aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
+sleep 10</code></pre>
+<p>আবার encrypt করার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId</code></pre>
 <p><strong>Grant</strong> কোনো policy না ছুঁয়েই একটি principal-কে কয়েকটি operation-এর অনুমতি দেয়, আর তা ফিরিয়েও নেওয়া যায়। কিছু সময়ের জন্য আপনার key লাগলে AWS service grant ব্যবহার করে, যেমন যুক্ত করা volume-এর জন্য EBS।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The role opens Ana&#x27;s data and not Ben&#x27;s"><span>Role Ana-র data খোলে, Ben-এরটি নয়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name three ways to get access to a key"><span>Key-তে access পাওয়ার তিনটি উপায় বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> <strong>অন্য account</strong> থেকে key ব্যবহার করতে key-র account-এর key policy ও caller-এর account-এর IAM policy, দুটিই লাগে।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: S3-তে encrypted file</h2><p><strong>লক্ষ্য:</strong> KMS-এর সবচেয়ে সাধারণ error-টি বোঝা।</p>
 <h3>ধাপ 5.1: নিজের key দিয়ে একটি bucket encrypt করুন</h3>
+<p>Bucket তৈরি করুন:</p>
 <pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
-  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location
-cat &gt; bucket-encryption.json &lt;&lt;EOF
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location</code></pre>
+<p>Encryption-এর settings লিখুন:</p>
+<pre><code>cat &gt; bucket-encryption.json &lt;&lt;EOF
 {
   &quot;Rules&quot;: [
     {
@@ -372,13 +404,16 @@ cat &gt; bucket-encryption.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws s3api put-bucket-encryption --bucket &quot;$BUCKET&quot; \
-  --server-side-encryption-configuration file://bucket-encryption.json
-aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.txt \
+EOF</code></pre>
+<p>Settings-গুলো bucket-এ বসান:</p>
+<pre><code>aws s3api put-bucket-encryption --bucket &quot;$BUCKET&quot; \
+  --server-side-encryption-configuration file://bucket-encryption.json</code></pre>
+<p>একটি file upload করুন:</p>
+<pre><code>aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.txt \
   --query &quot;[ServerSideEncryption, BucketKeyEnabled]&quot;</code></pre>
 <p>Upload-এ কিছু না চাইলেও নতুন object এখন আপনার key দিয়ে encrypt হয়। <strong>Bucket key</strong>-র কারণে S3 অনেক কম KMS call করে, যা KMS request-এর খরচ 99% পর্যন্ত কমাতে পারে।</p>
 <h3>ধাপ 5.2: Role হিসেবে পড়ুন</h3>
+<p>File পড়ার permission দিয়ে একটি policy লিখুন:</p>
 <pre><code>cat &gt; files-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -390,11 +425,13 @@ aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-key-user \
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name read-files --policy-document file://files-policy.json
-sleep 10
-./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
+sleep 10</code></pre>
+<p>Role হিসেবে file-টি পড়ার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
   --query ContentLength</code></pre>
 <p>Role object পড়তে পারে, তবু <code>AccessDenied</code> পায়। Message-এর শেষটা পড়ুন: যে action নেই তা হলো <strong><code>kms:Decrypt</code></strong>, <code>s3:GetObject</code> নয়। অনুমতি দিন, কিন্তু শুধু S3-এর মাধ্যমে:</p>
 <pre><code>cat &gt; files-policy.json &lt;&lt;EOF
@@ -416,24 +453,33 @@ sleep 10
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-key-user \
+EOF</code></pre>
+<p>পুরোনো policy-র জায়গায় এটি বসান, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name read-files --policy-document file://files-policy.json
-sleep 10
-./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
-  --query ContentLength
-./as-user.sh ./open.sh ben</code></pre>
+sleep 10</code></pre>
+<p>File-টি আবার পড়ুন:</p>
+<pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
+  --query ContentLength</code></pre>
+<p>সরাসরি Ben-এর data খোলার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>File পড়া যায়। Ben-এর ciphertext বন্ধই থাকে, কারণ সেই request S3 হয়ে নয়, সরাসরি KMS-এ যায়।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You found kms:Decrypt in the error message"><span>Error message-এ <code>kms:Decrypt</code> খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what kms:ViaService does"><span><code>kms:ViaService</code> কী করে, বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> SSE-KMS bucket-এ <strong>upload</strong> করতে caller-এর লাগে <code>kms:GenerateDataKey</code>। <strong>Download</strong> করতে <code>kms:Decrypt</code>। Multipart upload-এ দুটিই লাগে।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Rotate ও বন্ধ করুন</h2><p><strong>লক্ষ্য:</strong> পুরোনো data নষ্ট না করে key নবায়ন করা, আর জরুরি অবস্থায় তা থামানো।</p>
-<pre><code>aws kms enable-key-rotation --key-id &quot;$KEY_ARN&quot;
-aws kms get-key-rotation-status --key-id &quot;$KEY_ARN&quot; --query KeyRotationEnabled
-aws kms disable-key --key-id &quot;$KEY_ARN&quot;
-sleep 5
-./open.sh ana
-aws kms enable-key --key-id &quot;$KEY_ARN&quot;
-sleep 5
-./open.sh ana</code></pre>
+<p>Rotation চালু করুন:</p>
+<pre><code>aws kms enable-key-rotation --key-id &quot;$KEY_ARN&quot;</code></pre>
+<p>চালু হয়েছে কি না দেখুন:</p>
+<pre><code>aws kms get-key-rotation-status --key-id &quot;$KEY_ARN&quot; --query KeyRotationEnabled</code></pre>
+<p>এবার key-টি বন্ধ করুন:</p>
+<pre><code>aws kms disable-key --key-id &quot;$KEY_ARN&quot;
+sleep 5</code></pre>
+<p>Ana-র data খোলার চেষ্টা করুন:</p>
+<pre><code>./open.sh ana</code></pre>
+<p>Key-টি আবার চালু করুন:</p>
+<pre><code>aws kms enable-key --key-id &quot;$KEY_ARN&quot;
+sleep 5</code></pre>
+<p>Data আবার খুলুন:</p>
+<pre><code>./open.sh ana</code></pre>
 <ul><li><strong>Rotation</strong> default-এ বছরে একবার নতুন key material বানায়। ID, ARN ও alias একই থাকে, আর KMS পুরোনো material রেখে দেয়, তাই পুরোনো data খোলা যায়। এটি পুরোনো data আবার <strong>encrypt করে না</strong>। এক বছর অপেক্ষা করতে না পারলে <code>aws kms rotate-key-on-demand</code> একটি symmetric key এখনই rotate করে, প্রতিটি key-তে সর্বোচ্চ 25 বার।</li><li><strong>বন্ধ করলে</strong> সব ব্যবহার সঙ্গে সঙ্গে থামে, আর তা ফেরানো যায়। Key বন্ধ থাকলে তা দিয়ে encrypt করা কিছুই পড়া যায় না।</li><li><strong>মুছলে</strong> ফেরানো যায় না, তাই KMS আপনাকে 7 থেকে 30 দিন অপেক্ষা করায়। নিশ্চিত না হলে key-টি বন্ধ করে রাখুন।</li></ul>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Automatic rotation</th></tr></thead><tbody><tr><td>Customer managed, symmetric</td><td>ঐচ্ছিক, 90 থেকে 2,560 দিনে একবার</td></tr><tr><td>AWS managed</td><td>প্রতি বছর, সবসময়</td></tr><tr><td>Asymmetric বা HMAC</td><td>নেই। নতুন key বানিয়ে alias সরান।</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox" data-key="Decrypting failed while the key was off"><span>Key বন্ধ থাকার সময় decrypt ব্যর্থ হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You know what rotation doesn&#x27;t do"><span>Rotation কী করে না, জানেন</span></label></li></ul></section><section id="s8" class="part"><h2>লেভেল 7: নিজের code-এ encrypt করুন</h2><p><strong>লক্ষ্য:</strong> কোথাও রাখার আগেই একটি field encrypt করে এমন একটি function।</p>
@@ -598,8 +644,10 @@ aws lambda wait function-active-v2 --function-name &quot;dva-lab-$1&quot;</code>
 <pre><code>#!/bin/bash
 aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
-<pre><code>chmod +x build.sh create-function.sh call.sh
-cat &gt; lambda-trust.json &lt;&lt;EOF
+<p>Script-গুলো চালানোর permission দিন:</p>
+<pre><code>chmod +x build.sh create-function.sh call.sh</code></pre>
+<p>Trust policy লিখুন:</p>
+<pre><code>cat &gt; lambda-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -610,37 +658,48 @@ cat &gt; lambda-trust.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-cat &gt; seal-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>আপনার key দিয়ে encrypt ও decrypt করার permission দিয়ে একটি policy লিখুন:</p>
+<pre><code>cat &gt; seal-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;kms:Encrypt&quot;, &quot;kms:Decrypt&quot;], &quot;Resource&quot;: &quot;${KEY_ARN}&quot; }
   ]
 }
-EOF
-./build.sh
-./create-function.sh seal &quot;KEY_ID=alias/dva-lab-key&quot;</code></pre>
+EOF</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Function তৈরি করুন:</p>
+<pre><code>./create-function.sh seal &quot;KEY_ID=alias/dva-lab-key&quot;</code></pre>
 <h3>ধাপ 7.3: Encrypt করুন ও খুলুন</h3>
+<p>Ana-র number seal করুন, আর ফলটি রাখুন:</p>
 <pre><code>./call.sh seal &#x27;{&quot;customer&quot;: &quot;ana&quot;, &quot;phone&quot;: &quot;0491 570 006&quot;}&#x27;
-SEALED=$(cut -d&#x27;&quot;&#x27; -f4 reply.json)
-./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ana\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;
-./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ben\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;</code></pre>
+SEALED=$(cut -d&#x27;&quot;&#x27; -f4 reply.json)</code></pre>
+<p>Ana-র নামে এটি খুলুন:</p>
+<pre><code>./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ana\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;</code></pre>
+<p>Ben-এর নামে এটি খোলার চেষ্টা করুন:</p>
+<pre><code>./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ben\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;</code></pre>
 <p>Encrypted text যেকোনো table বা log-এ রাখা যায়। খুলতে লাগে function-এর role, key <strong>এবং</strong> সঠিক গ্রাহক।</p>
 <p>প্রতিটি call-এ একটি KMS request হয়। সেকেন্ডে হাজার হাজার field encrypt করলে <strong>data key caching</strong>-সহ Encryption SDK ব্যবহার করুন, নইলে KMS-এর request quota-য় আটকে যেতে পারেন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Ana&#x27;s number comes back, and Ben&#x27;s label is refused"><span>Ana-র number ফেরত আসে, Ben-এর label ফিরিয়ে দেওয়া হয়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain how this differs from encryption in the database"><span>Database-এর encryption থেকে এটি কীভাবে আলাদা, ব্যাখ্যা করতে পারেন</span></label></li></ul></section><section id="s9" class="part"><h2>লেভেল 8: নিজে বদলায় এমন password</h2><p><strong>লক্ষ্য:</strong> password-কে code-এর বাইরে রাখা, আর নিজে নিজে rotate করানো।</p>
 <h3>ধাপ 8.1: সেভ করুন</h3>
+<p>একটি random password তৈরি করুন:</p>
 <pre><code>PASSWORD=$(aws secretsmanager get-random-password --password-length 24 \
-  --exclude-punctuation --query RandomPassword --output text)
-SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/app-login \
+  --exclude-punctuation --query RandomPassword --output text)</code></pre>
+<p>Secrets Manager-এ এটি রাখুন, আর secret-এর ARN <code>lab.env</code>-এ রাখুন:</p>
+<pre><code>SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/app-login \
   --kms-key-id alias/dva-lab-key \
   --secret-string &quot;{\&quot;user\&quot;: \&quot;app\&quot;, \&quot;password\&quot;: \&quot;$PASSWORD\&quot;}&quot; --query ARN --output text)
 echo &quot;export SECRET_ARN=$SECRET_ARN&quot; &gt;&gt; lab.env
-source lab.env
-aws ssm put-parameter --name /dva-lab/greeting --type SecureString \
-  --key-id alias/dva-lab-key --value &quot;Hello from Parameter Store&quot; --query Version
-aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
-aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
+source lab.env</code></pre>
+<p>Parameter Store-এ একটি text রাখুন:</p>
+<pre><code>aws ssm put-parameter --name /dva-lab/greeting --type SecureString \
+  --key-id alias/dva-lab-key --value &quot;Hello from Parameter Store&quot; --query Version</code></pre>
+<p>যেমন আছে তেমনই পড়ুন:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value</code></pre>
+<p>Decrypt করে পড়ুন:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
 <p><code>--with-decryption</code> ছাড়া Parameter Store ciphertext ফেরত দেয়। আপনার অনুমতি থাকলে Secrets Manager সবসময় decrypt করে দেয়।</p>
 <div class="scroll"><table><thead><tr><th></th><th>Secrets Manager</th><th>Parameter Store</th></tr></thead><tbody><tr><td>Automatic rotation</td><td>আছে</td><td>নেই</td></tr><tr><td>Encryption</td><td>সবসময়</td><td><code>SecureString</code> type হলে</td></tr><tr><td>খরচ</td><td>প্রতিটি secret মাসে US$0.40, সঙ্গে request-এর খরচ</td><td>Standard parameter ফ্রি</td></tr><tr><td>যখন বেছে নেবেন</td><td>Rotate করতে হয় এমন password ও API key</td><td>Setting, আর rotate হয় না এমন secret</td></tr></tbody></table></div>
 <h3>ধাপ 8.2: পড়ুন ও rotate করুন</h3>
@@ -892,6 +951,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre></div>
 <p><code>createSecret</code> আগে দেখে নেয় নতুন version আগে থেকেই আছে কি না। Secrets Manager একটি ধাপ আবার চালাতে পারে, আর তখন দ্বিতীয় একটি password তৈরি হলে rotation ভেঙে যেত।</p>
 <h3>ধাপ 8.3: দুটি function-ই তৈরি করুন</h3>
+<p>যে function secret পড়ে, তার জন্য একটি policy লিখুন:</p>
 <pre><code>cat &gt; show-login-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -900,8 +960,9 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;kms:Decrypt&quot;, &quot;Resource&quot;: &quot;${KEY_ARN}&quot; }
   ]
 }
-EOF
-cat &gt; rotate-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>যে function secret rotate করে, তার জন্য একটি policy লিখুন:</p>
+<pre><code>cat &gt; rotate-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -919,27 +980,38 @@ cat &gt; rotate-policy.json &lt;&lt;EOF
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;kms:Decrypt&quot;, &quot;kms:GenerateDataKey&quot;], &quot;Resource&quot;: &quot;${KEY_ARN}&quot; }
   ]
 }
-EOF
-./build.sh
-./create-function.sh show-login &quot;SECRET_ID=$SECRET_ARN&quot;
-./create-function.sh rotate &quot;NOTE=none&quot;
-aws lambda add-permission --function-name dva-lab-rotate \
+EOF</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Secret পড়ার function তৈরি করুন:</p>
+<pre><code>./create-function.sh show-login &quot;SECRET_ID=$SECRET_ARN&quot;</code></pre>
+<p>Rotation function তৈরি করুন:</p>
+<pre><code>./create-function.sh rotate &quot;NOTE=none&quot;</code></pre>
+<p>Secrets Manager-কে এটি call করার permission দিন:</p>
+<pre><code>aws lambda add-permission --function-name dva-lab-rotate \
   --statement-id allow-secrets-manager --action lambda:InvokeFunction \
   --principal secretsmanager.amazonaws.com --source-account &quot;$ACCOUNT_ID&quot; \
   --query Statement &gt; /dev/null</code></pre>
 <p>দুটি role-এরই secret-এর সঙ্গে <strong>key</strong>-তেও access লাগে, কারণ secret-টি আপনার নিজের key ব্যবহার করে।</p>
 <h3>ধাপ 8.4: Rotate করুন</h3>
-<pre><code>./call.sh show-login &#x27;{}&#x27;
-./call.sh show-login &#x27;{}&#x27;
-aws secretsmanager rotate-secret --secret-id &quot;$SECRET_ARN&quot; \
+<p>Login পড়ুন:</p>
+<pre><code>./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>আবার পড়ুন:</p>
+<pre><code>./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>Secret-টি এখনই rotate করুন, এরপর প্রতি 30 দিনে, আর শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws secretsmanager rotate-secret --secret-id &quot;$SECRET_ARN&quot; \
   --rotation-lambda-arn &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-rotate&quot; \
   --rotation-rules AutomaticallyAfterDays=30 --query Name
-sleep 20
-aws secretsmanager describe-secret --secret-id &quot;$SECRET_ARN&quot; --query VersionIdsToStages
-./call.sh show-login &#x27;{}&#x27;
-sleep 60
-./call.sh show-login &#x27;{}&#x27;
-aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-rotate \
+sleep 20</code></pre>
+<p>Version-গুলো দেখুন:</p>
+<pre><code>aws secretsmanager describe-secret --secret-id &quot;$SECRET_ARN&quot; --query VersionIdsToStages</code></pre>
+<p>সঙ্গে সঙ্গে login পড়ুন:</p>
+<pre><code>./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>1 মিনিট অপেক্ষা করুন, তারপর আবার পড়ুন:</p>
+<pre><code>sleep 60
+./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>Rotation function-এর log পড়ুন:</p>
+<pre><code>aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-rotate \
   --filter-pattern done --query &quot;events[].message&quot; --output text</code></pre>
 <ul><li>দ্বিতীয় call-এ আসে <code>&quot;cached&quot;: true</code>: এটি কাউকে জিজ্ঞেস করেনি।</li><li>Rotation-এর পরে দুটি version থাকে। পুরোনোটির label <code>AWSPREVIOUS</code>, তাই চাইলে ফিরে যেতে পারেন।</li><li>Cache-এর কারণে তৃতীয় call তখনো <strong>পুরোনো</strong> version দেখাতে পারে। এক মিনিট পরে নতুনটি আসে।</li></ul>
 <p>যে function cache করে, তাকে এর জন্য তৈরি থাকতে হয়। Database-এ sign-in ব্যর্থ হলে secret আবার আনুন এবং আরেকবার চেষ্টা করুন।</p>
@@ -1062,9 +1134,11 @@ Resources:
 Outputs:
   ShowLogin:
     Value: !Ref ShowLogin</code></pre>
+<p>Template-এ ভুল আছে কি না দেখুন:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-encryption --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-encryption --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
 <ul><li>Template-এ <strong>কোনো password নেই</strong>। Stack তৈরির সময় Secrets Manager একটি বানিয়ে নেয়।</li><li>Template-এ কোনো secret-এর মান লাগলে <code>{{resolve:secretsmanager:NAME:SecretString:password}}</code>-এর মতো <strong>dynamic reference</strong> ব্যবহার করুন, কখনো plain text parameter নয়।</li><li>আসল system-এ key-র সঙ্গে <code>DeletionPolicy: Retain</code> দেওয়া হয়, যাতে stack মুছলে data অপাঠ্য হয়ে না যায়।</li></ul>

@@ -54,7 +54,7 @@ Labs called `aif-<topic>` belong to AIF-C01 (see `AIF.md`). The rules on this pa
 ## Commands
 
 - They must work when pasted into **both bash and zsh**. Don't put `#` comments in command blocks. Write `${NAME}` with braces, because zsh reads `$NAME:t` differently.
-- **One command in each block**, with a short line above it that says what it does. The reader copies it, sees its result, then goes on. Keep commands together only when they are one action: a loop, `chmod` and the script it is for, a short `sleep` and the command that needs it, or a value and the line that saves it in `lab.env`. The clean-up, and a step that costs money while it is on, also stay in one block. `lambda.md` and `api-gateway.md` are the models; older labs still have longer blocks.
+- **One command in each block**, with a short line above it that says what it does. The reader copies it, sees its result, then goes on. Keep commands together only when they are one action: a loop, `chmod` and the script it is for, a short `sleep` and the command that needs it, or a value and the line that saves it in `lab.env`. The clean-up, and a step that costs money while it is on, also stay in one block. `lambda.md` and `api-gateway.md` are the models.
 - Keep values that later steps need in `lab.env`. A script started with `./` sees only exported variables.
 - Files are introduced with "Save this as `name`:", straight before the code block. `study/lab.py` depends on those words.
 - To change a line in a saved file, use a command, so that it can be tested.

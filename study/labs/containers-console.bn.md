@@ -57,6 +57,11 @@ export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export REGISTRY="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
 EOF
 source lab.env
+```
+
+Docker ও processor-এর ধরন দেখে নিন:
+
+```bash
 docker --version
 uname -m
 ```
@@ -267,11 +272,28 @@ printf '.git\nlab.env\nnode_modules\n' > .dockerignore
 
 ### ধাপ 1.2: Build করুন ও চালান
 
+Image build করুন:
+
 ```bash
 docker build --provenance=false --build-arg VERSION=1 -t dva-lab-web:1 .
+```
+
+সেটি থেকে একটি container চালু করুন:
+
+```bash
 docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1
+```
+
+একটু সময় দিন, তারপর app-টি call করুন:
+
+```bash
 sleep 5
 curl -s http://localhost:8080/; echo
+```
+
+Health check call করুন:
+
+```bash
 curl -s http://localhost:8080/health; echo
 ```
 
@@ -292,11 +314,28 @@ Docker বা ECS একটি container থামানোর সময় প�
 
 ### ধাপ 2.1: তিনটি যাচাই
 
+Container-এ কোন user চলে, দেখুন:
+
 ```bash
 docker run --rm --entrypoint id dva-lab-web:1
+```
+
+যেসব command দিয়ে image তৈরি হয়েছে, সেগুলো দেখুন:
+
+```bash
 docker history --no-trunc --format '{{.CreatedBy}}' dva-lab-web:1 | cut -c1-90 | head
+```
+
+Container থামান, তারপর এর log পড়ুন:
+
+```bash
 docker stop dva-lab-web
 docker logs dva-lab-web
+```
+
+Container-টি মুছুন:
+
+```bash
 docker rm dva-lab-web
 ```
 
@@ -332,9 +371,21 @@ ECR জানা দুর্বলতার জন্য image **scan**-ও ক
 
 Repository-টি খুলে **View push commands** বেছে নিন। Console আপনার নিজের ঠিকানা সহ চারটি command দেখায়: sign in, build, tag, push। নিচেরগুলোও তাই, আমাদের version number সহ:
 
+Registry-তে sign in করুন:
+
 ```bash
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+```
+
+Registry-র ঠিকানা দিয়ে image-এ tag দিন:
+
+```bash
 docker tag dva-lab-web:1 "$REGISTRY/dva-lab-web:1"
+```
+
+Push করুন:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
 ```
 
@@ -346,8 +397,15 @@ Username সবসময় `AWS`, আর password 12 ঘণ্টা কাজ 
 
 ### ধাপ 3.3: একটি tag বদলানোর চেষ্টা করুন
 
+একই tag দিয়ে আরেকটি image build করুন:
+
 ```bash
 docker build -q --provenance=false --build-arg VERSION=other -t "$REGISTRY/dva-lab-web:1" .
+```
+
+সেটি push করার চেষ্টা করুন:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
 ```
 
@@ -423,13 +481,30 @@ ECS-এর লাগে শুধু `Service` লাইনটি। `AWS` ল�
 
 ### ধাপ 4.2: একটি table, একটি log group ও একটি secret
 
+Table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+একটি log group তৈরি করুন:
+
+```bash
 aws logs create-log-group --log-group-name /ecs/dva-lab-web
+```
+
+Log এক দিন রাখতে বলুন:
+
+```bash
 aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1
+```
+
+একটি random key encrypt করে রাখুন:
+
+```bash
 aws ssm put-parameter --name /dva-lab/web-key --type SecureString \
   --value "$(openssl rand -hex 16)" --query Version
 ```
@@ -506,12 +581,29 @@ Public address শুধু আপনার দর্শকদের জন্�
 
 ### ধাপ 5.1: Role ছাড়া
 
+Table-এর নাম দিয়ে app চালু করুন:
+
 ```bash
 docker run -d --name visits -p 8080:8080 -e AWS_REGION -e TABLE_NAME=dva-lab-visits \
   dva-lab-web:1
+```
+
+একটু সময় দিন, তারপর একটি visit গোনার চেষ্টা করুন:
+
+```bash
 sleep 5
 curl -s -X POST http://localhost:8080/visits; echo
+```
+
+Log পড়ুন:
+
+```bash
 docker logs visits
+```
+
+Container-টি মুছুন:
+
+```bash
 docker rm -f visits
 ```
 
@@ -543,6 +635,11 @@ echo
 docker logs visits
 docker rm -f visits > /dev/null
 EOF
+```
+
+Task role দিয়ে একটি visit গোনার চেষ্টা করুন:
+
+```bash
 chmod +x as-role.sh visit.sh
 ./as-role.sh task ./visit.sh
 ```
@@ -571,6 +668,11 @@ chmod +x as-role.sh visit.sh
 
 ```bash
 ./as-role.sh task ./visit.sh
+```
+
+আরও একবার:
+
+```bash
 ./as-role.sh task ./visit.sh
 ```
 
@@ -652,8 +754,15 @@ Parameter-টি নিজের KMS key দিয়ে encrypt করলে ro
 
 ### ধাপ 7.1: দ্বিতীয় version
 
+Version 2 build করুন:
+
 ```bash
 docker build -q --provenance=false --build-arg VERSION=2 -t "$REGISTRY/dva-lab-web:2" .
+```
+
+Push করুন:
+
+```bash
 docker push -q "$REGISTRY/dva-lab-web:2"
 ```
 
@@ -856,10 +965,20 @@ Outputs:
   Cluster:
     Value: !Ref Cluster
 EOF
+```
+
+আপনার default VPC ও এর subnet-গুলো খুঁজে নিন:
+
+```bash
 VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
   --query "Vpcs[0].VpcId" --output text)
 SUBNETS=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" \
   --query "Subnets[].SubnetId" --output text | tr '\t' ',')
+```
+
+Stack deploy করুন:
+
+```bash
 aws cloudformation deploy --stack-name dva-lab-containers \
   --template-file template.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides "Image=$REGISTRY/dva-lab-web:2" Cpu=X86_64 \

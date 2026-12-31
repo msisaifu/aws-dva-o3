@@ -196,10 +196,27 @@ chmod +x *.sh
 
 `session.sh` does what **Switch role** does: it assumes a role and keeps the three values. `as.sh` runs one command with them. If CloudShell closes later, run the first three lines again.
 
+Assume the role:
+
 ```bash
 ./session.sh reader
+```
+
+Check who you are now:
+
+```bash
 ./as.sh aws sts get-caller-identity
+```
+
+Read a red file:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Try to list the red files:
+
+```bash
 ./as.sh ./list.sh red/
 ```
 
@@ -244,7 +261,17 @@ The warning is gone. Test again in CloudShell:
 
 ```bash
 ./as.sh ./list.sh red/
+```
+
+Try to list the blue files:
+
+```bash
 ./as.sh ./list.sh blue/
+```
+
+Try to read a blue file:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
 ```
 
@@ -357,6 +384,8 @@ A session policy **never adds** a permission. The console's **Switch role** page
 
 ### Step 4.1: Pass a session policy
 
+Write a session policy for one red and one blue file:
+
 ```bash
 cat > one-file.json <<EOF
 {
@@ -373,10 +402,35 @@ cat > one-file.json <<EOF
   ]
 }
 EOF
+```
+
+Start a session with it, for 15 minutes:
+
+```bash
 ./session.sh reader --policy file://one-file.json --duration-seconds 900
+```
+
+Read the red plan:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Try to list the red files:
+
+```bash
 ./as.sh ./list.sh red/
+```
+
+Try to read the blue plan:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Ask for a session of two hours:
+
+```bash
 ./session.sh reader --duration-seconds 7200
 ```
 
@@ -454,13 +508,45 @@ With 50 teams, you don't want 50 almost equal roles. Put the team's name on the 
 
 **Switch role** can't pass tags, so use CloudShell:
 
+Start a session for the red team:
+
 ```bash
 ./session.sh team --tags Key=team,Value=red
+```
+
+List the red files:
+
+```bash
 ./as.sh ./list.sh red/
+```
+
+Try to read the blue plan:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Start a session for the blue team:
+
+```bash
 ./session.sh team --tags Key=team,Value=blue
+```
+
+Read the blue plan again:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Ask for a team that isn't allowed:
+
+```bash
 ./session.sh team --tags Key=team,Value=admin
+```
+
+Ask for a session without a tag:
+
+```bash
 ./session.sh team
 ```
 
@@ -526,10 +612,27 @@ A **permissions boundary** is a managed policy that sets the maximum for one rol
 
 ### Step 6.3: Check the table
 
+Start a session:
+
 ```bash
 ./session.sh limited
+```
+
+Count the buckets:
+
+```bash
 ./as.sh aws s3api list-buckets --query "length(Buckets)"
+```
+
+Try to list the queues:
+
+```bash
 ./as.sh aws sqs list-queues
+```
+
+Try to read a file:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
 ```
 
@@ -770,9 +873,21 @@ An external ID isn't a password, and AWS doesn't treat it as a secret.
 
 Test it in CloudShell:
 
+Try without an external ID:
+
 ```bash
 ./session.sh partner
+```
+
+Try with the wrong one:
+
+```bash
 ./session.sh partner --external-id customer-9999
+```
+
+Use the right one:
+
+```bash
 ./session.sh partner --external-id customer-4711
 ```
 

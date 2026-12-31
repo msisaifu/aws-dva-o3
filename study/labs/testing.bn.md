@@ -86,8 +86,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -100,8 +107,15 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 এগুলো আপনার computer-এই থাকে, কখনো function-এর package-এ যায় না।
 
 ::: python
+একটি virtual environment তৈরি করুন:
+
 ```bash
 python3 -m venv .venv
+```
+
+তাতে tool-গুলো install করুন:
+
+```bash
 .venv/bin/pip install --quiet boto3 pytest
 ```
 
@@ -126,8 +140,15 @@ exec .venv/bin/python -m pytest -q tests --ignore tests/test_deployed.py
 :::
 
 ::: node
+একটি `package.json` তৈরি করুন:
+
 ```bash
 npm init -y > /dev/null
+```
+
+Tool-গুলো install করুন:
+
+```bash
 npm install --silent --save-dev @aws-sdk/client-dynamodb @aws-sdk/client-lambda aws-sdk-client-mock
 ```
 
@@ -290,11 +311,16 @@ chmod +x unit.sh
 
 ### ধাপ 1.2: নিয়মটি ভাঙুন
 
-`>=` বদলে `>` করুন। ঠিক AU$100-এর order এখন পুরো দাম দেয়। তারপর test চালান:
+`>=` বদলে `>` করুন। ঠিক AU$100-এর order এখন পুরো দাম দেয়:
 
 ::: python
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.py
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -302,6 +328,11 @@ perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.py
 ::: node
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.mjs
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -309,6 +340,11 @@ perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.mjs
 ::: rust
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' src/price.rs
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -331,8 +367,23 @@ def test_discount_starts_at_exactly_100_dollars():
 def test_one_cent_less_has_full_price():
     assert total([{"price": 9999, "quantity": 1}]) == 9999
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
+```
+
+নিয়মটি ঠিক করুন:
+
+```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.py
+```
+
+Test আবার চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -349,8 +400,23 @@ test("one cent less has the full price", () => {
   assert.equal(total([{ price: 9999, quantity: 1 }]), 9999);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
+```
+
+নিয়মটি ঠিক করুন:
+
+```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.mjs
+```
+
+Test আবার চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -369,8 +435,23 @@ fn one_cent_less_has_full_price() {
     assert_eq!(total(&[Item { price: 9999, quantity: 1 }]), 9999);
 }
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
+```
+
+নিয়মটি ঠিক করুন:
+
+```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' src/price.rs
+```
+
+Test আবার চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -768,6 +849,11 @@ async fn busy_table_means_try_again() {
 ```bash
 sam local generate-event apigateway aws-proxy --method POST --path orders \
   --body '{"items": [{"price": 2500, "quantity": 2}]}' > event.json
+```
+
+এর প্রথম কয়েকটি line দেখুন:
+
+```bash
 head -6 event.json
 ```
 
@@ -967,14 +1053,36 @@ cat > lambda-trust.json <<EOF
 EOF
 ```
 
+Script-গুলো চালানোর permission দিন:
+
 ```bash
 chmod +x build.sh create-function.sh
+```
+
+Table তৈরি করুন:
+
+```bash
 aws dynamodb create-table --table-name dva-lab-test-orders \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Table তৈরি হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-test-orders
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+Function তৈরি করুন:
+
+```bash
 ./create-function.sh orders "TABLE=dva-lab-test-orders"
 ```
 
@@ -1089,13 +1197,22 @@ exec cargo test --quiet --test deployed -- --ignored
 ```
 :::
 
+Unit test চালান:
+
 ```bash
 chmod +x integration.sh
 ./unit.sh
+```
+
+Integration test চালান:
+
+```bash
 ./integration.sh
 ```
 
 সব unit test পাস করে, আর integration test **ব্যর্থ হয়**: function-এর role `dynamodb:PutItem` call করতে পারে না। Stub IAM চেনে না। `sam local invoke`-ও এটি ধরতে পারত না, কারণ সে **আপনার** credentials ব্যবহার করে।
+
+শুধু এই table-এ একটি action-এর permission দিয়ে একটি policy লিখুন:
 
 ```bash
 cat > orders-policy.json <<EOF
@@ -1110,10 +1227,25 @@ cat > orders-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-orders-role \
   --policy-name orders --policy-document file://orders-policy.json
 sleep 15
+```
+
+Integration test আবার চালান:
+
+```bash
 ./integration.sh
+```
+
+Table-এ কয়টি item আছে, গুনুন:
+
+```bash
 aws dynamodb scan --table-name dva-lab-test-orders --select COUNT --query Count
 ```
 
@@ -1224,28 +1356,70 @@ async fn answer_matches_the_contract() {
 
 **Mock integration** একই উদাহরণ API Gateway থেকেই ফেরত দেয়। কোনো function চলে না।
 
+API তৈরি করুন, আর এর ID ও address `lab.env`-এ রাখুন:
+
 ```bash
 API_ID=$(aws apigateway create-rest-api --name dva-lab-testing \
   --endpoint-configuration types=REGIONAL --query id --output text)
 echo "export API_ID=$API_ID" >> lab.env
 echo "export API_URL=https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com" >> lab.env
 source lab.env
+```
+
+Root path `/`-এর ID বের করুন:
+
+```bash
 ROOT_ID=$(aws apigateway get-resources --rest-api-id "$API_ID" \
   --query "items[?path=='/'].id" --output text)
+```
+
+এর নিচে `/orders` path তৈরি করুন:
+
+```bash
 ORDERS_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part orders --query id --output text)
+```
+
+সেখানে `POST` method যোগ করুন:
+
+```bash
 aws apigateway put-method --rest-api-id "$API_ID" --resource-id "$ORDERS_ID" \
   --http-method POST --authorization-type NONE --query httpMethod
+```
+
+Status code 201 ফেরত দিতে দিন:
+
+```bash
 aws apigateway put-method-response --rest-api-id "$API_ID" --resource-id "$ORDERS_ID" \
   --http-method POST --status-code 201 --query statusCode
+```
+
+API Gateway-কে নিজেই উত্তর দিতে বলুন:
+
+```bash
 aws apigateway put-integration --rest-api-id "$API_ID" --resource-id "$ORDERS_ID" \
   --http-method POST --type MOCK \
   --request-templates '{"application/json": "{\"statusCode\": 201}"}' --query type
+```
+
+উত্তর হিসেবে contract-টি দিন:
+
+```bash
 aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --resource-id "$ORDERS_ID" --http-method POST --status-code 201 \
   --response-templates "application/json='$(cat contract/order.json)'" --query statusCode
+```
+
+API deploy করুন:
+
+```bash
 aws apigateway create-deployment --rest-api-id "$API_ID" --stage-name mock --query id
 sleep 5
+```
+
+এটি call করুন:
+
+```bash
 curl -s -X POST -H "Content-Type: application/json" -d '{}' "$API_URL/mock/orders"
 ```
 
@@ -1352,6 +1526,11 @@ def test_quantity_limit(table, quantity, status):
     event = {"body": json.dumps({"items": [{"price": 1, "quantity": quantity}]})}
     assert orders.handler(event, None)["statusCode"] == status
 EOF
+```
+
+Script-টি আবার চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1367,6 +1546,11 @@ test("the quantity limit is 99", async () => {
   assert.equal((await order(100)).statusCode, 400);
 });
 EOF
+```
+
+Script-টি আবার চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1386,6 +1570,11 @@ async fn quantity_limit_is_99() {
     }
 }
 EOF
+```
+
+Script-টি আবার চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1467,12 +1656,24 @@ Outputs:
     Value: !Ref OrdersTable
 ```
 
+Settings load করুন, আর template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-testing --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"
+```
+
+নতুন function-টি call করুন:
+
+```bash
 sam remote invoke Orders --stack-name dva-lab-testing --region "$AWS_REGION" \
   --event-file event.json
 ```

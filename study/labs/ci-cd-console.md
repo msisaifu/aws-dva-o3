@@ -105,6 +105,11 @@ mkdir dist
 cp lambda_function.py dist/
 EOF
 chmod +x test.sh build.sh
+```
+
+Run the tests and the build:
+
+```bash
 ./test.sh && ./build.sh && ls dist
 ```
 :::
@@ -146,6 +151,11 @@ mkdir dist
 cp index.mjs dist/
 EOF
 chmod +x test.sh build.sh
+```
+
+Run the tests and the build:
+
+```bash
 ./test.sh && ./build.sh && ls dist
 ```
 :::
@@ -232,6 +242,11 @@ seq "$1" | xargs -P 5 -I{} aws lambda invoke --function-name dva-lab-price:live 
   --query '[ExecutedVersion, FunctionError]' --output text /dev/null | sort | uniq -c
 EOF
 chmod +x traffic.sh
+```
+
+Send 10 requests:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -313,6 +328,11 @@ zip -q app.zip buildspec.yml test.sh build.sh lambda_function.py test_price.py
 aws s3 cp app.zip "s3://$BUCKET/app.zip"
 EOF
 chmod +x upload.sh
+```
+
+Upload the source:
+
+```bash
 ./upload.sh
 ```
 :::
@@ -345,6 +365,11 @@ zip -q app.zip buildspec.yml test.sh build.sh index.mjs price.test.mjs
 aws s3 cp app.zip "s3://$BUCKET/app.zip"
 EOF
 chmod +x upload.sh
+```
+
+Upload the source:
+
+```bash
 ./upload.sh
 ```
 :::
@@ -577,6 +602,11 @@ The discount rises to 20%. You change the code, and forget the test:
 ```bash
 cd ~/dva-cicd-lab
 sed -i 's/PERCENT = 10/PERCENT = 20/' lambda_function.py
+```
+
+Upload the source:
+
+```bash
 ./upload.sh
 ```
 :::
@@ -585,6 +615,11 @@ sed -i 's/PERCENT = 10/PERCENT = 20/' lambda_function.py
 ```bash
 cd ~/dva-cicd-lab
 sed -i 's/PERCENT = 10/PERCENT = 20/' index.mjs
+```
+
+Upload the source:
+
+```bash
 ./upload.sh
 ```
 :::
@@ -596,17 +631,31 @@ sed -i 's/PERCENT = 10/PERCENT = 20/' index.mjs
 ### Step 5.2: Correct the test
 
 ::: python
+Change the price that the test expects:
+
 ```bash
 cd ~/dva-cicd-lab
 sed -i 's/9000/8000/' test_price.py
+```
+
+Upload the source:
+
+```bash
 ./upload.sh
 ```
 :::
 
 ::: node
+Change the price that the test expects:
+
 ```bash
 cd ~/dva-cicd-lab
 sed -i 's/9000/8000/' price.test.mjs
+```
+
+Upload the source:
+
+```bash
 ./upload.sh
 ```
 :::
@@ -678,6 +727,11 @@ class PriceTest(unittest.TestCase):
         order = {"cents": 10000, "coupon": "WINTER"}
         self.assertEqual(lambda_handler(order, None)["cents"], 8000)
 EOF
+```
+
+Run the tests, and upload the source if they pass:
+
+```bash
 ./test.sh && ./upload.sh
 ```
 :::
@@ -707,6 +761,11 @@ test("another coupon", async () => {
   assert.equal((await handler({ cents: 10000, coupon: "WINTER" })).cents, 8000);
 });
 EOF
+```
+
+Run the tests, and upload the source if they pass:
+
+```bash
 ./test.sh && ./upload.sh
 ```
 :::
@@ -744,8 +803,23 @@ cat >> test_price.py <<'EOF'
     def test_no_coupon(self):
         self.assertEqual(lambda_handler({"cents": 9999}, None)["cents"], 9999)
 EOF
+```
+
+Run the tests:
+
+```bash
 ./test.sh
+```
+
+Correct the code:
+
+```bash
 sed -i 's/event\["coupon"\]/event.get("coupon", "")/' lambda_function.py
+```
+
+Run the tests again, and upload the source if they pass:
+
+```bash
 ./test.sh && ./upload.sh
 ```
 :::
@@ -759,8 +833,23 @@ test("no coupon", async () => {
   assert.equal((await handler({ cents: 9999 })).cents, 9999);
 });
 EOF
+```
+
+Run the tests:
+
+```bash
 ./test.sh
+```
+
+Correct the code:
+
+```bash
 sed -i 's/cents, coupon }/cents, coupon = "" }/' index.mjs
+```
+
+Run the tests again, and upload the source if they pass:
+
+```bash
 ./test.sh && ./upload.sh
 ```
 :::

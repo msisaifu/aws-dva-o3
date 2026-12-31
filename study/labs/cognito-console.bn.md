@@ -99,6 +99,11 @@ export CLIENT_ID=$(aws cognito-idp list-user-pool-clients --user-pool-id $POOL_I
 END
 echo "export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9" >> lab.env
 source lab.env
+```
+
+দুজন user-কে sign up করান:
+
+```bash
 for name in ana ben; do
   aws cognito-idp sign-up --client-id "$CLIENT_ID" \
     --username $name@example.com --password "$PASSWORD" --query UserConfirmed
@@ -173,8 +178,23 @@ echo "$claims" | openssl base64 -d -A | tr ',' '\n'
 echo
 END
 chmod +x *.sh
+```
+
+Ana হিসেবে sign in করুন:
+
+```bash
 ./sign-in.sh ana
+```
+
+Ana-র ID token পড়ুন:
+
+```bash
 ./show.sh ana id
+```
+
+Ana-র access token পড়ুন:
+
+```bash
 ./show.sh ana access
 ```
 
@@ -357,9 +377,29 @@ curl -s -w ' [%{http_code}]\n' -X "$2" "$API_URL$3" \
   -H "authorization: Bearer $token" -H "content-type: application/json" ${5:+-d "$5"}
 END
 chmod +x call.sh
+```
+
+Token ছাড়া API call করুন:
+
+```bash
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes"
+```
+
+একটি নকল token দিয়ে call করুন:
+
+```bash
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes" -H "authorization: Bearer not.a.token"
+```
+
+Ana হিসেবে একটি note সেভ করুন:
+
+```bash
 ./call.sh ana POST /notes access '{"text": "Buy tea"}'
+```
+
+Ana-র note পড়ুন:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -386,7 +426,17 @@ Ben চেষ্টা করছেন Ana-র নামে একটি note �
 ./sign-in.sh ben
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
+```
+
+Ana-র list পড়ুন:
+
+```bash
 ./call.sh ana GET /notes
+```
+
+Ben-এর list পড়ুন:
+
+```bash
 ./call.sh ben GET /notes
 ```
 
@@ -416,9 +466,29 @@ User pool-এর একটি **group** user-এর token-এ `cognito:groups` c
 
 ```bash
 ./call.sh ana GET /all-notes
+```
+
+Ana হিসেবে আবার sign in করুন:
+
+```bash
 ./sign-in.sh ana
+```
+
+নতুন token-এ group-টি খুঁজুন:
+
+```bash
 ./show.sh ana access | grep groups
+```
+
+আবার সব note চান:
+
+```bash
 ./call.sh ana GET /all-notes
+```
+
+এবার Ben হিসেবে চান:
+
+```bash
 ./call.sh ben GET /all-notes
 ```
 
@@ -439,6 +509,11 @@ HTTP API তালিকাটি function-কে `[admins]` text হিসে�
 
 ```bash
 ./call.sh ana GET /notes id
+```
+
+এবার access token:
+
+```bash
 ./call.sh ana GET /notes access
 ```
 
@@ -506,11 +581,23 @@ export const handler = async (event) => {
 
 ### ধাপ 6.3: চালিয়ে দেখুন
 
+অন্য company-র address দিয়ে Eve-কে sign up করানোর চেষ্টা করুন:
+
 ```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username eve@other.example --password "$PASSWORD"
+```
+
+অনুমোদিত address দিয়ে Cara-কে sign up করান:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username cara@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Cara হিসেবে sign in করুন:
+
+```bash
 ./sign-in.sh cara
 ```
 
@@ -633,15 +720,37 @@ echo "Hello from S3" > hello.txt
 
 `files.sh ben ana get` মানে: Ben হিসেবে Ana-র folder থেকে পড়া।
 
+Token ছাড়া একটি identity চান:
+
 ```bash
 aws cognito-identity get-id --identity-pool-id "$IDENTITY_POOL_ID"
+```
+
+দুজন user-কে sign in করান, আর তাদের জন্য temporary key নিন:
+
+```bash
 for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done
+```
+
+Ana হিসেবে Ana-র folder-এ file-টি সেভ করুন:
+
+```bash
 ./files.sh ana ana put
+```
+
+Ana হিসেবে file-টি পড়ুন:
+
+```bash
 ./files.sh ana ana get
+```
+
+Ben হিসেবে এটি পড়ার চেষ্টা করুন:
+
+```bash
 ./files.sh ben ana get
 ```
 
-প্রথম command-এ token নেই। এই pool অতিথি মানে না, তাই ফিরিয়ে দেওয়া হয়। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান `AccessDenied`। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।
+Token ছাড়া request-টি ফিরিয়ে দেওয়া হয়, কারণ এই pool অতিথি মানে না। Ana নিজের folder ব্যবহার করতে পারেন, আর সেখানে Ben পান `AccessDenied`। আপনার কোনো code চলেনি: সিদ্ধান্ত নিয়েছে IAM।
 
 - [ ] Trust policy-তে আপনার আসল identity pool ID আছে
 - [ ] Ana নিজের file সেভ করতে ও পড়তে পারেন, Ben সেটি পড়তে পারেন না
@@ -671,7 +780,17 @@ aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
   --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
 END
 chmod +x refresh.sh
+```
+
+Ana হিসেবে sign in করুন:
+
+```bash
 ./sign-in.sh ana
+```
+
+Ana-র জন্য নতুন token নিন:
+
+```bash
 ./refresh.sh ana
 ```
 
@@ -683,6 +802,11 @@ chmod +x refresh.sh
 
 ```bash
 ./refresh.sh ana
+```
+
+Ana-র কাছে থাকা token দিয়েই API call করুন:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -943,16 +1067,46 @@ https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-sout
 
 ```bash
 export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID
+```
+
+Sam-কে sign up করান:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username sam@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Sam হিসেবে sign in করুন:
+
+```bash
 ./sign-in.sh sam
+```
+
+একটি note সেভ করুন:
+
+```bash
 ./call.sh sam POST /notes access '{"text": "From the stack"}'
+```
+
+Access token দিয়ে note-টি পড়ুন:
+
+```bash
 ./call.sh sam GET /notes
+```
+
+ID token দিয়ে চেষ্টা করুন:
+
+```bash
 ./call.sh sam GET /notes id
+```
+
+প্রথম system-এর settings-এ ফিরে যান:
+
+```bash
 source lab.env
 ```
 
-Trigger Sam-কে confirm করে, access token কাজ করে, আর ID token পায় `403`। শেষ লাইনটি প্রথম system-এ ফিরিয়ে নেয়।
+Trigger Sam-কে confirm করে, access token কাজ করে, আর ID token পায় `403`।
 
 - [ ] Stack complete, আর Sam একটি note সেভ করতে পারেন
 - [ ] Default authoriser কেন বেশি নিরাপদ, জানেন

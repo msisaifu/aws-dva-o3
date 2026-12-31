@@ -99,6 +99,11 @@ export CLIENT_ID=$(aws cognito-idp list-user-pool-clients --user-pool-id $POOL_I
 END
 echo "export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9" >> lab.env
 source lab.env
+```
+
+Sign both users up:
+
+```bash
 for name in ana ben; do
   aws cognito-idp sign-up --client-id "$CLIENT_ID" \
     --username $name@example.com --password "$PASSWORD" --query UserConfirmed
@@ -173,8 +178,23 @@ echo "$claims" | openssl base64 -d -A | tr ',' '\n'
 echo
 END
 chmod +x *.sh
+```
+
+Sign in as Ana:
+
+```bash
 ./sign-in.sh ana
+```
+
+Read her ID token:
+
+```bash
 ./show.sh ana id
+```
+
+Read her access token:
+
+```bash
 ./show.sh ana access
 ```
 
@@ -357,9 +377,29 @@ curl -s -w ' [%{http_code}]\n' -X "$2" "$API_URL$3" \
   -H "authorization: Bearer $token" -H "content-type: application/json" ${5:+-d "$5"}
 END
 chmod +x call.sh
+```
+
+Call the API without a token:
+
+```bash
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes"
+```
+
+Call it with a token that isn't real:
+
+```bash
 curl -s -w ' [%{http_code}]\n' "$API_URL/notes" -H "authorization: Bearer not.a.token"
+```
+
+Save a note as Ana:
+
+```bash
 ./call.sh ana POST /notes access '{"text": "Buy tea"}'
+```
+
+Read Ana's notes:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -386,7 +426,17 @@ Ben tries to save a note in Ana's name:
 ./sign-in.sh ben
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
+```
+
+Read Ana's list:
+
+```bash
 ./call.sh ana GET /notes
+```
+
+Read Ben's list:
+
+```bash
 ./call.sh ben GET /notes
 ```
 
@@ -416,9 +466,29 @@ A **scope** says what a token may be used for. Only access tokens have scopes. A
 
 ```bash
 ./call.sh ana GET /all-notes
+```
+
+Sign in as Ana again:
+
+```bash
 ./sign-in.sh ana
+```
+
+Look for the group in her new token:
+
+```bash
 ./show.sh ana access | grep groups
+```
+
+Ask for all notes again:
+
+```bash
 ./call.sh ana GET /all-notes
+```
+
+Ask for them as Ben:
+
+```bash
 ./call.sh ben GET /all-notes
 ```
 
@@ -439,6 +509,11 @@ First, run `./call.sh ana GET /notes id`. The API accepts the ID token, and it s
 
 ```bash
 ./call.sh ana GET /notes id
+```
+
+Now the access token:
+
+```bash
 ./call.sh ana GET /notes access
 ```
 
@@ -506,11 +581,23 @@ export const handler = async (event) => {
 
 ### Step 6.3: Try it
 
+Sign Eve up, with an address from another company:
+
 ```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username eve@other.example --password "$PASSWORD"
+```
+
+Sign Cara up, with an allowed address:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username cara@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Sign in as Cara:
+
+```bash
 ./sign-in.sh cara
 ```
 
@@ -633,15 +720,37 @@ echo "Hello from S3" > hello.txt
 
 `files.sh ben ana get` means: as Ben, read from Ana's folder.
 
+Ask for an identity without a token:
+
 ```bash
 aws cognito-identity get-id --identity-pool-id "$IDENTITY_POOL_ID"
+```
+
+Sign both users in, and get temporary keys for them:
+
+```bash
 for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done
+```
+
+Save the file in Ana's folder, as Ana:
+
+```bash
 ./files.sh ana ana put
+```
+
+Read it as Ana:
+
+```bash
 ./files.sh ana ana get
+```
+
+Try to read it as Ben:
+
+```bash
 ./files.sh ben ana get
 ```
 
-The first command has no token. This pool allows no guests, so it is refused. Ana can use her folder, and Ben gets `AccessDenied` on it. No code of yours ran: IAM decided.
+The request without a token is refused, because this pool allows no guests. Ana can use her folder, and Ben gets `AccessDenied` on it. No code of yours ran: IAM decided.
 
 - [ ] The trust policy contains your real identity pool ID
 - [ ] Ana can save and read her file, and Ben can't read it
@@ -671,7 +780,17 @@ aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
   --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
 END
 chmod +x refresh.sh
+```
+
+Sign in as Ana:
+
+```bash
 ./sign-in.sh ana
+```
+
+Get new tokens for her:
+
+```bash
 ./refresh.sh ana
 ```
 
@@ -683,6 +802,11 @@ chmod +x refresh.sh
 
 ```bash
 ./refresh.sh ana
+```
+
+Call the API with the token she already has:
+
+```bash
 ./call.sh ana GET /notes
 ```
 
@@ -943,16 +1067,46 @@ Take the two values from the **Outputs** tab, and paste this into CloudShell:
 
 ```bash
 export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID
+```
+
+Sign Sam up:
+
+```bash
 aws cognito-idp sign-up --client-id "$CLIENT_ID" \
   --username sam@example.com --password "$PASSWORD" --query UserConfirmed
+```
+
+Sign in as Sam:
+
+```bash
 ./sign-in.sh sam
+```
+
+Save a note:
+
+```bash
 ./call.sh sam POST /notes access '{"text": "From the stack"}'
+```
+
+Read it with the access token:
+
+```bash
 ./call.sh sam GET /notes
+```
+
+Try the ID token:
+
+```bash
 ./call.sh sam GET /notes id
+```
+
+Go back to the settings of the first system:
+
+```bash
 source lab.env
 ```
 
-The trigger confirms Sam, the access token works, and the ID token gets `403`. The last line goes back to the first system.
+The trigger confirms Sam, the access token works, and the ID token gets `403`.
 
 - [ ] The stack is complete, and Sam can save a note
 - [ ] You know why a default authoriser is safer

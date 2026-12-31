@@ -338,6 +338,11 @@ Outputs:
     Export:
       Name: !Sub "${AWS::StackName}-table"
 EOF
+```
+
+এটি আপনার bucket-এ upload করুন:
+
+```bash
 aws s3 cp stack.yaml "s3://$BUCKET/stack.yaml"
 ```
 
@@ -443,6 +448,11 @@ https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-sout
 ```bash
 cd ~/dva-iac-lab && . ./lab.env
 sed -i 's/Memory: 128/Memory: 192/' stack.yaml
+```
+
+বদলানো template-টি upload করুন:
+
+```bash
 aws s3 cp stack.yaml "s3://$BUCKET/stack.yaml"
 ```
 
@@ -468,6 +478,11 @@ https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/stack.yaml
 ```bash
 cd ~/dva-iac-lab && . ./lab.env
 sed 's/AttributeName: id/AttributeName: page/' stack.yaml > stack-key.yaml
+```
+
+বদলানো কপিটি upload করুন:
+
+```bash
 aws s3 cp stack-key.yaml "s3://$BUCKET/stack-key.yaml"
 ```
 
@@ -508,6 +523,11 @@ Function-এর জন্য আপনি 5,000 concurrent execution reserve ক
 ```bash
 cd ~/dva-iac-lab && . ./lab.env
 sed 's/Timeout: 10/Timeout: 20/' stack.yaml > stack-20.yaml
+```
+
+বদলানো কপিটি upload করুন:
+
+```bash
 aws s3 cp stack-20.yaml "s3://$BUCKET/stack-20.yaml"
 ```
 
@@ -621,6 +641,11 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 EOF
+```
+
+এটি আপনার bucket-এ upload করুন:
+
+```bash
 aws s3 cp watch.yaml "s3://$BUCKET/watch.yaml"
 ```
 
@@ -716,6 +741,11 @@ Outputs:
   FunctionName:
     Value: !Ref Count
 EOF
+```
+
+এটি আপনার bucket-এ upload করুন:
+
+```bash
 aws s3 cp sam.yaml "s3://$BUCKET/sam.yaml"
 ```
 
@@ -849,10 +879,22 @@ EOF
 
 ### ধাপ 8.2: Template বানান
 
+Program-টি চালান, এটিই template লেখে:
+
 ```bash
 cd /tmp/dva-iac-cdk && . ~/dva-iac-lab/lab.env
 npx --yes aws-cdk synth --quiet
+```
+
+Template-এর type-গুলো দেখুন:
+
+```bash
 grep '"Type": "AWS' cdk.out/dva-lab-count-cdk.template.json
+```
+
+Template-টি আপনার bucket-এ upload করুন:
+
+```bash
 aws s3 cp cdk.out/dva-lab-count-cdk.template.json "s3://$BUCKET/cdk.json"
 ```
 

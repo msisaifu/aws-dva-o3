@@ -352,11 +352,16 @@ The function chooses the prefix and checks the name, so a caller can't ask for a
 ```
 
 2. Open the details, and copy the value of `url`, without the quotation marks.
-3. Open **CloudShell** with its icon at the top. Make the file there, and put your link between the single quotes:
+3. Open **CloudShell** with its icon at the top. Make the file there:
 
 ```bash
 mkdir -p ~/dva-s3 && cd ~/dva-s3
 printf 'date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n' > march.csv
+```
+
+Put your link between the single quotes, and upload the file:
+
+```bash
 URL='PASTE-YOUR-LINK-HERE'
 curl -s -w 'HTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" "$URL"
 ```
@@ -365,8 +370,15 @@ You get **200**, and `curl` used no AWS credentials. The file is in the new fold
 
 ### Step 4.5: Try to misuse a link
 
+Use another content type:
+
 ```bash
 curl -s -w '\nHTTP %{http_code}\n' -T march.csv -H "Content-Type: text/html" "$URL"
+```
+
+Use another file name:
+
+```bash
 curl -s -w '\nHTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" \
   "$(echo "$URL" | sed 's/march/other/')"
 ```
@@ -696,7 +708,17 @@ In CloudShell, with your bucket's name in the second line:
 cd ~/dva-s3; export AWS_PAGER=""
 BUCKET=YOUR-BUCKET
 head -c 12000000 /dev/urandom > video.bin
+```
+
+Upload it:
+
+```bash
 aws s3 cp video.bin "s3://$BUCKET/demo/video.bin"
+```
+
+Look at its ETag and size:
+
+```bash
 aws s3api head-object --bucket "$BUCKET" --key demo/video.bin --query '[ETag, ContentLength]'
 ```
 
@@ -704,10 +726,22 @@ The ETag ends in `-2`, the number of parts, so it **isn't the MD5** of the file.
 
 ### Step 7.2: Leave an upload unfinished
 
+Make a part of 6 MB:
+
 ```bash
 head -c 6000000 video.bin > part
+```
+
+Start an upload:
+
+```bash
 UPLOAD=$(aws s3api create-multipart-upload --bucket "$BUCKET" --key demo/lost.bin \
   --query UploadId --output text)
+```
+
+Send the part, and nothing more:
+
+```bash
 aws s3api upload-part --bucket "$BUCKET" --key demo/lost.bin --upload-id "$UPLOAD" \
   --part-number 1 --body part --query ETag
 ```

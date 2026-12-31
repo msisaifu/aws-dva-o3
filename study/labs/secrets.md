@@ -86,8 +86,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -281,10 +288,22 @@ cat > lambda-trust.json <<EOF
 EOF
 ```
 
+Package the code:
+
 ```bash
 chmod +x build.sh create-function.sh update-function.sh call.sh
 ./build.sh
+```
+
+Create the function:
+
+```bash
 ./create-function.sh pay "STAGE=dev"
+```
+
+Call it:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
@@ -300,13 +319,25 @@ A compiled program doesn't hide it either. The same command finds it in a Rust b
 
 Now do what most people do first: delete the line and commit again. This happens in a separate small repository:
 
+Make the repository, and commit the key:
+
 ```bash
 git init -q leak-demo
 echo 'API_KEY = "demo-key-1111-2222-3333"' > leak-demo/settings.txt
 git -C leak-demo add settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -m "Add settings"
+```
+
+Remove the key, and commit again:
+
+```bash
 echo 'API_KEY = "see Secrets Manager"' > leak-demo/settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -a -m "Remove the key"
+```
+
+Search the history for it:
+
+```bash
 git -C leak-demo log -p -S demo-key --format="commit: %s" | grep -E "^commit|demo-key"
 ```
 
@@ -340,11 +371,33 @@ perl -pi -e 's|= API_KEY;|= std::env::var("API_KEY")?;|' src/bin/pay.rs
 ```
 :::
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Update the function, and give it the key as a variable:
+
+```bash
 ./update-function.sh pay "API_KEY=demo-key-1111-2222-3333"
+```
+
+Call it:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
+```
+
+Look for the key in the package:
+
+```bash
 unzip -p dist/pay.zip | grep -a -c "demo-key"
+```
+
+Look at the function's configuration:
+
+```bash
 aws lambda get-function-configuration --function-name dva-lab-pay \
   --query Environment.Variables
 ```
@@ -360,6 +413,8 @@ Environment variables are fine for names and addresses. For a secret, store only
 
 **Goal:** keep settings outside the code, one branch for each environment.
 
+Create four settings for `dev` and four for `prod`:
+
 ```bash
 for stage in dev prod; do
   aws ssm put-parameter --name "/dva-lab/pay/$stage/currency" --type String \
@@ -371,8 +426,18 @@ for stage in dev prod; do
   aws ssm put-parameter --name "/dva-lab/pay/$stage/support-code" --type SecureString \
     --value "code-for-$stage" --query Version
 done
+```
+
+Read the `dev` branch:
+
+```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev \
   --query "Parameters[].[Name, Type, Value]" --output text
+```
+
+Read its encrypted value, decrypted:
+
+```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev --with-decryption \
   --query "Parameters[?Type=='SecureString'].Value" --output text
 ```
@@ -622,15 +687,34 @@ async fn main() -> Result<(), Error> {
 
 ### Step 4.3: Deploy it, and read the error
 
+Keep the function's settings in `lab.env`:
+
 ```bash
 echo 'export SETTINGS="SETTINGS_PATH=/dva-lab/pay/dev,SECRET_ID=dva-lab/payment,CACHE_SECONDS=5"' >> lab.env
 source lab.env
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Update the function:
+
+```bash
 ./update-function.sh pay "$SETTINGS"
+```
+
+Call it:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
 The call fails with `AccessDeniedException`. The role may write logs, and nothing else. That's the best place to start: add exactly what the message asks for.
+
+Write a policy for these settings and this secret only:
 
 ```bash
 cat > pay-policy.json <<EOF
@@ -653,9 +737,19 @@ cat > pay-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-pay-role \
   --policy-name read-settings --policy-document file://pay-policy.json
 sleep 15
+```
+
+Call the function again:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
@@ -665,9 +759,21 @@ You didn't need `kms:Decrypt`, because both services use their AWS managed keys 
 
 ### Step 4.4: Try the other environment
 
+Point the function at `prod`:
+
 ```bash
 ./update-function.sh pay "SETTINGS_PATH=/dva-lab/pay/prod,SECRET_ID=dva-lab/payment,CACHE_SECONDS=5"
+```
+
+Call it:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
+```
+
+Go back to `dev`:
+
+```bash
 ./update-function.sh pay "$SETTINGS"
 ```
 
@@ -691,11 +797,23 @@ You didn't need `kms:Decrypt`, because both services use their AWS managed keys 
 
 At a real provider, you create a new key first and store it. Then you revoke the old one. Here the provider is only imaginary:
 
+Call the function, and note the signature:
+
 ```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
+```
+
+Store the new key, and wait until the cache is old:
+
+```bash
 aws secretsmanager put-secret-value --secret-id dva-lab/payment \
   --secret-string '{"apiKey": "demo-key-7777-8888-9999"}' --query VersionStages
 sleep 6
+```
+
+Call the function again:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
@@ -720,12 +838,34 @@ You should see `dva-lab-pay`, the name of the function's session. New events tak
 
 **Goal:** find one request among thousands.
 
+Send a good order:
+
 ```bash
 ./call.sh pay '{"orderId": "43", "amount": 25}'
+```
+
+Send one with a wrong order ID:
+
+```bash
 ./call.sh pay '{"orderId": "abc", "amount": 25}'
+```
+
+Send one with an amount that is too high:
+
+```bash
 ./call.sh pay '{"orderId": "44", "amount": 9000}'
+```
+
+Find all errors:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.level = "ERROR" }' --query "events[].message" --output text
+```
+
+Find everything about order 43:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.orderId = "43" }' --query "events[].message" --output text
 ```
@@ -753,6 +893,11 @@ Finally, decide how long to keep all this. A log group keeps everything **foreve
 ```bash
 aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-pay \
   --retention-in-days 7
+```
+
+Check it:
+
+```bash
 aws logs describe-log-groups --log-group-name-prefix /aws/lambda/dva-lab-pay \
   --query "logGroups[].retentionInDays"
 ```
@@ -771,18 +916,40 @@ aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
 
 A **metric filter** counts matching lines, and an alarm watches the count:
 
+Create the metric filter:
+
 ```bash
 aws logs put-metric-filter --log-group-name /aws/lambda/dva-lab-pay \
   --filter-name dva-lab-pay-errors --filter-pattern '{ $.level = "ERROR" }' \
   --metric-transformations \
   metricName=PayErrors,metricNamespace=DvaLab,metricValue=1,defaultValue=0
+```
+
+Create the alarm:
+
+```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-pay-errors \
   --namespace DvaLab --metric-name PayErrors --statistic Sum --period 60 \
   --evaluation-periods 1 --threshold 0 --comparison-operator GreaterThanThreshold \
   --treat-missing-data notBreaching
+```
+
+Look at its state:
+
+```bash
 aws cloudwatch describe-alarms --alarm-names dva-lab-pay-errors \
   --query "MetricAlarms[].StateValue" --output text
+```
+
+Cause an error:
+
+```bash
 ./call.sh pay '{"orderId": "45", "amount": -1}'
+```
+
+Wait two minutes, then look again:
+
+```bash
 sleep 120
 aws cloudwatch describe-alarms --alarm-names dva-lab-pay-errors \
   --query "MetricAlarms[].StateValue" --output text
@@ -804,16 +971,30 @@ Notice that Lambda's own `Errors` metric stays at 0. The function handled the ba
 
 Something is wrong in `dev`, and a colleague turns on `debug`. The function now logs the whole event:
 
+Turn on `debug`, and wait until the function notices:
+
 ```bash
 aws ssm put-parameter --name /dva-lab/pay/dev/debug --type String \
   --value on --overwrite --query Version
 sleep 6
+```
+
+Send an order with an email address:
+
+```bash
 ./call.sh pay '{"orderId": "46", "amount": 30, "email": "ana@example.com"}'
+```
+
+Read the debug lines:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.level = "DEBUG" }' --query "events[].message" --output text
 ```
 
 Ana's address is in the log, for everybody who may read it. Add a **data protection policy**:
+
+Write the policy:
 
 ```bash
 cat > mask.json <<EOF
@@ -834,12 +1015,32 @@ cat > mask.json <<EOF
   ]
 }
 EOF
+```
+
+Apply it to the log group:
+
+```bash
 aws logs put-data-protection-policy --log-group-identifier /aws/lambda/dva-lab-pay \
   --policy-document file://mask.json --query logGroupIdentifier
 sleep 5
+```
+
+Send another order with an address:
+
+```bash
 ./call.sh pay '{"orderId": "47", "amount": 30, "email": "ben@example.com"}'
+```
+
+Read the debug lines again:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.level = "DEBUG" }' --query "events[].message" --output text
+```
+
+Read them unmasked, which needs a special permission:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay --unmask \
   --filter-pattern '{ $.level = "DEBUG" }' --query "events[].message" --output text
 ```
@@ -981,9 +1182,16 @@ Outputs:
     Value: !Ref Pay
 ```
 
+Check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-secrets --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

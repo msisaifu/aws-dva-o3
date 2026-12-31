@@ -86,9 +86,16 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Bucket-এর নাম ঠিক করুন, আর settings load করুন:
+
 ```bash
 echo "export BUCKET=dva-lab-teams-$(openssl rand -hex 5)" >> lab.env
 source lab.env
+```
+
+কোন identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -98,15 +105,32 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 
 ### ধাপ 0.2: Bucket ও তিনটি file তৈরি করুন
 
+Bucket তৈরি করুন:
+
 ```bash
 aws s3api create-bucket --bucket "$BUCKET" \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION" --query Location
+```
+
+তিনটি ছোট file তৈরি করুন:
+
+```bash
 echo "red plan" > red-plan.txt
 echo "red budget" > red-budget.txt
 echo "blue plan" > blue-plan.txt
+```
+
+দুটি red team-এর জন্য, একটি blue team-এর জন্য upload করুন:
+
+```bash
 aws s3 cp red-plan.txt "s3://$BUCKET/red/plan.txt" --quiet
 aws s3 cp red-budget.txt "s3://$BUCKET/red/budget.txt" --quiet
 aws s3 cp blue-plan.txt "s3://$BUCKET/blue/plan.txt" --quiet
+```
+
+File-গুলোর list দেখুন:
+
+```bash
 aws s3 ls "s3://$BUCKET" --recursive
 ```
 
@@ -121,6 +145,8 @@ Role-এর দুটি দিক আছে। **Trust policy** বলে ক�
 
 ### ধাপ 1.1: Role তৈরি করুন
 
+Trust policy লিখুন:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -134,6 +160,11 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-reader \
   --assume-role-policy-document file://trust.json --query Role.Arn
 ```
@@ -180,11 +211,23 @@ source session.env
 aws s3api get-object --bucket "$BUCKET" --key "$1" file.txt > /dev/null && cat file.txt
 ```
 
+Role ready হওয়ার জন্য একটু অপেক্ষা করে সেটি assume করুন:
+
 ```bash
 chmod +x session.sh as.sh read.sh
 sleep 10
 ./session.sh reader
+```
+
+এখন আপনি কে, দেখুন:
+
+```bash
 ./as.sh aws sts get-caller-identity
+```
+
+একটি file পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
 ```
 
@@ -205,6 +248,8 @@ File পড়তে দেওয়া হয়নি। Role ব্যবহ�
 
 ### ধাপ 2.1: সাধারণ একটি ভুলসহ policy
 
+Policy লিখুন:
+
 ```bash
 cat > reader-policy.json <<EOF
 {
@@ -218,10 +263,25 @@ cat > reader-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
 sleep 10
+```
+
+একটি red file পড়ুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Red file-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
 ```
 
@@ -236,6 +296,8 @@ because no identity-based policy allows the s3:ListBucket action
 এতে আছে **কে**, **কোন action**, **কোন resource** ও **কোন ধরনের policy**। Resource হলো bucket নিজেই, `/red/*` ছাড়া। তালিকা দেখা bucket-এর ওপর একটি action, আর আমাদের policy-তে bucket-এর উল্লেখই নেই।
 
 ### ধাপ 2.2: ঠিক করুন
+
+Policy-টি আবার লিখুন, প্রতিটি resource-এর ধরনের জন্য একটি করে statement দিয়ে:
 
 ```bash
 cat > reader-policy.json <<EOF
@@ -256,11 +318,31 @@ cat > reader-policy.json <<EOF
   ]
 }
 EOF
+```
+
+পুরোনোটির জায়গায় এটি বসান, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
 sleep 10
+```
+
+Red file-গুলোর list দেখুন:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
+```
+
+Blue file-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix blue/ --query "Contents[].Key"
+```
+
+একটি blue file পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
 ```
 
@@ -275,6 +357,8 @@ Red file-গুলোর তালিকা আসে। Blue-এর দুট�
 
 ### ধাপ 3.1: একটি explicit deny যোগ করুন
 
+একটি file-এর ওপর সবকিছু deny করে এমন একটি policy লিখুন:
+
 ```bash
 cat > secret-policy.json <<EOF
 {
@@ -288,6 +372,11 @@ cat > secret-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name protect-budget --policy-document file://secret-policy.json
 ```
@@ -302,6 +391,11 @@ aws iam simulate-principal-policy \
   --resource-arns "arn:aws:s3:::${BUCKET}/red/plan.txt" \
     "arn:aws:s3:::${BUCKET}/red/budget.txt" "arn:aws:s3:::${BUCKET}/blue/plan.txt" \
   --query "EvaluationResults[].[EvalResourceName, EvalDecision]" --output text
+```
+
+এবার আসল একটি request-এর সঙ্গে মিলিয়ে দেখুন:
+
+```bash
 ./as.sh ./read.sh red/budget.txt
 ```
 
@@ -349,6 +443,8 @@ aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY \
 
 **Session policy** পাঠানো হয় `AssumeRole`-এর সঙ্গে। Session শুধু সেটুকুই পায়, যা role **এবং** session policy দুটিই অনুমোদন করে।
 
+একটি red ও একটি blue file-এর জন্য session policy লিখুন:
+
 ```bash
 cat > one-file.json <<EOF
 {
@@ -365,10 +461,35 @@ cat > one-file.json <<EOF
   ]
 }
 EOF
+```
+
+এটি দিয়ে 15 মিনিটের একটি session শুরু করুন:
+
+```bash
 ./session.sh reader --policy file://one-file.json --duration-seconds 900
+```
+
+Red plan পড়ুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Red file-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
+```
+
+Blue plan পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+2 ঘণ্টার একটি session চান:
+
+```bash
 ./session.sh reader --duration-seconds 7200
 ```
 
@@ -387,6 +508,8 @@ EOF
 
 ### ধাপ 5.1: Tag-সহ trust
 
+Team tag বাধ্যতামূলক করে একটি trust policy লিখুন:
+
 ```bash
 cat > team-trust.json <<EOF
 {
@@ -401,6 +524,11 @@ cat > team-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Tag-টি ব্যবহার করে একটি policy লিখুন, আর variable-টি ঠিকমতো আছে কি না দেখুন:
+
+```bash
 cat > team-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -420,8 +548,18 @@ cat > team-policy.json <<EOF
 }
 EOF
 grep PrincipalTag team-policy.json
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-team \
   --assume-role-policy-document file://team-trust.json --query Role.Arn
+```
+
+Policy-টি এতে যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-team \
   --policy-name own-files --policy-document file://team-policy.json
 ```
@@ -430,14 +568,46 @@ aws iam put-role-policy --role-name dva-lab-team \
 
 ### ধাপ 5.2: দুটি session, দুই রকম দৃশ্য
 
+Red team-এর একটি session শুরু করুন:
+
 ```bash
 sleep 10
 ./session.sh team --tags Key=team,Value=red
+```
+
+Red file-গুলোর list দেখুন:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
+```
+
+Blue plan পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Blue team-এর একটি session শুরু করুন:
+
+```bash
 ./session.sh team --tags Key=team,Value=blue
+```
+
+Blue plan আবার পড়ুন:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+অনুমোদিত নয় এমন একটি team চান:
+
+```bash
 ./session.sh team --tags Key=team,Value=admin
+```
+
+Tag ছাড়া একটি session চান:
+
+```bash
 ./session.sh team
 ```
 
@@ -454,6 +624,8 @@ sleep 10
 
 **Permissions boundary** হলো একটি managed policy, যা সর্বোচ্চ সীমা ঠিক করে। এটি নিজে কোনো অনুমতি দেয় না।
 
+Boundary লিখুন:
+
 ```bash
 cat > boundary.json <<EOF
 {
@@ -463,6 +635,11 @@ cat > boundary.json <<EOF
   ]
 }
 EOF
+```
+
+Role-এর নিজের policy লিখুন:
+
+```bash
 cat > generous-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -471,17 +648,52 @@ cat > generous-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Boundary-টি managed policy হিসেবে তৈরি করুন:
+
+```bash
 aws iam create-policy --policy-name dva-lab-boundary \
   --policy-document file://boundary.json --query Policy.Arn
+```
+
+এই boundary দিয়ে একটি role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-limited \
   --assume-role-policy-document file://trust.json \
   --permissions-boundary "arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary" --query Role.Arn
+```
+
+Role-এর নিজের policy যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-limited \
   --policy-name generous --policy-document file://generous-policy.json
 sleep 10
+```
+
+একটি session শুরু করুন:
+
+```bash
 ./session.sh limited
+```
+
+কয়টি bucket আছে, গুনুন:
+
+```bash
 ./as.sh aws s3api list-buckets --query "length(Buckets)"
+```
+
+Queue-গুলোর list দেখার চেষ্টা করুন:
+
+```bash
 ./as.sh aws sqs list-queues
+```
+
+একটি file পড়ার চেষ্টা করুন:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
 ```
 
@@ -509,9 +721,16 @@ Boundary দিয়ে নিরাপদে দায়িত্ব ভা�
 }
 ```
 
+Policy-টিকে একটিমাত্র text-এর list বানান, কারণ পরের command সেটিই চায়:
+
 ```bash
 sed -e 's/"/\\"/g' delegate-policy.json | tr -d '\n' \
   | sed -e 's/^/["/' -e 's/$/"]/' > policy-list.json
+```
+
+আপনার boundary সহ একটি role, তারপর অন্য policy সহ একটি role নিয়ে IAM-কে জিজ্ঞেস করুন:
+
+```bash
 for boundary in dva-lab-boundary AdministratorAccess; do
   aws iam simulate-custom-policy --policy-input-list file://policy-list.json \
     --action-names iam:CreateRole --query "EvaluationResults[0].EvalDecision" --context-entries \
@@ -519,7 +738,7 @@ for boundary in dva-lab-boundary AdministratorAccess; do
 done
 ```
 
-প্রথমটি `allowed`, দ্বিতীয়টি `implicitDeny`। `sed`-এর লাইনগুলো শুধু policy-টিকে একটিমাত্র text-এর তালিকায় বদলায়, এই command সেটিই চায়। পূর্ণাঙ্গ policy developer-কে boundary সরানো বা তার policy বদলানো থেকেও আটকায়।
+প্রথমটি `allowed`, দ্বিতীয়টি `implicitDeny`। পূর্ণাঙ্গ policy developer-কে boundary সরানো বা তার policy বদলানো থেকেও আটকায়।
 
 - [ ] Table-এর প্রতিটি সারির ফল অনুমান করতে পারেন
 - [ ] Boundary সাধারণ policy থেকে কীভাবে আলাদা, বলতে পারেন
@@ -775,6 +994,8 @@ cp target/lambda/team_files/bootstrap.zip dist/team_files.zip
 
 ### ধাপ 7.2: তৈরি করুন
 
+Trust policy লিখুন:
+
 ```bash
 cat > lambda-trust.json <<EOF
 {
@@ -788,12 +1009,32 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-team-files-role \
   --assume-role-policy-document file://lambda-trust.json --query Role.Arn
+```
+
+Role-কে log লেখার permission দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-team-files-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Code package করুন:
+
+```bash
 chmod +x build.sh
 ./build.sh
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-team-files \
   --runtime "$RUNTIME" --architectures arm64 --handler team_files.handler \
@@ -801,6 +1042,11 @@ aws lambda create-function --function-name dva-lab-team-files \
   --zip-file fileb://dist/team_files.zip --timeout 30 --memory-size 256 \
   --environment "Variables={BUCKET=$BUCKET,ROLE_ARN=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team}" \
   --query FunctionName
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-team-files
 ```
 
@@ -816,9 +1062,16 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Red team-এর জন্য function-টি call করুন:
+
 ```bash
 chmod +x call.sh
 ./call.sh team-files '{"team": "red"}'
+```
+
+Role বদলানোর permission দিয়ে একটি policy লিখুন:
+
+```bash
 cat > switch-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -831,12 +1084,37 @@ cat > switch-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি function-এর role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-team-files-role \
   --policy-name switch --policy-document file://switch-policy.json
 sleep 10
+```
+
+একই call আবার করুন:
+
+```bash
 ./call.sh team-files '{"team": "red"}'
+```
+
+Blue team-কে নিজের file পড়তে দিন:
+
+```bash
 ./call.sh team-files '{"team": "blue", "key": "blue/plan.txt"}'
+```
+
+Blue team-কে দিয়ে একটি red file পড়ার চেষ্টা করুন:
+
+```bash
 ./call.sh team-files '{"team": "blue", "key": "red/plan.txt"}'
+```
+
+এমন একটি team দিয়ে চেষ্টা করুন যা নেই:
+
+```bash
 ./call.sh team-files '{"team": "green"}'
 ```
 
@@ -851,10 +1129,22 @@ sleep 10
 
 AWS লম্বা তালিকা page-এ ভাগ করে দেয়, আর বেশি ব্যস্ত client-কে `Throttling` বলতে পারে। কীভাবে করতে হবে বলে দিলে CLI ও SDK দুটিই সামলায়:
 
+শুধু 5টি item চান:
+
 ```bash
 aws iam list-policies --scope AWS --max-items 5 \
   --query "[Policies[].PolicyName, NextToken]"
+```
+
+পুরো list নিন, প্রতি page-এ 50টি করে:
+
+```bash
 aws iam list-policies --scope AWS --page-size 50 --query "length(Policies)"
+```
+
+CLI কীভাবে retry করবে, ঠিক করে দিন:
+
+```bash
 AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account
 ```
 
@@ -893,11 +1183,31 @@ cat > partner-trust.json <<EOF
   ]
 }
 EOF
+```
+
+এটি দিয়ে role তৈরি করুন, আর IAM-কে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam create-role --role-name dva-lab-partner \
   --assume-role-policy-document file://partner-trust.json --query Role.Arn
 sleep 10
+```
+
+External ID ছাড়া চেষ্টা করুন:
+
+```bash
 ./session.sh partner
+```
+
+ভুল external ID দিয়ে চেষ্টা করুন:
+
+```bash
 ./session.sh partner --external-id customer-9999
+```
+
+সঠিকটি ব্যবহার করুন:
+
+```bash
 ./session.sh partner --external-id customer-4711
 ```
 
@@ -1006,9 +1316,16 @@ Outputs:
     Value: !Ref TeamFiles
 ```
 
+Template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-teams --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

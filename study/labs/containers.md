@@ -56,9 +56,21 @@ case "$(uname -m)" in
 esac
 ```
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
+```
+
+Show the kind of processor:
+
+```bash
 echo "$CPU"
 ```
 
@@ -397,15 +409,37 @@ target
 
 ### Step 1.2: Build and run it
 
+Build the image:
+
 ```bash
 docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION=1 -t dva-lab-web:1 .
+```
+
+Start a container from it:
+
+```bash
 docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1
+```
+
+Give it a moment, then call the app:
+
+```bash
 sleep 3
 curl -s http://localhost:8080/
 echo
+```
+
+Call the health check:
+
+```bash
 curl -s http://localhost:8080/health
 echo
+```
+
+Read the container's log:
+
+```bash
 docker logs dva-lab-web
 ```
 
@@ -418,11 +452,28 @@ docker logs dva-lab-web
 
 **Goal:** check three things that go wrong in real images.
 
+Ask which user runs in the container:
+
 ```bash
 docker run --rm --entrypoint id dva-lab-web:1
+```
+
+List the commands that made the image:
+
+```bash
 docker history --no-trunc --format '{{.CreatedBy}}' dva-lab-web:1
+```
+
+Stop the container, then read its log:
+
+```bash
 docker stop dva-lab-web
 docker logs dva-lab-web
+```
+
+Remove the container:
+
+```bash
 docker rm dva-lab-web
 ```
 
@@ -441,13 +492,35 @@ docker rm dva-lab-web
 
 ### Step 3.1: Create the repository and push
 
+Create the repository:
+
 ```bash
 aws ecr create-repository --repository-name dva-lab-web \
   --image-tag-mutability IMMUTABLE \
   --image-scanning-configuration scanOnPush=true --query repository.repositoryUri
+```
+
+Sign in to the registry:
+
+```bash
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+```
+
+Tag the image with the registry's address:
+
+```bash
 docker tag dva-lab-web:1 "$REGISTRY/dva-lab-web:1"
+```
+
+Push it:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
+```
+
+Look at the image in ECR:
+
+```bash
 aws ecr describe-images --repository-name dva-lab-web \
   --query "imageDetails[].[imageTags[0], imageDigest]" --output text
 ```
@@ -456,9 +529,16 @@ The order is worth learning: create the repository, sign in, tag with the regist
 
 ### Step 3.2: Try to change a tag
 
+Build another image with the same tag:
+
 ```bash
 docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION=other -t "$REGISTRY/dva-lab-web:1" .
+```
+
+Try to push it:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
 ```
 
@@ -507,6 +587,8 @@ aws ecr put-lifecycle-policy --repository-name dva-lab-web \
 
 ### Step 4.1: Two roles
 
+Write a trust policy for ECS tasks:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -520,10 +602,20 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create both roles with it:
+
+```bash
 for name in task execution; do
   aws iam create-role --role-name "dva-lab-web-$name-role" \
     --assume-role-policy-document file://trust.json --query Role.Arn
 done
+```
+
+Give the execution role its standard permissions:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-web-execution-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
 ```
@@ -533,26 +625,61 @@ aws iam attach-role-policy --role-name dva-lab-web-execution-role \
 
 ### Step 4.2: The network, a table and a log group
 
+Find your default VPC:
+
 ```bash
 VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
   --query "Vpcs[0].VpcId" --output text)
+```
+
+Find its subnets:
+
+```bash
 SUBNETS=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" \
   --query "Subnets[].SubnetId" --output text | tr -s '[:space:]' ',' | sed 's/,$//')
+```
+
+Create a security group:
+
+```bash
 GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-web \
   --description "DVA lab" --vpc-id "$VPC_ID" --query GroupId --output text)
+```
+
+Let only your own address reach the app:
+
+```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
 aws ec2 authorize-security-group-ingress --group-id "$GROUP_ID" \
   --protocol tcp --port 8080 --cidr "$MY_IP/32" --query Return
+```
+
+Keep the three values in `lab.env`:
+
+```bash
 echo "export VPC_ID=$VPC_ID SUBNETS=$SUBNETS GROUP_ID=$GROUP_ID" >> lab.env
+```
+
+Create a log group:
+
+```bash
 aws logs create-log-group --log-group-name /ecs/dva-lab-web
+```
+
+Keep its logs for one day:
+
+```bash
 aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1
+```
+
+Create the table:
+
+```bash
 aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
 ```
-
-Only your own address may reach the app.
 
 ### Step 4.3: Register the task definition
 
@@ -598,9 +725,16 @@ aws ecs register-task-definition --cli-input-json file://task.json \
   --query "taskDefinition.[family, revision]" --output text
 ```
 
+Load the settings, and allow the script to run:
+
 ```bash
 source lab.env
 chmod +x register.sh
+```
+
+Register the task definition for version 1:
+
+```bash
 ./register.sh 1
 ```
 
@@ -608,14 +742,26 @@ chmod +x register.sh
 
 ### Step 4.4: Create the service
 
+Create the cluster:
+
 ```bash
 aws ecs create-cluster --cluster-name dva-lab --query cluster.status
+```
+
+Create the service, after a short wait for the new roles:
+
+```bash
 sleep 10
 aws ecs create-service --cluster dva-lab --service-name web \
   --task-definition dva-lab-web --desired-count 1 --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}" \
   --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true},minimumHealthyPercent=100,maximumPercent=200" \
   --query service.status
+```
+
+Wait until the service is stable:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
 ```
 
@@ -637,9 +783,16 @@ address=$(aws ec2 describe-network-interfaces --network-interface-ids "$network"
 curl -s -w ' [%{http_code}]\n' -X "$1" "http://$address:8080$2"
 ```
 
+Call the app:
+
 ```bash
 chmod +x call.sh
 ./call.sh GET /
+```
+
+Read its log:
+
+```bash
 aws logs tail /ecs/dva-lab-web --since 10m --format short
 ```
 
@@ -652,8 +805,15 @@ aws logs tail /ecs/dva-lab-web --since 10m --format short
 
 **Goal:** see the difference between the two roles.
 
+Try to count a visit:
+
 ```bash
 ./call.sh POST /visits
+```
+
+Read the log:
+
+```bash
 aws logs tail /ecs/dva-lab-web --since 5m --format short
 ```
 
@@ -672,10 +832,25 @@ cat > task-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the task role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-web-task-role \
   --policy-name count-visits --policy-document file://task-policy.json
 sleep 15
+```
+
+Count a visit:
+
+```bash
 ./call.sh POST /visits
+```
+
+Count another one:
+
+```bash
 ./call.sh POST /visits
 ```
 
@@ -695,13 +870,25 @@ You changed neither the image nor the task. The SDK gets temporary credentials f
 
 ### Step 6.1: Store it, and point to it
 
+Store a random key, encrypted:
+
 ```bash
 aws ssm put-parameter --name /dva-lab/web-key --type SecureString \
   --value "$(openssl rand -hex 16)" --query Version
+```
+
+Add the key's ARN to `lab.env`, and load it:
+
+```bash
 cat >> lab.env <<'EOF'
 export SECRETS='{"name": "API_KEY", "valueFrom": "arn:aws:ssm:'$AWS_REGION':'$ACCOUNT_ID':parameter/dva-lab/web-key"}'
 EOF
 source lab.env
+```
+
+Register a new revision that points to it:
+
+```bash
 ./register.sh 1
 ```
 
@@ -715,13 +902,25 @@ Before you change the service, start a single task with the new revision:
 TASK=$(aws ecs run-task --cluster dva-lab --task-definition dva-lab-web \
   --launch-type FARGATE --query "tasks[0].taskArn" --output text \
   --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}")
+```
+
+Wait until the task stops:
+
+```bash
 aws ecs wait tasks-stopped --cluster dva-lab --tasks "$TASK"
+```
+
+Ask why it stopped:
+
+```bash
 aws ecs describe-tasks --cluster dva-lab --tasks "$TASK" --query "tasks[0].stoppedReason"
 ```
 
 The task stops with **`ResourceInitializationError`**. The reason names the missing permission: `ssm:GetParameters`. ECS fetches the secret **before** the app starts, so this is the execution role's job. `stoppedReason` is the first thing to read when a task doesn't start. ECS keeps it for about an hour.
 
 ### Step 6.3: Correct it, and update the service
+
+Write a policy that allows reading this one parameter:
 
 ```bash
 cat > execution-policy.json <<EOF
@@ -736,12 +935,32 @@ cat > execution-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the execution role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-web-execution-role \
   --policy-name read-key --policy-document file://execution-policy.json
 sleep 15
+```
+
+Update the service to the new revision:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web \
   --task-definition dva-lab-web --query service.status
+```
+
+Wait until the service is stable:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
+```
+
+Call the app:
+
+```bash
 ./call.sh GET /
 ```
 
@@ -758,14 +977,41 @@ The answer now says `"key": "set"`. The app reads it from an environment variabl
 
 ### Step 7.1: A good release
 
+Build version 2:
+
 ```bash
 docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION=2 -t "$REGISTRY/dva-lab-web:2" .
+```
+
+Push it:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:2"
+```
+
+Register a revision for it:
+
+```bash
 ./register.sh 2
+```
+
+Update the service:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web \
   --task-definition dva-lab-web --query "service.deployments[].status"
+```
+
+Wait until the service is stable:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
+```
+
+Call the app:
+
+```bash
 ./call.sh GET /
 ```
 
@@ -777,17 +1023,42 @@ Version 3 was never pushed:
 
 ```bash
 ./register.sh 3
+```
+
+Update the service all the same:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web \
   --task-definition dva-lab-web --query "service.deployments[].status"
+```
+
+Call the app after half a minute:
+
+```bash
 sleep 30
 ./call.sh GET /
+```
+
+Wait four more minutes, then read what the service reports:
+
+```bash
 sleep 240
 aws ecs describe-services --cluster dva-lab --services web \
   --query "services[0].[taskDefinition, events[0:3].message]"
+```
+
+Ask why the tasks stopped:
+
+```bash
 aws ecs describe-tasks --cluster dva-lab --output text \
   --query "tasks[].[taskDefinitionArn, stoppedReason]" \
   --tasks $(aws ecs list-tasks --cluster dva-lab --service-name web \
   --desired-status STOPPED --query "taskArns[]" --output text)
+```
+
+Call the app again:
+
+```bash
 ./call.sh GET /
 ```
 
@@ -811,13 +1082,30 @@ The tasks of the newest revision fail with **`CannotPullContainerError`**. Versi
 
 ### Step 8.1: Three tasks, and an accident
 
+Ask for three tasks:
+
 ```bash
 aws ecs update-service --cluster dva-lab --service web --desired-count 3 \
   --query service.desiredCount
+```
+
+Wait until they run:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
+```
+
+Choose one task, and stop it:
+
+```bash
 VICTIM=$(aws ecs list-tasks --cluster dva-lab --service-name web \
   --query "taskArns[0]" --output text)
 aws ecs stop-task --cluster dva-lab --task "$VICTIM" --query task.desiredStatus
+```
+
+Wait a minute, then count the tasks:
+
+```bash
 sleep 60
 aws ecs describe-services --cluster dva-lab --services web \
   --query "services[0].[desiredCount, runningCount]" --output text
@@ -827,15 +1115,27 @@ You stopped one task, and soon there are three again. The service compares what 
 
 ### Step 8.2: Scale automatically
 
+Set the smallest and the largest number of tasks:
+
 ```bash
 aws application-autoscaling register-scalable-target --service-namespace ecs \
   --resource-id service/dva-lab/web --scalable-dimension ecs:service:DesiredCount \
   --min-capacity 1 --max-capacity 3
+```
+
+Add the scaling policy:
+
+```bash
 aws application-autoscaling put-scaling-policy --service-namespace ecs \
   --resource-id service/dva-lab/web --scalable-dimension ecs:service:DesiredCount \
   --policy-name cpu --policy-type TargetTrackingScaling --query "Alarms[].AlarmName" \
   --target-tracking-scaling-policy-configuration \
   "TargetValue=50,PredefinedMetricSpecification={PredefinedMetricType=ECSServiceAverageCPUUtilization}"
+```
+
+Go back to one task:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web --desired-count 1 \
   --query service.desiredCount
 ```
@@ -986,14 +1286,31 @@ Outputs:
     Value: !Ref Cluster
 ```
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check the template for mistakes:
+
+```bash
 aws cloudformation validate-template --template-body file://template.yaml \
   --query "Parameters[].ParameterKey"
+```
+
+Deploy the stack:
+
+```bash
 aws cloudformation deploy --stack-name dva-lab-containers \
   --template-file template.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides "Image=$REGISTRY/dva-lab-web:2" "Cpu=$CPU" "Vpc=$VPC_ID" \
   "Subnets=$SUBNETS" "AllowedAddress=$(curl -s https://checkip.amazonaws.com)/32"
+```
+
+List what it created:
+
+```bash
 aws cloudformation list-stack-resources --stack-name dva-lab-containers \
   --query "StackResourceSummaries[].ResourceType"
 ```

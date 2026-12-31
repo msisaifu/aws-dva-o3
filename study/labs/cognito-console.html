@@ -226,8 +226,9 @@ export CLIENT_ID=$(aws cognito-idp list-user-pool-clients --user-pool-id $POOL_I
   --query &quot;UserPoolClients[0].ClientId&quot; --output text)
 END
 echo &quot;export PASSWORD=Lab-$(openssl rand -hex 10)-Zz9&quot; &gt;&gt; lab.env
-source lab.env
-for name in ana ben; do
+source lab.env</code></pre>
+<p>Sign both users up:</p>
+<pre><code>for name in ana ben; do
   aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
     --username $name@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
 done</code></pre>
@@ -270,10 +271,13 @@ while [ $(( ${#claims} % 4 )) -ne 0 ]; do claims=&quot;$claims=&quot;; done
 echo &quot;$claims&quot; | openssl base64 -d -A | tr &#x27;,&#x27; &#x27;\n&#x27;
 echo
 END
-chmod +x *.sh
-./sign-in.sh ana
-./show.sh ana id
-./show.sh ana access</code></pre>
+chmod +x *.sh</code></pre>
+<p>Sign in as Ana:</p>
+<pre><code>./sign-in.sh ana</code></pre>
+<p>Read her ID token:</p>
+<pre><code>./show.sh ana id</code></pre>
+<p>Read her access token:</p>
+<pre><code>./show.sh ana access</code></pre>
 <p>You read both tokens without any key. Find <code>token_use</code>, <code>sub</code>, <code>iss</code> and <code>exp</code> in each. The access token also has the scope <code>aws.cognito.signin.user.admin</code>, which lets Ana read and change her own profile in Cognito.</p>
 <blockquote><strong>Treat a token like a password.</strong> Until it expires, whoever has it can act as the user. Don&#x27;t paste a real one into a website to decode it.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>You found the claim that tells the two tokens apart</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why a token must not contain secrets</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: An API that checks tokens</h2><p><strong>Goal:</strong> let API Gateway refuse strangers, before your code runs.</p>
@@ -392,11 +396,15 @@ source &quot;$1.tokens&quot; || exit 1
 curl -s -w &#x27; [%{http_code}]\n&#x27; -X &quot;$2&quot; &quot;$API_URL$3&quot; \
   -H &quot;authorization: Bearer $token&quot; -H &quot;content-type: application/json&quot; ${5:+-d &quot;$5&quot;}
 END
-chmod +x call.sh
-curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot;
-curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;authorization: Bearer not.a.token&quot;
-./call.sh ana POST /notes access &#x27;{&quot;text&quot;: &quot;Buy tea&quot;}&#x27;
-./call.sh ana GET /notes</code></pre>
+chmod +x call.sh</code></pre>
+<p>Call the API without a token:</p>
+<pre><code>curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot;</code></pre>
+<p>Call it with a token that isn&#x27;t real:</p>
+<pre><code>curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;authorization: Bearer not.a.token&quot;</code></pre>
+<p>Save a note as Ana:</p>
+<pre><code>./call.sh ana POST /notes access &#x27;{&quot;text&quot;: &quot;Buy tea&quot;}&#x27;</code></pre>
+<p>Read Ana&#x27;s notes:</p>
+<pre><code>./call.sh ana GET /notes</code></pre>
 <p>The first two return <code>401</code>, and the function never ran, so you didn&#x27;t pay for it. Then Ana saves and reads her note.</p>
 <ul><li class="task"><label><input type="checkbox"><span>All three routes have the label <strong>JWT Auth</strong></span></label></li><li class="task"><label><input type="checkbox"><span>Requests without a valid token get 401, and Ana can save a note</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> a <strong>JWT authoriser</strong> on an HTTP API works with any OpenID Connect provider. On a REST API, the classic choice is a <strong>Cognito user pool authoriser</strong>.</blockquote></section><section id="s5" class="part"><h2>Level 4: A valid token isn&#x27;t enough</h2><p><strong>Goal:</strong> make sure that Ben can&#x27;t reach Ana&#x27;s notes.</p>
@@ -406,9 +414,11 @@ curl -s -w &#x27; [%{http_code}]\n&#x27; &quot;$API_URL/notes&quot; -H &quot;aut
 <p>Ben tries to save a note in Ana&#x27;s name:</p>
 <pre><code>./sign-in.sh ben
 ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;&quot;&#x27; -f4)
-./call.sh ben POST /notes access &quot;{\&quot;text\&quot;: \&quot;Ben was here\&quot;, \&quot;owner\&quot;: \&quot;$ANA_SUB\&quot;}&quot;
-./call.sh ana GET /notes
-./call.sh ben GET /notes</code></pre>
+./call.sh ben POST /notes access &quot;{\&quot;text\&quot;: \&quot;Ben was here\&quot;, \&quot;owner\&quot;: \&quot;$ANA_SUB\&quot;}&quot;</code></pre>
+<p>Read Ana&#x27;s list:</p>
+<pre><code>./call.sh ana GET /notes</code></pre>
+<p>Read Ben&#x27;s list:</p>
+<pre><code>./call.sh ben GET /notes</code></pre>
 <p>Ana&#x27;s list is unchanged, and the note belongs to Ben. The function ignored the <code>owner</code> in the body and used the claim. To see it in the table, open <strong>Explore table items</strong> in DynamoDB: each item has the <code>sub</code> of the person who really sent it.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Ben&#x27;s note is in Ben&#x27;s list only</span></label></li><li class="task"><label><input type="checkbox"><span>You can say who checks what: API Gateway the token, your code the owner</span></label></li></ul></section><section id="s6" class="part"><h2>Level 5: Groups and scopes</h2><p><strong>Goal:</strong> give one user more rights, and accept only the right kind of token.</p>
 <h3>Theory: Rights inside a token</h3>
@@ -418,11 +428,15 @@ ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;
 <ol><li>In the user pool, choose <strong>Groups</strong>, then <strong>Create group</strong>. Enter the name <code>admins</code>, and create it.</li><li>Open the group, choose <strong>Add user to group</strong>, select Ana, and choose <strong>Add</strong>.</li></ol>
 <figure><a href="images/cognito/add-to-group.webp"><img src="images/cognito/add-to-group.webp" alt="Ana joins the admins group." width="1492" height="696" loading="lazy"></a><figcaption>Ana joins the admins group.</figcaption></figure>
 <ol start="3"><li>Try it in CloudShell:</li></ol>
-<pre><code>./call.sh ana GET /all-notes
-./sign-in.sh ana
-./show.sh ana access | grep groups
-./call.sh ana GET /all-notes
-./call.sh ben GET /all-notes</code></pre>
+<pre><code>./call.sh ana GET /all-notes</code></pre>
+<p>Sign in as Ana again:</p>
+<pre><code>./sign-in.sh ana</code></pre>
+<p>Look for the group in her new token:</p>
+<pre><code>./show.sh ana access | grep groups</code></pre>
+<p>Ask for all notes again:</p>
+<pre><code>./call.sh ana GET /all-notes</code></pre>
+<p>Ask for them as Ben:</p>
+<pre><code>./call.sh ben GET /all-notes</code></pre>
 <p>Ana&#x27;s first call returns <code>403</code>, although she is already in the group: her token is older than that. After a new sign-in it works. Ben still gets <code>403</code>.</p>
 <p>An HTTP API passes the list to your function as the text <code>[admins]</code>, which is why the code removes the brackets.</p>
 <h3>Step 5.2: Accept access tokens only</h3>
@@ -430,8 +444,9 @@ ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;
 <ol><li>In API Gateway, choose <strong>Authorization</strong>, and choose the <strong>GET</strong> under <code>/all-notes</code>.</li><li>Under <strong>Authorization scopes</strong>, choose <strong>Add scope</strong>, enter <code>aws.cognito.signin.user.admin</code>, and choose <strong>Save</strong>.</li></ol>
 <figure><a href="images/cognito/scope.webp"><img src="images/cognito/scope.webp" alt="The route now asks for a scope that only access tokens have." width="1492" height="696" loading="lazy"></a><figcaption>The route now asks for a scope that only access tokens have.</figcaption></figure>
 <ol start="3"><li>Do the same for the two <code>/notes</code> routes, and try both tokens:</li></ol>
-<pre><code>./call.sh ana GET /notes id
-./call.sh ana GET /notes access</code></pre>
+<pre><code>./call.sh ana GET /notes id</code></pre>
+<p>Now the access token:</p>
+<pre><code>./call.sh ana GET /notes access</code></pre>
 <p>Now the ID token gets <code>403</code>, and the access token works. Real systems define their own scopes, such as <code>notes/read</code>, under <strong>Resource servers</strong> in the user pool. Tokens get those through managed login or the OAuth endpoints, not through <code>InitiateAuth</code>.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You know why a new group needs a new token</span></label></li><li class="task"><label><input type="checkbox"><span>An ID token is refused</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> <code>401</code> means &quot;I don&#x27;t accept your token&quot;. <code>403</code> means &quot;I accept it, but you may not do this&quot;.</blockquote></section><section id="s7" class="part"><h2>Level 6: Your own rules at sign-up</h2><p><strong>Goal:</strong> only accept colleagues, by running your code during sign-up.</p>
@@ -459,11 +474,14 @@ ANA_SUB=$(./show.sh ana access | grep &#x27;&quot;sub&quot;&#x27; | cut -d&#x27;
 <figure><a href="images/cognito/trigger.webp"><img src="images/cognito/trigger.webp" alt="The trigger. The blue box says that the console adds the permission for you." width="1492" height="696" loading="lazy"></a><figcaption>The trigger. The blue box says that the console adds the permission for you.</figcaption></figure>
 <ol start="3"><li>Choose <strong>Add Lambda trigger</strong>. With the CLI, you would have to add the permission yourself.</li></ol>
 <h3>Step 6.3: Try it</h3>
+<p>Sign Eve up, with an address from another company:</p>
 <pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
-  --username eve@other.example --password &quot;$PASSWORD&quot;
-aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
-  --username cara@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
-./sign-in.sh cara</code></pre>
+  --username eve@other.example --password &quot;$PASSWORD&quot;</code></pre>
+<p>Sign Cara up, with an allowed address:</p>
+<pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username cara@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed</code></pre>
+<p>Sign in as Cara:</p>
+<pre><code>./sign-in.sh cara</code></pre>
 <p>Eve is refused with <code>UserLambdaValidationException</code> and your message. Cara is confirmed at once and can sign in.</p>
 <blockquote><strong>Only in a lab:</strong> we confirm Cara without checking that the address is hers, so anybody could claim any <code>@example.com</code> address. In a real pool, leave <code>autoConfirmUser</code> off, and let Cognito send a code.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>Eve can&#x27;t sign up, and Cara can</span></label></li><li class="task"><label><input type="checkbox"><span>You know what a trigger must return</span></label></li></ul>
@@ -541,12 +559,17 @@ END
 chmod +x *.sh
 echo &quot;Hello from S3&quot; &gt; hello.txt</code></pre>
 <p><code>files.sh ben ana get</code> means: as Ben, read from Ana&#x27;s folder.</p>
-<pre><code>aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;
-for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done
-./files.sh ana ana put
-./files.sh ana ana get
-./files.sh ben ana get</code></pre>
-<p>The first command has no token. This pool allows no guests, so it is refused. Ana can use her folder, and Ben gets <code>AccessDenied</code> on it. No code of yours ran: IAM decided.</p>
+<p>Ask for an identity without a token:</p>
+<pre><code>aws cognito-identity get-id --identity-pool-id &quot;$IDENTITY_POOL_ID&quot;</code></pre>
+<p>Sign both users in, and get temporary keys for them:</p>
+<pre><code>for name in ana ben; do ./sign-in.sh $name; ./get-keys.sh $name; done</code></pre>
+<p>Save the file in Ana&#x27;s folder, as Ana:</p>
+<pre><code>./files.sh ana ana put</code></pre>
+<p>Read it as Ana:</p>
+<pre><code>./files.sh ana ana get</code></pre>
+<p>Try to read it as Ben:</p>
+<pre><code>./files.sh ben ana get</code></pre>
+<p>The request without a token is refused, because this pool allows no guests. Ana can use her folder, and Ben gets <code>AccessDenied</code> on it. No code of yours ran: IAM decided.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The trust policy contains your real identity pool ID</span></label></li><li class="task"><label><input type="checkbox"><span>Ana can save and read her file, and Ben can&#x27;t read it</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;users upload directly to S3 or DynamoDB with temporary credentials&quot; and &quot;guest access&quot; both mean an <strong>identity pool</strong>.</blockquote></section><section id="s9" class="part"><h2>Level 8: Sign out, and choose the right tool</h2><p><strong>Goal:</strong> see what happens to tokens after a sign-out.</p>
 <h3>Theory: What a sign-out can&#x27;t do</h3>
@@ -561,14 +584,17 @@ aws cognito-idp initiate-auth --client-id &quot;$CLIENT_ID&quot; \
   --auth-flow REFRESH_TOKEN_AUTH --auth-parameters &quot;REFRESH_TOKEN=$REFRESH_TOKEN&quot; \
   --query &quot;AuthenticationResult.[TokenType, ExpiresIn]&quot; --output text
 END
-chmod +x refresh.sh
-./sign-in.sh ana
-./refresh.sh ana</code></pre>
+chmod +x refresh.sh</code></pre>
+<p>Sign in as Ana:</p>
+<pre><code>./sign-in.sh ana</code></pre>
+<p>Get new tokens for her:</p>
+<pre><code>./refresh.sh ana</code></pre>
 <ol start="2"><li>In the user pool, open Ana&#x27;s page. Choose <strong>Actions</strong>, then <strong>Sign out user</strong>, and confirm.</li></ol>
 <figure><a href="images/cognito/user-actions.webp"><img src="images/cognito/user-actions.webp" alt="The administrator&#x27;s actions for one user." width="1492" height="696" loading="lazy"></a><figcaption>The administrator&#x27;s actions for one user.</figcaption></figure>
 <ol start="3"><li>Try both again:</li></ol>
-<pre><code>./refresh.sh ana
-./call.sh ana GET /notes</code></pre>
+<pre><code>./refresh.sh ana</code></pre>
+<p>Call the API with the token she already has:</p>
+<pre><code>./call.sh ana GET /notes</code></pre>
 <p>The refresh fails with <code>Refresh Token has been revoked</code>. The API call <strong>still works</strong>.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You saw a token work after a sign-out</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain why short access tokens are safer</span></label></li></ul>
 <h3>Step 8.2: Choose the right tool</h3>
@@ -764,15 +790,21 @@ Outputs:
 <ol start="3"><li>Under <strong>Permissions</strong>, select <code>dva-lab-cfn-role</code>.</li><li>Read the boxes at the end, tick them, and choose <strong>Create stack</strong>. It takes about two minutes.</li></ol>
 <h3>Step 9.4: Try it</h3>
 <p>Take the two values from the <strong>Outputs</strong> tab, and paste this into CloudShell:</p>
-<pre><code>export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID
-aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
-  --username sam@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed
-./sign-in.sh sam
-./call.sh sam POST /notes access &#x27;{&quot;text&quot;: &quot;From the stack&quot;}&#x27;
-./call.sh sam GET /notes
-./call.sh sam GET /notes id
-source lab.env</code></pre>
-<p>The trigger confirms Sam, the access token works, and the ID token gets <code>403</code>. The last line goes back to the first system.</p>
+<pre><code>export API_URL=YOUR-API-URL CLIENT_ID=YOUR-CLIENT-ID</code></pre>
+<p>Sign Sam up:</p>
+<pre><code>aws cognito-idp sign-up --client-id &quot;$CLIENT_ID&quot; \
+  --username sam@example.com --password &quot;$PASSWORD&quot; --query UserConfirmed</code></pre>
+<p>Sign in as Sam:</p>
+<pre><code>./sign-in.sh sam</code></pre>
+<p>Save a note:</p>
+<pre><code>./call.sh sam POST /notes access &#x27;{&quot;text&quot;: &quot;From the stack&quot;}&#x27;</code></pre>
+<p>Read it with the access token:</p>
+<pre><code>./call.sh sam GET /notes</code></pre>
+<p>Try the ID token:</p>
+<pre><code>./call.sh sam GET /notes id</code></pre>
+<p>Go back to the settings of the first system:</p>
+<pre><code>source lab.env</code></pre>
+<p>The trigger confirms Sam, the access token works, and the ID token gets <code>403</code>.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The stack is complete, and Sam can save a note</span></label></li><li class="task"><label><input type="checkbox"><span>You know why a default authoriser is safer</span></label></li></ul></section><section id="s11" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>UserNotConfirmedException</code></td><td>The user hasn&#x27;t confirmed the address</td><td>Confirm with the code, or as an administrator</td></tr><tr><td><code>NotAuthorizedException: Incorrect username or password</code></td><td>A wrong password, or an unknown user</td><td>The pool hides which one, on purpose</td></tr><tr><td><code>InvalidParameterException: USER_PASSWORD_AUTH flow not enabled</code></td><td>The app client doesn&#x27;t allow this flow</td><td>Tick it in Step 1.2</td></tr><tr><td><code>401</code> from the API with a fresh token</td><td>A wrong issuer or audience in the authoriser</td><td>Compare them with <code>iss</code> and <code>client_id</code> in the token</td></tr><tr><td><code>401</code> after an hour</td><td>The token has expired</td><td>Sign in again, or refresh</td></tr><tr><td><code>500</code> from the API, and <code>jwt</code> or <code>authorizer</code> in the log</td><td>The route has no authoriser, so there are no claims</td><td>Attach it to that route</td></tr><tr><td><code>403</code> with <code>Forbidden</code></td><td>The token lacks the route&#x27;s scope</td><td>Send the access token, not the ID token</td></tr><tr><td><code>403</code> after joining a group</td><td>The token is older than the change</td><td>Sign in again, or refresh</td></tr><tr><td><code>UserLambdaValidationException</code></td><td>Your trigger refused the user</td><td>Read the message, and the function&#x27;s log</td></tr><tr><td><code>Policy parameters incomplete</code></td><td>The new role has no identity pool ID</td><td>Choose <strong>Define parameters</strong> in Step 7.1</td></tr><tr><td><code>InvalidIdentityPoolConfigurationException</code></td><td>The role&#x27;s trust policy names another pool</td><td>Correct the ID in Step 7.2</td></tr><tr><td>You can&#x27;t delete the user pool</td><td>Deletion protection is on, or it still has a domain</td><td>Follow step 4 of the clean-up</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>Clean up</h2><p>Delete only what this lab created. Read the name on each page before you confirm, because a deletion can&#x27;t be undone. If you skipped a level, skip its items here.</p>
 <ol><li><strong>Stack:</strong> in CloudFormation, open the stack <code>dva-lab-users</code>, and choose <strong>Delete stack</strong>. Wait until it has gone. It needs <code>dva-lab-cfn-role</code>, so don&#x27;t delete that role first.</li><li><strong>API:</strong> in API Gateway, delete <code>dva-lab-user-notes</code>.</li><li><strong>Identity pool:</strong> in Cognito, delete <code>dva-lab-identities</code>.</li><li><strong>User pool:</strong> in Cognito, open <code>dva-lab-users</code>, and choose <strong>Delete user pool</strong>. Tick both boxes, for the domain and for deletion protection, and enter the name of the pool.</li><li><strong>Functions and table:</strong> delete the functions <code>dva-lab-user-notes</code> and <code>dva-lab-check-sign-up</code> in Lambda, and the table <code>dva-lab-user-notes</code> in DynamoDB.</li><li><strong>Bucket:</strong> in S3, select your <code>dva-lab-files-</code> bucket. Choose <strong>Empty</strong>, then <strong>Delete</strong>.</li><li><strong>Roles and policy:</strong> in IAM, delete the roles <code>dva-lab-user-notes-role</code>, <code>dva-lab-user-check-sign-up-role</code>, <code>dva-lab-user-files-role</code> and <code>dva-lab-cfn-role</code>. Under <strong>Policies</strong>, delete <code>dva-lab-user-files-rolePolicy</code>, which the console made with the role. API Gateway may also have made <code>AWSServiceRoleForAPIGateway</code>. It costs nothing, so you can leave it.</li><li><strong>Logs:</strong> in CloudWatch, delete the log groups that start with <code>/aws/lambda/dva-lab-</code>, if they belong to this lab.</li><li><strong>Tokens and password:</strong> in CloudShell, run <code>rm -r ~/dva-cognito</code>. CloudShell keeps your files, so this matters.</li></ol>
 <ul><li class="task"><label><input type="checkbox"><span>No <code>dva-lab</code> pool, API, function, table, bucket, role, policy or stack is left</span></label></li><li class="task"><label><input type="checkbox"><span>The folder with the tokens is gone</span></label></li></ul></section><section id="s13" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a user pool do?</span><span class="back">It stores users, signs them in and gives the app tokens.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does an identity pool do?</span><span class="back">It exchanges a token for temporary AWS credentials of an IAM role.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which token should an API accept?</span><span class="back">The access token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which claim tells an ID token from an access token?</span><span class="back"><code>token_use</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Is a JWT encrypted?</span><span class="back">No. It is signed: everybody can read it, but nobody can change it unnoticed.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which claim should be the key for a user&#x27;s data?</span><span class="back"><code>sub</code>, because it never changes.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a JWT authoriser check?</span><span class="back">The signature, issuer, audience or client ID, times, and any scopes that the route asks for.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why does a new group not work at once?</span><span class="back">The old token doesn&#x27;t contain it. The user needs a new token.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which trigger can refuse a new user?</span><span class="back">Pre sign-up.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which trigger adds claims to a token?</span><span class="back">Pre token generation.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does signing out stop an access token at API Gateway?</span><span class="back">No. It works until it expires.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which policy variable gives each identity pool user a private folder?</span><span class="back"><code>${cognito-identity.amazonaws.com:sub}</code></span></button></div></section><section id="s14" class="part"><h2>Practice questions</h2><section class="question" data-answer="A"><h3>Question 1</h3><p>A mobile app must let users sign up with an email address and password. After signing in, each user uploads photos directly to their own prefix in an Amazon S3 bucket.</p>

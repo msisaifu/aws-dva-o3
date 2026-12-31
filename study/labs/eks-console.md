@@ -88,8 +88,23 @@ chmod 600 "$KUBECONFIG"
 echo "The practice cluster is ready."
 EOF
 source lab.env
+```
+
+Start the cluster, which takes about a minute:
+
+```bash
 bash start.sh
+```
+
+List the nodes:
+
+```bash
 kubectl get nodes
+```
+
+List the namespaces:
+
+```bash
 kubectl get namespaces
 ```
 
@@ -216,6 +231,11 @@ ENV PYTHONPATH=/packages
 EXPOSE 8080
 CMD ["python", "app.py"]
 EOF
+```
+
+Build the image:
+
+```bash
 docker build -q --provenance=false --build-arg VERSION=1 -t "$IMAGE:1" .
 ```
 :::
@@ -300,6 +320,11 @@ ENV VERSION=$VERSION
 EXPOSE 8080
 CMD ["node", "app.mjs"]
 EOF
+```
+
+Build the image:
+
+```bash
 docker build -q --provenance=false --build-arg VERSION=1 -t "$IMAGE:1" .
 ```
 :::
@@ -312,12 +337,42 @@ First with its setting, then without:
 
 ```bash
 docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION "$IMAGE:1"
+```
+
+Give it a moment, then call the app:
+
+```bash
 sleep 6
 curl -s http://localhost:8090/; echo
+```
+
+Ask whether it's ready:
+
+```bash
 curl -s http://localhost:8090/ready; echo
+```
+
+Remove the container:
+
+```bash
 docker rm -f pod
+```
+
+Now start it without the setting:
+
+```bash
 docker run --name pod "$IMAGE:1"
+```
+
+Read its exit code:
+
+```bash
 docker inspect pod --format 'exit code {{.State.ExitCode}}'
+```
+
+Remove this container too:
+
+```bash
 docker rm pod
 ```
 
@@ -425,12 +480,39 @@ Pay attention to the **labels**. The Service finds its pods only by `app: web`. 
 
 ### Step 2.2: Apply it
 
+Create a namespace:
+
 ```bash
 kubectl create namespace dva-lab
+```
+
+Use it for every command from now on:
+
+```bash
 kubectl config set-context --current --namespace dva-lab
+```
+
+Create a service account for the app:
+
+```bash
 kubectl create serviceaccount web
+```
+
+Check the file first:
+
+```bash
 kubectl apply -f app.yaml --dry-run=server
+```
+
+Apply it:
+
+```bash
 kubectl apply -f app.yaml
+```
+
+Wait a moment, then list the pods:
+
+```bash
 sleep 10
 kubectl get pods
 ```
@@ -543,14 +625,41 @@ while True:
         report(pod, numbers.setdefault(name, len(numbers) + 10), settings, tries)
     time.sleep(2)
 EOF
+```
+
+Start it in the background:
+
+```bash
 nohup python3 node.py > node.log 2>&1 &
 ```
 
+Wait for the pods:
+
 ```bash
 kubectl rollout status deployment/web --timeout 90s
+```
+
+List the nodes:
+
+```bash
 kubectl get nodes
+```
+
+List the pods:
+
+```bash
 kubectl get pods -o wide
+```
+
+Look at the Service:
+
+```bash
 kubectl get service web
+```
+
+List the addresses behind it:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -569,9 +678,21 @@ A **controller** compares what you want with what there is, all the time, and co
 
 ### Step 3.1: Delete a pod
 
+List the pods:
+
 ```bash
 kubectl get pods
+```
+
+Delete the first one:
+
+```bash
 kubectl delete "$(kubectl get pods -o name | head -n 1)"
+```
+
+Wait a moment, then look again:
+
+```bash
 sleep 5
 kubectl get pods
 ```
@@ -580,11 +701,33 @@ There are two again, and one of them has a new name.
 
 ### Step 3.2: Three copies, and back
 
+Ask for three copies:
+
 ```bash
 kubectl scale deployment/web --replicas 3
+```
+
+Wait for the new pod:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+Count the copies:
+
+```bash
 kubectl get deployment web
+```
+
+Now apply your file again:
+
+```bash
 kubectl apply -f app.yaml
+```
+
+Count again:
+
+```bash
 kubectl get deployment web
 ```
 
@@ -689,18 +832,47 @@ On a real cluster, you would use `kubectl logs NAME --previous`. The practice no
 
 ### Step 4.4: Two that look healthy
 
+Make mistake 3, and look at it:
+
 ```bash
 ./break.sh 3; ./look.sh
+```
+
+Wait for the rollout:
+
+```bash
 kubectl rollout status deployment/web --timeout 90s
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
 `Running`, but `0/1`: the app works, and nobody asks it anything, because the readiness probe knocks on port 9090. After `progressDeadlineSeconds`, the rollout reports a failure. It doesn't go back by itself. Amazon ECS can do that, if you switch on the circuit breaker **with rollback**.
 
+Now make mistake 7, and look at it:
+
 ```bash
 ./break.sh 7; ./look.sh
+```
+
+List the addresses behind the Service:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
+```
+
+Repair it:
+
+```bash
 ./repair.sh
+```
+
+List the addresses again:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -724,6 +896,11 @@ Now without help. This breaks something at random:
 
 ```bash
 ./break.sh; ./look.sh; ./last-words.sh
+```
+
+List the addresses behind the Service:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -731,6 +908,11 @@ Which of the seven is it? Check your answer by comparing the cluster with your f
 
 ```bash
 kubectl diff -f app.yaml
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
@@ -755,16 +937,43 @@ The practice node knows the tags `1` and `2`, so you don't have to build another
 
 ```bash
 kubectl set image deployment/web "web=$IMAGE:2"
+```
+
+Wait for the new pods:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+See which image runs:
+
+```bash
 kubectl get deployment web -o wide
+```
+
+Look at the history:
+
+```bash
 kubectl rollout history deployment/web
 ```
 
 ### Step 5.2: Back to version 1
 
+Undo the release:
+
 ```bash
 kubectl rollout undo deployment/web
+```
+
+Wait for the pods:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+See which image runs now:
+
+```bash
 kubectl get deployment web -o wide
 ```
 
@@ -837,8 +1046,15 @@ If `kubectl` says **`You must be logged in to the server (Unauthorized)`**, the 
 
 ### Step 7.1: A group that may only read
 
+Let the group `viewers` read:
+
 ```bash
 kubectl create rolebinding viewers --clusterrole view --group viewers
+```
+
+Ask what Dana, a member of the group, may do:
+
+```bash
 for question in "get pods" "get pods/log" "delete pods" "get secrets"; do
   echo "$question: $(kubectl auth can-i $question --as dana --as-group viewers)"
 done

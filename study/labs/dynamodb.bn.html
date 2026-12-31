@@ -217,18 +217,22 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
-<pre><code>source lab.env
-aws sts get-caller-identity</code></pre>
+<p>Settings load করুন:</p>
+<pre><code>source lab.env</code></pre>
+<p>কোন account ও identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>ARN-এর শেষে <code>:root</code> থাকলে থামুন এবং অন্য identity ব্যবহার করুন।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-dynamodb-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: একটি table, একটি item</h2><p><strong>লক্ষ্য:</strong> একটি item তৈরি করা, পড়া, বদলানো এবং ভুল করে নষ্ট করা।</p>
 <p>একটি <strong>table</strong>-এ থাকে <strong>item</strong>, আর item হলো কিছু <strong>attribute</strong>-এর সমষ্টি। শুধু key সব item-এ একই ধরনের হতে হয়। বাকি সবকিছু item ভেদে আলাদা হতে পারে।</p>
 <h3>ধাপ 1.1: একটি table তৈরি করুন</h3>
+<p>Table তৈরি করুন:</p>
 <pre><code>aws dynamodb create-table --table-name dva-lab-products \
   --attribute-definitions AttributeName=productId,AttributeType=S \
   --key-schema AttributeName=productId,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
 <ul><li><code>HASH</code> মানে <strong>partition key</strong>। এর মান দেখে DynamoDB ঠিক করে item কোথায় রাখবে।</li><li><code>attribute-definitions</code>-এ শুধু key-তে ব্যবহৃত attribute থাকে। <code>S</code> মানে string।</li><li><code>PAY_PER_REQUEST</code> হলো <strong>on-demand mode</strong>: capacity নিয়ে পরিকল্পনা করতে হয় না।</li></ul>
 <h3>ধাপ 1.2: একটি item লিখুন ও পড়ুন</h3>
 <p>এটি <code>mug.json</code> নামে সেভ করুন:</p>
@@ -238,21 +242,27 @@ aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
   &quot;priceCents&quot;: { &quot;N&quot;: &quot;1800&quot; },
   &quot;stock&quot;: { &quot;N&quot;: &quot;5&quot; }
 }</code></pre>
-<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
-aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
+<p>Item-টি লিখুন:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json</code></pre>
+<p>সেটি আবার পড়ুন:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
 <p>প্রতিটি মানের সঙ্গে তার type থাকে, আর সংখ্যা text হিসেবে যায়, যাতে কোনো অঙ্ক হারিয়ে না যায়। SDK এই format আড়াল করতে পারে, লেভেল 3-এ দেখবেন।</p>
 <h3>ধাপ 1.3: নিরাপদে বদলান, তারপর অনিরাপদে</h3>
+<p>শুধু দাম বদলান:</p>
 <pre><code>aws dynamodb update-item --table-name dva-lab-products \
   --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
   --update-expression &quot;SET priceCents = :price&quot; \
   --expression-attribute-values &#x27;{&quot;:price&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27; \
-  --return-values UPDATED_NEW
-aws dynamodb put-item --table-name dva-lab-products \
-  --item &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}, &quot;priceCents&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27;
-aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
+  --return-values UPDATED_NEW</code></pre>
+<p>এবার <code>put-item</code> দিয়ে দাম লিখুন:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-products \
+  --item &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}, &quot;priceCents&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27;</code></pre>
+<p>Item-টি পড়ুন:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
 <p>নাম ও stock হারিয়ে গেছে। <code>update-item</code> শুধু উল্লেখ করা attribute বদলায়। <code>put-item</code> কোনো সতর্কতা ছাড়াই <strong>পুরো item বদলে দেয়</strong>। আগের item ফিরিয়ে দিন, তারপর নাম বদলানোর চেষ্টা করুন:</p>
-<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
-aws dynamodb update-item --table-name dva-lab-products \
+<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json</code></pre>
+<p>নাম বদলানোর চেষ্টা করুন:</p>
+<pre><code>aws dynamodb update-item --table-name dva-lab-products \
   --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
   --update-expression &quot;SET name = :name&quot; \
   --expression-attribute-values &#x27;{&quot;:name&quot;: {&quot;S&quot;: &quot;Blue coffee mug&quot;}}&#x27;</code></pre>
@@ -267,12 +277,14 @@ aws dynamodb update-item --table-name dva-lab-products \
 <blockquote><strong>পরীক্ষার জন্য:</strong> <code>GetItem</code> default-এ <strong>eventually consistent</strong>, তাই একটু আগের write না-ও দেখাতে পারে। সর্বশেষ মান পেতে <code>--consistent-read</code> দিন, এতে পড়ার খরচ দ্বিগুণ।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: Key, Query ও Scan</h2><p><strong>লক্ষ্য:</strong> প্রশ্ন দেখে key ডিজাইন করা, এবং ভালো key কতটা বাঁচায় তা মাপা।</p>
 <p>Shop-এর দুটি প্রশ্ন: &quot;এই customer কী কী order করেছেন, নতুনগুলো আগে?&quot; এবং &quot;এই warehouse-এর এখনো কী কী পাঠানো বাকি?&quot; এই লেভেলে প্রথমটির উত্তর মিলবে।</p>
 <h3>ধাপ 2.1: দুই অংশের key দিয়ে table তৈরি করুন</h3>
+<p>Table তৈরি করুন:</p>
 <pre><code>aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=customerId,AttributeType=S \
     AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=customerId,KeyType=HASH AttributeName=orderId,KeyType=RANGE \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
 <p><code>RANGE</code> মানে <strong>sort key</strong>। একই <code>customerId</code>-এর order একসঙ্গে থাকে, <code>orderId</code> অনুযায়ী সাজানো। প্রতিটি order ID শুরু হয় তারিখ দিয়ে, যেমন <code>2026-12-08#0035</code>, তাই ID অনুযায়ী সাজালে তারিখ অনুযায়ীও সাজানো হয়।</p>
 <h3>ধাপ 2.2: 100টি order যোগ করুন</h3>
 <p>এটি <code>seed.sh</code> নামে সেভ করুন:</p>
@@ -303,26 +315,31 @@ done</code></pre>
 ./seed.sh</code></pre>
 <p>একটি batch-এ সর্বোচ্চ <strong>25</strong>টি put ও delete থাকতে পারে, তাই 100টি order-এর জন্য চারটি লাগে। প্রতিটি <code>&quot;UnprocessedItems&quot;: {}</code> দেখাবে, অর্থাৎ কিছুই বাদ পড়েনি। লম্বা <code>invoiceText</code> থাকায় order-গুলো মাপার মতো বড় হয়।</p>
 <h3>ধাপ 2.3: Query দিয়ে প্রশ্ন করুন</h3>
+<p>সবচেয়ে নতুন তিনটি order নিন:</p>
 <pre><code>aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; \
-  --no-scan-index-forward --max-items 3 --query &quot;Items[].orderId.S&quot;
-aws dynamodb query --table-name dva-lab-orders \
+  --no-scan-index-forward --max-items 3 --query &quot;Items[].orderId.S&quot;</code></pre>
+<p>10 থেকে 19 ডিসেম্বরের দশটি order নিন:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression &quot;customerId = :c AND begins_with(orderId, :day)&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:day&quot;: {&quot;S&quot;: &quot;2026-12-1&quot;}}&#x27; \
   --query &quot;Items[].orderId.S&quot;</code></pre>
-<p>প্রথমটি সবচেয়ে নতুন তিনটি order দেখায়। দ্বিতীয়টি 10 থেকে 19 ডিসেম্বরের দশটি order দেখায়। Partition key-তে সব সময় <code>=</code> লাগে। Sort key-তে <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code> ও <code>begins_with</code>-ও চলে।</p>
+<p>Partition key-তে সব সময় <code>=</code> লাগে। Sort key-তে <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code> ও <code>begins_with</code>-ও চলে।</p>
 <h3>ধাপ 2.4: Scan-এর সঙ্গে তুলনা করুন</h3>
 <p>তিনটি command-ই customer <code>c-1</code>-এর order গোনে, অথবা তার খোলা order:</p>
+<p>Customer-এর জন্য একটি Query:</p>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; --return-consumed-capacity TOTAL \
-  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;
-aws dynamodb scan --table-name dva-lab-orders --select COUNT \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;</code></pre>
+<p>Customer-এর filter দিয়ে একটি Scan:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-orders --select COUNT \
   --filter-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; --return-consumed-capacity TOTAL \
-  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;
-aws dynamodb query --table-name dva-lab-orders --select COUNT \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;</code></pre>
+<p>খোলা order-এর filter দিয়ে একটি Query:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression &quot;customerId = :c&quot; --filter-expression &quot;#s = :open&quot; \
   --expression-attribute-names &#x27;{&quot;#s&quot;: &quot;status&quot;}&#x27; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:open&quot;: {&quot;S&quot;: &quot;OPEN&quot;}}&#x27; \
@@ -363,6 +380,7 @@ aws dynamodb query --table-name dva-lab-orders --select COUNT \
     }
   ]
 }</code></pre>
+<p>শুধু orders table-এ query করার অনুমতি দিয়ে একটি policy লিখুন:</p>
 <pre><code>cat &gt; read-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -374,12 +392,15 @@ aws dynamodb query --table-name dva-lab-orders --select COUNT \
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-shop-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-shop-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-shop-role \
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-shop-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Role-কে log লেখার অনুমতি দিন:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-shop-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>আপনার নিজের policy যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name read-orders --policy-document file://read-policy.json</code></pre>
 <h3>ধাপ 3.2: Function লিখুন</h3>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>list_orders.py</code> নামে সেভ করুন:</p>
@@ -571,12 +592,16 @@ aws lambda wait function-active-v2 --function-name &quot;$name&quot;</code></pre
 <pre><code>#!/bin/bash
 aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<p>Code package করুন:</p>
 <pre><code>chmod +x build.sh create-fn.sh call.sh
-./build.sh
-sleep 10
-./create-fn.sh list_orders dva-lab-shop-role
-./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2}&#x27;
-./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2, &quot;next&quot;: &quot;2026-12-19#0090&quot;}&#x27;</code></pre>
+./build.sh</code></pre>
+<p>নতুন role প্রস্তুত হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:</p>
+<pre><code>sleep 10
+./create-fn.sh list_orders dva-lab-shop-role</code></pre>
+<p>প্রথম page আনুন:</p>
+<pre><code>./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2}&#x27;</code></pre>
+<p><code>next</code> দিয়ে দ্বিতীয় page আনুন:</p>
+<pre><code>./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2, &quot;next&quot;: &quot;2026-12-19#0090&quot;}&#x27;</code></pre>
 <p>প্রথম page-এর শেষে থাকে <code>&quot;next&quot;: &quot;2026-12-19#0090&quot;</code>। দ্বিতীয় call সেখান থেকে এগিয়ে আগের আরও দুটি order আনে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The two pages don&#x27;t repeat or skip an order"><span>দুটি page-এ কোনো order দুবার আসেনি বা বাদ পড়েনি</span></label></li></ul></section><section id="s5" class="part"><h2>লেভেল 4: খোঁজার দ্বিতীয় উপায়</h2><p><strong>লক্ষ্য:</strong> Scan ছাড়াই উত্তর দেওয়া, &quot;এই warehouse-এর এখনো কী কী পাঠানো বাকি?&quot;</p>
 <p><code>warehouse</code> key-র অংশ নয়, তাই table-এর Query এটি ব্যবহার করতে পারে না। <strong>Global secondary index</strong> (GSI) হলো অন্য key দিয়ে সাজানো table-এর একটি কপি, যা DynamoDB নিজেই হালনাগাদ রাখে।</p>
@@ -597,11 +622,13 @@ sleep 10
     }
   }
 ]</code></pre>
+<p>Table-এ index যোগ করুন:</p>
 <pre><code>aws dynamodb update-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=warehouse,AttributeType=S \
     AttributeName=openSince,AttributeType=S \
-  --global-secondary-index-updates file://index.json --query TableDescription.TableStatus
-index_status() {
+  --global-secondary-index-updates file://index.json --query TableDescription.TableStatus</code></pre>
+<p>Index active হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>index_status() {
   aws dynamodb describe-table --table-name dva-lab-orders \
     --query &quot;Table.GlobalSecondaryIndexes[0].IndexStatus&quot; --output text
 }
@@ -611,13 +638,15 @@ index_status</code></pre>
 <p><strong>Projection</strong> বলে index-এ কী কপি হবে। Index ও table-এর key সব সময় থাকে। এখানে <code>totalCents</code> যোগ করা হয়েছে, আর storage ও write বাঁচাতে লম্বা <code>invoiceText</code> বাদ দেওয়া হয়েছে।</p>
 <p>Global index-এর প্রতিটি key-তে সর্বোচ্চ চারটি attribute থাকতে পারে। পুরোনো উদাহরণের মতো কয়েকটি মান জোড়া দিয়ে একটি attribute বানানোর আর দরকার নেই।</p>
 <h3>ধাপ 4.2: ব্যবহার করুন</h3>
+<p>একটি warehouse-এর জন্য index-এ query করুন:</p>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send \
   --key-condition-expression &quot;warehouse = :w&quot; \
   --expression-attribute-values &#x27;{&quot;:w&quot;: {&quot;S&quot;: &quot;SYD&quot;}}&#x27; \
-  --query &quot;Items[].[openSince.S, orderId.S, totalCents.N]&quot; --output text
-aws dynamodb describe-table --table-name dva-lab-orders \
+  --query &quot;Items[].[openSince.S, orderId.S, totalCents.N]&quot; --output text</code></pre>
+<p>Table ও index-এর item সংখ্যা তুলনা করুন:</p>
+<pre><code>aws dynamodb describe-table --table-name dva-lab-orders \
   --query &quot;Table.[ItemCount, GlobalSecondaryIndexes[0].ItemCount]&quot;</code></pre>
-<p>Sydney-র নয়টি order দেখবেন, পুরোনোগুলো আগে, আর সবগুলোই খোলা। পাঠানো হয়ে যাওয়া order-এ <code>openSince</code> নেই, তাই সেগুলো index-এ আসেই না। একে <strong>sparse index</strong> বলে: ছোট, সস্তা এবং আগে থেকেই ছাঁকা। দ্বিতীয় command table ও index-এর item সংখ্যা তুলনা করে। DynamoDB এই সংখ্যা প্রায় ছয় ঘণ্টা পরপর হালনাগাদ করে, তাই আজ শূন্য দেখাতে পারে।</p>
+<p>Sydney-র নয়টি order দেখবেন, পুরোনোগুলো আগে, আর সবগুলোই খোলা। পাঠানো হয়ে যাওয়া order-এ <code>openSince</code> নেই, তাই সেগুলো index-এ আসেই না। একে <strong>sparse index</strong> বলে: ছোট, সস্তা এবং আগে থেকেই ছাঁকা। DynamoDB item-এর এই দুটি সংখ্যা প্রায় ছয় ঘণ্টা পরপর হালনাগাদ করে, তাই আজ শূন্য দেখাতে পারে।</p>
 <h3>ধাপ 4.3: এর সীমা খুঁজুন</h3>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send --consistent-read \
   --key-condition-expression &quot;warehouse = :w&quot; \
@@ -731,18 +760,26 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre></div>
 <ul><li><code>REMOVE openSince</code> order-টিকে <code>to-send</code> index থেকেও সরিয়ে দেয়।</li><li><code>ReturnValuesOnConditionCheckFailure</code> item-এর বর্তমান অবস্থা ফেরত দেয়, তাই আরেকবার পড়তে হয় না।</li></ul>
-<pre><code>./build.sh
-./create-fn.sh ship_order dva-lab-shop-role
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-01#0000&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Function তৈরি করুন:</p>
+<pre><code>./create-fn.sh ship_order dva-lab-shop-role</code></pre>
+<p>একটি order পাঠানোর চেষ্টা করুন:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-01#0000&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
 <p>একটি error পাবেন, যাতে থাকবে <code>is not authorized to perform: dynamodb:UpdateItem</code>। এই role শুধু query করতে পারে।</p>
 <h3>ধাপ 5.2: Update-এর অনুমতি দিন ও আবার চেষ্টা করুন</h3>
-<pre><code>sed &#x27;s/dynamodb:Query/dynamodb:UpdateItem/&#x27; read-policy.json &gt; update-policy.json
-aws iam put-role-policy --role-name dva-lab-shop-role \
+<p><code>UpdateItem</code>-এর অনুমতি দিয়ে একটি policy বানান:</p>
+<pre><code>sed &#x27;s/dynamodb:Query/dynamodb:UpdateItem/&#x27; read-policy.json &gt; update-policy.json</code></pre>
+<p>Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name update-orders --policy-document file://update-policy.json
-sleep 15
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;no-such-order&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+sleep 15</code></pre>
+<p>একটি খোলা order পাঠান:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>পুরোনো version number দিয়ে সেটি আবার পাঠান:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>এমন একটি order পাঠান যা নেই:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;no-such-order&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
 <pre class=output><code>{&quot;result&quot;: &quot;shipped&quot;, &quot;version&quot;: 2}
 {&quot;result&quot;: &quot;conflict&quot;, &quot;currentVersion&quot;: 2}
 {&quot;result&quot;: &quot;not found&quot;}</code></pre>
@@ -937,6 +974,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre></div>
 <ul><li>Function দাম পড়ে table থেকে। Caller যে দাম পাঠায়, তা কখনো বিশ্বাস করবেন না।</li><li><code>CancellationReasons</code>-এ প্রতিটি action-এর জন্য একটি করে অংশ থাকে, একই ক্রমে, তাই কোন শর্ত ব্যর্থ হয়েছে বোঝা যায়।</li><li><code>ClientRequestToken</code> <strong>10 মিনিট</strong> পর্যন্ত একই request আবার এলে ক্ষতি হতে দেয় না। এর পরেও <code>attribute_not_exists</code> duplicate ঠেকায়, কারণ order ID তৈরি হয় request ID থেকে।</li></ul>
 <h3>ধাপ 6.2: অনুমতি দিন ও mug কিনুন</h3>
+<p>দুটি table-এর জন্য একটি policy লিখুন:</p>
 <pre><code>cat &gt; place-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -953,17 +991,24 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-shop-role \
-  --policy-name place-orders --policy-document file://place-policy.json
-./build.sh
-sleep 15
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-shop-role \
+  --policy-name place-orders --policy-document file://place-policy.json</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>IAM-কে কয়েক সেকেন্ড সময় দিন, তারপর function তৈরি করুন:</p>
+<pre><code>sleep 15
 ./create-fn.sh place_order dva-lab-shop-role</code></pre>
 <p><code>TransactWriteItems</code> নামে কোনো permission নেই। Transaction-এর ভেতরের action-গুলোর permission লাগে। Stock-এ পাঁচটি mug আছে, আর প্রত্যেক customer তিনটি চান:</p>
-<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;
-./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;
-./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-2&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-2&quot;}&#x27;
-aws dynamodb get-item --table-name dva-lab-products --consistent-read \
+<p>প্রথম customer তিনটি কেনেন:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;</code></pre>
+<p>একই request আবার পাঠান:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;</code></pre>
+<p>দ্বিতীয় একজন customer তিনটি চান:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-2&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-2&quot;}&#x27;</code></pre>
+<p>কয়টি বাকি আছে, দেখুন:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-products --consistent-read \
   --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; --query Item.stock.N</code></pre>
 <p>প্রথম call order দেয়। দ্বিতীয়টি একই request আবার পাঠায়, যেমন অস্থির customer বা SDK-র retry করত, এবং সেটিও <code>placed</code> বলে, কিন্তু কিছুই বদলায় না। তৃতীয়টি <code>out of stock</code>। দুটি mug বাকি, মাইনাস একটি নয়।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The repeated request didn&#x27;t take more stock"><span>একই request আবার পাঠালে আরও stock কমেনি</span></label></li><li class="task"><label><input type="checkbox" data-key="The refused order left no trace in either table"><span>ফিরিয়ে দেওয়া order কোনো table-এই চিহ্ন রাখেনি</span></label></li></ul>
@@ -1087,28 +1132,38 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre>
 <p>অপেক্ষার সময় প্রতিবার দ্বিগুণ হয়, একে <strong>exponential backoff</strong> বলে। ব্যস্ত system-এ এর সঙ্গে এলোমেলো একটি অংশও যোগ করা হয়, যার নাম <strong>jitter</strong>।</p></div>
-<pre><code>./build.sh
-./create-fn.sh load_orders dva-lab-shop-role
-./call.sh load-orders &#x27;{&quot;customerId&quot;: &quot;c-9&quot;, &quot;count&quot;: 60}&#x27;
-aws dynamodb query --table-name dva-lab-orders --select COUNT \
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Function তৈরি করুন:</p>
+<pre><code>./create-fn.sh load_orders dva-lab-shop-role</code></pre>
+<p>60টি order load করুন:</p>
+<pre><code>./call.sh load-orders &#x27;{&quot;customerId&quot;: &quot;c-9&quot;, &quot;count&quot;: 60}&#x27;</code></pre>
+<p>সেগুলো গুনুন:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-9&quot;}}&#x27; --query Count</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="All 60 orders arrived"><span>60টি order-ই পৌঁছেছে</span></label></li></ul>
 <div class="scroll"><table><thead><tr><th></th><th><code>BatchWriteItem</code></th><th><code>TransactWriteItems</code></th></tr></thead><tbody><tr><td>সীমা</td><td>25টি put বা delete, 16 MB</td><td>100টি action, 4 MB</td></tr><tr><td>সব হবে অথবা কিছুই না</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>Condition ও update</td><td>না</td><td>হ্যাঁ</td></tr><tr><td>Write capacity</td><td>স্বাভাবিক</td><td>দ্বিগুণ</td></tr></tbody></table></div></section><section id="s9" class="part"><h2>লেভেল 8: পরিবর্তনে সাড়া দিন</h2><p><strong>লক্ষ্য:</strong> প্রতিটি customer-এর মোট কেনাকাটার হিসাব রাখা, যা duplicate ও খারাপ data সামলাতে পারে।</p>
 <p><strong>Stream</strong> একটি table-এর প্রতিটি পরিবর্তন <strong>24 ঘণ্টা</strong> ধরে রাখে। Lambda সেটি পড়ে এবং আপনার function-কে record-এর batch দেয়। একই item-এর পরিবর্তন সব সময় ক্রম অনুযায়ী আসে।</p>
 <h3>ধাপ 8.1: Stream চালু করুন ও হিসাবের table তৈরি করুন</h3>
+<p>Stream চালু করুন:</p>
 <pre><code>aws dynamodb update-table --table-name dva-lab-orders \
   --stream-specification StreamEnabled=true,StreamViewType=NEW_IMAGE \
-  --query TableDescription.TableStatus
-aws dynamodb create-table --table-name dva-lab-sales \
+  --query TableDescription.TableStatus</code></pre>
+<p>হিসাবের table তৈরি করুন:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-sales \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-sales
-STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
-  --query Table.LatestStreamArn --output text)
-DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)
-DLQ_ARN=&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed&quot;
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-sales</code></pre>
+<p>Stream-এর ARN বের করুন:</p>
+<pre><code>STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
+  --query Table.LatestStreamArn --output text)</code></pre>
+<p>ব্যর্থ record-এর জন্য একটি queue তৈরি করুন:</p>
+<pre><code>DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)</code></pre>
+<p>মানগুলো <code>lab.env</code>-এ রাখুন:</p>
+<pre><code>DLQ_ARN=&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed&quot;
 echo &quot;export STREAM_ARN=$STREAM_ARN DLQ_URL=$DLQ_URL DLQ_ARN=$DLQ_ARN&quot; &gt;&gt; lab.env</code></pre>
 <p><code>NEW_IMAGE</code> থাকলে প্রতিটি record-এ পরিবর্তনের পরের item থাকে। অন্য বিকল্পগুলো হলো <code>OLD_IMAGE</code>, <code>NEW_AND_OLD_IMAGES</code> ও <code>KEYS_ONLY</code>।</p>
 <h3>ধাপ 8.2: Consumer লিখুন</h3>
@@ -1254,6 +1309,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre></div>
 <p>Error হলে function থেমে যায় এবং সেই record-টি জানায়। Lambda আগের record-গুলো সম্পন্ন ধরে নেয় এবং জানানো record থেকে আবার চেষ্টা করে। এই <strong>partial batch response</strong> না থাকলে একটি ব্যর্থতায় পুরো batch আবার চলত।</p>
 <h3>ধাপ 8.3: Stream-এর সঙ্গে যুক্ত করুন</h3>
+<p>Stream, হিসাবের table ও queue-এর জন্য একটি policy লিখুন:</p>
 <pre><code>cat &gt; sales-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -1272,15 +1328,20 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;sqs:SendMessage&quot;, &quot;Resource&quot;: &quot;${DLQ_ARN}&quot; }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-sales-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-sales-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-sales-role \
-  --policy-name count-sales --policy-document file://sales-policy.json
-./build.sh
-sleep 15
+EOF</code></pre>
+<p>Consumer-এর জন্য একটি role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-sales-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Role-কে log লেখার অনুমতি দিন:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-sales-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>আপনার নিজের policy যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-sales-role \
+  --policy-name count-sales --policy-document file://sales-policy.json</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>নতুন role প্রস্তুত হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:</p>
+<pre><code>sleep 15
 ./create-fn.sh count_sales dva-lab-sales-role</code></pre>
 <p>এটি <code>filter.json</code> নামে সেভ করুন:</p>
 <pre><code>{ &quot;Filters&quot;: [{ &quot;Pattern&quot;: &quot;{\&quot;eventName\&quot;: [\&quot;INSERT\&quot;]}&quot; }] }</code></pre>
@@ -1293,14 +1354,20 @@ sleep 15
 sleep 60</code></pre>
 <ul><li><strong>Filter</strong> শুধু নতুন order পাঠায়। Order পাঠানো একটি <code>MODIFY</code>, তাই তাতে function চলে না, খরচও হয় না।</li><li>Default-এ Lambda ব্যর্থ record <strong>মেয়াদ শেষ হওয়া পর্যন্ত</strong> retry করে, আর সেই shard-এ এর পেছনের সবকিছু আটকে থাকে। দুটি retry ও একটি failure queue তা ঠেকায়।</li><li><code>TRIM_HORIZON</code> stream-এর সবচেয়ে পুরোনো record থেকে শুরু করে। <code>LATEST</code> দিলে নতুনগুলো থেকে শুরু হতো।</li></ul>
 <h3>ধাপ 8.4: কিনুন, পাঠান, আর কিছু ভাঙুন</h3>
-<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-3&quot;}&#x27;
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;orderId&quot;: &quot;2026-12-29#r-3&quot;, &quot;version&quot;: 1}&#x27;
-aws dynamodb put-item --table-name dva-lab-orders \
-  --item &#x27;{&quot;customerId&quot;: {&quot;S&quot;: &quot;c-3&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-29#broken&quot;}}&#x27;
-./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-4&quot;}&#x27;
-sleep 30
-aws dynamodb get-item --table-name dva-lab-sales --key &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;customer#c-3&quot;}}&#x27;
-aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 \
+<p>একটি mug কিনুন:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-3&quot;}&#x27;</code></pre>
+<p>সেই order পাঠান:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;orderId&quot;: &quot;2026-12-29#r-3&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>মোট মূল্য ছাড়া একটি ভাঙা order লিখুন:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-orders \
+  --item &#x27;{&quot;customerId&quot;: {&quot;S&quot;: &quot;c-3&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-29#broken&quot;}}&#x27;</code></pre>
+<p>আরেকটি mug কিনুন:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-4&quot;}&#x27;</code></pre>
+<p>Stream-কে 30 সেকেন্ড সময় দিন, তারপর customer-এর হিসাব দেখুন:</p>
+<pre><code>sleep 30
+aws dynamodb get-item --table-name dva-lab-sales --key &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;customer#c-3&quot;}}&#x27;</code></pre>
+<p>ভাঙা order-এর message পড়ুন:</p>
+<pre><code>aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 \
   --query &quot;Messages[0].Body&quot; --output text</code></pre>
 <p>মোট হিসাবে <strong>দুটি</strong> order দেখায়, মূল্য 3600 সেন্ট। Order পাঠানোয় কিছু যোগ হয়নি, আর <code>totalCents</code> ছাড়া ভাঙা order-টি পরেরটিকে আটকায়নি। হিসাব বা message এখনো না এলে একটু অপেক্ষা করে শেষ দুটি command আবার চালান।</p>
 <p>Queue-র message ব্যর্থতার বর্ণনা দেয় এবং stream-এ অবস্থান জানায় (<code>DDBStreamBatchInfo</code>), <strong>item-টি নয়</strong>। এটি দিয়ে 24 ঘণ্টার মধ্যে record-টি খুঁজে নিন।</p>
@@ -1308,11 +1375,14 @@ aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;react to every change in a table&quot; মানে Lambda-সহ DynamoDB Streams। <code>IteratorAge</code> metric বাড়তে থাকলে function তাল মেলাতে পারছে না। <code>ParallelizationFactor</code> বাড়ান, বা function দ্রুত করুন।</blockquote></section><section id="s10" class="part"><h2>লেভেল 9: পুরোনো item নিজে থেকেই মুছুক</h2><p><strong>লক্ষ্য:</strong> মনে রাখা event ID-গুলো নিজে থেকে ও বিনা খরচে মুছে ফেলা।</p>
 <p>প্রতিটি order-এর জন্য sales table-এ একটি <code>event#…</code> item যোগ হয়। Stream যতক্ষণ record আবার পাঠাতে পারে, ততক্ষণই এগুলো দরকার। তাই code প্রতিটিতে দুই দিন পরের একটি <code>expiresAt</code> দেয়। মোছার কাজ করে <strong>Time to Live</strong> (TTL):</p>
 <pre><code>aws dynamodb update-time-to-live --table-name dva-lab-sales \
-  --time-to-live-specification Enabled=true,AttributeName=expiresAt
-aws dynamodb describe-time-to-live --table-name dva-lab-sales
-aws dynamodb put-item --table-name dva-lab-sales \
-  --item &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;event#old&quot;}, &quot;expiresAt&quot;: {&quot;N&quot;: &quot;1700000000&quot;}}&#x27;
-aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</code></pre>
+  --time-to-live-specification Enabled=true,AttributeName=expiresAt</code></pre>
+<p>Setting-টি দেখে নিন:</p>
+<pre><code>aws dynamodb describe-time-to-live --table-name dva-lab-sales</code></pre>
+<p>মেয়াদ আগেই শেষ, এমন একটি item যোগ করুন:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-sales \
+  --item &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;event#old&quot;}, &quot;expiresAt&quot;: {&quot;N&quot;: &quot;1700000000&quot;}}&#x27;</code></pre>
+<p>Item-গুলোর তালিকা দেখুন:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</code></pre>
 <p><code>event#old</code>-এর মেয়াদ শেষ হয়েছে 2023 সালে, তবু সেটি সম্ভবত এখনো তালিকায় আছে। TTL সাধারণত <strong>কয়েক দিনের</strong> মধ্যে মোছে, ঠিক সেই মুহূর্তে নয়। গুরুত্বপূর্ণ হলে পড়ার সময় মেয়াদ শেষ হওয়া item ছেঁকে বাদ দিন:</p>
 <pre><code>aws dynamodb scan --table-name dva-lab-sales \
   --filter-expression &quot;attribute_not_exists(expiresAt) OR expiresAt &gt; :now&quot; \
@@ -1330,20 +1400,24 @@ aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</c
 <div class="scroll"><table><thead><tr><th>লক্ষণ</th><th>সম্ভাব্য কারণ</th><th>কীসে কাজ হয়</th></tr></thead><tbody><tr><td>পুরো table-এ throttling</td><td>Provisioned capacity কম</td><td>Auto scaling, বা on-demand mode</td></tr><tr><td>শুধু একটি key-তে throttling</td><td>Hot key</td><td>বেশি বৈচিত্র্যের key, বা <code>SYD#1</code> থেকে <code>SYD#4</code>-এর মতো suffix</td></tr><tr><td>Write throttle হচ্ছে, কিন্তু table-এ capacity আছে</td><td>GSI-র capacity কম</td><td>Index-এর write capacity বাড়ানো</td></tr><tr><td>একই item বারবার পড়া হচ্ছে</td><td>Hot read</td><td>Cache, যেমন DynamoDB Accelerator (DAX)</td></tr></tbody></table></div>
 <p>আমাদের index-এ একটি warehouse-এর সব খোলা order একই key-তে থাকে। এই আকারের shop-এ তাতে সমস্যা নেই। প্রতি সেকেন্ডে হাজার হাজার order হলে suffix যোগ করতেন। একে বলে <strong>write sharding</strong>। এর দাম আছে: Sydney-র সব খোলা order পড়তে তখন প্রতিটি suffix-এর জন্য একটি করে Query চালিয়ে ফল জোড়া দিতে হয়।</p>
 <h3>ধাপ 10.3: Backup চালু করুন ও alarm যোগ করুন</h3>
+<p>Point-in-time recovery চালু করুন:</p>
 <pre><code>aws dynamodb update-continuous-backups --table-name dva-lab-orders \
   --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true \
-  --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus
-aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
+  --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus</code></pre>
+<p>Throttle হওয়া write-এর জন্য একটি alarm যোগ করুন:</p>
+<pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
   --namespace AWS/DynamoDB --metric-name WriteThrottleEvents \
   --dimensions Name=TableName,Value=dva-lab-orders \
   --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 \
-  --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
-aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
+  --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching</code></pre>
+<p>পিছিয়ে পড়া consumer-এর জন্য একটি alarm যোগ করুন:</p>
+<pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
   --namespace AWS/Lambda --metric-name IteratorAge \
   --dimensions Name=FunctionName,Value=dva-lab-count-sales \
   --statistic Maximum --period 60 --evaluation-periods 5 --threshold 60000 \
-  --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
-aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
+  --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching</code></pre>
+<p>দুটি alarm-ই দেখে নিন:</p>
+<pre><code>aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
   --query &quot;MetricAlarms[].[AlarmName, StateValue]&quot; --output text</code></pre>
 <p><strong>Point-in-time recovery</strong> দিয়ে গত 35 দিনের যেকোনো সেকেন্ডে ফেরা যায়, প্রায় পাঁচ মিনিট আগে পর্যন্ত। এটি সব সময় <strong>নতুন table</strong>-এ restore করে, তাই এরপর application-কে সেই table ব্যবহার করতে বলতে হয়। দ্বিতীয় alarm নজর রাখে, consumer এক মিনিটের বেশি পিছিয়ে পড়ল কি না।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You got all four calculations right"><span>চারটি হিসাবই ঠিক হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="Both alarms exist"><span>দুটি alarm-ই আছে</span></label></li></ul></section><section id="s12" class="part"><h2>লেভেল 11: AWS SAM দিয়ে আবার তৈরি করুন</h2><p><strong>লক্ষ্য:</strong> একটি file-এ table, function ও stream-এর বর্ণনা দেওয়া।</p>
@@ -1461,12 +1535,15 @@ Outputs:
     Value: !Ref SalesTable
   PlaceOrder:
     Value: !Ref PlaceOrder</code></pre>
+<p>Settings load করুন, আর template-এ ভুল আছে কি না দেখুন:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-shop --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-shop --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides &quot;Runtime=$RUNTIME&quot;
-aws cloudformation describe-stacks --stack-name dva-lab-shop \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
+<p>এর output-গুলো দেখুন:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-shop \
   --query &quot;Stacks[0].Outputs[].[OutputKey, OutputValue]&quot; --output text</code></pre>
 <ul><li><code>AWS::Serverless::SimpleTable</code> হলো একটি partition key-র table বানানোর সংক্ষিপ্ত উপায়। এতে sort key, index বা stream রাখা যায় না, তাই orders table পূর্ণ <code>AWS::DynamoDB::Table</code> ব্যবহার করে।</li><li><code>DynamoDBWritePolicy</code> একটি <strong>SAM policy template</strong>: একটি table-এর জন্য তৈরি permission।</li><li><code>DynamoDB</code> event stream-এর permission ও mapping যোগ করে। <code>add-permission</code> লাগে না, কারণ Lambda নিজেই stream <strong>পড়ে</strong>।</li></ul>
 <p>চালিয়ে দেখতে নতুন products table-এ একটি product রাখুন, তারপর <code>call.sh</code>-এর মতো <code>aws lambda invoke</code> দিয়ে নতুন function-টি call করুন।</p>

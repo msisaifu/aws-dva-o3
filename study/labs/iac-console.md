@@ -338,6 +338,11 @@ Outputs:
     Export:
       Name: !Sub "${AWS::StackName}-table"
 EOF
+```
+
+Upload it to your bucket:
+
+```bash
 aws s3 cp stack.yaml "s3://$BUCKET/stack.yaml"
 ```
 
@@ -443,6 +448,11 @@ Two settings protect the data if somebody doesn't look:
 ```bash
 cd ~/dva-iac-lab && . ./lab.env
 sed -i 's/Memory: 128/Memory: 192/' stack.yaml
+```
+
+Upload the changed template:
+
+```bash
 aws s3 cp stack.yaml "s3://$BUCKET/stack.yaml"
 ```
 
@@ -468,6 +478,11 @@ A colleague finds that the table's key should be called `page`.
 ```bash
 cd ~/dva-iac-lab && . ./lab.env
 sed 's/AttributeName: id/AttributeName: page/' stack.yaml > stack-key.yaml
+```
+
+Upload the changed copy:
+
+```bash
 aws s3 cp stack-key.yaml "s3://$BUCKET/stack-key.yaml"
 ```
 
@@ -508,6 +523,11 @@ You will reserve 5,000 concurrent executions for the function. That's more than 
 ```bash
 cd ~/dva-iac-lab && . ./lab.env
 sed 's/Timeout: 10/Timeout: 20/' stack.yaml > stack-20.yaml
+```
+
+Upload the changed copy:
+
+```bash
 aws s3 cp stack-20.yaml "s3://$BUCKET/stack-20.yaml"
 ```
 
@@ -621,6 +641,11 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 EOF
+```
+
+Upload it to your bucket:
+
+```bash
 aws s3 cp watch.yaml "s3://$BUCKET/watch.yaml"
 ```
 
@@ -716,6 +741,11 @@ Outputs:
   FunctionName:
     Value: !Ref Count
 EOF
+```
+
+Upload it to your bucket:
+
+```bash
 aws s3 cp sam.yaml "s3://$BUCKET/sam.yaml"
 ```
 
@@ -849,10 +879,22 @@ EOF
 
 ### Step 8.2: Make the template
 
+Run the program, which writes the template:
+
 ```bash
 cd /tmp/dva-iac-cdk && . ~/dva-iac-lab/lab.env
 npx --yes aws-cdk synth --quiet
+```
+
+List the types in the template:
+
+```bash
 grep '"Type": "AWS' cdk.out/dva-lab-count-cdk.template.json
+```
+
+Upload the template to your bucket:
+
+```bash
 aws s3 cp cdk.out/dva-lab-count-cdk.template.json "s3://$BUCKET/cdk.json"
 ```
 

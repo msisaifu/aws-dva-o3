@@ -88,8 +88,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -107,11 +114,18 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 
 ### ধাপ 1.1: একটি table তৈরি করুন
 
+Table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-products \
   --attribute-definitions AttributeName=productId,AttributeType=S \
   --key-schema AttributeName=productId,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-products
 ```
 
@@ -132,8 +146,15 @@ aws dynamodb wait table-exists --table-name dva-lab-products
 }
 ```
 
+Item-টি লিখুন:
+
 ```bash
 aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
+```
+
+সেটি আবার পড়ুন:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "p-1"}}'
 ```
 
@@ -141,14 +162,26 @@ aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "
 
 ### ধাপ 1.3: নিরাপদে বদলান, তারপর অনিরাপদে
 
+শুধু দাম বদলান:
+
 ```bash
 aws dynamodb update-item --table-name dva-lab-products \
   --key '{"productId": {"S": "p-1"}}' \
   --update-expression "SET priceCents = :price" \
   --expression-attribute-values '{":price": {"N": "1950"}}' \
   --return-values UPDATED_NEW
+```
+
+এবার `put-item` দিয়ে দাম লিখুন:
+
+```bash
 aws dynamodb put-item --table-name dva-lab-products \
   --item '{"productId": {"S": "p-1"}, "priceCents": {"N": "1950"}}'
+```
+
+Item-টি পড়ুন:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "p-1"}}'
 ```
 
@@ -156,6 +189,11 @@ aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "
 
 ```bash
 aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
+```
+
+নাম বদলানোর চেষ্টা করুন:
+
+```bash
 aws dynamodb update-item --table-name dva-lab-products \
   --key '{"productId": {"S": "p-1"}}' \
   --update-expression "SET name = :name" \
@@ -186,12 +224,19 @@ Shop-এর দুটি প্রশ্ন: "এই customer কী কী orde
 
 ### ধাপ 2.1: দুই অংশের key দিয়ে table তৈরি করুন
 
+Table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=customerId,AttributeType=S \
     AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=customerId,KeyType=HASH AttributeName=orderId,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-orders
 ```
 
@@ -236,32 +281,51 @@ chmod +x seed.sh
 
 ### ধাপ 2.3: Query দিয়ে প্রশ্ন করুন
 
+সবচেয়ে নতুন তিনটি order নিন:
+
 ```bash
 aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-1"}}' \
   --no-scan-index-forward --max-items 3 --query "Items[].orderId.S"
+```
+
+10 থেকে 19 ডিসেম্বরের দশটি order নিন:
+
+```bash
 aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression "customerId = :c AND begins_with(orderId, :day)" \
   --expression-attribute-values '{":c": {"S": "c-1"}, ":day": {"S": "2026-12-1"}}' \
   --query "Items[].orderId.S"
 ```
 
-প্রথমটি সবচেয়ে নতুন তিনটি order দেখায়। দ্বিতীয়টি 10 থেকে 19 ডিসেম্বরের দশটি order দেখায়। Partition key-তে সব সময় `=` লাগে। Sort key-তে `<`, `>`, `BETWEEN` ও `begins_with`-ও চলে।
+Partition key-তে সব সময় `=` লাগে। Sort key-তে `<`, `>`, `BETWEEN` ও `begins_with`-ও চলে।
 
 ### ধাপ 2.4: Scan-এর সঙ্গে তুলনা করুন
 
 তিনটি command-ই customer `c-1`-এর order গোনে, অথবা তার খোলা order:
+
+Customer-এর জন্য একটি Query:
 
 ```bash
 aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-1"}}' --return-consumed-capacity TOTAL \
   --query "{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}"
+```
+
+Customer-এর filter দিয়ে একটি Scan:
+
+```bash
 aws dynamodb scan --table-name dva-lab-orders --select COUNT \
   --filter-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-1"}}' --return-consumed-capacity TOTAL \
   --query "{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}"
+```
+
+খোলা order-এর filter দিয়ে একটি Query:
+
+```bash
 aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression "customerId = :c" --filter-expression "#s = :open" \
   --expression-attribute-names '{"#s": "status"}' \
@@ -336,6 +400,8 @@ aws dynamodb batch-get-item --query "[Responses.\"dva-lab-orders\"[].orderId.S, 
 }
 ```
 
+শুধু orders table-এ query করার অনুমতি দিয়ে একটি policy লিখুন:
+
 ```bash
 cat > read-policy.json <<EOF
 {
@@ -349,10 +415,25 @@ cat > read-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-shop-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Role-কে log লেখার অনুমতি দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-shop-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+আপনার নিজের policy যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name read-orders --policy-document file://read-policy.json
 ```
@@ -600,12 +681,29 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Code package করুন:
+
 ```bash
 chmod +x build.sh create-fn.sh call.sh
 ./build.sh
+```
+
+নতুন role প্রস্তুত হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 ./create-fn.sh list_orders dva-lab-shop-role
+```
+
+প্রথম page আনুন:
+
+```bash
 ./call.sh list-orders '{"customerId": "c-1", "limit": 2}'
+```
+
+`next` দিয়ে দ্বিতীয় page আনুন:
+
+```bash
 ./call.sh list-orders '{"customerId": "c-1", "limit": 2, "next": "2026-12-19#0090"}'
 ```
 
@@ -641,11 +739,18 @@ sleep 10
 ]
 ```
 
+Table-এ index যোগ করুন:
+
 ```bash
 aws dynamodb update-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=warehouse,AttributeType=S \
     AttributeName=openSince,AttributeType=S \
   --global-secondary-index-updates file://index.json --query TableDescription.TableStatus
+```
+
+Index active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 index_status() {
   aws dynamodb describe-table --table-name dva-lab-orders \
     --query "Table.GlobalSecondaryIndexes[0].IndexStatus" --output text
@@ -662,16 +767,23 @@ Global index-এর প্রতিটি key-তে সর্বোচ্চ �
 
 ### ধাপ 4.2: ব্যবহার করুন
 
+একটি warehouse-এর জন্য index-এ query করুন:
+
 ```bash
 aws dynamodb query --table-name dva-lab-orders --index-name to-send \
   --key-condition-expression "warehouse = :w" \
   --expression-attribute-values '{":w": {"S": "SYD"}}' \
   --query "Items[].[openSince.S, orderId.S, totalCents.N]" --output text
+```
+
+Table ও index-এর item সংখ্যা তুলনা করুন:
+
+```bash
 aws dynamodb describe-table --table-name dva-lab-orders \
   --query "Table.[ItemCount, GlobalSecondaryIndexes[0].ItemCount]"
 ```
 
-Sydney-র নয়টি order দেখবেন, পুরোনোগুলো আগে, আর সবগুলোই খোলা। পাঠানো হয়ে যাওয়া order-এ `openSince` নেই, তাই সেগুলো index-এ আসেই না। একে **sparse index** বলে: ছোট, সস্তা এবং আগে থেকেই ছাঁকা। দ্বিতীয় command table ও index-এর item সংখ্যা তুলনা করে। DynamoDB এই সংখ্যা প্রায় ছয় ঘণ্টা পরপর হালনাগাদ করে, তাই আজ শূন্য দেখাতে পারে।
+Sydney-র নয়টি order দেখবেন, পুরোনোগুলো আগে, আর সবগুলোই খোলা। পাঠানো হয়ে যাওয়া order-এ `openSince` নেই, তাই সেগুলো index-এ আসেই না। একে **sparse index** বলে: ছোট, সস্তা এবং আগে থেকেই ছাঁকা। DynamoDB item-এর এই দুটি সংখ্যা প্রায় ছয় ঘণ্টা পরপর হালনাগাদ করে, তাই আজ শূন্য দেখাতে পারে।
 
 ### ধাপ 4.3: এর সীমা খুঁজুন
 
@@ -834,9 +946,21 @@ async fn main() -> Result<(), Error> {
 - `REMOVE openSince` order-টিকে `to-send` index থেকেও সরিয়ে দেয়।
 - `ReturnValuesOnConditionCheckFailure` item-এর বর্তমান অবস্থা ফেরত দেয়, তাই আরেকবার পড়তে হয় না।
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Function তৈরি করুন:
+
+```bash
 ./create-fn.sh ship_order dva-lab-shop-role
+```
+
+একটি order পাঠানোর চেষ্টা করুন:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "2026-12-01#0000", "version": 1}'
 ```
 
@@ -844,13 +968,35 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 5.2: Update-এর অনুমতি দিন ও আবার চেষ্টা করুন
 
+`UpdateItem`-এর অনুমতি দিয়ে একটি policy বানান:
+
 ```bash
 sed 's/dynamodb:Query/dynamodb:UpdateItem/' read-policy.json > update-policy.json
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name update-orders --policy-document file://update-policy.json
 sleep 15
+```
+
+একটি খোলা order পাঠান:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "2026-12-05#0020", "version": 1}'
+```
+
+পুরোনো version number দিয়ে সেটি আবার পাঠান:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "2026-12-05#0020", "version": 1}'
+```
+
+এমন একটি order পাঠান যা নেই:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "no-such-order", "version": 1}'
 ```
 
@@ -1082,6 +1228,8 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 6.2: অনুমতি দিন ও mug কিনুন
 
+দুটি table-এর জন্য একটি policy লিখুন:
+
 ```bash
 cat > place-policy.json <<EOF
 {
@@ -1100,19 +1248,51 @@ cat > place-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name place-orders --policy-document file://place-policy.json
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+IAM-কে কয়েক সেকেন্ড সময় দিন, তারপর function তৈরি করুন:
+
+```bash
 sleep 15
 ./create-fn.sh place_order dva-lab-shop-role
 ```
 
 `TransactWriteItems` নামে কোনো permission নেই। Transaction-এর ভেতরের action-গুলোর permission লাগে। Stock-এ পাঁচটি mug আছে, আর প্রত্যেক customer তিনটি চান:
 
+প্রথম customer তিনটি কেনেন:
+
 ```bash
 ./call.sh place-order '{"customerId": "c-1", "productId": "p-1", "quantity": 3, "date": "2026-12-29", "requestId": "r-1"}'
+```
+
+একই request আবার পাঠান:
+
+```bash
 ./call.sh place-order '{"customerId": "c-1", "productId": "p-1", "quantity": 3, "date": "2026-12-29", "requestId": "r-1"}'
+```
+
+দ্বিতীয় একজন customer তিনটি চান:
+
+```bash
 ./call.sh place-order '{"customerId": "c-2", "productId": "p-1", "quantity": 3, "date": "2026-12-29", "requestId": "r-2"}'
+```
+
+কয়টি বাকি আছে, দেখুন:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --consistent-read \
   --key '{"productId": {"S": "p-1"}}' --query Item.stock.N
 ```
@@ -1269,10 +1449,27 @@ async fn main() -> Result<(), Error> {
 অপেক্ষার সময় প্রতিবার দ্বিগুণ হয়, একে **exponential backoff** বলে। ব্যস্ত system-এ এর সঙ্গে এলোমেলো একটি অংশও যোগ করা হয়, যার নাম **jitter**।
 :::
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Function তৈরি করুন:
+
+```bash
 ./create-fn.sh load_orders dva-lab-shop-role
+```
+
+60টি order load করুন:
+
+```bash
 ./call.sh load-orders '{"customerId": "c-9", "count": 60}'
+```
+
+সেগুলো গুনুন:
+
+```bash
 aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-9"}}' --query Count
@@ -1295,18 +1492,45 @@ aws dynamodb query --table-name dva-lab-orders --select COUNT \
 
 ### ধাপ 8.1: Stream চালু করুন ও হিসাবের table তৈরি করুন
 
+Stream চালু করুন:
+
 ```bash
 aws dynamodb update-table --table-name dva-lab-orders \
   --stream-specification StreamEnabled=true,StreamViewType=NEW_IMAGE \
   --query TableDescription.TableStatus
+```
+
+হিসাবের table তৈরি করুন:
+
+```bash
 aws dynamodb create-table --table-name dva-lab-sales \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-sales
+```
+
+Stream-এর ARN বের করুন:
+
+```bash
 STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
   --query Table.LatestStreamArn --output text)
+```
+
+ব্যর্থ record-এর জন্য একটি queue তৈরি করুন:
+
+```bash
 DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)
+```
+
+মানগুলো `lab.env`-এ রাখুন:
+
+```bash
 DLQ_ARN="arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed"
 echo "export STREAM_ARN=$STREAM_ARN DLQ_URL=$DLQ_URL DLQ_ARN=$DLQ_ARN" >> lab.env
 ```
@@ -1478,6 +1702,8 @@ Error হলে function থেমে যায় এবং সেই record-�
 
 ### ধাপ 8.3: Stream-এর সঙ্গে যুক্ত করুন
 
+Stream, হিসাবের table ও queue-এর জন্য একটি policy লিখুন:
+
 ```bash
 cat > sales-policy.json <<EOF
 {
@@ -1498,13 +1724,38 @@ cat > sales-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Consumer-এর জন্য একটি role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-sales-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Role-কে log লেখার অনুমতি দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-sales-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+আপনার নিজের policy যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-sales-role \
   --policy-name count-sales --policy-document file://sales-policy.json
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+নতুন role প্রস্তুত হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 15
 ./create-fn.sh count_sales dva-lab-sales-role
 ```
@@ -1531,14 +1782,41 @@ sleep 60
 
 ### ধাপ 8.4: কিনুন, পাঠান, আর কিছু ভাঙুন
 
+একটি mug কিনুন:
+
 ```bash
 ./call.sh place-order '{"customerId": "c-3", "productId": "p-1", "quantity": 1, "date": "2026-12-29", "requestId": "r-3"}'
+```
+
+সেই order পাঠান:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-3", "orderId": "2026-12-29#r-3", "version": 1}'
+```
+
+মোট মূল্য ছাড়া একটি ভাঙা order লিখুন:
+
+```bash
 aws dynamodb put-item --table-name dva-lab-orders \
   --item '{"customerId": {"S": "c-3"}, "orderId": {"S": "2026-12-29#broken"}}'
+```
+
+আরেকটি mug কিনুন:
+
+```bash
 ./call.sh place-order '{"customerId": "c-3", "productId": "p-1", "quantity": 1, "date": "2026-12-29", "requestId": "r-4"}'
+```
+
+Stream-কে 30 সেকেন্ড সময় দিন, তারপর customer-এর হিসাব দেখুন:
+
+```bash
 sleep 30
 aws dynamodb get-item --table-name dva-lab-sales --key '{"id": {"S": "customer#c-3"}}'
+```
+
+ভাঙা order-এর message পড়ুন:
+
+```bash
 aws sqs receive-message --queue-url "$DLQ_URL" --wait-time-seconds 10 \
   --query "Messages[0].Body" --output text
 ```
@@ -1561,9 +1839,24 @@ Queue-র message ব্যর্থতার বর্ণনা দেয় �
 ```bash
 aws dynamodb update-time-to-live --table-name dva-lab-sales \
   --time-to-live-specification Enabled=true,AttributeName=expiresAt
+```
+
+Setting-টি দেখে নিন:
+
+```bash
 aws dynamodb describe-time-to-live --table-name dva-lab-sales
+```
+
+মেয়াদ আগেই শেষ, এমন একটি item যোগ করুন:
+
+```bash
 aws dynamodb put-item --table-name dva-lab-sales \
   --item '{"id": {"S": "event#old"}, "expiresAt": {"N": "1700000000"}}'
+```
+
+Item-গুলোর তালিকা দেখুন:
+
+```bash
 aws dynamodb scan --table-name dva-lab-sales --query "Items[].id.S"
 ```
 
@@ -1618,20 +1911,37 @@ aws dynamodb scan --table-name dva-lab-sales \
 
 ### ধাপ 10.3: Backup চালু করুন ও alarm যোগ করুন
 
+Point-in-time recovery চালু করুন:
+
 ```bash
 aws dynamodb update-continuous-backups --table-name dva-lab-orders \
   --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true \
   --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus
+```
+
+Throttle হওয়া write-এর জন্য একটি alarm যোগ করুন:
+
+```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
   --namespace AWS/DynamoDB --metric-name WriteThrottleEvents \
   --dimensions Name=TableName,Value=dva-lab-orders \
   --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 \
   --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
+```
+
+পিছিয়ে পড়া consumer-এর জন্য একটি alarm যোগ করুন:
+
+```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
   --namespace AWS/Lambda --metric-name IteratorAge \
   --dimensions Name=FunctionName,Value=dva-lab-count-sales \
   --statistic Maximum --period 60 --evaluation-periods 5 --threshold 60000 \
   --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+```
+
+দুটি alarm-ই দেখে নিন:
+
+```bash
 aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
   --query "MetricAlarms[].[AlarmName, StateValue]" --output text
 ```
@@ -1763,12 +2073,24 @@ Outputs:
     Value: !Ref PlaceOrder
 ```
 
+Settings load করুন, আর template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-shop --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"
+```
+
+এর output-গুলো দেখুন:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-shop \
   --query "Stacks[0].Outputs[].[OutputKey, OutputValue]" --output text
 ```

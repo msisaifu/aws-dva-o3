@@ -218,10 +218,13 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Bucket-এর একটি নাম ঠিক করুন, আর settings load করুন:</p>
 <pre><code>echo &quot;export BUCKET=dva-lab-files-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity
-echo &quot;$BUCKET&quot;</code></pre>
+source lab.env</code></pre>
+<p>কোন account ও identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
+<p>Bucket-এর নামটি দেখুন:</p>
+<pre><code>echo &quot;$BUCKET&quot;</code></pre>
 <p>ARN-এর শেষে <code>:root</code> থাকলে থামুন এবং অন্য identity ব্যবহার করুন।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-s3-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: Bucket, object ও key</h2><p><strong>লক্ষ্য:</strong> file রাখা, এবং দেখা যে S3-তে folder বলে কিছু নেই।</p>
@@ -231,23 +234,32 @@ echo &quot;$BUCKET&quot;</code></pre>
 2026-03-02,Train ticket,1250
 2026-03-02,Lunch with client,3480
 2026-03-05,Taxi,2215</code></pre>
+<p>Bucket তৈরি করুন:</p>
 <pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
-  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;
-aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/2026/march.csv \
-  --body march.csv --content-type text/csv --metadata owner=sam
-aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/2026/march.csv</code></pre>
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;</code></pre>
+<p>File-টি upload করুন:</p>
+<pre><code>aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/2026/march.csv \
+  --body march.csv --content-type text/csv --metadata owner=sam</code></pre>
+<p>Download না করে এর বিবরণ পড়ুন:</p>
+<pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/2026/march.csv</code></pre>
 <ul><li><strong>Key</strong> হলো object-এর পুরো নাম, <code>demo/2026/march.csv</code>। Slash এখানে সাধারণ অক্ষরমাত্র।</li><li><code>Content-Type</code> browser-কে বলে file-টি কী ধরনের। <code>owner</code> হলো <strong>user metadata</strong>, যা আপনি নিজে ঠিক করেন। পরে এটি সম্পাদনা করা যায় না, বদলাতে হলে object কপি করতে হয়।</li><li><code>ServerSideEncryption</code>-এর মান <code>AES256</code>। S3 default-এ প্রতিটি নতুন object নিজের key দিয়ে encrypt করে (<strong>SSE-S3</strong>)।</li></ul>
 <h3>ধাপ 1.2: Prefix দিয়ে তালিকা দেখুন</h3>
-<pre><code>aws s3 cp march.csv &quot;s3://$BUCKET/demo/2026/april.csv&quot;
-aws s3 cp march.csv &quot;s3://$BUCKET/demo/readme.csv&quot;
-aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix demo/2026/ --query &quot;Contents[].Key&quot;
-aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix demo/ --delimiter / \
+<p>একই prefix-এর নিচে দ্বিতীয় একটি file যোগ করুন:</p>
+<pre><code>aws s3 cp march.csv &quot;s3://$BUCKET/demo/2026/april.csv&quot;</code></pre>
+<p>এর বাইরে একটি যোগ করুন:</p>
+<pre><code>aws s3 cp march.csv &quot;s3://$BUCKET/demo/readme.csv&quot;</code></pre>
+<p>শুধু <code>demo/2026/</code>-এর নিচের file-গুলোর তালিকা দেখুন:</p>
+<pre><code>aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix demo/2026/ --query &quot;Contents[].Key&quot;</code></pre>
+<p>Folder আছে ধরে নিয়ে <code>demo/</code>-এর তালিকা দেখুন:</p>
+<pre><code>aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix demo/ --delimiter / \
   --query &quot;{Files: Contents[].Key, Folders: CommonPrefixes[].Prefix}&quot;</code></pre>
 <p>Console-এ folder দেখা যায়, কিন্তু তা শুধু <strong>prefix</strong> ও <strong>delimiter</strong> দিয়ে key-গুলো দলে ভাগ করে, শেষ command যেমন করে। একটি উত্তরে সর্বোচ্চ 1,000টি key থাকে। আরও থাকলে পরের page আনতে <code>NextContinuationToken</code> ব্যবহার করুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You can say what a prefix is"><span>Prefix কী, বলতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You found the encryption and the metadata"><span>Encryption ও metadata খুঁজে পেয়েছেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> S3 <strong>strongly consistent</strong>। সফল write বা delete-এর পরের read বা list-এই সেটি দেখা যায়। অনেক পুরোনো প্রশ্নে অন্য কথা লেখা থাকে।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: Private রাখুন</h2><p><strong>লক্ষ্য:</strong> প্রমাণ করা যে অপরিচিত কেউ file পড়তে পারে না, এবং encrypted নয় এমন connection ফিরিয়ে দেওয়া।</p>
-<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; &quot;https://$BUCKET.s3.$AWS_REGION.amazonaws.com/demo/readme.csv&quot;
-aws s3api get-public-access-block --bucket &quot;$BUCKET&quot;</code></pre>
+<p>অপরিচিত কারও মতো credentials ছাড়া file-টি চান:</p>
+<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; &quot;https://$BUCKET.s3.$AWS_REGION.amazonaws.com/demo/readme.csv&quot;</code></pre>
+<p>Bucket-কে কী সুরক্ষা দিচ্ছে, দেখুন:</p>
+<pre><code>aws s3api get-public-access-block --bucket &quot;$BUCKET&quot;</code></pre>
 <p><strong>403</strong> ও <code>AccessDenied</code> পাবেন। নতুন bucket private থাকে, আর <strong>Block Public Access</strong> চালু থাকে, যা কেউ ভুল করে public setting দিলেও তা আটকে দেয়। চারটি switch-ই চালু রাখুন।</p>
 <p><strong>Bucket policy</strong> সরাসরি bucket-এর সঙ্গে যুক্ত থাকে। এটি HTTPS ব্যবহার না করা request ফিরিয়ে দেয়, আপনার হলেও:</p>
 <pre><code>cat &gt; bucket-policy.json &lt;&lt;EOF
@@ -264,33 +276,44 @@ aws s3api get-public-access-block --bucket &quot;$BUCKET&quot;</code></pre>
     }
   ]
 }
-EOF
-aws s3api put-bucket-policy --bucket &quot;$BUCKET&quot; --policy file://bucket-policy.json
-aws s3api get-bucket-policy-status --bucket &quot;$BUCKET&quot;</code></pre>
+EOF</code></pre>
+<p>Policy-টি bucket-এ যোগ করুন:</p>
+<pre><code>aws s3api put-bucket-policy --bucket &quot;$BUCKET&quot; --policy file://bucket-policy.json</code></pre>
+<p>এই policy bucket-কে public করে কি না, দেখুন:</p>
+<pre><code>aws s3api get-bucket-policy-status --bucket &quot;$BUCKET&quot;</code></pre>
 <p>Policy-তে দুটি resource আছে: list করার মতো action-এর জন্য <strong>bucket</strong>, আর তার <strong>object</strong>-এর জন্য <code>/*</code>-সহ bucket। একটি বাদ পড়া খুব সাধারণ ভুল।</p>
 <div class="scroll"><table><thead><tr><th>Encryption</th><th>Key কে সামলায়</th><th>কখন বেছে নেবেন</th></tr></thead><tbody><tr><td>SSE-S3</td><td>S3</td><td>Default-ই যথেষ্ট</td></tr><tr><td>SSE-KMS</td><td>AWS KMS</td><td>Key-র নিয়ন্ত্রণ বা audit দরকার</td></tr><tr><td>DSSE-KMS</td><td>AWS KMS, দুই স্তর</td><td>নিয়মে দুই স্তর বাধ্যতামূলক</td></tr><tr><td>SSE-C</td><td>প্রতিবার আপনি key পাঠান</td><td>Key নিজের কাছেই রাখতে হবে; নতুন bucket-এ এখন default-এ বন্ধ</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox" data-key="A request without credentials gets a 403"><span>Credentials ছাড়া request 403 পায়</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why the policy has two resources"><span>Policy-তে দুটি resource কেন, জানেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: ভুল শুধরে নিন</h2><p><strong>লক্ষ্য:</strong> overwrite হওয়া একটি file ও মুছে যাওয়া একটি file ফিরিয়ে আনা।</p>
 <h3>ধাপ 3.1: Versioning চালু করে একটি file overwrite করুন</h3>
-<pre><code>aws s3api put-bucket-versioning --bucket &quot;$BUCKET&quot; --versioning-configuration Status=Enabled
-echo &quot;first draft&quot; &gt; note.txt
-aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --body note.txt --query VersionId
-echo &quot;oops&quot; &gt; note.txt
-aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --body note.txt --query VersionId
-aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
-  --query &quot;Versions[].[VersionId, IsLatest, Size]&quot; --output text
-OLD=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
+<p>Versioning চালু করুন:</p>
+<pre><code>aws s3api put-bucket-versioning --bucket &quot;$BUCKET&quot; --versioning-configuration Status=Enabled</code></pre>
+<p>একটি note upload করুন:</p>
+<pre><code>echo &quot;first draft&quot; &gt; note.txt
+aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --body note.txt --query VersionId</code></pre>
+<p>ভুল করে সেটি overwrite করুন:</p>
+<pre><code>echo &quot;oops&quot; &gt; note.txt
+aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --body note.txt --query VersionId</code></pre>
+<p>এর version-গুলোর তালিকা দেখুন:</p>
+<pre><code>aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
+  --query &quot;Versions[].[VersionId, IsLatest, Size]&quot; --output text</code></pre>
+<p>পুরোনো version-টি download করে পড়ুন:</p>
+<pre><code>OLD=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
   --query &quot;Versions[?!IsLatest].VersionId | [0]&quot; --output text)
 aws s3api get-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$OLD&quot; old.txt \
   --query ContentLength
 cat old.txt</code></pre>
 <p>Overwrite করলে এখন file বদলায় না, নতুন version যোগ হয়। পুরোনোটি রয়ে গেছে, আর দুটি রাখার খরচই আপনার।</p>
 <h3>ধাপ 3.2: মুছে আবার ফিরিয়ে আনুন</h3>
-<pre><code>aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt
-aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt
-MARKER=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
+<p>Note-টি মুছুন:</p>
+<pre><code>aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt</code></pre>
+<p>সেটি খুঁজুন:</p>
+<pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt</code></pre>
+<p>Delete marker-টি খুঁজে বের করে সরান:</p>
+<pre><code>MARKER=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
   --query &quot;DeleteMarkers[0].VersionId&quot; --output text)
-aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$MARKER&quot;
-aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --query ContentLength</code></pre>
+aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$MARKER&quot;</code></pre>
+<p>Note-টি আবার খুঁজুন:</p>
+<pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --query ContentLength</code></pre>
 <p>প্রথমবার মোছার পরে মনে হয় file নেই, আর 404 পান। আসলে S3 শুধু ওপরে একটি <strong>delete marker</strong> বসিয়েছে। Marker সরালে file ফিরে আসে।</p>
 <div class="flow"><div class="flow-row"><div>Version ID <strong>ছাড়া</strong> delete: S3 একটি delete marker যোগ করে</div><div>Version ID <strong>সহ</strong> delete: সেই version চিরতরে শেষ</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Marker সরালে object ফিরে আসে</div><div>সেই version আর কিছুতেই ফেরে না</div></div></div>
 <ul><li class="task"><label><input type="checkbox" data-key="You read an old version"><span>একটি পুরোনো version পড়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You restored a deleted file"><span>মুছে যাওয়া একটি file ফিরিয়ে এনেছেন</span></label></li></ul>
@@ -308,6 +331,7 @@ aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --query C
     }
   ]
 }</code></pre>
+<p>Upload ও download-এর জন্য একটি করে লাইন দিয়ে policy লিখুন:</p>
 <pre><code>cat &gt; link-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -316,14 +340,17 @@ aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --query C
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:GetObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/reports/*&quot; }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-link-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-link-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-link-role \
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-link-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Role-কে log লেখার অনুমতি দিন:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-link-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>আপনার নিজের policy যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-link-role \
   --policy-name use-files --policy-document file://link-policy.json</code></pre>
-<p>Link কখনো তার signer-এর চেয়ে বেশি কিছু করতে পারে না। তাই এই function-এর যেকোনো link সর্বোচ্চ কী করতে পারবে, তা এই দুটি লাইনেই ঠিক হয়ে যায়।</p>
+<p>Link কখনো তার signer-এর চেয়ে বেশি কিছু করতে পারে না। তাই এই function-এর যেকোনো link সর্বোচ্চ কী করতে পারবে, তা policy-র দুটি লাইনেই ঠিক হয়ে যায়।</p>
 <h3>ধাপ 4.2: Function লিখুন</h3>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>make_link.py</code> নামে সেভ করুন:</p>
 <pre><code>import os
@@ -501,24 +528,34 @@ aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot
 <p>এটি <code>link.sh</code> নামে সেভ করুন:</p>
 <pre><code>#!/bin/bash
 ./call.sh make-link &quot;$1&quot; | sed -E &#x27;s/.*&quot;url&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/&#x27;</code></pre>
+<p>Code package করুন:</p>
 <pre><code>chmod +x build.sh create-fn.sh call.sh link.sh
-./build.sh
-sleep 10
-./create-fn.sh make_link dva-lab-link-role
-URL=$(./link.sh &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;march trip.csv&quot;}&#x27;)
-echo &quot;$URL&quot;
-curl -s -w &#x27;HTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; &quot;$URL&quot;
-aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix incoming/ --query &quot;Contents[].[Key, Size]&quot;</code></pre>
+./build.sh</code></pre>
+<p>নতুন role প্রস্তুত হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:</p>
+<pre><code>sleep 10
+./create-fn.sh make_link dva-lab-link-role</code></pre>
+<p>এর কাছে একটি upload link চান:</p>
+<pre><code>URL=$(./link.sh &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;march trip.csv&quot;}&#x27;)
+echo &quot;$URL&quot;</code></pre>
+<p>Link দিয়ে file-টি upload করুন:</p>
+<pre><code>curl -s -w &#x27;HTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; &quot;$URL&quot;</code></pre>
+<p>File পৌঁছেছে কি না দেখুন:</p>
+<pre><code>aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix incoming/ --query &quot;Contents[].[Key, Size]&quot;</code></pre>
 <p>Upload 200 ফেরত দেয়, আর <code>curl</code> কোনো AWS credentials ব্যবহার করেনি। Link-টি দেখুন: <code>X-Amz-Expires</code> হলো সেকেন্ডে এর মেয়াদ, <code>X-Amz-SignedHeaders</code> বলে কী কী sign করা হয়েছে, আর <code>X-Amz-Signature</code> সবকিছু সুরক্ষিত রাখে।</p>
 <h3>ধাপ 4.4: Link-এর অপব্যবহার করে দেখুন</h3>
-<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/html&quot; &quot;$URL&quot;
-curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; \
-  &quot;$(echo &quot;$URL&quot; | sed &#x27;s/march/other/&#x27;)&quot;
-SHORT=$(./link.sh &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;late.csv&quot;, &quot;seconds&quot;: 5}&#x27;)
+<p>অন্য content type ব্যবহার করুন:</p>
+<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/html&quot; &quot;$URL&quot;</code></pre>
+<p>অন্য file-এর নাম ব্যবহার করুন:</p>
+<pre><code>curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; \
+  &quot;$(echo &quot;$URL&quot; | sed &#x27;s/march/other/&#x27;)&quot;</code></pre>
+<p>5 সেকেন্ড মেয়াদের একটি link নিন, আর দেরিতে ব্যবহার করুন:</p>
+<pre><code>SHORT=$(./link.sh &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;late.csv&quot;, &quot;seconds&quot;: 5}&#x27;)
 sleep 6
-curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; &quot;$SHORT&quot;
-./call.sh make-link &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;../secret.csv&quot;}&#x27;
-./call.sh make-link &#x27;{&quot;action&quot;: &quot;download&quot;, &quot;key&quot;: &quot;demo/note.txt&quot;}&#x27;</code></pre>
+curl -s -w &#x27;\nHTTP %{http_code}\n&#x27; -T march.csv -H &quot;Content-Type: text/csv&quot; &quot;$SHORT&quot;</code></pre>
+<p>এমন নাম দিয়ে link চান, যা folder থেকে বেরিয়ে যেতে চায়:</p>
+<pre><code>./call.sh make-link &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;../secret.csv&quot;}&#x27;</code></pre>
+<p><code>reports/</code>-এর বাইরের একটি file চান:</p>
+<pre><code>./call.sh make-link &#x27;{&quot;action&quot;: &quot;download&quot;, &quot;key&quot;: &quot;demo/note.txt&quot;}&#x27;</code></pre>
 <ul><li>অন্য content type বা অন্য নাম দিলে <strong>403</strong> ও <code>SignatureDoesNotMatch</code> আসে।</li><li>দেরিতে করা upload-এ <strong>403</strong> ও <code>Request has expired</code> আসে।</li><li>শেষ দুটি request function নিজেই ফিরিয়ে দেয়।</li></ul>
 <blockquote><strong>সাধারণ ফাঁদ:</strong> CLI বা SDK দিয়ে link-এর সর্বোচ্চ মেয়াদ <strong>7 দিন</strong>। কিন্তু এখানকার মতো <strong>role</strong> দিয়ে sign করা link role-এর temporary credentials শেষ হলেই অচল হয়, অনেক সময় কয়েক ঘণ্টাতেই। ততক্ষণ link বারবার ব্যবহার করা যায়, তাই একে password-এর মতো সামলান।</blockquote>
 <h3>কোন file-এর জন্য কোন পথ?</h3>
@@ -722,6 +759,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 <p>তিনটি বিষয় আসল সমস্যা থেকে বাঁচায়:</p>
 <ul><li><strong>Key আসে URL-encoded হয়ে।</strong> <code>march trip.csv</code> আসে <code>march+trip.csv</code> হয়ে। Decode না করলে নামে space থাকা প্রতিটি file-এ &quot;no such key&quot; পাবেন।</li><li><strong>Event বারবার আসতে পারে, ক্রম বদলেও আসতে পারে।</strong> Report-এর নামে version ID থাকে, আর <code>IfNoneMatch: &quot;*&quot;</code> মানে &quot;কিছু না থাকলে তবেই লেখো&quot;। একই event আবার এলে <strong>412</strong> আসে, কিছুই বদলায় না।</li><li><strong>খারাপ file কোনো exception নয়।</strong> Exception হলে Lambda আবার চেষ্টা করত, আর একইভাবে ব্যর্থ হতো। সমস্যা বুঝিয়ে বলা একটি report বেশি কাজের।</li></ul>
 <h3>ধাপ 5.2: S3-কে function-এর সঙ্গে যুক্ত করুন</h3>
+<p>একটি policy লিখুন: upload পড়া, আর report লেখা:</p>
 <pre><code>cat &gt; add-up-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -730,17 +768,23 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:PutObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/reports/*&quot; }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-add-up-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-add-up-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-add-up-role \
-  --policy-name use-files --policy-document file://add-up-policy.json
-./build.sh
-sleep 15
-./create-fn.sh add_up dva-lab-add-up-role
-cat &gt; notify.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-add-up-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Role-কে log লেখার অনুমতি দিন:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-add-up-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>আপনার নিজের policy যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-add-up-role \
+  --policy-name use-files --policy-document file://add-up-policy.json</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>নতুন role প্রস্তুত হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:</p>
+<pre><code>sleep 15
+./create-fn.sh add_up dva-lab-add-up-role</code></pre>
+<p>কোন কোন upload-এ function চলবে, তা লিখুন:</p>
+<pre><code>cat &gt; notify.json &lt;&lt;EOF
 {
   &quot;LambdaFunctionConfigurations&quot;: [
     {
@@ -758,15 +802,17 @@ cat &gt; notify.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
+EOF</code></pre>
+<p>Settings-গুলো bucket-এ দিন:</p>
+<pre><code>aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
   --notification-configuration file://notify.json</code></pre>
 <p>শেষ command <code>Unable to validate the following destination configurations</code> দিয়ে ব্যর্থ হয়। Function-কে call করতে পারবে কি না S3 তখনই যাচাই করে, আর তার অনুমতি নেই। অনুমতি দিন, তারপর আবার চেষ্টা করুন:</p>
 <pre><code>aws lambda add-permission --function-name dva-lab-add-up \
   --statement-id allow-bucket --action lambda:InvokeFunction \
   --principal s3.amazonaws.com --source-arn &quot;arn:aws:s3:::${BUCKET}&quot; \
-  --source-account &quot;$ACCOUNT_ID&quot; --query Statement
-aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
+  --source-account &quot;$ACCOUNT_ID&quot; --query Statement</code></pre>
+<p>আবার চেষ্টা করুন:</p>
+<pre><code>aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
   --notification-configuration file://notify.json</code></pre>
 <p>S3-এর ক্ষেত্রে <code>--source-account</code> গুরুত্বপূর্ণ, কারণ bucket-এর ARN-এ account নম্বর থাকে না। আপনি bucket মুছে ফেললে অন্য কেউ একই নামে একটি বানাতে পারত।</p>
 <blockquote><strong>অন্তহীন loop এড়িয়ে চলুন।</strong> যে bucket function-কে চালায়, function সেই bucket-এই লেখে। শুধু <code>incoming/</code> filter-ই তাকে নিজেকে বারবার চালানো থেকে আটকায়, নইলে খরচ আপনারই হতো। সম্ভব হলে দ্বিতীয় একটি bucket ব্যবহার করুন।</blockquote>
@@ -775,14 +821,17 @@ aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
 <pre class=output><code>date,item,cents
 2026-03-09,Parking,900
 2026-03-09,Snacks,about ten dollars</code></pre>
+<p>দুটি file-ই upload করুন, প্রতিটি নিজের link দিয়ে:</p>
 <pre><code>for file in march broken; do
   URL=$(./link.sh &quot;{\&quot;action\&quot;: \&quot;upload\&quot;, \&quot;name\&quot;: \&quot;$file trip.csv\&quot;}&quot;)
   curl -s -w &#x27;HTTP %{http_code}\n&#x27; -T &quot;$file.csv&quot; -H &quot;Content-Type: text/csv&quot; &quot;$URL&quot;
-done
-sleep 10
+done</code></pre>
+<p>একটু অপেক্ষা করুন, তারপর report-গুলোর তালিকা দেখুন:</p>
+<pre><code>sleep 10
 aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix reports/ --query &quot;Contents[].Key&quot; \
-  --output text | tr &#x27;\t&#x27; &#x27;\n&#x27; | tee reports.txt
-while read -r key; do
+  --output text | tr &#x27;\t&#x27; &#x27;\n&#x27; | tee reports.txt</code></pre>
+<p>Download link দিয়ে প্রতিটি report পড়ুন:</p>
+<pre><code>while read -r key; do
   request=&quot;{\&quot;action\&quot;: \&quot;download\&quot;, \&quot;key\&quot;: \&quot;$key\&quot;}&quot;
   URL=$(./link.sh &quot;$request&quot;)
   curl -s &quot;$URL&quot;
@@ -792,6 +841,7 @@ done &lt; reports.txt</code></pre>
 {&quot;file&quot;: &quot;incoming/march trip.csv&quot;, &quot;rows&quot;: 3, &quot;totalCents&quot;: 6945}</code></pre>
 <p>তালিকা খালি এলে পাঁচ মিনিট অপেক্ষা করে file-গুলো <strong>আবার upload করুন</strong>। Event সাধারণত কয়েক সেকেন্ডে আসে, কিন্তু নতুন বা বদলানো notification চালু হতে কয়েক মিনিট লাগে। তার আগে upload করা file-এর event S3 পরে আর পাঠায় না।</p>
 <h3>ধাপ 5.4: একই event দুবার পাঠান</h3>
+<p>File-টির জন্য S3 যে event পাঠিয়েছিল, সেটি লিখুন:</p>
 <pre><code>VERSION=$(aws s3api head-object --bucket &quot;$BUCKET&quot; --key &quot;incoming/march trip.csv&quot; \
   --query VersionId --output text)
 cat &gt; again.json &lt;&lt;EOF
@@ -799,8 +849,9 @@ cat &gt; again.json &lt;&lt;EOF
   &quot;bucket&quot;: { &quot;name&quot;: &quot;${BUCKET}&quot; },
   &quot;object&quot;: { &quot;key&quot;: &quot;incoming/march+trip.csv&quot;, &quot;versionId&quot;: &quot;${VERSION}&quot; }
 } }] }
-EOF
-./call.sh add-up &quot;$(cat again.json)&quot;</code></pre>
+EOF</code></pre>
+<p>Function-এ সেটি পাঠান:</p>
+<pre><code>./call.sh add-up &quot;$(cat again.json)&quot;</code></pre>
 <p>উত্তর আসে <code>already done</code>। Report আবার লেখা হয়নি।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Both files have a report"><span>দুটি file-এরই report আছে</span></label></li><li class="task"><label><input type="checkbox" data-key="A repeated event did nothing"><span>একই event আবার এলে কিছুই হয়নি</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> S3 জানাতে পারে Lambda, SQS, SNS ও EventBridge-কে। SQS ও SNS অবশ্যই <strong>standard</strong> হতে হবে, FIFO নয়। একাধিক target, উন্নত filter বা archive লাগলে <strong>EventBridge</strong> বেছে নিন।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Web page থেকে upload করুন</h2><p><strong>লক্ষ্য:</strong> page-এর origin-কে অনুমতি দিয়ে browser থেকে upload চালু করা।</p>
@@ -841,35 +892,47 @@ EOF
     }
   ]
 }</code></pre>
-<pre><code>aws s3api put-bucket-cors --bucket &quot;$BUCKET&quot; --cors-configuration file://cors.json
-./link.sh &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;from page.csv&quot;}&#x27;</code></pre>
+<p>নিয়মগুলো bucket-এ দিন:</p>
+<pre><code>aws s3api put-bucket-cors --bucket &quot;$BUCKET&quot; --cors-configuration file://cors.json</code></pre>
+<p>নতুন একটি link নিন:</p>
+<pre><code>./link.sh &#x27;{&quot;action&quot;: &quot;upload&quot;, &quot;name&quot;: &quot;from page.csv&quot;}&#x27;</code></pre>
 <p>নতুন link বসিয়ে আবার <strong>Upload</strong> চাপুন। এবার কাজ করে, আর নতুন একটি report আসে। Ctrl+C দিয়ে web server থামান।</p>
 <p>CORS কাউকে access দেয় না। এটি শুধু <strong>browser</strong>-কে request পাঠাতে দেয়, আর তার জন্য বৈধ link তবু লাগে। এখানে <code>*</code> না দিয়ে নিজের site-এর নাম দিন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The page uploads a file"><span>Page থেকে file upload হয়</span></label></li></ul></section><section id="s8" class="part"><h2>লেভেল 7: বড় file ভাগে ভাগে</h2><p><strong>লক্ষ্য:</strong> একটি file দুই ভাগে upload করা, এবং মাঝপথে থেমে যাওয়া upload কী রেখে যায় তা খুঁজে বের করা।</p>
 <p><strong>Multipart upload</strong> ভাগগুলো আলাদা করে পাঠায়, একই সময়েও পাঠাতে পারে, আর শুধু ব্যর্থ ভাগগুলোই আবার পাঠায়। AWS প্রায় 100 MB থেকে এটি ব্যবহারের পরামর্শ দেয়, আর <strong>5 GB-র ওপরে এটি বাধ্যতামূলক</strong>। <code>aws s3 cp</code> নিজেই এটি করে। কীভাবে কাজ করে দেখতে এখানে একবার হাতে করুন:</p>
 <pre><code>head -c 12000000 /dev/urandom &gt; video.bin
-split -b 6000000 video.bin part-
-UPLOAD=$(aws s3api create-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/video.bin \
-  --query UploadId --output text)
-ONE=$(aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/video.bin --upload-id &quot;$UPLOAD&quot; \
-  --part-number 1 --body part-aa --query ETag --output text)
-TWO=$(aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/video.bin --upload-id &quot;$UPLOAD&quot; \
-  --part-number 2 --body part-ab --query ETag --output text)
-cat &gt; parts.json &lt;&lt;EOF
+split -b 6000000 video.bin part-</code></pre>
+<p>Upload শুরু করুন:</p>
+<pre><code>UPLOAD=$(aws s3api create-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/video.bin \
+  --query UploadId --output text)</code></pre>
+<p>ভাগ 1 পাঠান:</p>
+<pre><code>ONE=$(aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/video.bin --upload-id &quot;$UPLOAD&quot; \
+  --part-number 1 --body part-aa --query ETag --output text)</code></pre>
+<p>ভাগ 2 পাঠান:</p>
+<pre><code>TWO=$(aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/video.bin --upload-id &quot;$UPLOAD&quot; \
+  --part-number 2 --body part-ab --query ETag --output text)</code></pre>
+<p>ETag-সহ ভাগগুলোর তালিকা লিখুন:</p>
+<pre><code>cat &gt; parts.json &lt;&lt;EOF
 { &quot;Parts&quot;: [{ &quot;PartNumber&quot;: 1, &quot;ETag&quot;: ${ONE} }, { &quot;PartNumber&quot;: 2, &quot;ETag&quot;: ${TWO} }] }
-EOF
-aws s3api complete-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/video.bin \
-  --upload-id &quot;$UPLOAD&quot; --multipart-upload file://parts.json --query ETag
-aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/video.bin --query ContentLength</code></pre>
+EOF</code></pre>
+<p>Upload সম্পূর্ণ করুন:</p>
+<pre><code>aws s3api complete-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/video.bin \
+  --upload-id &quot;$UPLOAD&quot; --multipart-upload file://parts.json --query ETag</code></pre>
+<p>Object-এর আকার দেখুন:</p>
+<pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/video.bin --query ContentLength</code></pre>
 <p><code>complete-multipart-upload</code>-এর পরেই কেবল object-টি তৈরি হয়। এর ETag শেষ হয় <code>-2</code> দিয়ে, যা ভাগের সংখ্যা, তাই এটি file-এর <strong>MD5 নয়</strong>। File-এর বিষয়বস্তু যাচাই করতে SHA-256-এর মতো S3 checksum ব্যবহার করুন।</p>
 <p>এবার একটি upload শুরু করে অসমাপ্ত রেখে দিন:</p>
 <pre><code>UPLOAD=$(aws s3api create-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bin \
-  --query UploadId --output text)
-aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot; \
-  --part-number 1 --body part-aa --query ETag
-aws s3 ls &quot;s3://$BUCKET/demo/&quot;
-aws s3api list-multipart-uploads --bucket &quot;$BUCKET&quot; --query &quot;Uploads[].[Key, Initiated]&quot; --output text
-aws s3api abort-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot;</code></pre>
+  --query UploadId --output text)</code></pre>
+<p>একটি ভাগ পাঠান:</p>
+<pre><code>aws s3api upload-part --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot; \
+  --part-number 1 --body part-aa --query ETag</code></pre>
+<p>File-গুলোর তালিকা দেখুন:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET/demo/&quot;</code></pre>
+<p>অসমাপ্ত upload-গুলোর তালিকা দেখুন:</p>
+<pre><code>aws s3api list-multipart-uploads --bucket &quot;$BUCKET&quot; --query &quot;Uploads[].[Key, Initiated]&quot; --output text</code></pre>
+<p>Upload abort করুন:</p>
+<pre><code>aws s3api abort-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bin --upload-id &quot;$UPLOAD&quot;</code></pre>
 <p>File-এর তালিকায় <code>lost.bin</code> নেই, কিন্তু তার 6 MB-র ভাগটি জমা আছে, আর upload abort না করা পর্যন্ত <strong>তার খরচ আপনার</strong>। পরের লেভেলে এটি নিজে থেকেই হবে।</p>
 <div class="scroll"><table><thead><tr><th>সীমা</th><th>মান</th></tr></thead><tbody><tr><td>একটি PUT-এ সর্বোচ্চ</td><td>5 GB</td></tr><tr><td>ভাগ</td><td>সর্বোচ্চ 10,000টি, প্রতিটি 5 MiB থেকে 5 GiB; শেষটি ছোট হতে পারে</td></tr><tr><td>সবচেয়ে বড় object</td><td>প্রায় 50 TB (পুরোনো উপকরণে 5 TB)</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox" data-key="The ETag ends in -2"><span>ETag শেষ হয়েছে <code>-2</code> দিয়ে</span></label></li><li class="task"><label><input type="checkbox" data-key="You found the unfinished upload"><span>অসমাপ্ত upload খুঁজে পেয়েছেন</span></label></li></ul></section><section id="s9" class="part"><h2>লেভেল 8: Bucket নিজেই গুছিয়ে নিক</h2><p><strong>লক্ষ্য:</strong> পুরোনো version, অসমাপ্ত upload ও পুরোনো file নিজে থেকেই সরানো।</p>
@@ -892,9 +955,11 @@ aws s3api abort-multipart-upload --bucket &quot;$BUCKET&quot; --key demo/lost.bi
     }
   ]
 }</code></pre>
+<p>নিয়মগুলো bucket-এ দিন:</p>
 <pre><code>aws s3api put-bucket-lifecycle-configuration --bucket &quot;$BUCKET&quot; \
-  --lifecycle-configuration file://lifecycle.json
-aws s3api get-bucket-lifecycle-configuration --bucket &quot;$BUCKET&quot; --query &quot;Rules[].[ID, Status]&quot; \
+  --lifecycle-configuration file://lifecycle.json</code></pre>
+<p>সেগুলো দেখে নিন:</p>
+<pre><code>aws s3api get-bucket-lifecycle-configuration --bucket &quot;$BUCKET&quot; --query &quot;Rules[].[ID, Status]&quot; \
   --output text</code></pre>
 <ul><li>প্রথম rule কোনো version বদলে যাওয়ার 30 দিন পরে সেটি মোছে, আর অসমাপ্ত upload মোছে 7 দিন পরে। এটি না থাকলে versioning চালু bucket শুধু বড়ই হতে থাকে।</li><li>দ্বিতীয়টি upload-গুলো সস্তা class-এ সরায় এবং পরে মেয়াদ শেষ করে। Versioning চালু bucket-এ মেয়াদ শেষ হলে একটি <strong>delete marker</strong> যোগ হয়, তারপর প্রথম rule পুরোনো version সরায়।</li><li>Default-এ <strong>128 KB-র ছোট object সরানো হয় না</strong>, কারণ সরানোর খরচ সাশ্রয়ের চেয়ে বেশি হতো। আমাদের ছোট file-গুলো Standard-এই থাকে।</li></ul>
 <div class="scroll"><table><thead><tr><th>Storage class</th><th>কখন বেছে নেবেন</th><th>ন্যূনতম চার্জের সময়</th></tr></thead><tbody><tr><td>Standard</td><td>ঘন ঘন ব্যবহার</td><td>নেই</td></tr><tr><td>Intelligent-Tiering</td><td>ব্যবহার অজানা বা বদলায়</td><td>নেই</td></tr><tr><td>Standard-IA, One Zone-IA</td><td>কম ব্যবহার, কিন্তু সঙ্গে সঙ্গে চাই; আবার তৈরি করা যায় এমন data-র জন্য One Zone</td><td>30 দিন</td></tr><tr><td>Glacier Instant Retrieval</td><td>মিলিসেকেন্ডে চাই এমন archive</td><td>90 দিন</td></tr><tr><td>Glacier Flexible Retrieval</td><td>কয়েক মিনিট থেকে কয়েক ঘণ্টা অপেক্ষা চলে এমন archive</td><td>90 দিন</td></tr><tr><td>Glacier Deep Archive</td><td>কয়েক ঘণ্টা অপেক্ষা চলে এমন দীর্ঘমেয়াদি archive</td><td>180 দিন</td></tr></tbody></table></div>
@@ -1010,9 +1075,11 @@ Resources:
 Outputs:
   MakeLink:
     Value: !Ref MakeLink</code></pre>
+<p>Settings load করুন, আর template-এ ভুল আছে কি না দেখুন:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-files --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-files --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME BucketName=$BUCKET-sam&quot;</code></pre>
 <ul><li><code>S3</code> event notification <strong>এবং</strong> লেভেল 5-এ হাতে যোগ করা permission, দুটিই যোগ করে।</li><li><strong>নামের জন্য parameter কেন?</strong> Notification-এর জন্য bucket-এর function লাগে। Function-এর setting-এ <code>!Ref Files</code> থাকলে function-এরও bucket লাগত, আর CloudFormation <strong>circular dependency</strong> দেখিয়ে থেমে যেত। দুই জায়গায় নাম ব্যবহার করলে সেই চক্র ভাঙে।</li><li><code>S3</code> event শুধু <strong>একই template</strong>-এর bucket-এর সঙ্গে কাজ করে। আগে থেকে থাকা bucket-এর জন্য EventBridge ব্যবহার করুন।</li></ul>

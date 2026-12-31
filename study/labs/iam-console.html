@@ -285,10 +285,14 @@ aws s3api list-objects-v2 --bucket &quot;$BUCKET&quot; --prefix &quot;$1&quot; -
 END
 chmod +x *.sh</code></pre>
 <p><code>session.sh</code> does what <strong>Switch role</strong> does: it assumes a role and keeps the three values. <code>as.sh</code> runs one command with them. If CloudShell closes later, run the first three lines again.</p>
-<pre><code>./session.sh reader
-./as.sh aws sts get-caller-identity
-./as.sh ./read.sh red/plan.txt
-./as.sh ./list.sh red/</code></pre>
+<p>Assume the role:</p>
+<pre><code>./session.sh reader</code></pre>
+<p>Check who you are now:</p>
+<pre><code>./as.sh aws sts get-caller-identity</code></pre>
+<p>Read a red file:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Try to list the red files:</p>
+<pre><code>./as.sh ./list.sh red/</code></pre>
 <p>The identity is now <code>assumed-role/dva-lab-reader/lab</code>: the role and the name of the session. Reading works. Listing fails, although <code>s3:ListBucket</code> is in the policy:</p>
 <pre class=output><code>User: arn:aws:sts::111122223333:assumed-role/dva-lab-reader/lab is not authorized to perform:
 s3:ListBucket on resource: &quot;arn:aws:s3:::YOUR-BUCKET&quot;
@@ -315,9 +319,11 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
 }</code></pre>
 <figure><a href="images/iam/policy-right.webp"><img src="images/iam/policy-right.webp" alt="Two statements: one for the bucket, one for the objects." width="1492" height="752" loading="lazy"></a><figcaption>Two statements: one for the bucket, one for the objects.</figcaption></figure>
 <p>The warning is gone. Test again in CloudShell:</p>
-<pre><code>./as.sh ./list.sh red/
-./as.sh ./list.sh blue/
-./as.sh ./read.sh blue/plan.txt</code></pre>
+<pre><code>./as.sh ./list.sh red/</code></pre>
+<p>Try to list the blue files:</p>
+<pre><code>./as.sh ./list.sh blue/</code></pre>
+<p>Try to read a blue file:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
 <p>The red files are listed, and both blue requests are refused. You didn&#x27;t need a new session, because AWS checks the role&#x27;s policies on <strong>every request</strong>. The <strong>condition</strong> limits which prefix may be listed, because the bucket&#x27;s ARN alone can&#x27;t say that.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Red works, and blue doesn&#x27;t</span></label></li><li class="task"><label><input type="checkbox"><span>You know which ARN <code>ListBucket</code> needs, and which one <code>GetObject</code> needs</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;can download, but listing returns <code>AccessDenied</code>&quot; means that <code>s3:ListBucket</code> is missing on the <strong>bucket&#x27;s</strong> ARN, the one without <code>/*</code>.</blockquote></section><section id="s4" class="part"><h2>Level 3: Deny, and test without trying</h2><p><strong>Goal:</strong> block one file, and predict decisions before they happen.</p>
@@ -363,6 +369,7 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
 <div class="scroll"><table><thead><tr><th></th><th>Role&#x27;s policies</th><th>Session policy</th><th>Session</th></tr></thead><tbody><tr><td>Read the red plan</td><td>Allow</td><td>Allow</td><td><strong>Allowed</strong></td></tr><tr><td>List the red files</td><td>Allow</td><td>Nothing</td><td>Denied</td></tr><tr><td>Read the blue plan</td><td>Nothing</td><td>Allow</td><td>Denied</td></tr></tbody></table></div>
 <p>A session policy <strong>never adds</strong> a permission. The console&#x27;s <strong>Switch role</strong> page can&#x27;t pass one, so this level runs in CloudShell.</p>
 <h3>Step 4.1: Pass a session policy</h3>
+<p>Write a session policy for one red and one blue file:</p>
 <pre><code>cat &gt; one-file.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -377,12 +384,17 @@ because no identity-based policy allows the s3:ListBucket action</code></pre>
     }
   ]
 }
-EOF
-./session.sh reader --policy file://one-file.json --duration-seconds 900
-./as.sh ./read.sh red/plan.txt
-./as.sh ./list.sh red/
-./as.sh ./read.sh blue/plan.txt
-./session.sh reader --duration-seconds 7200</code></pre>
+EOF</code></pre>
+<p>Start a session with it, for 15 minutes:</p>
+<pre><code>./session.sh reader --policy file://one-file.json --duration-seconds 900</code></pre>
+<p>Read the red plan:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Try to list the red files:</p>
+<pre><code>./as.sh ./list.sh red/</code></pre>
+<p>Try to read the blue plan:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Ask for a session of two hours:</p>
+<pre><code>./session.sh reader --duration-seconds 7200</code></pre>
 <ul><li>The red plan works.</li><li>Listing fails with <code>because no session policy allows the s3:ListBucket action</code>. The kind of policy is different this time.</li><li>The blue plan fails too, because the role doesn&#x27;t allow it.</li><li>The last command is refused: <code>The requested DurationSeconds exceeds the MaxSessionDuration set for this role</code>.</li></ul>
 <p>You can see that limit on the role&#x27;s page, under <strong>Maximum session duration</strong>. <strong>Edit</strong> beside <strong>Summary</strong> raises it to at most 12 hours. Leave it at 1 hour.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You can explain why the blue file failed</span></label></li><li class="task"><label><input type="checkbox"><span>You found the role&#x27;s maximum session duration</span></label></li></ul>
@@ -426,13 +438,20 @@ EOF
 <ol start="3"><li>Choose <strong>Next</strong>. Name the role <code>dva-lab-team</code>, and change the inline policy&#x27;s name to <code>own-files</code>. Create the role.</li></ol>
 <h3>Step 5.2: Two sessions, two views</h3>
 <p><strong>Switch role</strong> can&#x27;t pass tags, so use CloudShell:</p>
-<pre><code>./session.sh team --tags Key=team,Value=red
-./as.sh ./list.sh red/
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=blue
-./as.sh ./read.sh blue/plan.txt
-./session.sh team --tags Key=team,Value=admin
-./session.sh team</code></pre>
+<p>Start a session for the red team:</p>
+<pre><code>./session.sh team --tags Key=team,Value=red</code></pre>
+<p>List the red files:</p>
+<pre><code>./as.sh ./list.sh red/</code></pre>
+<p>Try to read the blue plan:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Start a session for the blue team:</p>
+<pre><code>./session.sh team --tags Key=team,Value=blue</code></pre>
+<p>Read the blue plan again:</p>
+<pre><code>./as.sh ./read.sh blue/plan.txt</code></pre>
+<p>Ask for a team that isn&#x27;t allowed:</p>
+<pre><code>./session.sh team --tags Key=team,Value=admin</code></pre>
+<p>Ask for a session without a tag:</p>
+<pre><code>./session.sh team</code></pre>
 <p>The same role shows red files to one session and blue files to the other. The last two commands fail. The one with <code>admin</code> isn&#x27;t authorised for <code>sts:TagSession</code>, and the one without a tag isn&#x27;t authorised for <code>sts:AssumeRole</code>.</p>
 <ul><li class="task"><label><input type="checkbox"><span>One policy served both teams</span></label></li><li class="task"><label><input type="checkbox"><span>You know why the trust policy must check the tag</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;many teams or projects, and new ones shouldn&#x27;t need new policies&quot; means ABAC, with <code>aws:PrincipalTag</code> compared to a path or to <code>aws:ResourceTag</code>.</blockquote></section><section id="s7" class="part"><h2>Level 6: Set a limit</h2><p><strong>Goal:</strong> cap what a role can ever do, whatever policies somebody adds.</p>
@@ -462,10 +481,14 @@ EOF
 <ol start="4"><li>Choose <strong>Next</strong>. Name the role <code>dva-lab-limited</code>, and the inline policy <code>generous</code>. Create the role.</li></ol>
 <figure><a href="images/iam/boundary-role.webp"><img src="images/iam/boundary-role.webp" alt="The role&#x27;s page lists its policy and its boundary in two places." width="1492" height="752" loading="lazy"></a><figcaption>The role&#x27;s page lists its policy and its boundary in two places.</figcaption></figure>
 <h3>Step 6.3: Check the table</h3>
-<pre><code>./session.sh limited
-./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;
-./as.sh aws sqs list-queues
-./as.sh ./read.sh red/plan.txt</code></pre>
+<p>Start a session:</p>
+<pre><code>./session.sh limited</code></pre>
+<p>Count the buckets:</p>
+<pre><code>./as.sh aws s3api list-buckets --query &quot;length(Buckets)&quot;</code></pre>
+<p>Try to list the queues:</p>
+<pre><code>./as.sh aws sqs list-queues</code></pre>
+<p>Try to read a file:</p>
+<pre><code>./as.sh ./read.sh red/plan.txt</code></pre>
 <p>The results match the three rows of the table above.</p>
 <p>Boundaries let you delegate safely. A developer may create roles, but only roles that carry your boundary. A policy for that developer looks like this. You don&#x27;t have to create it:</p>
 <pre><code>{
@@ -611,9 +634,12 @@ export const handler = async ({ team, key }) =&gt; {
 <figure><a href="images/iam/external-id.webp"><img src="images/iam/external-id.webp" alt="The console warns you that Switch Role can&#x27;t send an external ID." width="1492" height="752" loading="lazy"></a><figcaption>The console warns you that Switch Role can&#x27;t send an external ID.</figcaption></figure>
 <ol start="3"><li>Choose <strong>Next</strong> twice, without adding a policy. Name the role <code>dva-lab-partner</code>, and create it. The trust policy now has a condition on <code>sts:ExternalId</code>.</li></ol>
 <p>Test it in CloudShell:</p>
-<pre><code>./session.sh partner
-./session.sh partner --external-id customer-9999
-./session.sh partner --external-id customer-4711</code></pre>
+<p>Try without an external ID:</p>
+<pre><code>./session.sh partner</code></pre>
+<p>Try with the wrong one:</p>
+<pre><code>./session.sh partner --external-id customer-9999</code></pre>
+<p>Use the right one:</p>
+<pre><code>./session.sh partner --external-id customer-4711</code></pre>
 <p>Only the last one works.</p>
 <h3>Step 8.2: Read the refusal in the console</h3>
 <p>The messages of the first two commands end with an address. Open one of them in the same browser.</p>

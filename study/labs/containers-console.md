@@ -57,6 +57,11 @@ export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export REGISTRY="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
 EOF
 source lab.env
+```
+
+Check Docker and the kind of processor:
+
+```bash
 docker --version
 uname -m
 ```
@@ -267,11 +272,28 @@ printf '.git\nlab.env\nnode_modules\n' > .dockerignore
 
 ### Step 1.2: Build and run it
 
+Build the image:
+
 ```bash
 docker build --provenance=false --build-arg VERSION=1 -t dva-lab-web:1 .
+```
+
+Start a container from it:
+
+```bash
 docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1
+```
+
+Give it a moment, then call the app:
+
+```bash
 sleep 5
 curl -s http://localhost:8080/; echo
+```
+
+Call the health check:
+
+```bash
 curl -s http://localhost:8080/health; echo
 ```
 
@@ -292,11 +314,28 @@ When Docker or ECS stops a container, it first sends the signal `SIGTERM`: "plea
 
 ### Step 2.1: Three checks
 
+Ask which user runs in the container:
+
 ```bash
 docker run --rm --entrypoint id dva-lab-web:1
+```
+
+List the commands that made the image:
+
+```bash
 docker history --no-trunc --format '{{.CreatedBy}}' dva-lab-web:1 | cut -c1-90 | head
+```
+
+Stop the container, then read its log:
+
+```bash
 docker stop dva-lab-web
 docker logs dva-lab-web
+```
+
+Remove the container:
+
+```bash
 docker rm dva-lab-web
 ```
 
@@ -332,9 +371,21 @@ The scan setting in this form is marked as deprecated. Today you set scans for t
 
 Open the repository, and choose **View push commands**. The console shows four commands with your own addresses: sign in, build, tag, push. These are the same, with our version number:
 
+Sign in to the registry:
+
 ```bash
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+```
+
+Tag the image with the registry's address:
+
+```bash
 docker tag dva-lab-web:1 "$REGISTRY/dva-lab-web:1"
+```
+
+Push it:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
 ```
 
@@ -346,8 +397,15 @@ The image takes less space here than in `docker images`, because ECR stores it c
 
 ### Step 3.3: Try to change a tag
 
+Build another image with the same tag:
+
 ```bash
 docker build -q --provenance=false --build-arg VERSION=other -t "$REGISTRY/dva-lab-web:1" .
+```
+
+Try to push it:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
 ```
 
@@ -423,13 +481,30 @@ ECS needs only the `Service` line. The `AWS` line lets identities of **your own 
 
 ### Step 4.2: A table, a log group and a secret
 
+Create the table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Create a log group:
+
+```bash
 aws logs create-log-group --log-group-name /ecs/dva-lab-web
+```
+
+Keep its logs for one day:
+
+```bash
 aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1
+```
+
+Store a random key, encrypted:
+
+```bash
 aws ssm put-parameter --name /dva-lab/web-key --type SecureString \
   --value "$(openssl rand -hex 16)" --query Version
 ```
@@ -506,12 +581,29 @@ In this level, your container runs in CloudShell with borrowed credentials of th
 
 ### Step 5.1: Without a role
 
+Start the app with the name of the table:
+
 ```bash
 docker run -d --name visits -p 8080:8080 -e AWS_REGION -e TABLE_NAME=dva-lab-visits \
   dva-lab-web:1
+```
+
+Give it a moment, then try to count a visit:
+
+```bash
 sleep 5
 curl -s -X POST http://localhost:8080/visits; echo
+```
+
+Read the log:
+
+```bash
 docker logs visits
+```
+
+Remove the container:
+
+```bash
 docker rm -f visits
 ```
 
@@ -543,6 +635,11 @@ echo
 docker logs visits
 docker rm -f visits > /dev/null
 EOF
+```
+
+Try to count a visit with the task role:
+
+```bash
 chmod +x as-role.sh visit.sh
 ./as-role.sh task ./visit.sh
 ```
@@ -571,6 +668,11 @@ Again `can't count visits`, but the reason is another one now. The log names the
 
 ```bash
 ./as-role.sh task ./visit.sh
+```
+
+And once more:
+
+```bash
 ./as-role.sh task ./visit.sh
 ```
 
@@ -652,8 +754,15 @@ The **deployment circuit breaker** counts tasks that fail to start. After too ma
 
 ### Step 7.1: A second version
 
+Build version 2:
+
 ```bash
 docker build -q --provenance=false --build-arg VERSION=2 -t "$REGISTRY/dva-lab-web:2" .
+```
+
+Push it:
+
+```bash
 docker push -q "$REGISTRY/dva-lab-web:2"
 ```
 
@@ -856,10 +965,20 @@ Outputs:
   Cluster:
     Value: !Ref Cluster
 EOF
+```
+
+Find your default VPC and its subnets:
+
+```bash
 VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
   --query "Vpcs[0].VpcId" --output text)
 SUBNETS=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" \
   --query "Subnets[].SubnetId" --output text | tr '\t' ',')
+```
+
+Deploy the stack:
+
+```bash
 aws cloudformation deploy --stack-name dva-lab-containers \
   --template-file template.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides "Image=$REGISTRY/dva-lab-web:2" Cpu=X86_64 \

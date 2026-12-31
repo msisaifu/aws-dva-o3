@@ -223,14 +223,18 @@ echo &quot;$BUCKET&quot;</code></pre>
 <p>In CloudShell:</p>
 <pre><code>echo &quot;0491 570 006&quot; &gt; phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed
-openssl base64 -in phone.sealed
-aws kms decrypt --ciphertext-blob fileb://phone.sealed \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed</code></pre>
+<p>Look at the ciphertext:</p>
+<pre><code>openssl base64 -in phone.sealed</code></pre>
+<p>Decrypt it:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A</code></pre>
 <p>You didn&#x27;t name a key when decrypting. The ciphertext of a symmetric key contains the key&#x27;s ID.</p>
 <h3>Step 1.3: Find the limit</h3>
-<pre><code>head -c 5000 /dev/zero &gt; big.txt
-aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
+<p>Make a file of 5,000 bytes:</p>
+<pre><code>head -c 5000 /dev/zero &gt; big.txt</code></pre>
+<p>Try to encrypt it:</p>
+<pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId</code></pre>
 <p>This fails, because <code>Encrypt</code> accepts at most <strong>4,096 bytes</strong>. Level 3 shows the way around it.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You got the phone number back</span></label></li><li class="task"><label><input type="checkbox"><span>You know why <code>decrypt</code> didn&#x27;t need the key&#x27;s name</span></label></li></ul>
@@ -239,19 +243,23 @@ aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
 <p>An <strong>encryption context</strong> is a set of names and values that you give when encrypting. KMS binds it to the ciphertext, and decrypting works only with exactly the same context.</p>
 <p>The context <strong>isn&#x27;t secret</strong>. CloudTrail records it in plain text, so you can see later for which customer a key was used. Never put sensitive data in it.</p>
 <h3>Step 2.1: Try two labels</h3>
+<p>Encrypt the number once for Ana and once for Ben:</p>
 <pre><code>for name in ana ben; do
   aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
     --encryption-context &quot;customer=$name&quot; \
     --query CiphertextBlob --output text | openssl base64 -d -A &gt; &quot;$name.sealed&quot;
-done
-cat &gt; open.sh &lt;&lt;&#x27;EOF&#x27;
+done</code></pre>
+<p>Make a script that decrypts with the right name:</p>
+<pre><code>cat &gt; open.sh &lt;&lt;&#x27;EOF&#x27;
 #!/bin/bash
 aws kms decrypt --ciphertext-blob &quot;fileb://$1.sealed&quot; \
   --encryption-context &quot;customer=$1&quot; --query Plaintext --output text | openssl base64 -d -A
 EOF
-chmod +x open.sh
-./open.sh ana
-aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+chmod +x open.sh</code></pre>
+<p>Open Ana&#x27;s data:</p>
+<pre><code>./open.sh ana</code></pre>
+<p>Try to decrypt it with Ben&#x27;s name:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext</code></pre>
 <p>The last command fails with <code>InvalidCiphertextException</code>. If somebody copies Ana&#x27;s ciphertext into Ben&#x27;s record, your code notices it.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The right context works, and a wrong one doesn&#x27;t</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: Large files</h2><p><strong>Goal:</strong> encrypt a file of any size.</p>
@@ -260,6 +268,7 @@ aws kms decrypt --ciphertext-blob fileb://ana.sealed \
 <div class="flow"><div class="flow-row"><div><code>GenerateDataKey</code> returns the data key <strong>in plain text and encrypted</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Encrypt the file locally, then forget the plain text key</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Store the encrypted file <strong>with the encrypted data key</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>To read it, send only the encrypted data key to <code>Decrypt</code></div></div></div>
 <p>It is fast and has no size limit, because KMS sees only the small key. S3, EBS and other services work in the same way.</p>
 <h3>Step 3.1: Seal and open a file</h3>
+<p>Make a script that encrypts a file:</p>
 <pre><code>cat &gt; seal-file.sh &lt;&lt;&#x27;EOF&#x27;
 #!/bin/bash
 umask 077
@@ -271,19 +280,24 @@ openssl rand -hex 16 &gt; &quot;$1.iv&quot;
 openssl enc -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1&quot; -out &quot;$1.sealed&quot;
 echo &quot;$sealed&quot; | openssl base64 -d -A &gt; &quot;$1.key&quot;
 echo &quot;sealed: $1&quot;
-EOF
-cat &gt; open-file.sh &lt;&lt;&#x27;EOF&#x27;
+EOF</code></pre>
+<p>Make another that decrypts it:</p>
+<pre><code>cat &gt; open-file.sh &lt;&lt;&#x27;EOF&#x27;
 #!/bin/bash
 plain=$(aws kms decrypt --ciphertext-blob &quot;fileb://$1.key&quot; \
   --encryption-context &quot;file=$1&quot; --query Plaintext --output text) || exit 1
 hex=$(echo &quot;$plain&quot; | openssl base64 -d -A | od -An -v -tx1 | tr -d &#x27; \n&#x27;)
 openssl enc -d -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1.sealed&quot;
 EOF
-chmod +x seal-file.sh open-file.sh
-yes &quot;customer record&quot; | head -n 100000 &gt; records.txt
-./seal-file.sh records.txt
-ls -l records.txt records.txt.sealed records.txt.key
-./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
+chmod +x seal-file.sh open-file.sh</code></pre>
+<p>Make a large file:</p>
+<pre><code>yes &quot;customer record&quot; | head -n 100000 &gt; records.txt</code></pre>
+<p>Encrypt it:</p>
+<pre><code>./seal-file.sh records.txt</code></pre>
+<p>Compare the sizes:</p>
+<pre><code>ls -l records.txt records.txt.sealed records.txt.key</code></pre>
+<p>Decrypt it, and compare the result with the original:</p>
+<pre><code>./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
 <p>The file has 1.6 MB, and the encrypted data key only 184 bytes.</p>
 <blockquote><strong>In real code</strong>, use the <strong>AWS Encryption SDK</strong>. It does these steps for you, stores the key inside the encrypted file, and notices if somebody changed the data. This script can&#x27;t notice that.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>The opened file is identical</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain why the encrypted data key may lie next to the file</span></label></li></ul>
@@ -307,8 +321,9 @@ export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 unset AWS_PROFILE
 &quot;$@&quot;
 EOF
-chmod +x as-user.sh
-./as-user.sh ./open.sh ana</code></pre>
+chmod +x as-user.sh</code></pre>
+<p>Try to open Ana&#x27;s data as the role:</p>
+<pre><code>./as-user.sh ./open.sh ana</code></pre>
 <p>The answer is <code>AccessDeniedException</code>, <code>because no identity-based policy allows the kms:Decrypt action</code>. New messages also contain a link to a page with more details.</p>
 <h3>Step 4.3: Allow Ana&#x27;s data</h3>
 <p>Add this inline policy to the role with the name <code>open-ana</code>. Use your key&#x27;s ARN:</p>
@@ -324,23 +339,28 @@ chmod +x as-user.sh
   ]
 }</code></pre>
 <p>Wait ten seconds, and try both:</p>
-<pre><code>./as-user.sh ./open.sh ana
-./as-user.sh ./open.sh ben</code></pre>
+<pre><code>./as-user.sh ./open.sh ana</code></pre>
+<p>Now Ben&#x27;s:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>The role can open Ana&#x27;s data, but not Ben&#x27;s, because the policy looks at the encryption context.</p>
 <blockquote><strong>A policy needs the key&#x27;s ARN.</strong> An alias in <code>Resource</code> doesn&#x27;t give access to the key behind it.</blockquote>
 <h3>Step 4.4: Lend the key with a grant</h3>
 <p>The console can&#x27;t create grants, so use CloudShell:</p>
+<p>Create a grant that allows encrypting, and give it a few seconds:</p>
 <pre><code>KEY_ARN=$(aws kms describe-key --key-id alias/dva-lab-key \
   --query KeyMetadata.Arn --output text)
 GRANT_ID=$(aws kms create-grant --key-id &quot;$KEY_ARN&quot; --operations Encrypt \
   --grantee-principal &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user&quot; \
   --query GrantId --output text)
-sleep 10
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
-  --plaintext fileb://phone.txt --query KeyId
-aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
-sleep 15
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+sleep 10</code></pre>
+<p>Encrypt as the role:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+  --plaintext fileb://phone.txt --query KeyId</code></pre>
+<p>Take the grant back, and wait again:</p>
+<pre><code>aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
+sleep 15</code></pre>
+<p>Try to encrypt again:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId</code></pre>
 <p>The first <code>encrypt</code> works. The second one fails, because you took the grant back.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The role opens Ana&#x27;s data and not Ben&#x27;s</span></label></li><li class="task"><label><input type="checkbox"><span>You can name three ways to get access to a key</span></label></li></ul>
@@ -394,8 +414,9 @@ sleep 15
 }</code></pre>
 <ol start="4"><li>Wait ten seconds, and try again:</li></ol>
 <pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
-  --query ContentLength
-./as-user.sh ./open.sh ben</code></pre>
+  --query ContentLength</code></pre>
+<p>Try to open Ben&#x27;s data directly:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>The file can be read. Ben&#x27;s ciphertext stays closed, because that request goes to KMS directly and not through S3.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You found <code>kms:Decrypt</code> in the error message</span></label></li><li class="task"><label><input type="checkbox"><span>You can say what <code>kms:ViaService</code> does</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> <code>AccessDenied</code> on an object, although <code>s3:GetObject</code> is allowed, usually means that <code>kms:Decrypt</code> is missing.</blockquote></section><section id="s7" class="part"><h2>Level 6: Rotate and switch off</h2><p><strong>Goal:</strong> renew a key without breaking old data, and stop it in an emergency.</p>
@@ -501,8 +522,10 @@ export const handler = async ({ customer, phone, sealed }) =&gt; {
 <ol><li>Open <strong>Secrets Manager</strong>, and choose <code>dva-lab/app-login</code>. The page shows everything except the value. <strong>Retrieve secret value</strong> would show that too, if you may use the secret <strong>and</strong> the key.</li><li>Copy the <strong>Secret ARN</strong> into your text file. Below, it is called <code>YOUR-SECRET-ARN</code>.</li></ol>
 <p>Now put a parameter next to it:</p>
 <ol><li>Open <strong>Systems Manager</strong>, choose <strong>Parameter Store</strong>, then <strong>Create parameter</strong>.</li><li>Enter the name <code>/dva-lab/greeting</code>, and choose <strong>Standard</strong> and <strong>SecureString</strong>. Select the key <code>alias/dva-lab-key</code>, and enter the value <code>Hello from Parameter Store</code>.</li><li>Read it twice in CloudShell:</li></ol>
-<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
-aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
+<p>As it is:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value</code></pre>
+<p>Decrypted:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
 <p>Without <code>--with-decryption</code>, Parameter Store returns the ciphertext. Secrets Manager always decrypts, if you are allowed to.</p>
 <h3>Step 8.2: A function that reads the secret</h3>
 <ol><li>Create a role for <strong>Lambda</strong> with <code>AWSLambdaBasicExecutionRole</code> and the name <code>dva-lab-show-login-role</code>. Add this inline policy with the name <code>work</code>:</li></ol>

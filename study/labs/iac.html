@@ -216,10 +216,13 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Choose a bucket name, and load the settings:</p>
 <pre><code>echo &#x27;export BUCKET=dva-lab-iac-${ACCOUNT_ID}-${AWS_REGION}&#x27; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity
-aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
+source lab.env</code></pre>
+<p>Check which account and identity you are using:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
+<p>Create the bucket:</p>
+<pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
   --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity. CloudFormation will fetch the function&#x27;s code from this bucket.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-iac-lab</code> and then <code>source lab.env</code>.</blockquote>
@@ -446,10 +449,13 @@ aws cloudformation deploy --template-file packaged.yaml --stack-name &quot;$stac
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;$@&quot;</code></pre>
 <ul><li><strong><code>package</code></strong> uploads <code>dist/count.zip</code> and writes a copy of the template with the address in S3.</li><li><strong><code>deploy</code></strong> creates the stack, or updates it if it exists, and waits.</li><li><strong><code>--capabilities CAPABILITY_IAM</code></strong> is your signature: you know that this template creates an IAM role.</li></ul>
+<p>Allow the script to run, and check the template for mistakes:</p>
 <pre><code>chmod +x deploy.sh
-aws cloudformation validate-template --template-body file://stack.yaml --query Description
-./deploy.sh dva-lab-count
-aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
+aws cloudformation validate-template --template-body file://stack.yaml --query Description</code></pre>
+<p>Deploy the stack:</p>
+<pre><code>./deploy.sh dva-lab-count</code></pre>
+<p>Show its outputs:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
   --query &quot;Stacks[0].Outputs[].[OutputKey, OutputValue]&quot;</code></pre>
 <p>Save this as <code>visit.sh</code>:</p>
 <pre><code>#!/bin/bash
@@ -457,18 +463,23 @@ name=$(aws cloudformation describe-stacks --stack-name &quot;$1&quot; --output t
   --query &quot;Stacks[0].Outputs[?OutputKey==&#x27;FunctionName&#x27;].OutputValue&quot;)
 aws lambda invoke --function-name &quot;$name&quot; --payload &#x27;{}&#x27; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<p>Count a visit:</p>
 <pre><code>chmod +x visit.sh
-./visit.sh dva-lab-count
 ./visit.sh dva-lab-count</code></pre>
+<p>Count another one:</p>
+<pre><code>./visit.sh dva-lab-count</code></pre>
 <p>You didn&#x27;t choose the names of the function and the table. CloudFormation did, and that&#x27;s a good thing: a second stack from the same template can&#x27;t collide with the first.</p>
 <h3>Step 1.3: See what it did</h3>
 <pre><code>aws cloudformation describe-stack-events --stack-name dva-lab-count --output text \
   --query &quot;reverse(StackEvents)[].[LogicalResourceId, ResourceStatus]&quot;</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>The counter counts</span></label></li><li class="task"><label><input type="checkbox"><span>In the events, you can find the table before the function</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> <code>Ref</code> gives the value of a parameter, or a resource&#x27;s main identifier: for a table and a function, that&#x27;s the <strong>name</strong>. For the ARN, use <code>!GetAtt</code>.</blockquote></section><section id="s3" class="part"><h2>Level 2: One template, two stages</h2><p><strong>Goal:</strong> the same file for development and production.</p>
-<pre><code>./deploy.sh dva-lab-count-prod Stage=prod
-./visit.sh dva-lab-count-prod
-for stack in dva-lab-count dva-lab-count-prod; do
+<p>Deploy the same template as production:</p>
+<pre><code>./deploy.sh dva-lab-count-prod Stage=prod</code></pre>
+<p>Count a visit there:</p>
+<pre><code>./visit.sh dva-lab-count-prod</code></pre>
+<p>Compare the resources of the two stacks:</p>
+<pre><code>for stack in dva-lab-count dva-lab-count-prod; do
   echo &quot;$stack&quot;
   aws cloudformation describe-stack-resources --stack-name &quot;$stack&quot; --output text \
     --query &quot;StackResources[].LogicalResourceId&quot;
@@ -494,40 +505,53 @@ aws cloudformation describe-change-set --output text \
 aws cloudformation delete-change-set --stack-name dva-lab-count --change-set-name preview</code></pre>
 <p>First a harmless change, more memory:</p>
 <pre><code>chmod +x preview.sh
-perl -pi -e &#x27;s/Memory: 128/Memory: 192/&#x27; stack.yaml
-./preview.sh
-./deploy.sh dva-lab-count</code></pre>
+perl -pi -e &#x27;s/Memory: 128/Memory: 192/&#x27; stack.yaml</code></pre>
+<p>Look at what would change:</p>
+<pre><code>./preview.sh</code></pre>
+<p>Deploy the change:</p>
+<pre><code>./deploy.sh dva-lab-count</code></pre>
 <p>One line says <code>Modify  Count  False</code>: the function is changed in place. Now a colleague finds that the table&#x27;s key should be called <code>page</code>:</p>
-<pre><code>perl -pi -e &#x27;s/AttributeName: id/AttributeName: page/&#x27; stack.yaml
-./preview.sh</code></pre>
+<pre><code>perl -pi -e &#x27;s/AttributeName: id/AttributeName: page/&#x27; stack.yaml</code></pre>
+<p>Look at what would change:</p>
+<pre><code>./preview.sh</code></pre>
 <p>The line for <code>Visits</code> says <code>Conditional</code>: the table <strong>may</strong> be replaced, and CloudFormation can&#x27;t say for certain in advance. Treat it like <code>True</code>. When we executed this change on a copy, the table was replaced. <strong>Replacement</strong> means a new, empty table, and your function would use it. The visits so far would be in the old one. A key can&#x27;t be changed in place.</p>
 <p>You saw it in time, so take the change back:</p>
-<pre><code>perl -pi -e &#x27;s/AttributeName: page/AttributeName: id/&#x27; stack.yaml
-./visit.sh dva-lab-count</code></pre>
+<pre><code>perl -pi -e &#x27;s/AttributeName: page/AttributeName: id/&#x27; stack.yaml</code></pre>
+<p>Check that the counter still works:</p>
+<pre><code>./visit.sh dva-lab-count</code></pre>
 <p>Two settings protect the data if somebody doesn&#x27;t look:</p>
 <ul><li><strong><code>UpdateReplacePolicy: Retain</code></strong> keeps the old table when it&#x27;s replaced.</li><li><strong><code>DeletionPolicy: RetainExceptOnCreate</code></strong> keeps the table when the stack is deleted, but not when its very first creation fails. Plain <code>Retain</code> would leave an empty table behind even then.</li></ul>
 <ul><li class="task"><label><input type="checkbox"><span>You found the possible replacement in a change set, and you didn&#x27;t execute it</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> &quot;check whether an update will replace a resource, before anything happens&quot; means a <strong>change set</strong>.</blockquote></section><section id="s5" class="part"><h2>Level 4: Fall softly</h2><p><strong>Goal:</strong> cause a failure, read the reason, and see what is left.</p>
 <h3>Step 4.1: A failed update</h3>
 <p>Reserve 5,000 concurrent executions for the function. That&#x27;s more than the account has. At the same time, change something harmless, the timeout:</p>
-<pre><code>perl -pi -e &#x27;s/Timeout: 10/Timeout: 20/&#x27; stack.yaml
-./deploy.sh dva-lab-count Reserved=5000
-aws cloudformation describe-stacks --stack-name dva-lab-count \
-  --query &quot;Stacks[0].StackStatus&quot;
-aws cloudformation describe-stack-events --stack-name dva-lab-count \
-  --query &quot;StackEvents[?contains(ResourceStatus, &#x27;FAILED&#x27;)].[LogicalResourceId, ResourceStatusReason]&quot;
-./visit.sh dva-lab-count
-aws lambda list-functions \
+<pre><code>perl -pi -e &#x27;s/Timeout: 10/Timeout: 20/&#x27; stack.yaml</code></pre>
+<p>Deploy it with the reservation:</p>
+<pre><code>./deploy.sh dva-lab-count Reserved=5000</code></pre>
+<p>Ask for the stack&#x27;s status:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-count \
+  --query &quot;Stacks[0].StackStatus&quot;</code></pre>
+<p>Find the reason in the events:</p>
+<pre><code>aws cloudformation describe-stack-events --stack-name dva-lab-count \
+  --query &quot;StackEvents[?contains(ResourceStatus, &#x27;FAILED&#x27;)].[LogicalResourceId, ResourceStatusReason]&quot;</code></pre>
+<p>Check that the counter still works:</p>
+<pre><code>./visit.sh dva-lab-count</code></pre>
+<p>Check the function&#x27;s memory and timeout:</p>
+<pre><code>aws lambda list-functions \
   --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab-count-Count&#x27;)].[MemorySize, Timeout]&quot;</code></pre>
 <ul><li>The status is <code>UPDATE_ROLLBACK_COMPLETE</code>. That sounds bad, but it&#x27;s a healthy state: everything is as it was before.</li><li>The reason is in the <strong>events</strong>, not in the message from <code>deploy</code>. If there are several, the <strong>earliest</strong> one is the cause, and it&#x27;s at the <strong>bottom</strong>: the list starts with the newest.</li><li>The timeout is still 10, although nothing was wrong with it. By default, an update works completely or not at all.</li></ul>
 <h3>Step 4.2: A failed creation</h3>
-<pre><code>./deploy.sh dva-lab-count-try Reserved=5000
-aws cloudformation describe-stacks --stack-name dva-lab-count-try \
+<p>Create a new stack with the same mistake:</p>
+<pre><code>./deploy.sh dva-lab-count-try Reserved=5000</code></pre>
+<p>Ask for its status:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-count-try \
   --query &quot;Stacks[0].StackStatus&quot;</code></pre>
 <p>A new stack has no earlier state to go back to. So CloudFormation deletes what it had created, and the empty stack stays in <code>ROLLBACK_COMPLETE</code>, so that you can read the events. It can&#x27;t be updated any more. Delete it:</p>
-<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count-try
-aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try
-perl -pi -e &#x27;s/Timeout: 20/Timeout: 10/&#x27; stack.yaml</code></pre>
+<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count-try</code></pre>
+<p>Wait until it is gone:</p>
+<pre><code>aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try</code></pre>
+<p>Take back the change of the timeout:</p>
+<pre><code>perl -pi -e &#x27;s/Timeout: 20/Timeout: 10/&#x27; stack.yaml</code></pre>
 <div class="scroll"><table><thead><tr><th>Status</th><th>Meaning</th><th>What now?</th></tr></thead><tbody><tr><td><code>UPDATE_ROLLBACK_COMPLETE</code></td><td>Back to the last good state</td><td>Correct the template, deploy again</td></tr><tr><td><code>ROLLBACK_COMPLETE</code></td><td>The first creation failed</td><td>Delete the stack, then create it again</td></tr><tr><td><code>UPDATE_ROLLBACK_FAILED</code></td><td>The rollback got stuck too</td><td>Correct what blocks it, then <code>continue-update-rollback</code></td></tr><tr><td><code>DELETE_FAILED</code></td><td>Something can&#x27;t be deleted, such as a bucket with files</td><td>Empty it, or keep it, and delete again</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox"><span>You found the reason in the events</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why the two failures ended in different states</span></label></li></ul></section><section id="s6" class="part"><h2>Level 5: Somebody changed it by hand</h2><p><strong>Goal:</strong> find a change that isn&#x27;t in the template.</p>
 <p>Late at night, a colleague gives the function more memory directly:</p>
@@ -548,9 +572,11 @@ aws cloudformation describe-stack-drift-detection-status \
 aws cloudformation describe-stack-resource-drifts --stack-name &quot;$1&quot; \
   --stack-resource-drift-status-filters MODIFIED DELETED --query \
   &quot;StackResourceDrifts[].{resource: LogicalResourceId, differences: PropertyDifferences}&quot;</code></pre>
+<p>Look for drift:</p>
 <pre><code>chmod +x drift.sh
-./drift.sh dva-lab-count
-./deploy.sh dva-lab-count</code></pre>
+./drift.sh dva-lab-count</code></pre>
+<p>Deploy the same template again:</p>
+<pre><code>./deploy.sh dva-lab-count</code></pre>
 <p><code>DRIFTED</code>: CloudFormation expected 192 and found 1024. But deploying the same template again corrects <strong>nothing</strong>. CloudFormation compares the new template with the <strong>old template</strong>, and those are equal.</p>
 <p>There is a special kind of change set for this. It compares the template with the <strong>real</strong> resources:</p>
 <p>Save this as <code>revert.sh</code>:</p>
@@ -565,9 +591,11 @@ aws cloudformation describe-change-set &quot;${names[@]}&quot; --output text \
   --query &quot;Changes[].ResourceChange.[Action, LogicalResourceId, Replacement]&quot;
 aws cloudformation execute-change-set &quot;${names[@]}&quot;
 aws cloudformation wait stack-update-complete --stack-name &quot;$1&quot;</code></pre>
+<p>Undo the change:</p>
 <pre><code>chmod +x revert.sh
-./revert.sh dva-lab-count
-./drift.sh dva-lab-count</code></pre>
+./revert.sh dva-lab-count</code></pre>
+<p>Look for drift again:</p>
+<pre><code>./drift.sh dva-lab-count</code></pre>
 <p>If your AWS CLI doesn&#x27;t know <code>--deployment-mode</code>, update it.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You found the drift, and removed it</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why a normal deployment didn&#x27;t</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> &quot;find out whether resources were changed outside CloudFormation&quot; means <strong>drift detection</strong>. It reports, and by itself it corrects nothing.</blockquote></section><section id="s7" class="part"><h2>Level 6: Stacks that share</h2><p><strong>Goal:</strong> use a value from another stack, and see how it&#x27;s protected.</p>
@@ -591,12 +619,17 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching</code></pre>
-<pre><code>aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch
-aws cloudformation list-exports --output text \
-  --query &quot;Exports[?starts_with(Name, &#x27;dva-lab&#x27;)].[Name, Value]&quot;
-aws cloudformation list-imports --export-name dva-lab-count-table
-aws cloudformation delete-stack --stack-name dva-lab-count
-sleep 10
+<p>Deploy the second stack:</p>
+<pre><code>aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch</code></pre>
+<p>List the exports:</p>
+<pre><code>aws cloudformation list-exports --output text \
+  --query &quot;Exports[?starts_with(Name, &#x27;dva-lab&#x27;)].[Name, Value]&quot;</code></pre>
+<p>See who uses this one:</p>
+<pre><code>aws cloudformation list-imports --export-name dva-lab-count-table</code></pre>
+<p>Try to delete the counter&#x27;s stack:</p>
+<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count</code></pre>
+<p>Wait a moment, then ask what happened:</p>
+<pre><code>sleep 10
 aws cloudformation describe-stacks --stack-name dva-lab-count \
   --query &quot;Stacks[0].[StackStatus, StackStatusReason]&quot;</code></pre>
 <p>CloudFormation refuses to delete the counter while another stack uses its export. The export can&#x27;t be changed either. That&#x27;s the protection, and also the price: the two stacks are now tied together. If you want a loose connection, put the value into Parameter Store.</p>
@@ -638,12 +671,16 @@ Resources:
 Outputs:
   FunctionName:
     Value: !Ref Count</code></pre>
-<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-count-sam --region &quot;$AWS_REGION&quot; --resolve-s3 \
+<p>Check the template for mistakes:</p>
+<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Deploy it:</p>
+<pre><code>sam deploy --stack-name dva-lab-count-sam --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides &quot;Runtime=$RUNTIME&quot;
-./visit.sh dva-lab-count-sam
-aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
+<p>Count a visit:</p>
+<pre><code>./visit.sh dva-lab-count-sam</code></pre>
+<p>List what SAM created:</p>
+<pre><code>aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
   --query &quot;StackResources[].[LogicalResourceId, ResourceType]&quot; --output text</code></pre>
 <p>You described two resources and got <strong>three</strong>: SAM wrote the role with its trust policy. <code>Transform</code> is the line that makes CloudFormation expand the template. The result is an ordinary stack, with events, change sets and drift.</p>
 <ul><li><code>--resolve-s3</code> lets SAM create and use its own bucket, so <code>package</code> isn&#x27;t needed.</li><li>For real code with dependencies, <code>sam build</code> comes first. Here, <code>build.sh</code> does that job.</li></ul>
@@ -749,13 +786,18 @@ new CounterStack(new App(), &quot;dva-lab-count-cdk&quot;);</code></pre>
 <pre><code>{ &quot;app&quot;: &quot;node app.mjs&quot; }</code></pre></div>
 <p><code>TableV2</code> and <code>Function</code> are <strong>constructs</strong>: building blocks with sensible defaults. <code>grant</code> writes the policy for you, and only for the action that you name.</p>
 <h3>Step 8.2: See the template</h3>
-<pre><code>npx --yes --package aws-cdk cdk synth --quiet
-grep &#x27;&quot;Type&quot;: &quot;AWS&#x27; cdk.out/dva-lab-count-cdk.template.json</code></pre>
+<p>Run the program:</p>
+<pre><code>npx --yes --package aws-cdk cdk synth --quiet</code></pre>
+<p>List the types in the template:</p>
+<pre><code>grep &#x27;&quot;Type&quot;: &quot;AWS&#x27; cdk.out/dva-lab-count-cdk.template.json</code></pre>
 <p><strong>Synthesis</strong> runs your program and writes a CloudFormation template to <code>cdk.out</code>. No AWS call is needed for that. You&#x27;ll recognise most of the types. <code>GlobalTable</code> is what <code>TableV2</code> creates: a table that can have copies in other Regions, here with only one.</p>
 <h3>Step 8.3: Deploy it</h3>
-<pre><code>npx --yes --package aws-cdk cdk bootstrap &quot;aws://$ACCOUNT_ID/$AWS_REGION&quot;
-npx --yes --package aws-cdk cdk diff
-npx --yes --package aws-cdk cdk deploy --require-approval never</code></pre>
+<p>Prepare the account and Region:</p>
+<pre><code>npx --yes --package aws-cdk cdk bootstrap &quot;aws://$ACCOUNT_ID/$AWS_REGION&quot;</code></pre>
+<p>Look at what would change:</p>
+<pre><code>npx --yes --package aws-cdk cdk diff</code></pre>
+<p>Deploy the stack:</p>
+<pre><code>npx --yes --package aws-cdk cdk deploy --require-approval never</code></pre>
 <p><strong>Bootstrapping</strong> is needed once for each account and Region. It creates a stack called <code>CDKToolkit</code>, with a bucket for files, a repository for images, and roles for deployments. <code>cdk diff</code> is the CDK&#x27;s preview: look for &quot;replace&quot; or &quot;destroy&quot; in it.</p>
 <pre><code>./visit.sh dva-lab-count-cdk</code></pre>
 <div class="scroll"><table><thead><tr><th></th><th>CloudFormation</th><th>SAM</th><th>CDK</th></tr></thead><tbody><tr><td>You write</td><td>YAML or JSON</td><td>Shorter YAML</td><td>A program</td></tr><tr><td>Good for</td><td>Everything, with full control</td><td>Serverless applications</td><td>Loops, tests and shared building blocks</td></tr><tr><td>Preview</td><td>Change set</td><td>Change set</td><td><code>cdk diff</code></td></tr><tr><td>Prepare</td><td><code>package</code></td><td><code>sam build</code></td><td><code>cdk synth</code></td></tr><tr><td>First needed</td><td>A bucket</td><td><code>--resolve-s3</code></td><td><code>cdk bootstrap</code></td></tr><tr><td>In the end</td><td><strong>A stack</strong></td><td><strong>A stack</strong></td><td><strong>A stack</strong></td></tr></tbody></table></div>

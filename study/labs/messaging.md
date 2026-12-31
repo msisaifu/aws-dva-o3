@@ -90,8 +90,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -107,12 +114,24 @@ If the ARN ends in `:root`, stop and switch to another identity.
 
 ### Step 1.1: Send and receive
 
+Create a queue, and keep its address in `lab.env`:
+
 ```bash
 export PACKING_URL=$(aws sqs create-queue --queue-name dva-lab-packing \
   --attributes ReceiveMessageWaitTimeSeconds=10 --query QueueUrl --output text)
 echo "export PACKING_URL=$PACKING_URL" >> lab.env
+```
+
+Send a message:
+
+```bash
 aws sqs send-message --queue-url "$PACKING_URL" \
   --message-body '{"orderId": "o-1", "shipping": "standard"}' --query MessageId
+```
+
+Receive it:
+
+```bash
 aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
   --attribute-names ApproximateReceiveCount
 ```
@@ -121,9 +140,16 @@ The answer has the body and a long **receipt handle**, which stands for this one
 
 ### Step 1.2: Watch it hide and come back
 
+Ask for the message again straight away:
+
 ```bash
 aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 --wait-time-seconds 1 \
   --query "Messages[].Body"
+```
+
+Wait until it is visible again, then ask once more:
+
+```bash
 sleep 6
 aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
   --attribute-names ApproximateReceiveCount \
@@ -132,13 +158,22 @@ aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
 
 The first request finds nothing. The message is still in the queue, but **hidden** for its visibility timeout, so that two workers don't take it at once. Nobody deleted it, so after 5 seconds it is back, with a receive count of 2.
 
+If you took longer than 5 seconds, the message was already back: you see it at once, and the count is higher. To see the empty answer, run the first command twice, quickly.
+
 ### Step 1.3: Finish the work
+
+Receive the message once more, and delete it:
 
 ```bash
 sleep 6
 HANDLE=$(aws sqs receive-message --queue-url "$PACKING_URL" \
   --query "Messages[0].ReceiptHandle" --output text)
 aws sqs delete-message --queue-url "$PACKING_URL" --receipt-handle "$HANDLE"
+```
+
+Count what is left in the queue:
+
+```bash
 aws sqs get-queue-attributes --queue-url "$PACKING_URL" \
   --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
 ```
@@ -159,15 +194,32 @@ This is why a standard queue delivers **at least once**. Your code must cope wit
 
 **Goal:** see a FIFO queue drop a duplicate and keep the order.
 
+Create a FIFO queue:
+
 ```bash
 FIFO_URL=$(aws sqs create-queue --queue-name dva-lab-steps.fifo \
   --attributes FifoQueue=true,ContentBasedDeduplication=true --query QueueUrl --output text)
+```
+
+Send four messages, two of them the same:
+
+```bash
 for step in paid paid packed shipped; do
   aws sqs send-message --queue-url "$FIFO_URL" --message-group-id order-1 \
     --message-body "order-1 $step" --query MessageId
 done
+```
+
+Receive them:
+
+```bash
 aws sqs receive-message --queue-url "$FIFO_URL" --max-number-of-messages 10 \
   --query "Messages[].Body"
+```
+
+Delete the queue:
+
+```bash
 aws sqs delete-queue --queue-url "$FIFO_URL"
 ```
 
@@ -186,9 +238,16 @@ Two workers on one queue **share** its messages. To give each system its own cop
 
 ### Step 3.1: Create the topic and subscribe the queues
 
+Create the topic, and keep its ARN in `lab.env`:
+
 ```bash
 export TOPIC_ARN=$(aws sns create-topic --name dva-lab-paid-orders --query TopicArn --output text)
 echo "export TOPIC_ARN=$TOPIC_ARN" >> lab.env
+```
+
+Create a second queue, for express orders:
+
+```bash
 export EXPRESS_URL=$(aws sqs create-queue --queue-name dva-lab-express \
   --query QueueUrl --output text)
 echo "export EXPRESS_URL=$EXPRESS_URL" >> lab.env
@@ -225,11 +284,28 @@ aws sns publish --topic-arn "$TOPIC_ARN" \
   --query MessageId
 ```
 
+Subscribe the packing queue to every order:
+
 ```bash
 chmod +x subscribe.sh publish.sh
 ./subscribe.sh dva-lab-packing every-order.json
+```
+
+Subscribe the express queue to express orders only:
+
+```bash
 ./subscribe.sh dva-lab-express express-only.json
+```
+
+Publish an order:
+
+```bash
 ./publish.sh o-lost express
+```
+
+Look for it in the packing queue:
+
+```bash
 sleep 5
 aws sqs receive-message --queue-url "$PACKING_URL" --wait-time-seconds 3 --query "Messages[].Body"
 ```
@@ -265,15 +341,32 @@ The `Condition` matters. Without it, a topic in anybody's account could send to 
 
 ### Step 3.3: Publish again
 
+Wait a few seconds, then publish an express order:
+
 ```bash
 sleep 10
 ./publish.sh o-2 express
+```
+
+Publish a standard order:
+
+```bash
 ./publish.sh o-3 standard
+```
+
+Count the messages in both queues:
+
+```bash
 sleep 5
 for url in "$PACKING_URL" "$EXPRESS_URL"; do
   aws sqs get-queue-attributes --queue-url "$url" \
     --attribute-names ApproximateNumberOfMessages --query Attributes
 done
+```
+
+Read the express queue:
+
+```bash
 aws sqs receive-message --queue-url "$EXPRESS_URL" --wait-time-seconds 3 --query "Messages[].Body"
 ```
 
@@ -685,6 +778,8 @@ aws lambda create-function --function-name "$name" \
 aws lambda wait function-active-v2 --function-name "$name"
 ```
 
+Write a policy for the packing queue:
+
 ```bash
 cat > pack-policy.json <<EOF
 {
@@ -698,9 +793,24 @@ cat > pack-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Package the code:
+
+```bash
 chmod +x build.sh create-role.sh create-fn.sh
 ./build.sh
+```
+
+Create the role:
+
+```bash
 ./create-role.sh pack lambda pack-policy.json
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 ./create-fn.sh pack
 ```
@@ -709,17 +819,34 @@ Lambda reads the queue **for** you, using the function's role. That is why the r
 
 ### Step 4.3: Add a dead-letter queue and connect the function
 
+Create the dead-letter queue, and keep its address in `lab.env`:
+
 ```bash
 export DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-packing-dlq \
   --attributes MessageRetentionPeriod=1209600 --query QueueUrl --output text)
 echo "export DLQ_URL=$DLQ_URL" >> lab.env
+```
+
+Write the new settings of the packing queue:
+
+```bash
 cat > redrive.json <<EOF
 {
   "VisibilityTimeout": "60",
   "RedrivePolicy": "{\"deadLetterTargetArn\": \"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-packing-dlq\", \"maxReceiveCount\": \"2\"}"
 }
 EOF
+```
+
+Apply them:
+
+```bash
 aws sqs set-queue-attributes --queue-url "$PACKING_URL" --attributes file://redrive.json
+```
+
+Connect the queue to the function:
+
+```bash
 aws lambda create-event-source-mapping --function-name dva-lab-pack \
   --event-source-arn "arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-packing" \
   --batch-size 10 --function-response-types ReportBatchItemFailures \
@@ -743,12 +870,24 @@ Save this as `batch.json`:
 ]
 ```
 
+Give the connection half a minute to start, then send the batch:
+
 ```bash
 sleep 30
 aws sqs send-message-batch --queue-url "$PACKING_URL" --entries file://batch.json \
   --query "[length(Successful), Failed]"
+```
+
+Wait 3 minutes for the retry, then read the log:
+
+```bash
 sleep 180
 aws logs tail /aws/lambda/dva-lab-pack --since 10m --format short | grep -E "packed|failed"
+```
+
+Look in the dead-letter queue:
+
+```bash
 aws sqs receive-message --queue-url "$DLQ_URL" --visibility-timeout 5 --wait-time-seconds 3 \
   --query "Messages[].Body"
 ```
@@ -765,12 +904,22 @@ After you fix the cause of a failure, you can move the messages to the queue the
 sleep 6
 aws sqs start-message-move-task \
   --source-arn "arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-packing-dlq"
+```
+
+Wait 3 minutes, then count the failures in the log:
+
+```bash
 sleep 180
 aws logs tail /aws/lambda/dva-lab-pack --since 20m --format short | grep -c "failed"
+```
+
+Empty the dead-letter queue:
+
+```bash
 aws sqs purge-queue --queue-url "$DLQ_URL"
 ```
 
-We fixed nothing, so the message fails twice more, which makes 4 failures in the log, and returns to the dead-letter queue. The last command empties that queue.
+We fixed nothing, so the message fails twice more, which makes 4 failures in the log, and returns to the dead-letter queue.
 
 - [ ] The good orders were packed, and only the bad message was moved
 - [ ] You can say what an empty `batchItemFailures` list means
@@ -812,10 +961,22 @@ Save this as `sample-event.json`:
 }
 ```
 
+Create the bus:
+
 ```bash
 aws events create-event-bus --name dva-lab-shop --query EventBusArn
+```
+
+Create the rule:
+
+```bash
 aws events put-rule --name dva-lab-orders --event-bus-name dva-lab-shop \
   --event-pattern file://order-pattern.json --query RuleArn
+```
+
+Test the pattern with the sample event:
+
+```bash
 aws events test-event-pattern --event-pattern file://order-pattern.json \
   --event file://sample-event.json
 ```
@@ -828,21 +989,40 @@ A pattern lists only the fields you care about. Values are always in a list, whi
 
 For now, a queue keeps a copy of each event, so that you can look at one:
 
+Create the queue, and keep its address in `lab.env`:
+
 ```bash
 export AUDIT_URL=$(aws sqs create-queue --queue-name dva-lab-audit --query QueueUrl --output text)
 echo "export AUDIT_URL=$AUDIT_URL" >> lab.env
+```
+
+Write a policy that lets only this rule send to it:
+
+```bash
 cat > audit-attributes.json <<EOF
 {
   "Policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"events.amazonaws.com\"}, \"Action\": \"sqs:SendMessage\", \"Resource\": \"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-audit\", \"Condition\": {\"ArnEquals\": {\"aws:SourceArn\": \"arn:aws:events:${AWS_REGION}:${ACCOUNT_ID}:rule/dva-lab-shop/dva-lab-orders\"}}}]}"
 }
 EOF
+```
+
+Apply it to the queue:
+
+```bash
 aws sqs set-queue-attributes --queue-url "$AUDIT_URL" --attributes file://audit-attributes.json
+```
+
+Add the queue to the rule as a target:
+
+```bash
 aws events put-targets --rule dva-lab-orders --event-bus-name dva-lab-shop \
   --targets "Id=audit,Arn=arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-audit" \
   --query FailedEntryCount
 ```
 
 ### Step 5.3: Publish from your code
+
+Write a policy that allows sending events to this bus only:
 
 ```bash
 cat > place-order-policy.json <<EOF
@@ -857,7 +1037,17 @@ cat > place-order-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 ./create-role.sh place-order lambda place-order-policy.json
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 ./create-fn.sh place_order
 ```
@@ -870,12 +1060,19 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Place two orders, one of them with a total of 0:
+
 ```bash
 chmod +x call.sh
 ./call.sh place-order '{"orders": [
   {"orderId": "o-7", "totalCents": 4500, "shipping": "standard"},
   {"orderId": "o-8", "totalCents": 0, "shipping": "standard"}
 ]}'
+```
+
+Look in the queue:
+
+```bash
 sleep 5
 aws sqs receive-message --queue-url "$AUDIT_URL" --wait-time-seconds 3 \
   --max-number-of-messages 10 --query "Messages[].Body" --output text
@@ -1052,11 +1249,23 @@ Save this as `order.asl.json`:
 
 ### Step 6.2: Create it
 
+Create a queue for the approvals, and keep its address in `lab.env`:
+
 ```bash
 export APPROVAL_URL=$(aws sqs create-queue --queue-name dva-lab-approvals \
   --query QueueUrl --output text)
 echo "export APPROVAL_URL=$APPROVAL_URL" >> lab.env
+```
+
+Create the role of the `charge` function:
+
+```bash
 ./create-role.sh charge lambda
+```
+
+Write a policy for the workflow:
+
+```bash
 cat > workflow-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1067,12 +1276,32 @@ cat > workflow-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role of the workflow:
+
+```bash
 ./create-role.sh workflow states workflow-policy.json
+```
+
+Create the `charge` function, once its role is ready:
+
+```bash
 sleep 10
 ./create-fn.sh charge
+```
+
+Fill in the three values in the definition:
+
+```bash
 sed -e "s|\${ApprovalQueueUrl}|$APPROVAL_URL|" -e "s|\${TopicArn}|$TOPIC_ARN|" \
   -e "s|\${ChargeFunctionArn}|arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-charge|" \
   order.asl.json > filled.asl.json
+```
+
+Create the state machine, and keep its ARN in `lab.env`:
+
+```bash
 export MACHINE_ARN=$(aws stepfunctions create-state-machine --name dva-lab-order \
   --type STANDARD --definition file://filled.asl.json \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-workflow-role" \
@@ -1108,11 +1337,28 @@ aws stepfunctions describe-execution --execution-arn "$arn" \
   --query "[status, output, error, cause]"
 ```
 
+A normal order:
+
 ```bash
 chmod +x run.sh
 ./run.sh '{"orderId": "o-10", "totalCents": 4500, "shipping": "express"}'
+```
+
+An order with a card that is declined:
+
+```bash
 ./run.sh '{"orderId": "o-11", "totalCents": 4500, "shipping": "standard", "card": "declined"}'
+```
+
+An order while the card service is busy:
+
+```bash
 ./run.sh '{"orderId": "o-12", "totalCents": 4500, "shipping": "standard", "card": "busy"}'
+```
+
+See what happened inside the last run:
+
+```bash
 aws stepfunctions get-execution-history --execution-arn "$(cat last-run.txt)" \
   --query "events[?ends_with(type, 'Failed') || ends_with(type, 'Succeeded')].type"
 ```
@@ -1134,10 +1380,17 @@ Open the state machine in the console and choose a run. The graph shows the path
 
 ### Step 7.1: Start a large order
 
+Start the workflow:
+
 ```bash
 aws stepfunctions start-execution --state-machine-arn "$MACHINE_ARN" \
   --input '{"detail": {"orderId": "o-13", "totalCents": 90000, "shipping": "express"}}' \
   --query executionArn --output text > last-run.txt
+```
+
+Check its status:
+
+```bash
 sleep 5
 aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --query status
 ```
@@ -1164,15 +1417,37 @@ fi
 aws sqs delete-message --queue-url "$APPROVAL_URL" --receipt-handle "$handle"
 ```
 
+Approve the order:
+
 ```bash
 chmod +x decide.sh
 ./decide.sh approve
+```
+
+See how the run ended:
+
+```bash
 sleep 5
 aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --query "[status, output]"
+```
+
+Start another large order:
+
+```bash
 aws stepfunctions start-execution --state-machine-arn "$MACHINE_ARN" \
   --input '{"detail": {"orderId": "o-14", "totalCents": 90000, "shipping": "express"}}' \
   --query executionArn --output text > last-run.txt
+```
+
+Reject this one:
+
+```bash
 ./decide.sh reject
+```
+
+See how it ended:
+
+```bash
 sleep 5
 aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --query "[status, error, cause]"
 ```
@@ -1194,6 +1469,8 @@ In a real system, the message would lead to an email or a page with two buttons.
 
 EventBridge needs a role before it can start your state machine:
 
+Write a policy that allows starting this workflow only:
+
 ```bash
 cat > start-policy.json <<EOF
 {
@@ -1203,18 +1480,43 @@ cat > start-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 ./create-role.sh start events start-policy.json
+```
+
+Add the workflow to the rule as a target:
+
+```bash
 sleep 10
 aws events put-targets --rule dva-lab-orders --event-bus-name dva-lab-shop \
   --targets "Id=workflow,Arn=${MACHINE_ARN},RoleArn=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-start-role" \
   --query FailedEntryCount
+```
+
+Place two orders, one with a card that is declined:
+
+```bash
 ./call.sh place-order '{"orders": [
   {"orderId": "o-20", "totalCents": 2500, "shipping": "express"},
   {"orderId": "o-21", "totalCents": 3500, "shipping": "standard", "card": "declined"}
 ]}'
+```
+
+Wait half a minute, then see how the runs ended:
+
+```bash
 sleep 30
 aws stepfunctions list-executions --state-machine-arn "$MACHINE_ARN" \
   --max-items 2 --query "executions[].status"
+```
+
+See which order was packed:
+
+```bash
 aws logs tail /aws/lambda/dva-lab-pack --since 5m --format short | grep -E "o-2[01]"
 ```
 
@@ -1224,12 +1526,19 @@ One run succeeded and one failed, and only `o-20` was packed. It passed through 
 
 A dead-letter queue is useful only if somebody looks at it:
 
+Create an alarm that fires on the first message:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-packing-dlq \
   --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible \
   --dimensions Name=QueueName,Value=dva-lab-packing-dlq \
   --statistic Maximum --period 60 --evaluation-periods 1 \
   --threshold 0 --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+```
+
+Check its settings:
+
+```bash
 aws cloudwatch describe-alarms --alarm-names dva-lab-packing-dlq \
   --query "MetricAlarms[].[MetricName, Threshold]"
 ```
@@ -1382,9 +1691,16 @@ Outputs:
     Value: !Ref PlaceOrder
 ```
 
+Load the settings, and check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-back-office --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

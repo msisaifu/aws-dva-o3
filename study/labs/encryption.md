@@ -87,9 +87,16 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Choose a name for the bucket, and load the settings:
+
 ```bash
 echo "export BUCKET=dva-lab-sealed-$(openssl rand -hex 5)" >> lab.env
 source lab.env
+```
+
+Check which identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -105,11 +112,23 @@ If the ARN ends in `:root`, stop and switch to another identity.
 
 ### Step 1.1: Create the key and its alias
 
+Create the key, and keep its ARN in `lab.env`:
+
 ```bash
 KEY_ARN=$(aws kms create-key --description "DVA lab key" \
   --query KeyMetadata.Arn --output text)
 echo "export KEY_ARN=$KEY_ARN" >> lab.env
+```
+
+Give it an alias:
+
+```bash
 aws kms create-alias --alias-name alias/dva-lab-key --target-key-id "$KEY_ARN"
+```
+
+Look at the key's settings:
+
+```bash
 source lab.env
 aws kms describe-key --key-id alias/dva-lab-key \
   --query "KeyMetadata.[KeyManager, KeySpec, KeyUsage, KeyState]" --output text
@@ -119,11 +138,23 @@ This is a **customer managed key**: you decide its policy, its rotation and its 
 
 ### Step 1.2: Encrypt and decrypt
 
+Encrypt a phone number:
+
 ```bash
 echo "0491 570 006" > phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --query CiphertextBlob --output text | openssl base64 -d -A > phone.sealed
+```
+
+Look at the ciphertext:
+
+```bash
 openssl base64 -in phone.sealed
+```
+
+Decrypt it:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A
 ```
@@ -132,8 +163,15 @@ You didn't name a key when decrypting. The ciphertext of a symmetric key contain
 
 ### Step 1.3: Find the limit
 
+Make a file of 5,000 bytes:
+
 ```bash
 head -c 5000 /dev/zero > big.txt
+```
+
+Try to encrypt it:
+
+```bash
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId
 ```
@@ -151,15 +189,32 @@ This fails, because `Encrypt` accepts at most **4,096 bytes**. Level 3 shows the
 
 An **encryption context** is a set of names and values that you give when encrypting. KMS binds it to the ciphertext, and decrypting works only with exactly the same context.
 
+Encrypt the number for Ana:
+
 ```bash
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --encryption-context customer=ana \
   --query CiphertextBlob --output text | openssl base64 -d -A > ana.sealed
+```
+
+Encrypt it for Ben:
+
+```bash
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --encryption-context customer=ben \
   --query CiphertextBlob --output text | openssl base64 -d -A > ben.sealed
+```
+
+Decrypt Ana's data with her name:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ana --query Plaintext --output text | openssl base64 -d -A
+```
+
+Try to decrypt it with Ben's name:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext
 ```
@@ -208,11 +263,28 @@ hex=$(echo "$plain" | openssl base64 -d -A | od -An -v -tx1 | tr -d ' \n')
 openssl enc -d -aes-256-cbc -K "$hex" -iv "$(cat "$1.iv")" -in "$1.sealed"
 ```
 
+Allow the scripts to run, and make a large file:
+
 ```bash
 chmod +x seal-file.sh open-file.sh
 yes "customer record" | head -n 100000 > records.txt
+```
+
+Encrypt it:
+
+```bash
 ./seal-file.sh records.txt
+```
+
+Compare the sizes:
+
+```bash
 ls -l records.txt records.txt.sealed records.txt.key
+```
+
+Decrypt it, and compare the result with the original:
+
+```bash
 ./open-file.sh records.txt | cmp - records.txt && echo identical
 ```
 
@@ -231,6 +303,8 @@ The file has more than 1 MB, but KMS saw only the small key. This is faster, and
 
 ### Step 4.1: A role without permissions
 
+Write the trust policy:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -244,8 +318,18 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-key-user \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Read the key's own policy:
+
+```bash
 aws kms get-key-policy --key-id "$KEY_ARN" --policy-name default \
   --query Policy --output text
 ```
@@ -275,10 +359,17 @@ aws kms decrypt --ciphertext-blob "fileb://$1.sealed" \
   --encryption-context "customer=$1" --query Plaintext --output text | openssl base64 -d -A
 ```
 
+Try to open Ana's data as the role:
+
 ```bash
 chmod +x as-user.sh open.sh
 sleep 10
 ./as-user.sh ./open.sh ana
+```
+
+Write a policy that allows decrypting for Ana only:
+
+```bash
 cat > user-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -292,10 +383,25 @@ cat > user-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name open-ana --policy-document file://user-policy.json
 sleep 10
+```
+
+Open Ana's data:
+
+```bash
 ./as-user.sh ./open.sh ana
+```
+
+Try to open Ben's:
+
+```bash
 ./as-user.sh ./open.sh ben
 ```
 
@@ -305,15 +411,32 @@ First nothing works. Then the role can open Ana's data, but not Ben's, because t
 
 ### Step 4.3: Lend the key with a grant
 
+Create a grant that allows encrypting, and give it a few seconds:
+
 ```bash
 GRANT_ID=$(aws kms create-grant --key-id "$KEY_ARN" --operations Encrypt \
   --grantee-principal "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user" \
   --query GrantId --output text)
 sleep 10
+```
+
+Encrypt as the role:
+
+```bash
 ./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId
+```
+
+Take the grant back, and wait again:
+
+```bash
 aws kms revoke-grant --key-id "$KEY_ARN" --grant-id "$GRANT_ID"
 sleep 10
+```
+
+Try to encrypt again:
+
+```bash
 ./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId
 ```
@@ -331,9 +454,16 @@ A **grant** gives a few operations to one principal, without touching any policy
 
 ### Step 5.1: Encrypt a bucket with your key
 
+Create the bucket:
+
 ```bash
 aws s3api create-bucket --bucket "$BUCKET" \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION" --query Location
+```
+
+Write the encryption settings:
+
+```bash
 cat > bucket-encryption.json <<EOF
 {
   "Rules": [
@@ -347,8 +477,18 @@ cat > bucket-encryption.json <<EOF
   ]
 }
 EOF
+```
+
+Apply them to the bucket:
+
+```bash
 aws s3api put-bucket-encryption --bucket "$BUCKET" \
   --server-side-encryption-configuration file://bucket-encryption.json
+```
+
+Upload a file:
+
+```bash
 aws s3api put-object --bucket "$BUCKET" --key report.txt --body phone.txt \
   --query "[ServerSideEncryption, BucketKeyEnabled]"
 ```
@@ -356,6 +496,8 @@ aws s3api put-object --bucket "$BUCKET" --key report.txt --body phone.txt \
 New objects are now encrypted with your key, although the upload didn't ask for it. The **bucket key** lets S3 call KMS much less often, which can cut the cost of KMS requests by up to 99%.
 
 ### Step 5.2: Read it as the role
+
+Write a policy that allows reading the files:
 
 ```bash
 cat > files-policy.json <<EOF
@@ -370,9 +512,19 @@ cat > files-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name read-files --policy-document file://files-policy.json
 sleep 10
+```
+
+Try to read the file as the role:
+
+```bash
 ./as-user.sh aws s3api get-object --bucket "$BUCKET" --key report.txt copy.txt \
   --query ContentLength
 ```
@@ -400,11 +552,26 @@ cat > files-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Replace the old policy, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name read-files --policy-document file://files-policy.json
 sleep 10
+```
+
+Read the file again:
+
+```bash
 ./as-user.sh aws s3api get-object --bucket "$BUCKET" --key report.txt copy.txt \
   --query ContentLength
+```
+
+Try to open Ben's data directly:
+
+```bash
 ./as-user.sh ./open.sh ben
 ```
 
@@ -419,14 +586,41 @@ The file can be read. Ben's ciphertext stays closed, because that request goes t
 
 **Goal:** renew a key without breaking old data, and stop it in an emergency.
 
+Turn on rotation:
+
 ```bash
 aws kms enable-key-rotation --key-id "$KEY_ARN"
+```
+
+Check that it is on:
+
+```bash
 aws kms get-key-rotation-status --key-id "$KEY_ARN" --query KeyRotationEnabled
+```
+
+Now switch the key off:
+
+```bash
 aws kms disable-key --key-id "$KEY_ARN"
 sleep 5
+```
+
+Try to open Ana's data:
+
+```bash
 ./open.sh ana
+```
+
+Switch the key on again:
+
+```bash
 aws kms enable-key --key-id "$KEY_ARN"
 sleep 5
+```
+
+Open the data again:
+
+```bash
 ./open.sh ana
 ```
 
@@ -654,8 +848,15 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Allow the scripts to run:
+
 ```bash
 chmod +x build.sh create-function.sh call.sh
+```
+
+Write the trust policy:
+
+```bash
 cat > lambda-trust.json <<EOF
 {
   "Version": "2012-10-17",
@@ -668,6 +869,11 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Write a policy that allows encrypting and decrypting with your key:
+
+```bash
 cat > seal-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -676,16 +882,38 @@ cat > seal-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the function:
+
+```bash
 ./create-function.sh seal "KEY_ID=alias/dva-lab-key"
 ```
 
 ### Step 7.3: Seal and open
 
+Seal Ana's number, and keep the result:
+
 ```bash
 ./call.sh seal '{"customer": "ana", "phone": "0491 570 006"}'
 SEALED=$(cut -d'"' -f4 reply.json)
+```
+
+Open it for Ana:
+
+```bash
 ./call.sh seal "{\"customer\": \"ana\", \"sealed\": \"$SEALED\"}"
+```
+
+Try to open it for Ben:
+
+```bash
 ./call.sh seal "{\"customer\": \"ben\", \"sealed\": \"$SEALED\"}"
 ```
 
@@ -702,17 +930,39 @@ Each call makes one KMS request. If you encrypt thousands of fields a second, us
 
 ### Step 8.1: Store it
 
+Make a random password:
+
 ```bash
 PASSWORD=$(aws secretsmanager get-random-password --password-length 24 \
   --exclude-punctuation --query RandomPassword --output text)
+```
+
+Store it in Secrets Manager, and keep the secret's ARN in `lab.env`:
+
+```bash
 SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/app-login \
   --kms-key-id alias/dva-lab-key \
   --secret-string "{\"user\": \"app\", \"password\": \"$PASSWORD\"}" --query ARN --output text)
 echo "export SECRET_ARN=$SECRET_ARN" >> lab.env
 source lab.env
+```
+
+Store a text in Parameter Store:
+
+```bash
 aws ssm put-parameter --name /dva-lab/greeting --type SecureString \
   --key-id alias/dva-lab-key --value "Hello from Parameter Store" --query Version
+```
+
+Read it as it is:
+
+```bash
 aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
+```
+
+Read it decrypted:
+
+```bash
 aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value
 ```
 
@@ -1014,6 +1264,8 @@ async fn main() -> Result<(), Error> {
 
 ### Step 8.3: Create both functions
 
+Write a policy for the function that reads the secret:
+
 ```bash
 cat > show-login-policy.json <<EOF
 {
@@ -1024,6 +1276,11 @@ cat > show-login-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Write a policy for the function that rotates it:
+
+```bash
 cat > rotate-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1043,9 +1300,29 @@ cat > rotate-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the reading function:
+
+```bash
 ./create-function.sh show-login "SECRET_ID=$SECRET_ARN"
+```
+
+Create the rotation function:
+
+```bash
 ./create-function.sh rotate "NOTE=none"
+```
+
+Let Secrets Manager call it:
+
+```bash
 aws lambda add-permission --function-name dva-lab-rotate \
   --statement-id allow-secrets-manager --action lambda:InvokeFunction \
   --principal secretsmanager.amazonaws.com --source-account "$ACCOUNT_ID" \
@@ -1056,17 +1333,49 @@ Both roles need access to the **key** as well as the secret, because the secret 
 
 ### Step 8.4: Rotate
 
+Read the login:
+
 ```bash
 ./call.sh show-login '{}'
+```
+
+Read it again:
+
+```bash
 ./call.sh show-login '{}'
+```
+
+Rotate the secret now, and again every 30 days. Then wait for it to finish:
+
+```bash
 aws secretsmanager rotate-secret --secret-id "$SECRET_ARN" \
   --rotation-lambda-arn "arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-rotate" \
   --rotation-rules AutomaticallyAfterDays=30 --query Name
 sleep 20
+```
+
+Look at the versions:
+
+```bash
 aws secretsmanager describe-secret --secret-id "$SECRET_ARN" --query VersionIdsToStages
+```
+
+Read the login straight away:
+
+```bash
 ./call.sh show-login '{}'
+```
+
+Wait a minute, then read it again:
+
+```bash
 sleep 60
 ./call.sh show-login '{}'
+```
+
+Read the rotation function's logs:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-rotate \
   --filter-pattern done --query "events[].message" --output text
 ```
@@ -1208,9 +1517,16 @@ Outputs:
     Value: !Ref ShowLogin
 ```
 
+Check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-encryption --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

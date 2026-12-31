@@ -86,8 +86,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -97,12 +104,24 @@ If the ARN ends in `:root`, stop and switch to another identity.
 
 ### Step 0.2: Create two things to reach
 
+Create a table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-orders
+```
+
+Create a secret, and keep its ARN in `lab.env`:
+
+```bash
 SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/vpc-demo \
   --secret-string '{"password": "example-only"}' --query ARN --output text)
 echo "export SECRET_ARN=$SECRET_ARN" >> lab.env
@@ -365,10 +384,22 @@ cat > lambda-trust.json <<EOF
 EOF
 ```
 
+Package the code:
+
 ```bash
 chmod +x build.sh create-function.sh call.sh
 ./build.sh
+```
+
+Create the function, with the three things to test:
+
+```bash
 ./create-function.sh probe "TABLE=dva-lab-orders,SECRET_ID=dva-lab/vpc-demo,PUBLIC_HOST=checkip.amazonaws.com:443"
+```
+
+Call it:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -396,9 +427,19 @@ cat > probe-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach them to the role, and give IAM a few seconds to apply them:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-probe-role \
   --policy-name read --policy-document file://probe-policy.json
 sleep 15
+```
+
+Call the function again:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -412,15 +453,37 @@ All three say `ok`. By default, a function runs in a network that AWS manages. I
 
 ### Step 2.1: The VPC and its subnets
 
+Create the VPC:
+
 ```bash
 VPC_ID=$(aws ec2 create-vpc --cidr-block 10.42.0.0/16 --query Vpc.VpcId --output text \
   --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=dva-lab-vpc}]')
+```
+
+Turn on its two DNS settings:
+
+```bash
 aws ec2 modify-vpc-attribute --vpc-id "$VPC_ID" --enable-dns-support '{"Value": true}'
 aws ec2 modify-vpc-attribute --vpc-id "$VPC_ID" --enable-dns-hostnames '{"Value": true}'
+```
+
+Create a subnet in the first zone:
+
+```bash
 SUBNET_A=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.1.0/24 \
   --availability-zone "${AWS_REGION}a" --query Subnet.SubnetId --output text)
+```
+
+Create one in the second zone:
+
+```bash
 SUBNET_B=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.2.0/24 \
   --availability-zone "${AWS_REGION}b" --query Subnet.SubnetId --output text)
+```
+
+Keep the three IDs in `lab.env`:
+
+```bash
 cat >> lab.env <<EOF
 export VPC_ID=$VPC_ID
 export SUBNET_A=$SUBNET_A
@@ -433,15 +496,27 @@ EOF
 
 ### Step 2.2: The route table
 
+Create the route table, and keep its ID in `lab.env`:
+
 ```bash
 PRIVATE_ROUTES=$(aws ec2 create-route-table --vpc-id "$VPC_ID" \
   --query RouteTable.RouteTableId --output text)
 echo "export PRIVATE_ROUTES=$PRIVATE_ROUTES" >> lab.env
 source lab.env
+```
+
+Use it for both subnets:
+
+```bash
 for subnet in "$SUBNET_A" "$SUBNET_B"; do
   aws ec2 associate-route-table --route-table-id "$PRIVATE_ROUTES" \
     --subnet-id "$subnet" --query AssociationState.State
 done
+```
+
+Look at its routes:
+
+```bash
 aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text \
   --query "RouteTables[].Routes[].[DestinationCidrBlock, GatewayId]"
 ```
@@ -450,11 +525,23 @@ One line: `10.42.0.0/16  local`. Packets can travel **inside** the VPC, and nowh
 
 ### Step 2.3: Two security groups
 
+Create one for the function:
+
 ```bash
 FUNCTION_SG=$(aws ec2 create-security-group --group-name dva-lab-function \
   --description "DVA lab function" --vpc-id "$VPC_ID" --query GroupId --output text)
+```
+
+Create one for the endpoint:
+
+```bash
 ENDPOINT_SG=$(aws ec2 create-security-group --group-name dva-lab-endpoint \
   --description "DVA lab endpoint" --vpc-id "$VPC_ID" --query GroupId --output text)
+```
+
+Keep both IDs in `lab.env`:
+
+```bash
 cat >> lab.env <<EOF
 export FUNCTION_SG=$FUNCTION_SG
 export ENDPOINT_SG=$ENDPOINT_SG
@@ -484,9 +571,19 @@ Lambda refuses: the role may not call `CreateNetworkInterface`. To join a VPC, L
 aws iam attach-role-policy --role-name dva-lab-probe-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
 sleep 15
+```
+
+Put the function in your two subnets:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-probe \
   --vpc-config "SubnetIds=$SUBNET_A,$SUBNET_B,SecurityGroupIds=$FUNCTION_SG" \
   --query VpcConfig.VpcId
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-probe
 ```
 
@@ -513,14 +610,26 @@ The same code, the same role, and nothing works. All of the function's traffic n
 
 **Goal:** the first door, at no additional charge.
 
+Create the endpoint, and keep its ID in `lab.env`:
+
 ```bash
 DYNAMODB_ENDPOINT=$(aws ec2 create-vpc-endpoint --vpc-id "$VPC_ID" \
   --vpc-endpoint-type Gateway --service-name "com.amazonaws.${AWS_REGION}.dynamodb" \
   --route-table-ids "$PRIVATE_ROUTES" --query VpcEndpoint.VpcEndpointId --output text)
 echo "export DYNAMODB_ENDPOINT=$DYNAMODB_ENDPOINT" >> lab.env
 source lab.env
+```
+
+Look at the routes again:
+
+```bash
 aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text \
   --query "RouteTables[].Routes[].[DestinationCidrBlock, DestinationPrefixListId, GatewayId]"
+```
+
+Call the function:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -544,6 +653,8 @@ aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text 
 
 ### Step 5.1: Create it
 
+Create the endpoint, and keep its ID in `lab.env`:
+
 ```bash
 SECRETS_ENDPOINT=$(aws ec2 create-vpc-endpoint --vpc-id "$VPC_ID" \
   --vpc-endpoint-type Interface \
@@ -552,9 +663,19 @@ SECRETS_ENDPOINT=$(aws ec2 create-vpc-endpoint --vpc-id "$VPC_ID" \
   --private-dns-enabled --query VpcEndpoint.VpcEndpointId --output text)
 echo "export SECRETS_ENDPOINT=$SECRETS_ENDPOINT" >> lab.env
 source lab.env
+```
+
+Wait two minutes, then look at its state:
+
+```bash
 sleep 120
 aws ec2 describe-vpc-endpoints --vpc-endpoint-ids "$SECRETS_ENDPOINT" \
   --query "VpcEndpoints[].State" --output text
+```
+
+Call the function:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -571,10 +692,17 @@ May the function send? Its group lets everything **out**
 May the endpoint receive? Its group lets nothing **in**: here it is
 ```
 
+Let the function's security group in:
+
 ```bash
 aws ec2 authorize-security-group-ingress --group-id "$ENDPOINT_SG" \
   --protocol tcp --port 443 --source-group "$FUNCTION_SG" --query Return
 sleep 5
+```
+
+Call the function again:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -607,9 +735,19 @@ cat > endpoint-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach the policy to the endpoint:
+
+```bash
 aws ec2 modify-vpc-endpoint --vpc-endpoint-id "$DYNAMODB_ENDPOINT" \
   --policy-document file://endpoint-policy.json --query Return
 sleep 5
+```
+
+Call the function:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -617,9 +755,19 @@ Now it says `AccessDeniedException`, and it says so at once. The network works, 
 
 ```bash
 perl -pi -e 's|table/another-table|table/dva-lab-orders|' endpoint-policy.json
+```
+
+Give the endpoint the corrected policy:
+
+```bash
 aws ec2 modify-vpc-endpoint --vpc-endpoint-id "$DYNAMODB_ENDPOINT" \
   --policy-document file://endpoint-policy.json --query Return
 sleep 5
+```
+
+Call the function:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -655,10 +803,25 @@ cat > secret-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the secret:
+
+```bash
 aws secretsmanager put-resource-policy --secret-id dva-lab/vpc-demo \
   --resource-policy file://secret-policy.json --query Name
 sleep 5
+```
+
+Ask for the secret from your own terminal:
+
+```bash
 aws secretsmanager get-secret-value --secret-id dva-lab/vpc-demo --query Name
+```
+
+Call the function:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -683,18 +846,35 @@ The internet
 
 **This is the most expensive part of the lab.** If you prefer, read it and continue with Level 9.
 
+Create an internet gateway, and attach it to the VPC:
+
 ```bash
 INTERNET=$(aws ec2 create-internet-gateway \
   --query InternetGateway.InternetGatewayId --output text)
 aws ec2 attach-internet-gateway --internet-gateway-id "$INTERNET" --vpc-id "$VPC_ID"
+```
+
+Create a public subnet:
+
+```bash
 PUBLIC_SUBNET=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.100.0/24 \
   --availability-zone "${AWS_REGION}a" --query Subnet.SubnetId --output text)
+```
+
+Give it a route table that leads to the internet gateway:
+
+```bash
 PUBLIC_ROUTES=$(aws ec2 create-route-table --vpc-id "$VPC_ID" \
   --query RouteTable.RouteTableId --output text)
 aws ec2 create-route --route-table-id "$PUBLIC_ROUTES" \
   --destination-cidr-block 0.0.0.0/0 --gateway-id "$INTERNET" --query Return
 aws ec2 associate-route-table --route-table-id "$PUBLIC_ROUTES" \
   --subnet-id "$PUBLIC_SUBNET" --query AssociationState.State
+```
+
+**From here it costs money.** Create the NAT gateway, send the private subnets' traffic to it, and call the function, all in one go:
+
+```bash
 ADDRESS=$(aws ec2 allocate-address --domain vpc --query AllocationId --output text)
 NAT=$(aws ec2 create-nat-gateway --subnet-id "$PUBLIC_SUBNET" --allocation-id "$ADDRESS" \
   --query NatGateway.NatGatewayId --output text)
@@ -869,9 +1049,16 @@ Outputs:
     Value: !Ref Probe
 ```
 
+Load the settings, and check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-vpc --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

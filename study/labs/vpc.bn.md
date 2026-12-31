@@ -86,8 +86,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -97,12 +104,24 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 
 ### ধাপ 0.2: পৌঁছানোর মতো দুটি জিনিস তৈরি করুন
 
+একটি table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Table প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-orders
+```
+
+একটি secret তৈরি করুন, আর এর ARN `lab.env`-এ রাখুন:
+
+```bash
 SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/vpc-demo \
   --secret-string '{"password": "example-only"}' --query ARN --output text)
 echo "export SECRET_ARN=$SECRET_ARN" >> lab.env
@@ -365,10 +384,22 @@ cat > lambda-trust.json <<EOF
 EOF
 ```
 
+Code package করুন:
+
 ```bash
 chmod +x build.sh create-function.sh call.sh
 ./build.sh
+```
+
+পরীক্ষা করার তিনটি জিনিস দিয়ে function তৈরি করুন:
+
+```bash
 ./create-function.sh probe "TABLE=dva-lab-orders,SECRET_ID=dva-lab/vpc-demo,PUBLIC_HOST=checkip.amazonaws.com:443"
+```
+
+Function-টি call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -396,9 +427,19 @@ cat > probe-policy.json <<EOF
   ]
 }
 EOF
+```
+
+এগুলো role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-probe-role \
   --policy-name read --policy-document file://probe-policy.json
 sleep 15
+```
+
+Function-টি আবার call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -412,15 +453,37 @@ sleep 15
 
 ### ধাপ 2.1: VPC ও তার subnet
 
+VPC তৈরি করুন:
+
 ```bash
 VPC_ID=$(aws ec2 create-vpc --cidr-block 10.42.0.0/16 --query Vpc.VpcId --output text \
   --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=dva-lab-vpc}]')
+```
+
+এর DNS setting দুটি চালু করুন:
+
+```bash
 aws ec2 modify-vpc-attribute --vpc-id "$VPC_ID" --enable-dns-support '{"Value": true}'
 aws ec2 modify-vpc-attribute --vpc-id "$VPC_ID" --enable-dns-hostnames '{"Value": true}'
+```
+
+প্রথম zone-এ একটি subnet তৈরি করুন:
+
+```bash
 SUBNET_A=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.1.0/24 \
   --availability-zone "${AWS_REGION}a" --query Subnet.SubnetId --output text)
+```
+
+দ্বিতীয় zone-এ আরেকটি তৈরি করুন:
+
+```bash
 SUBNET_B=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.2.0/24 \
   --availability-zone "${AWS_REGION}b" --query Subnet.SubnetId --output text)
+```
+
+ID তিনটি `lab.env`-এ রাখুন:
+
+```bash
 cat >> lab.env <<EOF
 export VPC_ID=$VPC_ID
 export SUBNET_A=$SUBNET_A
@@ -433,15 +496,27 @@ EOF
 
 ### ধাপ 2.2: Route table
 
+Route table তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
 ```bash
 PRIVATE_ROUTES=$(aws ec2 create-route-table --vpc-id "$VPC_ID" \
   --query RouteTable.RouteTableId --output text)
 echo "export PRIVATE_ROUTES=$PRIVATE_ROUTES" >> lab.env
 source lab.env
+```
+
+দুটি subnet-এই এটি ব্যবহার করুন:
+
+```bash
 for subnet in "$SUBNET_A" "$SUBNET_B"; do
   aws ec2 associate-route-table --route-table-id "$PRIVATE_ROUTES" \
     --subnet-id "$subnet" --query AssociationState.State
 done
+```
+
+এর route-গুলো দেখুন:
+
+```bash
 aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text \
   --query "RouteTables[].Routes[].[DestinationCidrBlock, GatewayId]"
 ```
@@ -450,11 +525,23 @@ aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text 
 
 ### ধাপ 2.3: দুটি security group
 
+Function-এর জন্য একটি তৈরি করুন:
+
 ```bash
 FUNCTION_SG=$(aws ec2 create-security-group --group-name dva-lab-function \
   --description "DVA lab function" --vpc-id "$VPC_ID" --query GroupId --output text)
+```
+
+Endpoint-এর জন্য একটি তৈরি করুন:
+
+```bash
 ENDPOINT_SG=$(aws ec2 create-security-group --group-name dva-lab-endpoint \
   --description "DVA lab endpoint" --vpc-id "$VPC_ID" --query GroupId --output text)
+```
+
+দুটি ID-ই `lab.env`-এ রাখুন:
+
+```bash
 cat >> lab.env <<EOF
 export FUNCTION_SG=$FUNCTION_SG
 export ENDPOINT_SG=$ENDPOINT_SG
@@ -484,9 +571,19 @@ Lambda মানা করে: role-টি `CreateNetworkInterface` call কর�
 aws iam attach-role-policy --role-name dva-lab-probe-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
 sleep 15
+```
+
+Function-টিকে আপনার দুটি subnet-এ রাখুন:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-probe \
   --vpc-config "SubnetIds=$SUBNET_A,$SUBNET_B,SecurityGroupIds=$FUNCTION_SG" \
   --query VpcConfig.VpcId
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-probe
 ```
 
@@ -513,14 +610,26 @@ Interface তৈরি হওয়ার সময় শেষ command-এ এ
 
 **লক্ষ্য:** প্রথম দরজা, কোনো বাড়তি খরচ ছাড়াই।
 
+Endpoint তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
 ```bash
 DYNAMODB_ENDPOINT=$(aws ec2 create-vpc-endpoint --vpc-id "$VPC_ID" \
   --vpc-endpoint-type Gateway --service-name "com.amazonaws.${AWS_REGION}.dynamodb" \
   --route-table-ids "$PRIVATE_ROUTES" --query VpcEndpoint.VpcEndpointId --output text)
 echo "export DYNAMODB_ENDPOINT=$DYNAMODB_ENDPOINT" >> lab.env
 source lab.env
+```
+
+Route-গুলো আবার দেখুন:
+
+```bash
 aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text \
   --query "RouteTables[].Routes[].[DestinationCidrBlock, DestinationPrefixListId, GatewayId]"
+```
+
+Function-টি call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -544,6 +653,8 @@ aws ec2 describe-route-tables --route-table-ids "$PRIVATE_ROUTES" --output text 
 
 ### ধাপ 5.1: তৈরি করুন
 
+Endpoint তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
 ```bash
 SECRETS_ENDPOINT=$(aws ec2 create-vpc-endpoint --vpc-id "$VPC_ID" \
   --vpc-endpoint-type Interface \
@@ -552,9 +663,19 @@ SECRETS_ENDPOINT=$(aws ec2 create-vpc-endpoint --vpc-id "$VPC_ID" \
   --private-dns-enabled --query VpcEndpoint.VpcEndpointId --output text)
 echo "export SECRETS_ENDPOINT=$SECRETS_ENDPOINT" >> lab.env
 source lab.env
+```
+
+দুই মিনিট অপেক্ষা করুন, তারপর এর state দেখুন:
+
+```bash
 sleep 120
 aws ec2 describe-vpc-endpoints --vpc-endpoint-ids "$SECRETS_ENDPOINT" \
   --query "VpcEndpoints[].State" --output text
+```
+
+Function-টি call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -571,10 +692,17 @@ Function কি পাঠাতে পারে? তার group সবকিছ
 Endpoint কি নিতে পারে? তার group কিছুই **ভেতরে** আসতে দেয় না: এখানেই সমস্যা
 ```
 
+Function-এর security group-কে ঢুকতে দিন:
+
 ```bash
 aws ec2 authorize-security-group-ingress --group-id "$ENDPOINT_SG" \
   --protocol tcp --port 443 --source-group "$FUNCTION_SG" --query Return
 sleep 5
+```
+
+Function-টি আবার call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -607,9 +735,19 @@ cat > endpoint-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি endpoint-এ যোগ করুন:
+
+```bash
 aws ec2 modify-vpc-endpoint --vpc-endpoint-id "$DYNAMODB_ENDPOINT" \
   --policy-document file://endpoint-policy.json --query Return
 sleep 5
+```
+
+Function-টি call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -617,9 +755,19 @@ sleep 5
 
 ```bash
 perl -pi -e 's|table/another-table|table/dva-lab-orders|' endpoint-policy.json
+```
+
+ঠিক করা policy-টি endpoint-এ দিন:
+
+```bash
 aws ec2 modify-vpc-endpoint --vpc-endpoint-id "$DYNAMODB_ENDPOINT" \
   --policy-document file://endpoint-policy.json --query Return
 sleep 5
+```
+
+Function-টি call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -655,10 +803,25 @@ cat > secret-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি secret-এ যোগ করুন:
+
+```bash
 aws secretsmanager put-resource-policy --secret-id dva-lab/vpc-demo \
   --resource-policy file://secret-policy.json --query Name
 sleep 5
+```
+
+আপনার নিজের terminal থেকে secret-টি চান:
+
+```bash
 aws secretsmanager get-secret-value --secret-id dva-lab/vpc-demo --query Name
+```
+
+Function-টি call করুন:
+
+```bash
 ./call.sh probe '{}'
 ```
 
@@ -683,18 +846,35 @@ Internet
 
 **এটি ল্যাবের সবচেয়ে খরচের অংশ।** চাইলে শুধু পড়ে লেভেল 9-এ চলে যান।
 
+একটি internet gateway তৈরি করে VPC-তে যুক্ত করুন:
+
 ```bash
 INTERNET=$(aws ec2 create-internet-gateway \
   --query InternetGateway.InternetGatewayId --output text)
 aws ec2 attach-internet-gateway --internet-gateway-id "$INTERNET" --vpc-id "$VPC_ID"
+```
+
+একটি public subnet তৈরি করুন:
+
+```bash
 PUBLIC_SUBNET=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.100.0/24 \
   --availability-zone "${AWS_REGION}a" --query Subnet.SubnetId --output text)
+```
+
+একে এমন একটি route table দিন, যা internet gateway-তে নিয়ে যায়:
+
+```bash
 PUBLIC_ROUTES=$(aws ec2 create-route-table --vpc-id "$VPC_ID" \
   --query RouteTable.RouteTableId --output text)
 aws ec2 create-route --route-table-id "$PUBLIC_ROUTES" \
   --destination-cidr-block 0.0.0.0/0 --gateway-id "$INTERNET" --query Return
 aws ec2 associate-route-table --route-table-id "$PUBLIC_ROUTES" \
   --subnet-id "$PUBLIC_SUBNET" --query AssociationState.State
+```
+
+**এখান থেকে খরচ শুরু।** NAT gateway তৈরি করুন, private subnet-এর traffic সেখানে পাঠান, আর function call করুন, সব একবারে:
+
+```bash
 ADDRESS=$(aws ec2 allocate-address --domain vpc --query AllocationId --output text)
 NAT=$(aws ec2 create-nat-gateway --subnet-id "$PUBLIC_SUBNET" --allocation-id "$ADDRESS" \
   --query NatGateway.NatGatewayId --output text)
@@ -869,9 +1049,16 @@ Outputs:
     Value: !Ref Probe
 ```
 
+Settings load করুন, আর template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-vpc --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

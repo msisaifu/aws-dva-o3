@@ -46,12 +46,17 @@ Screenshot-গুলো 2026 সালের ডিসেম্বরে নে�
 ### ধাপ 0.2: CloudShell প্রস্তুত করুন
 
 1. পাতার ওপরে CloudShell icon চাপুন, আর prompt আসা পর্যন্ত অপেক্ষা করুন।
-2. এই block-টি paste করে **Enter** চাপুন। একাধিক লাইন paste করার বিষয়ে CloudShell জিজ্ঞেস করলে **Paste** বেছে নিন।
+2. এই block-গুলো একটি একটি করে paste করে **Enter** চাপুন। একাধিক লাইন paste করার বিষয়ে CloudShell জিজ্ঞেস করলে **Paste** বেছে নিন।
 
 ::: python
 ```bash
 mkdir -p ~/dva-testing-lab/tests ~/dva-testing-lab/contract
 cd ~/dva-testing-lab
+```
+
+Test-এর tool install করুন:
+
+```bash
 python3 -m venv .venv
 .venv/bin/pip install --quiet boto3 pytest
 ```
@@ -61,6 +66,11 @@ python3 -m venv .venv
 ```bash
 mkdir -p ~/dva-testing-lab/tests ~/dva-testing-lab/contract
 cd ~/dva-testing-lab
+```
+
+Test-এর tool install করুন:
+
+```bash
 npm init -y > /dev/null
 npm install --silent --save-dev @aws-sdk/client-dynamodb @aws-sdk/client-lambda aws-sdk-client-mock
 ```
@@ -117,6 +127,8 @@ chmod +x unit.sh
 ### ধাপ 1.1: নিয়মটি আলাদা file-এ
 
 ::: python
+নিয়মটি লিখুন:
+
 ```bash
 cat > price.py <<'EOF'
 DISCOUNT_FROM = 10_000
@@ -127,6 +139,11 @@ def total(items):
     amount = sum(item["price"] * item["quantity"] for item in items)
     return amount * 90 // 100 if amount >= DISCOUNT_FROM else amount
 EOF
+```
+
+দুটি test লিখুন:
+
+```bash
 cat > tests/test_price.py <<'EOF'
 from price import total
 
@@ -138,11 +155,18 @@ def test_small_order_has_full_price():
 def test_large_order_gets_discount():
     assert total([{"price": 5000, "quantity": 4}]) == 18000
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
 
 ::: node
+নিয়মটি লিখুন:
+
 ```bash
 cat > price.mjs <<'EOF'
 const DISCOUNT_FROM = 10_000;
@@ -153,6 +177,11 @@ export const total = (items) => {
   return amount >= DISCOUNT_FROM ? Math.floor((amount * 90) / 100) : amount;
 };
 EOF
+```
+
+দুটি test লিখুন:
+
+```bash
 cat > tests/price.test.mjs <<'EOF'
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -166,6 +195,11 @@ test("a large order gets a discount", () => {
   assert.equal(total([{ price: 5000, quantity: 4 }]), 18000);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -174,11 +208,16 @@ EOF
 
 ### ধাপ 1.2: নিয়মটি ভাঙুন
 
-`>=` বদলে `>` করুন। ঠিক AU$100-এর order এখন পুরো দাম দেয়। তারপর test চালান:
+`>=` বদলে `>` করুন। ঠিক AU$100-এর order এখন পুরো দাম দেয়:
 
 ::: python
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.py
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -186,6 +225,11 @@ perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.py
 ::: node
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.mjs
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -208,6 +252,11 @@ def test_discount_starts_at_exactly_100_dollars():
 def test_one_cent_less_has_full_price():
     assert total([{"price": 9999, "quantity": 1}]) == 9999
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -224,6 +273,11 @@ test("one cent less has the full price", () => {
   assert.equal(total([{ price: 9999, quantity: 1 }]), 9999);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -233,6 +287,11 @@ EOF
 ::: python
 ```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.py
+```
+
+Test আবার চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -240,6 +299,11 @@ perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.py
 ::: node
 ```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.mjs
+```
+
+Test আবার চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -267,6 +331,8 @@ perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.mjs
 এটি একটি API request-এর body পড়ে, যাচাই করে, দাম হিসাব করে, আর order-টি রাখে।
 
 ::: python
+আগে একটি ছোট file, যা body পড়ে:
+
 ```bash
 cat > body.py <<'EOF'
 import json
@@ -275,6 +341,11 @@ import json
 def read(event):
     return json.loads(event["body"])
 EOF
+```
+
+তারপর function-টি:
+
+```bash
 cat > orders.py <<'EOF'
 import json
 import os
@@ -329,10 +400,17 @@ EOF
 :::
 
 ::: node
+আগে একটি ছোট file, যা body পড়ে:
+
 ```bash
 cat > body.mjs <<'EOF'
 export const read = ({ body }) => JSON.parse(body);
 EOF
+```
+
+তারপর function-টি:
+
+```bash
 cat > orders.mjs <<'EOF'
 import { randomUUID } from "node:crypto";
 import { DynamoDBClient, PutItemCommand } from "@aws-sdk/client-dynamodb";
@@ -385,6 +463,8 @@ EOF
 ::: python
 `Stubber` botocore-এর অংশ। আপনার call-এ প্রত্যাশিত parameter আছে কি না, সেটিও এটি যাচাই করে।
 
+তিনটি test লিখুন:
+
 ```bash
 cat > tests/test_orders.py <<'EOF'
 import json
@@ -421,12 +501,19 @@ def test_busy_table_means_try_again(table):
     table.add_client_error("put_item", "ProvisionedThroughputExceededException")
     assert orders.handler(EVENT, None)["statusCode"] == 503
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
 
 ::: node
 `aws-sdk-client-mock` DynamoDB client-এর জায়গা নেয়, আর প্রতিটি call মনে রাখে।
+
+তিনটি test লিখুন:
 
 ```bash
 cat > tests/orders.test.mjs <<'EOF'
@@ -463,6 +550,11 @@ test("a busy table means: try again", async () => {
   assert.equal((await handler(event)).statusCode, 503);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -515,6 +607,11 @@ aws lambda update-function-code --function-name dva-lab-orders \
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
 EOF
 chmod +x deploy.sh
+```
+
+এটি চালান:
+
+```bash
 ./deploy.sh
 ```
 :::
@@ -532,6 +629,11 @@ aws lambda update-function-code --function-name dva-lab-orders \
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
 EOF
 chmod +x deploy.sh
+```
+
+এটি চালান:
+
+```bash
 ./deploy.sh
 ```
 :::
@@ -561,6 +663,8 @@ API Gateway এভাবে body পাঠাতে পারে, যেমন b
 Event-টি একটি file-এ রাখুন, আর এমন একটি test লিখুন, যা একই কারণে ব্যর্থ হয়:
 
 ::: python
+Event:
+
 ```bash
 cat > event.json <<'EOF'
 {
@@ -568,6 +672,11 @@ cat > event.json <<'EOF'
   "body": "eyJpdGVtcyI6IFt7InByaWNlIjogMjUwMCwgInF1YW50aXR5IjogMn1dfQ=="
 }
 EOF
+```
+
+Test:
+
+```bash
 cat > tests/test_event.py <<'EOF'
 import json
 from pathlib import Path
@@ -584,11 +693,18 @@ def test_generated_event_is_understood():
     assert result["statusCode"] == 201, result
     assert json.loads(result["body"])["total"] == 5000
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
 
 ::: node
+Event:
+
 ```bash
 cat > event.json <<'EOF'
 {
@@ -596,6 +712,11 @@ cat > event.json <<'EOF'
   "body": "eyJpdGVtcyI6IFt7InByaWNlIjogMjUwMCwgInF1YW50aXR5IjogMn1dfQ=="
 }
 EOF
+```
+
+Test:
+
+```bash
 cat > tests/event.test.mjs <<'EOF'
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -611,6 +732,11 @@ test("a generated event is understood", async () => {
   assert.equal(JSON.parse(body).total, 5000);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -628,6 +754,11 @@ def read(event):
     body = event["body"]
     return json.loads(base64.b64decode(body) if event.get("isBase64Encoded") else body)
 EOF
+```
+
+Test চালান, আর পাস করলে deploy করুন:
+
+```bash
 ./unit.sh && ./deploy.sh
 ```
 :::
@@ -638,6 +769,11 @@ cat > body.mjs <<'EOF'
 export const read = ({ body, isBase64Encoded }) =>
   JSON.parse(isBase64Encoded ? Buffer.from(body, "base64").toString() : body);
 EOF
+```
+
+Test চালান, আর পাস করলে deploy করুন:
+
+```bash
 ./unit.sh && ./deploy.sh
 ```
 :::
@@ -670,6 +806,8 @@ Lambda console-এ ফিরে আবার **Test** চাপুন। 400 আ
 ### ধাপ 4.2: Integration test লিখুন
 
 ::: python
+Test-টি লিখুন:
+
 ```bash
 cat > tests/test_deployed.py <<'EOF'
 import json
@@ -690,17 +828,29 @@ def test_order_reaches_the_table():
     finally:
         table.delete_item(Key=key)
 EOF
+```
+
+এটি চালানোর একটি script লিখুন:
+
+```bash
 cat > integration.sh <<'EOF'
 #!/bin/bash
 export PYTHONDONTWRITEBYTECODE=1
 exec .venv/bin/python -m pytest -q tests/test_deployed.py
 EOF
 chmod +x integration.sh
+```
+
+Script-টি চালান:
+
+```bash
 ./integration.sh
 ```
 :::
 
 ::: node
+Test-টি লিখুন:
+
 ```bash
 cat > tests/deployed.mjs <<'EOF'
 import assert from "node:assert/strict";
@@ -725,11 +875,21 @@ test("an order reaches the table", async () => {
   }
 });
 EOF
+```
+
+এটি চালানোর একটি script লিখুন:
+
+```bash
 cat > integration.sh <<'EOF'
 #!/bin/bash
 exec node --test --test-reporter=spec tests/deployed.mjs
 EOF
 chmod +x integration.sh
+```
+
+Script-টি চালান:
+
+```bash
 ./integration.sh
 ```
 :::
@@ -780,10 +940,17 @@ API Gateway-র **mock integration** একটি নির্দিষ্ট �
 ### ধাপ 5.1: প্রতিশ্রুতিটি পরীক্ষা করুন
 
 ::: python
+Contract-টি লিখুন:
+
 ```bash
 cat > contract/order.json <<'EOF'
 { "orderId": "3f0c2a52-6c0b-4a53-9a5e-0d9d5a3f7b11", "total": 9000, "currency": "AUD" }
 EOF
+```
+
+উত্তরকে এর সঙ্গে মেলায়, এমন একটি test লিখুন:
+
+```bash
 cat > tests/test_contract.py <<'EOF'
 import json
 from pathlib import Path
@@ -804,15 +971,27 @@ def test_answer_matches_the_contract():
     }
     assert answer["currency"] == contract["currency"]
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
 
 ::: node
+Contract-টি লিখুন:
+
 ```bash
 cat > contract/order.json <<'EOF'
 { "orderId": "3f0c2a52-6c0b-4a53-9a5e-0d9d5a3f7b11", "total": 9000, "currency": "AUD" }
 EOF
+```
+
+উত্তরকে এর সঙ্গে মেলায়, এমন একটি test লিখুন:
+
+```bash
 cat > tests/contract.test.mjs <<'EOF'
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -832,6 +1011,11 @@ test("the answer matches the contract", async () => {
   assert.equal(answer.currency, contract.currency);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -917,6 +1101,11 @@ try orders.py 's/"currency"/"money"/' "a field has a new name"
 try orders.py 's/, 99\)/, 999)/' "a customer can order 999 pieces"
 EOF
 chmod +x break.sh
+```
+
+এটি চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -943,6 +1132,11 @@ try orders.mjs 's/currency:/money:/' "a field has a new name"
 try orders.mjs 's/, 99\)/, 999)/' "a customer can order 999 pieces"
 EOF
 chmod +x break.sh
+```
+
+এটি চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -972,6 +1166,11 @@ def test_quantity_limit(table, quantity, status):
     event = {"body": json.dumps({"items": [{"price": 1, "quantity": quantity}]})}
     assert orders.handler(event, None)["statusCode"] == status
 EOF
+```
+
+Script-টি আবার চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -987,6 +1186,11 @@ test("the quantity limit is 99", async () => {
   assert.equal((await order(100)).statusCode, 400);
 });
 EOF
+```
+
+Script-টি আবার চালান:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1014,6 +1218,8 @@ EOF
 
 ### ধাপ 7.1: সবকিছুর জন্য একটি command
 
+Script-টি লিখুন:
+
 ```bash
 cat > test.sh <<'EOF'
 #!/bin/bash
@@ -1025,6 +1231,11 @@ echo "Unit tests passed"
 echo "Integration tests passed"
 EOF
 chmod +x test.sh
+```
+
+এটি চালান, আর exit code দেখুন:
+
+```bash
 ./test.sh
 echo "Exit code: $?"
 ```
@@ -1087,6 +1298,11 @@ Template ও আপনার code upload করুন। `YOUR-BUCKET` বদল
 ```bash
 BUCKET=YOUR-BUCKET
 aws s3 cp template.yaml "s3://$BUCKET/template.yaml"
+```
+
+তারপর code upload করুন:
+
+```bash
 aws s3 cp dist/orders.zip "s3://$BUCKET/orders.zip"
 ```
 

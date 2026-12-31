@@ -223,14 +223,18 @@ echo &quot;$BUCKET&quot;</code></pre>
 <p>CloudShell-এ:</p>
 <pre><code>echo &quot;0491 570 006&quot; &gt; phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed
-openssl base64 -in phone.sealed
-aws kms decrypt --ciphertext-blob fileb://phone.sealed \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed</code></pre>
+<p>Ciphertext-টি দেখুন:</p>
+<pre><code>openssl base64 -in phone.sealed</code></pre>
+<p>এটি decrypt করুন:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A</code></pre>
 <p>Decrypt করার সময় আপনি কোনো key-র নাম দেননি। Symmetric key-র ciphertext-এর ভেতরেই key-র ID থাকে।</p>
 <h3>ধাপ 1.3: সীমাটি খুঁজে বের করুন</h3>
-<pre><code>head -c 5000 /dev/zero &gt; big.txt
-aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
+<p>5,000 byte-এর একটি file তৈরি করুন:</p>
+<pre><code>head -c 5000 /dev/zero &gt; big.txt</code></pre>
+<p>এটি encrypt করার চেষ্টা করুন:</p>
+<pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId</code></pre>
 <p>এটি ব্যর্থ হয়, কারণ <code>Encrypt</code> সর্বোচ্চ <strong>4,096 byte</strong> নেয়। এর সমাধান লেভেল 3-এ আছে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You got the phone number back"><span>Phone number ফেরত পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You know why decrypt didn&#x27;t need the key&#x27;s name"><span><code>decrypt</code>-এ কেন key-র নাম লাগেনি, তা জানেন</span></label></li></ul>
@@ -239,19 +243,23 @@ aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
 <p><strong>Encryption context</strong> হলো কিছু নাম ও মান, যা আপনি encrypt করার সময় দেন। KMS এটিকে ciphertext-এর সঙ্গে বেঁধে দেয়, আর হুবহু একই context ছাড়া decrypt হয় না।</p>
 <p>Context <strong>গোপন নয়</strong>। CloudTrail এটি সাধারণ লেখা হিসেবেই রাখে, তাই পরে দেখা যায় কোন customer-এর জন্য key ব্যবহার হয়েছে। এতে কখনো সংবেদনশীল data দেবেন না।</p>
 <h3>ধাপ 2.1: দুটি label দিয়ে দেখুন</h3>
+<p>Number-টি একবার Ana-র জন্য, একবার Ben-এর জন্য encrypt করুন:</p>
 <pre><code>for name in ana ben; do
   aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
     --encryption-context &quot;customer=$name&quot; \
     --query CiphertextBlob --output text | openssl base64 -d -A &gt; &quot;$name.sealed&quot;
-done
-cat &gt; open.sh &lt;&lt;&#x27;EOF&#x27;
+done</code></pre>
+<p>সঠিক নাম দিয়ে decrypt করে এমন একটি script তৈরি করুন:</p>
+<pre><code>cat &gt; open.sh &lt;&lt;&#x27;EOF&#x27;
 #!/bin/bash
 aws kms decrypt --ciphertext-blob &quot;fileb://$1.sealed&quot; \
   --encryption-context &quot;customer=$1&quot; --query Plaintext --output text | openssl base64 -d -A
 EOF
-chmod +x open.sh
-./open.sh ana
-aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+chmod +x open.sh</code></pre>
+<p>Ana-র data খুলুন:</p>
+<pre><code>./open.sh ana</code></pre>
+<p>Ben-এর নাম দিয়ে সেটি decrypt করার চেষ্টা করুন:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext</code></pre>
 <p>শেষ command-টি <code>InvalidCiphertextException</code> দিয়ে ব্যর্থ হয়। কেউ Ana-র ciphertext Ben-এর record-এ copy করলে আপনার code তা ধরে ফেলবে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The right context works, and a wrong one doesn&#x27;t"><span>সঠিক context কাজ করে, ভুলটি করে না</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: বড় file</h2><p><strong>লক্ষ্য:</strong> যেকোনো আকারের file encrypt করা।</p>
@@ -260,6 +268,7 @@ aws kms decrypt --ciphertext-blob fileb://ana.sealed \
 <div class="flow"><div class="flow-row"><div><code>GenerateDataKey</code> data key ফেরত দেয় <strong>সাধারণ লেখায় ও encrypted অবস্থায়</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>File-টি নিজের computer-এ encrypt করুন, তারপর সাধারণ লেখার key ভুলে যান</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Encrypted file-এর সঙ্গে <strong>encrypted data key</strong> রাখুন</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>পড়ার সময় শুধু encrypted data key-টি <code>Decrypt</code>-এ পাঠান</div></div></div>
 <p>এটি দ্রুত, আর আকারের কোনো সীমা নেই, কারণ KMS শুধু ছোট key-টি দেখে। S3, EBS ও অন্য service একইভাবে কাজ করে।</p>
 <h3>ধাপ 3.1: একটি file বন্ধ করুন ও খুলুন</h3>
+<p>File encrypt করে এমন একটি script তৈরি করুন:</p>
 <pre><code>cat &gt; seal-file.sh &lt;&lt;&#x27;EOF&#x27;
 #!/bin/bash
 umask 077
@@ -271,19 +280,24 @@ openssl rand -hex 16 &gt; &quot;$1.iv&quot;
 openssl enc -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1&quot; -out &quot;$1.sealed&quot;
 echo &quot;$sealed&quot; | openssl base64 -d -A &gt; &quot;$1.key&quot;
 echo &quot;sealed: $1&quot;
-EOF
-cat &gt; open-file.sh &lt;&lt;&#x27;EOF&#x27;
+EOF</code></pre>
+<p>File decrypt করে এমন আরেকটি তৈরি করুন:</p>
+<pre><code>cat &gt; open-file.sh &lt;&lt;&#x27;EOF&#x27;
 #!/bin/bash
 plain=$(aws kms decrypt --ciphertext-blob &quot;fileb://$1.key&quot; \
   --encryption-context &quot;file=$1&quot; --query Plaintext --output text) || exit 1
 hex=$(echo &quot;$plain&quot; | openssl base64 -d -A | od -An -v -tx1 | tr -d &#x27; \n&#x27;)
 openssl enc -d -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1.sealed&quot;
 EOF
-chmod +x seal-file.sh open-file.sh
-yes &quot;customer record&quot; | head -n 100000 &gt; records.txt
-./seal-file.sh records.txt
-ls -l records.txt records.txt.sealed records.txt.key
-./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
+chmod +x seal-file.sh open-file.sh</code></pre>
+<p>একটি বড় file তৈরি করুন:</p>
+<pre><code>yes &quot;customer record&quot; | head -n 100000 &gt; records.txt</code></pre>
+<p>এটি encrypt করুন:</p>
+<pre><code>./seal-file.sh records.txt</code></pre>
+<p>Size-গুলো তুলনা করুন:</p>
+<pre><code>ls -l records.txt records.txt.sealed records.txt.key</code></pre>
+<p>Decrypt করুন, আর ফলটি মূল file-এর সঙ্গে মিলিয়ে দেখুন:</p>
+<pre><code>./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
 <p>File-টি 1.6 MB, অথচ encrypted data key মাত্র 184 byte।</p>
 <blockquote><strong>আসল code-এ</strong> <strong>AWS Encryption SDK</strong> ব্যবহার করুন। এটি এই ধাপগুলো নিজেই করে, key-টি encrypted file-এর ভেতরে রাখে, আর কেউ data বদলালে ধরে ফেলে। এই script তা ধরতে পারে না।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="The opened file is identical"><span>খোলা file-টি হুবহু এক</span></label></li><li class="task"><label><input type="checkbox" data-key="You can explain why the encrypted data key may lie next to the file"><span>Encrypted data key কেন file-এর পাশে রাখা যায়, ব্যাখ্যা করতে পারেন</span></label></li></ul>
@@ -307,8 +321,9 @@ export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 unset AWS_PROFILE
 &quot;$@&quot;
 EOF
-chmod +x as-user.sh
-./as-user.sh ./open.sh ana</code></pre>
+chmod +x as-user.sh</code></pre>
+<p>Role হিসেবে Ana-র data খোলার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh ./open.sh ana</code></pre>
 <p>উত্তর আসে <code>AccessDeniedException</code>, <code>because no identity-based policy allows the kms:Decrypt action</code>। নতুন message-গুলোতে বিস্তারিত তথ্যের একটি পাতার link-ও থাকে।</p>
 <h3>ধাপ 4.3: Ana-র data-র অনুমতি দিন</h3>
 <p>Role-এ <code>open-ana</code> নামে এই inline policy যোগ করুন। নিজের key-র ARN বসান:</p>
@@ -324,23 +339,28 @@ chmod +x as-user.sh
   ]
 }</code></pre>
 <p>দশ সেকেন্ড অপেক্ষা করে দুটিই চালান:</p>
-<pre><code>./as-user.sh ./open.sh ana
-./as-user.sh ./open.sh ben</code></pre>
+<pre><code>./as-user.sh ./open.sh ana</code></pre>
+<p>এবার Ben-এরটি:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>Role-টি Ana-র data খুলতে পারে, Ben-এরটি নয়, কারণ policy encryption context দেখে।</p>
 <blockquote><strong>Policy-তে key-র ARN লাগে।</strong> <code>Resource</code>-এ alias দিলে তার পেছনের key-তে অনুমতি মেলে না।</blockquote>
 <h3>ধাপ 4.4: Grant দিয়ে key ধার দিন</h3>
 <p>Console-এ grant তৈরি করা যায় না, তাই CloudShell ব্যবহার করুন:</p>
+<p>Encrypt করার permission দিয়ে একটি grant তৈরি করুন, আর কয়েক সেকেন্ড সময় দিন:</p>
 <pre><code>KEY_ARN=$(aws kms describe-key --key-id alias/dva-lab-key \
   --query KeyMetadata.Arn --output text)
 GRANT_ID=$(aws kms create-grant --key-id &quot;$KEY_ARN&quot; --operations Encrypt \
   --grantee-principal &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user&quot; \
   --query GrantId --output text)
-sleep 10
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
-  --plaintext fileb://phone.txt --query KeyId
-aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
-sleep 15
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+sleep 10</code></pre>
+<p>Role হিসেবে encrypt করুন:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+  --plaintext fileb://phone.txt --query KeyId</code></pre>
+<p>Grant-টি ফিরিয়ে নিন, আর আবার একটু অপেক্ষা করুন:</p>
+<pre><code>aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
+sleep 15</code></pre>
+<p>আবার encrypt করার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId</code></pre>
 <p>প্রথম <code>encrypt</code> কাজ করে। দ্বিতীয়টি ব্যর্থ হয়, কারণ আপনি grant ফিরিয়ে নিয়েছেন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The role opens Ana&#x27;s data and not Ben&#x27;s"><span>Role-টি Ana-র data খোলে, Ben-এরটি নয়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name three ways to get access to a key"><span>Key-র অনুমতি পাওয়ার তিনটি উপায় বলতে পারেন</span></label></li></ul>
@@ -394,8 +414,9 @@ sleep 15
 }</code></pre>
 <ol start="4"><li>দশ সেকেন্ড অপেক্ষা করে আবার চালান:</li></ol>
 <pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
-  --query ContentLength
-./as-user.sh ./open.sh ben</code></pre>
+  --query ContentLength</code></pre>
+<p>সরাসরি Ben-এর data খোলার চেষ্টা করুন:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>এবার file পড়া যায়। Ben-এর ciphertext বন্ধই থাকে, কারণ সেই request S3 হয়ে নয়, সরাসরি KMS-এ যায়।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You found kms:Decrypt in the error message"><span>Error message-এ <code>kms:Decrypt</code> খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what kms:ViaService does"><span><code>kms:ViaService</code> কী করে, বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> <code>s3:GetObject</code> অনুমতি থাকা সত্ত্বেও object-এ <code>AccessDenied</code> এলে সাধারণত <code>kms:Decrypt</code> নেই।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: Rotate করুন ও বন্ধ করুন</h2><p><strong>লক্ষ্য:</strong> পুরোনো data নষ্ট না করে key নতুন করা, আর জরুরি অবস্থায় তা বন্ধ করা।</p>
@@ -501,8 +522,10 @@ export const handler = async ({ customer, phone, sealed }) =&gt; {
 <ol><li><strong>Secrets Manager</strong> খুলে <code>dva-lab/app-login</code>-এ যান। পাতায় মানটি ছাড়া সবকিছু দেখা যায়। <strong>Retrieve secret value</strong> সেটিও দেখাত, যদি আপনার secret <strong>ও</strong> key দুটিরই অনুমতি থাকে।</li><li><strong>Secret ARN</strong> আপনার text file-এ copy করুন। নিচে এর নাম <code>YOUR-SECRET-ARN</code>।</li></ol>
 <p>এবার এর পাশে একটি parameter রাখুন:</p>
 <ol><li><strong>Systems Manager</strong> খুলে <strong>Parameter Store</strong>, তারপর <strong>Create parameter</strong> চাপুন।</li><li>নাম দিন <code>/dva-lab/greeting</code>, আর <strong>Standard</strong> ও <strong>SecureString</strong> বেছে নিন। Key <code>alias/dva-lab-key</code> select করুন, আর মান দিন <code>Hello from Parameter Store</code>।</li><li>CloudShell-এ দুইবার পড়ুন:</li></ol>
-<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
-aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
+<p>যেমন আছে তেমন:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value</code></pre>
+<p>Decrypt করে:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
 <p><code>--with-decryption</code> ছাড়া Parameter Store ciphertext ফেরত দেয়। Secrets Manager সব সময় decrypt করে দেয়, যদি আপনার অনুমতি থাকে।</p>
 <h3>ধাপ 8.2: যে function secret পড়ে</h3>
 <ol><li><strong>Lambda</strong>-র জন্য <code>AWSLambdaBasicExecutionRole</code> সহ <code>dva-lab-show-login-role</code> নামে একটি role তৈরি করুন। <code>work</code> নামে এই inline policy যোগ করুন:</li></ol>

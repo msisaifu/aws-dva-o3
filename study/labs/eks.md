@@ -57,9 +57,21 @@ case "$(uname -m)" in
 esac
 ```
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
+```
+
+Show the kind of server for the nodes:
+
+```bash
 echo "$NODE"
 ```
 
@@ -68,6 +80,8 @@ If the ARN ends in `:root`, stop and switch to another identity. The nodes get t
 > **Each time you open a new terminal**, run `cd ~/dva-eks-lab` and then `source lab.env`.
 
 ### Step 0.2: Create the cluster
+
+Describe the cluster in a file:
 
 ```bash
 cat > cluster.yaml <<EOF
@@ -92,11 +106,21 @@ managedNodeGroups:
     maxSize: 2
     volumeSize: 20
 EOF
+```
+
+Create the cluster:
+
+```bash
 eksctl create cluster -f cluster.yaml
-kubectl get nodes
 ```
 
 This takes about 15 to 20 minutes. Continue with Level 1 in a second terminal meanwhile.
+
+When it's ready, list the nodes:
+
+```bash
+kubectl get nodes
+```
 
 - **AWS** runs the control plane: the API server and the database behind it.
 - The two **nodes** are EC2 instances in your account. Your pods run there.
@@ -439,12 +463,24 @@ docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION="$1" -t "$IMAGE:$1" . && docker push "$IMAGE:$1"
 ```
 
+Allow the script to run, and create the repository:
+
 ```bash
 chmod +x push.sh
 aws ecr create-repository --repository-name dva-lab-pod \
   --image-tag-mutability IMMUTABLE --query repository.repositoryUri
+```
+
+Sign in to the registry:
+
+```bash
 aws ecr get-login-password | docker login --username AWS \
   --password-stdin "${IMAGE%/*}"
+```
+
+Build and push version 1:
+
+```bash
 ./push.sh 1
 ```
 
@@ -544,13 +580,45 @@ Pay attention to the **labels**. The Service finds its pods only by `app: web`. 
 
 ### Step 2.2: Apply it
 
+Create a namespace:
+
 ```bash
 kubectl create namespace dva-lab
+```
+
+Use it for every command from now on:
+
+```bash
 kubectl config set-context --current --namespace dva-lab
+```
+
+Create a service account for the app:
+
+```bash
 kubectl create serviceaccount web
+```
+
+Check the file first:
+
+```bash
 kubectl apply -f app.yaml --dry-run=server
+```
+
+Apply it:
+
+```bash
 kubectl apply -f app.yaml
+```
+
+Wait for the pods:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+List them:
+
+```bash
 kubectl get pods
 ```
 
@@ -571,10 +639,22 @@ echo
 kill $! 2> /dev/null
 ```
 
+Call the app:
+
 ```bash
 chmod +x call.sh
 ./call.sh /
+```
+
+Look at the Service:
+
+```bash
 kubectl get service web
+```
+
+List the addresses behind it:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -591,7 +671,17 @@ Delete a pod, and look again:
 
 ```bash
 kubectl get pods
+```
+
+Delete the first one:
+
+```bash
 kubectl delete "$(kubectl get pods -o name | head -n 1)"
+```
+
+Look again:
+
+```bash
 kubectl get pods
 ```
 
@@ -601,8 +691,23 @@ Three copies are one line:
 
 ```bash
 kubectl scale deployment/web --replicas 3
+```
+
+Wait for the new pod:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+Count the copies:
+
+```bash
 kubectl get deployment web
+```
+
+Now apply your file again:
+
+```bash
 kubectl apply -f app.yaml
 ```
 
@@ -659,22 +764,58 @@ kubectl rollout status deployment/web
 
 ### Step 4.1: Three pods that never start
 
+Make mistake 1:
+
 ```bash
 chmod +x break.sh look.sh repair.sh
 ./break.sh 1
+```
+
+Look at it, and decide what is wrong:
+
+```bash
 ./look.sh
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
+
+Make mistake 2:
 
 ```bash
 ./break.sh 2
+```
+
+Look at it:
+
+```bash
 ./look.sh
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
+Make mistake 4:
+
 ```bash
 ./break.sh 4
+```
+
+Look at it:
+
+```bash
 ./look.sh
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
@@ -686,8 +827,15 @@ Did you notice? In all three cases, **both old pods kept running**. A rollout re
 
 ### Step 4.2: Two pods that start and die
 
+Make mistake 6:
+
 ```bash
 ./break.sh 6
+```
+
+Look at it:
+
+```bash
 ./look.sh
 ```
 
@@ -705,9 +853,16 @@ kubectl get "$pod" --output \
   jsonpath='{.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}'
 ```
 
+Read the last words of the app:
+
 ```bash
 chmod +x last-words.sh
 ./last-words.sh
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
@@ -715,8 +870,23 @@ The app says it itself: `TABLE_NAME is missing`, exit code 1. Now a second one, 
 
 ```bash
 ./break.sh 5
+```
+
+Look at it:
+
+```bash
 ./look.sh
+```
+
+Read its last words:
+
+```bash
 ./last-words.sh
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
@@ -724,21 +894,65 @@ This time the log says nothing useful, because the app had no time to complain. 
 
 ### Step 4.3: Two that look healthy
 
+Make mistake 3:
+
 ```bash
 ./break.sh 3
+```
+
+Look at it:
+
+```bash
 ./look.sh
+```
+
+Wait for the rollout:
+
+```bash
 kubectl rollout status deployment/web --timeout 90s
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
 `Running`, but `0/1`: the app works, and nobody asks it anything, because the readiness probe knocks on port 9090. After `progressDeadlineSeconds`, the rollout reports a failure. It doesn't go back by itself. Amazon ECS can do that, if you switch on the circuit breaker **with rollback**.
 
+Now make mistake 7:
+
 ```bash
 ./break.sh 7
+```
+
+Look at it:
+
+```bash
 ./look.sh
+```
+
+List the addresses behind the Service:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
+```
+
+Call the app:
+
+```bash
 ./call.sh /
+```
+
+Repair it:
+
+```bash
 ./repair.sh
+```
+
+Call the app again:
+
+```bash
 ./call.sh /
 ```
 
@@ -762,6 +976,11 @@ Now without help. This breaks something at random. You have one look:
 
 ```bash
 ./break.sh
+```
+
+Take your look:
+
+```bash
 ./look.sh
 ```
 
@@ -769,6 +988,11 @@ Which of the seven is it? Check your answer by comparing the cluster with your f
 
 ```bash
 kubectl diff -f app.yaml
+```
+
+Repair it:
+
+```bash
 ./repair.sh
 ```
 
@@ -781,14 +1005,51 @@ kubectl diff -f app.yaml
 
 **Goal:** release, and undo.
 
+Build and push version 2:
+
 ```bash
 ./push.sh 2
+```
+
+Tell the Deployment to use it:
+
+```bash
 kubectl set image deployment/web "web=$IMAGE:2"
+```
+
+Wait for the new pods:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+Call the app:
+
+```bash
 ./call.sh /
+```
+
+Look at the history:
+
+```bash
 kubectl rollout history deployment/web
+```
+
+Go back to version 1:
+
+```bash
 kubectl rollout undo deployment/web
+```
+
+Wait for the pods again:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+Call the app again:
+
+```bash
 ./call.sh /
 ```
 
@@ -804,19 +1065,38 @@ That's why, in a real project, you'd change the tag in `app.yaml`, commit it, an
 
 ### Step 6.1: Without a role
 
+Create a table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH --billing-mode PAY_PER_REQUEST \
   --query TableDescription.TableStatus
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-visits
+```
+
+Try to count a visit:
+
+```bash
 ./call.sh /visits POST
+```
+
+Read the app's log:
+
+```bash
 kubectl logs --selector app=web --tail 3
 ```
 
 The app can't count. The log says that it isn't authorised, or that it has no credentials. The easy way out would be to give the permission to the **node's** role. Then every pod on that node would have it, also those of other teams.
 
 ### Step 6.2: A role for the service account
+
+Write a trust policy for pods:
 
 ```bash
 cat > pod-trust.json <<EOF
@@ -831,6 +1111,11 @@ cat > pod-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Write a policy that allows one action on one table:
+
+```bash
 cat > pod-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -843,18 +1128,53 @@ cat > pod-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-pod-role --query Role.Arn \
   --assume-role-policy-document file://pod-trust.json
+```
+
+Attach the policy to it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-pod-role --policy-name visits \
   --policy-document file://pod-policy.json
+```
+
+Connect the role to the service account:
+
+```bash
 aws eks create-pod-identity-association --cluster-name dva-lab \
   --namespace dva-lab --service-account web \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-pod-role" \
   --query association.serviceAccount
+```
+
+Wait a few seconds, then restart the pods:
+
+```bash
 sleep 15
 kubectl rollout restart deployment/web
+```
+
+Wait for the new pods:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+Count a visit:
+
+```bash
 ./call.sh /visits POST
+```
+
+Count another one:
+
+```bash
 ./call.sh /visits POST
 ```
 
@@ -879,6 +1199,11 @@ IAM decides **who you are**, and Kubernetes decides **what you may do** inside. 
 
 ```bash
 kubectl create rolebinding viewers --clusterrole view --group viewers
+```
+
+Ask what Dana, a member of the group, may do:
+
+```bash
 while read -r verb thing; do
   echo "$verb $thing: $(kubectl auth can-i "$verb" "$thing" --as dana --as-group viewers)"
 done <<EOF

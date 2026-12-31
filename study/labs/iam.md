@@ -86,9 +86,16 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Choose a name for the bucket, and load the settings:
+
 ```bash
 echo "export BUCKET=dva-lab-teams-$(openssl rand -hex 5)" >> lab.env
 source lab.env
+```
+
+Check which identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -98,15 +105,32 @@ If the ARN ends in `:root`, stop and switch to another identity.
 
 ### Step 0.2: Create the bucket and three files
 
+Create the bucket:
+
 ```bash
 aws s3api create-bucket --bucket "$BUCKET" \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION" --query Location
+```
+
+Make three small files:
+
+```bash
 echo "red plan" > red-plan.txt
 echo "red budget" > red-budget.txt
 echo "blue plan" > blue-plan.txt
+```
+
+Upload two for the red team and one for the blue team:
+
+```bash
 aws s3 cp red-plan.txt "s3://$BUCKET/red/plan.txt" --quiet
 aws s3 cp red-budget.txt "s3://$BUCKET/red/budget.txt" --quiet
 aws s3 cp blue-plan.txt "s3://$BUCKET/blue/plan.txt" --quiet
+```
+
+List them:
+
+```bash
 aws s3 ls "s3://$BUCKET" --recursive
 ```
 
@@ -121,6 +145,8 @@ A role has two sides. The **trust policy** says who may use it. The **permission
 
 ### Step 1.1: Create the role
 
+Write the trust policy:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -134,6 +160,11 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-reader \
   --assume-role-policy-document file://trust.json --query Role.Arn
 ```
@@ -180,11 +211,23 @@ Save this as `read.sh`:
 aws s3api get-object --bucket "$BUCKET" --key "$1" file.txt > /dev/null && cat file.txt
 ```
 
+Assume the role, once it is ready:
+
 ```bash
 chmod +x session.sh as.sh read.sh
 sleep 10
 ./session.sh reader
+```
+
+Check who you are now:
+
+```bash
 ./as.sh aws sts get-caller-identity
+```
+
+Try to read a file:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
 ```
 
@@ -205,6 +248,8 @@ The file is refused. While you use a role, you have **only** its permissions, no
 
 ### Step 2.1: A policy with a common mistake
 
+Write the policy:
+
 ```bash
 cat > reader-policy.json <<EOF
 {
@@ -218,10 +263,25 @@ cat > reader-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
 sleep 10
+```
+
+Read a red file:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Try to list the red files:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
 ```
 
@@ -236,6 +296,8 @@ because no identity-based policy allows the s3:ListBucket action
 It names **who**, **which action**, **which resource** and **which kind of policy**. The resource is the bucket itself, without `/red/*`. Listing is an action on the bucket, and our policy never mentions the bucket.
 
 ### Step 2.2: Correct it
+
+Write the policy again, with one statement for each kind of resource:
 
 ```bash
 cat > reader-policy.json <<EOF
@@ -256,11 +318,31 @@ cat > reader-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Replace the old one, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name read-red --policy-document file://reader-policy.json
 sleep 10
+```
+
+List the red files:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
+```
+
+Try to list the blue files:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix blue/ --query "Contents[].Key"
+```
+
+Try to read a blue file:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
 ```
 
@@ -275,6 +357,8 @@ The red files are listed. Both blue requests are refused. The **condition** limi
 
 ### Step 3.1: Add an explicit deny
 
+Write a policy that denies everything on one file:
+
 ```bash
 cat > secret-policy.json <<EOF
 {
@@ -288,6 +372,11 @@ cat > secret-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-reader \
   --policy-name protect-budget --policy-document file://secret-policy.json
 ```
@@ -302,6 +391,11 @@ aws iam simulate-principal-policy \
   --resource-arns "arn:aws:s3:::${BUCKET}/red/plan.txt" \
     "arn:aws:s3:::${BUCKET}/red/budget.txt" "arn:aws:s3:::${BUCKET}/blue/plan.txt" \
   --query "EvaluationResults[].[EvalResourceName, EvalDecision]" --output text
+```
+
+Compare that with a real request:
+
+```bash
 ./as.sh ./read.sh red/budget.txt
 ```
 
@@ -349,6 +443,8 @@ IAM Access Analyzer returns a security warning about passing any role. Anyone wi
 
 A **session policy** is passed with `AssumeRole`. The session gets only what the role **and** the session policy both allow.
 
+Write a session policy for one red and one blue file:
+
 ```bash
 cat > one-file.json <<EOF
 {
@@ -365,10 +461,35 @@ cat > one-file.json <<EOF
   ]
 }
 EOF
+```
+
+Start a session with it, for 15 minutes:
+
+```bash
 ./session.sh reader --policy file://one-file.json --duration-seconds 900
+```
+
+Read the red plan:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
+```
+
+Try to list the red files:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
+```
+
+Try to read the blue plan:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Ask for a session of two hours:
+
+```bash
 ./session.sh reader --duration-seconds 7200
 ```
 
@@ -387,6 +508,8 @@ With 50 teams, you don't want 50 almost equal roles. Put the team's name on the 
 
 ### Step 5.1: Trust, with tags
 
+Write a trust policy that demands a team tag:
+
 ```bash
 cat > team-trust.json <<EOF
 {
@@ -401,6 +524,11 @@ cat > team-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Write a policy that uses the tag, and check that the variable is still in it:
+
+```bash
 cat > team-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -420,8 +548,18 @@ cat > team-policy.json <<EOF
 }
 EOF
 grep PrincipalTag team-policy.json
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-team \
   --assume-role-policy-document file://team-trust.json --query Role.Arn
+```
+
+Attach the policy to it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-team \
   --policy-name own-files --policy-document file://team-policy.json
 ```
@@ -430,14 +568,46 @@ aws iam put-role-policy --role-name dva-lab-team \
 
 ### Step 5.2: Two sessions, two views
 
+Start a session for the red team:
+
 ```bash
 sleep 10
 ./session.sh team --tags Key=team,Value=red
+```
+
+List the red files:
+
+```bash
 ./as.sh aws s3api list-objects-v2 --bucket "$BUCKET" --prefix red/ --query "Contents[].Key"
+```
+
+Try to read the blue plan:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Start a session for the blue team:
+
+```bash
 ./session.sh team --tags Key=team,Value=blue
+```
+
+Read the blue plan again:
+
+```bash
 ./as.sh ./read.sh blue/plan.txt
+```
+
+Ask for a team that isn't allowed:
+
+```bash
 ./session.sh team --tags Key=team,Value=admin
+```
+
+Ask for a session without a tag:
+
+```bash
 ./session.sh team
 ```
 
@@ -454,6 +624,8 @@ The same role shows red files to one session and blue files to the other. The la
 
 A **permissions boundary** is a managed policy that sets the maximum. It grants nothing by itself.
 
+Write the boundary:
+
 ```bash
 cat > boundary.json <<EOF
 {
@@ -463,6 +635,11 @@ cat > boundary.json <<EOF
   ]
 }
 EOF
+```
+
+Write the role's own policy:
+
+```bash
 cat > generous-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -471,17 +648,52 @@ cat > generous-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the boundary as a managed policy:
+
+```bash
 aws iam create-policy --policy-name dva-lab-boundary \
   --policy-document file://boundary.json --query Policy.Arn
+```
+
+Create a role with this boundary:
+
+```bash
 aws iam create-role --role-name dva-lab-limited \
   --assume-role-policy-document file://trust.json \
   --permissions-boundary "arn:aws:iam::${ACCOUNT_ID}:policy/dva-lab-boundary" --query Role.Arn
+```
+
+Attach the role's own policy, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-limited \
   --policy-name generous --policy-document file://generous-policy.json
 sleep 10
+```
+
+Start a session:
+
+```bash
 ./session.sh limited
+```
+
+Count the buckets:
+
+```bash
 ./as.sh aws s3api list-buckets --query "length(Buckets)"
+```
+
+Try to list the queues:
+
+```bash
 ./as.sh aws sqs list-queues
+```
+
+Try to read a file:
+
+```bash
 ./as.sh ./read.sh red/plan.txt
 ```
 
@@ -509,9 +721,16 @@ Boundaries let you delegate safely. A developer may create roles, but only roles
 }
 ```
 
+Turn the policy into a list with one piece of text, which the next command expects:
+
 ```bash
 sed -e 's/"/\\"/g' delegate-policy.json | tr -d '\n' \
   | sed -e 's/^/["/' -e 's/$/"]/' > policy-list.json
+```
+
+Ask IAM about a role with your boundary, then one with another policy:
+
+```bash
 for boundary in dva-lab-boundary AdministratorAccess; do
   aws iam simulate-custom-policy --policy-input-list file://policy-list.json \
     --action-names iam:CreateRole --query "EvaluationResults[0].EvalDecision" --context-entries \
@@ -519,7 +738,7 @@ for boundary in dva-lab-boundary AdministratorAccess; do
 done
 ```
 
-The first is `allowed` and the second is `implicitDeny`. The `sed` lines only turn the policy into a list with one piece of text, which is what this command expects. A complete version also stops the developer from removing the boundary or changing its policy.
+The first is `allowed` and the second is `implicitDeny`. A complete version also stops the developer from removing the boundary or changing its policy.
 
 - [ ] You can predict each row of the table
 - [ ] You can say how a boundary differs from a normal policy
@@ -775,6 +994,8 @@ The function takes the team from the request to keep the lab short. In a real sy
 
 ### Step 7.2: Create it
 
+Write the trust policy:
+
 ```bash
 cat > lambda-trust.json <<EOF
 {
@@ -788,12 +1009,32 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-team-files-role \
   --assume-role-policy-document file://lambda-trust.json --query Role.Arn
+```
+
+Let it write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-team-files-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Package the code:
+
+```bash
 chmod +x build.sh
 ./build.sh
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-team-files \
   --runtime "$RUNTIME" --architectures arm64 --handler team_files.handler \
@@ -801,6 +1042,11 @@ aws lambda create-function --function-name dva-lab-team-files \
   --zip-file fileb://dist/team_files.zip --timeout 30 --memory-size 256 \
   --environment "Variables={BUCKET=$BUCKET,ROLE_ARN=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-team}" \
   --query FunctionName
+```
+
+Wait until the function is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-team-files
 ```
 
@@ -816,9 +1062,16 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Call the function for the red team:
+
 ```bash
 chmod +x call.sh
 ./call.sh team-files '{"team": "red"}'
+```
+
+Write a policy that allows the switch:
+
+```bash
 cat > switch-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -831,12 +1084,37 @@ cat > switch-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the function's role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-team-files-role \
   --policy-name switch --policy-document file://switch-policy.json
 sleep 10
+```
+
+Make the same call again:
+
+```bash
 ./call.sh team-files '{"team": "red"}'
+```
+
+Let the blue team read its own file:
+
+```bash
 ./call.sh team-files '{"team": "blue", "key": "blue/plan.txt"}'
+```
+
+Let the blue team try a red file:
+
+```bash
 ./call.sh team-files '{"team": "blue", "key": "red/plan.txt"}'
+```
+
+Try a team that doesn't exist:
+
+```bash
 ./call.sh team-files '{"team": "green"}'
 ```
 
@@ -851,10 +1129,22 @@ A role that assumes another role is called **role chaining**, and such a session
 
 AWS answers a long list in pages, and may answer a busy client with `Throttling`. The CLI and the SDKs handle both, if you tell them how:
 
+Ask for five items only:
+
 ```bash
 aws iam list-policies --scope AWS --max-items 5 \
   --query "[Policies[].PolicyName, NextToken]"
+```
+
+Get the whole list, in pages of 50:
+
+```bash
 aws iam list-policies --scope AWS --page-size 50 --query "length(Policies)"
+```
+
+Choose how the CLI retries:
+
+```bash
 AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=5 aws sts get-caller-identity --query Account
 ```
 
@@ -893,11 +1183,31 @@ cat > partner-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role with it, and give IAM a few seconds:
+
+```bash
 aws iam create-role --role-name dva-lab-partner \
   --assume-role-policy-document file://partner-trust.json --query Role.Arn
 sleep 10
+```
+
+Try without an external ID:
+
+```bash
 ./session.sh partner
+```
+
+Try with the wrong one:
+
+```bash
 ./session.sh partner --external-id customer-9999
+```
+
+Use the right one:
+
+```bash
 ./session.sh partner --external-id customer-4711
 ```
 
@@ -1006,9 +1316,16 @@ Outputs:
     Value: !Ref TeamFiles
 ```
 
+Check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-teams --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

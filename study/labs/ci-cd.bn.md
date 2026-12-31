@@ -85,17 +85,36 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+`lab.env`-এ একটি bucket-এর নাম যোগ করুন, আর settings load করুন:
+
 ```bash
 echo 'export BUCKET=dva-lab-cicd-${ACCOUNT_ID}-${AWS_REGION}' >> lab.env
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
+```
+
+ARN-এর শেষে `:root` থাকলে থামুন, আর অন্য identity ব্যবহার করুন।
+
+Bucket তৈরি করুন:
+
+```bash
 aws s3api create-bucket --bucket "$BUCKET" --query Location \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION"
+```
+
+Versioning চালু করুন:
+
+```bash
 aws s3api put-bucket-versioning --bucket "$BUCKET" \
   --versioning-configuration Status=Enabled
 ```
 
-ARN-এর শেষে `:root` থাকলে থামুন, আর অন্য identity ব্যবহার করুন। Versioning লাগবে, কারণ আপনার code-এর কোন version নিয়ে কাজ হচ্ছে, pipeline-কে তা জানতে হয়।
+Versioning লাগবে, কারণ আপনার code-এর কোন version নিয়ে কাজ হচ্ছে, pipeline-কে তা জানতে হয়।
 
 > **প্রতিবার নতুন terminal খুললে** `cd ~/dva-cicd-lab`, তারপর `source lab.env` চালান।
 
@@ -280,9 +299,16 @@ cp target/lambda/price/bootstrap dist/
 প্রথম build-এ কয়েক মিনিট লাগে, পরেরগুলো দ্রুত হয়।
 :::
 
+Test চালান:
+
 ```bash
 chmod +x test.sh build.sh
 ./test.sh
+```
+
+Package build করুন:
+
+```bash
 ./build.sh
 ```
 
@@ -293,6 +319,8 @@ Pipeline ঠিক এই দুটি script-ই চালাবে। তা�
 ## লেভেল 1: Version ও একটি alias
 
 **লক্ষ্য:** যারা function-টি call করে, তাদের এমন ঠিকানা দেওয়া, যা কখনো বদলায় না।
+
+Trust policy লিখুন, যা Lambda-কে role ব্যবহার করতে দেয়:
 
 ```bash
 cat > lambda-trust.json <<EOF
@@ -307,18 +335,48 @@ cat > lambda-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-price-role --query Role.Arn \
   --assume-role-policy-document file://lambda-trust.json
+```
+
+Function-কে log লেখার permission দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-price-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে code zip করুন, আর function তৈরি করুন:
+
+```bash
 sleep 10
 (cd dist && zip -qr ../function.zip .)
 aws lambda create-function --function-name dva-lab-price --query FunctionName \
   --runtime "$RUNTIME" --architectures arm64 --handler price.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-price-role" \
   --zip-file fileb://function.zip --timeout 10 --memory-size 256
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-price
+```
+
+Version 1 publish করুন:
+
+```bash
 aws lambda publish-version --function-name dva-lab-price --query Version
+```
+
+`live` নামে একটি alias তৈরি করে version 1-এর দিকে point করুন:
+
+```bash
 aws lambda create-alias --function-name dva-lab-price --name live \
   --function-version 1 --query AliasArn
 ```
@@ -344,14 +402,41 @@ seq "$1" | xargs -P 5 -I{} aws lambda invoke --function-name dva-lab-price:live 
 
 Version 2 বেশি memory পায়। চার ভাগের এক ভাগ request তার কাছে পাঠান:
 
+Script-টি চালানোর permission দিন:
+
 ```bash
 chmod +x traffic.sh
+```
+
+Memory বাড়িয়ে 512 MB করুন:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-price \
   --memory-size 512 --query MemorySize
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-price
+```
+
+Version 2 publish করুন:
+
+```bash
 aws lambda publish-version --function-name dva-lab-price --query Version
+```
+
+একে 25% request দিন:
+
+```bash
 aws lambda update-alias --function-name dva-lab-price --name live \
   --routing-config 'AdditionalVersionWeights={2=0.25}' --query RoutingConfig
+```
+
+40টি request পাঠান:
+
+```bash
 ./traffic.sh 40
 ```
 
@@ -362,6 +447,11 @@ Version 2 ঠিকমতো চলছে, তাই এবার সব traffic
 ```bash
 aws lambda update-alias --function-name dva-lab-price --name live \
   --function-version 2 --routing-config 'AdditionalVersionWeights={}' --query FunctionVersion
+```
+
+10টি request পাঠান:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -466,6 +556,8 @@ echo 'export FILES="buildspec.yml test.sh build.sh Cargo.toml Cargo.lock src"' >
 
 Build শুধু নিজের log লিখতে আর এই একটি bucket ব্যবহার করতে পারে, আর কিছু নয়:
 
+Trust policy লিখুন:
+
 ```bash
 cat > build-trust.json <<EOF
 {
@@ -479,6 +571,11 @@ cat > build-trust.json <<EOF
   ]
 }
 EOF
+```
+
+Permission-এর policy লিখুন:
+
+```bash
 cat > build-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -501,6 +598,11 @@ cat > build-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Project-এর settings লিখুন:
+
+```bash
 cat > project.json <<EOF
 {
   "name": "dva-lab-price",
@@ -514,10 +616,25 @@ cat > project.json <<EOF
   "serviceRole": "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-build-role"
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-build-role --query Role.Arn \
   --assume-role-policy-document file://build-trust.json
+```
+
+Policy-টি এতে যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-build-role --policy-name build \
   --policy-document file://build-policy.json
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে project তৈরি করুন:
+
+```bash
 sleep 10
 aws codebuild create-project --cli-input-json file://project.json --query project.arn
 ```
@@ -548,10 +665,17 @@ aws logs get-log-events --log-group-name /aws/codebuild/dva-lab-price \
   --log-stream-name "${id#*:}" --query "events[].[message]" --output text | tail -n 12
 ```
 
+Settings load করুন, আর source upload করুন:
+
 ```bash
 source lab.env
 chmod +x upload.sh cloud-build.sh
 ./upload.sh
+```
+
+Build শুরু করুন:
+
+```bash
 ./cloud-build.sh
 ```
 
@@ -582,8 +706,15 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-price-errors \
 
 Pipeline এই সব কাজ আপনার হয়ে করে, তাই ল্যাবের সবচেয়ে লম্বা role এটিই:
 
+Build-এর trust policy থেকে এর trust policy বানান:
+
 ```bash
 sed 's/codebuild.amazonaws/codepipeline.amazonaws/' build-trust.json > pipeline-trust.json
+```
+
+Permission-এর policy লিখুন:
+
+```bash
 cat > pipeline-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -631,8 +762,18 @@ cat > pipeline-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-pipeline-role --query Role.Arn \
   --assume-role-policy-document file://pipeline-trust.json
+```
+
+Policy-টি এতে যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-pipeline-role --policy-name pipeline \
   --policy-document file://pipeline-policy.json
 ```
@@ -713,9 +854,19 @@ Artifact-গুলো অনুসরণ করুন: `Source` দেয় `Co
 ```bash
 aws codebuild update-project --name dva-lab-price --source type=CODEPIPELINE \
   --artifacts type=CODEPIPELINE --query project.source.type
+```
+
+Pipeline তৈরি করুন:
+
+```bash
 sleep 10
 aws codepipeline create-pipeline --cli-input-json file://pipeline.json \
   --query pipeline.version
+```
+
+এর প্রথম run-এর ID `run.txt`-এ রাখুন:
+
+```bash
 sleep 5
 aws codepipeline list-pipeline-executions --pipeline-name dva-lab-price --max-results 1 \
   --query "pipelineExecutionSummaries[0].pipelineExecutionId" --output text > run.txt
@@ -772,7 +923,17 @@ chmod +x wait.sh approve.sh
 
 ```bash
 ./approve.sh
+```
+
+শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 ./wait.sh
+```
+
+10টি request পাঠান:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -814,9 +975,16 @@ perl -pi -e 's/PERCENT: u64 = 10/PERCENT: u64 = 20/' src/bin/price.rs
 ```
 :::
 
+Release করুন:
+
 ```bash
 chmod +x release.sh
 ./release.sh
+```
+
+গ্রাহকরা কী পাচ্ছেন, দেখুন:
+
+```bash
 ./traffic.sh 5
 ```
 
@@ -842,12 +1010,34 @@ perl -pi -e 's/9000/8000/' src/bin/price.rs
 ```
 :::
 
+আবার release করুন:
+
 ```bash
 ./release.sh
+```
+
+অনুমোদন দিন, আর canary চলতে থাকা অবস্থায় সঙ্গে সঙ্গে গ্রাহক পাঠান:
+
+```bash
 ./approve.sh
 ./traffic.sh 40
+```
+
+শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 ./wait.sh
+```
+
+আবার গ্রাহক পাঠান:
+
+```bash
 ./traffic.sh 10
+```
+
+এই ভালো release-এর ID রাখুন:
+
+```bash
 cp run.txt good.txt
 ```
 
@@ -977,22 +1167,44 @@ mod tests {
 ```
 :::
 
-ভুলটি দেখতে পাচ্ছেন? Test-গুলো পায় না। Release করুন, আর canary চলার সময় গ্রাহক পাঠান:
+ভুলটি দেখতে পাচ্ছেন? Test-গুলো পায় না। Release করুন:
 
 ```bash
 ./release.sh
+```
+
+অনুমোদন দিন, আর canary চলতে থাকা অবস্থায় সঙ্গে সঙ্গে গ্রাহক পাঠান:
+
+```bash
 ./approve.sh
 ./traffic.sh 60
+```
+
+শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 ./wait.sh
 ```
 
 বেশির ভাগ গ্রাহকের কোনো coupon নেই, আর তাঁদের ক্ষেত্রে version 5 ভেঙে পড়ে। Alarm বাজে, আর deployment শেষ হয় `Failed` হয়ে। দেখুন কী রইল:
 
+Alarm-এর history:
+
 ```bash
 aws cloudwatch describe-alarm-history --alarm-name dva-lab-price-errors \
   --history-item-type StateUpdate --query "AlarmHistoryItems[].HistorySummary"
+```
+
+Alias:
+
+```bash
 aws lambda get-alias --function-name dva-lab-price --name live \
   --query "[FunctionVersion, RoutingConfig]"
+```
+
+গ্রাহকরা যা পাচ্ছেন:
+
+```bash
 ./traffic.sh 20
 ```
 
@@ -1011,8 +1223,23 @@ cat >> test_price.py <<EOF
     def test_no_coupon(self):
         self.assertEqual(handler({"cents": 9999}, None)["cents"], 9999)
 EOF
+```
+
+Test চালান:
+
+```bash
 ./test.sh
+```
+
+Code ঠিক করুন:
+
+```bash
 perl -pi -e 's/event\["coupon"\]/event.get("coupon", "")/' price.py
+```
+
+Test আবার চালান:
+
+```bash
 ./test.sh
 ```
 :::
@@ -1025,8 +1252,23 @@ test("no coupon", async () => {
   assert.equal((await handler({ cents: 9999 })).cents, 9999);
 });
 EOF
+```
+
+Test চালান:
+
+```bash
 ./test.sh
+```
+
+Code ঠিক করুন:
+
+```bash
 perl -pi -e 's/cents, coupon \}/cents, coupon = "" }/' price.mjs
+```
+
+Test আবার চালান:
+
+```bash
 ./test.sh
 ```
 :::
@@ -1040,8 +1282,23 @@ fn no_coupon() {
     assert_eq!(price(&json!({ "cents": 9999 })).unwrap(), 9999);
 }
 EOF
+```
+
+Test চালান:
+
+```bash
 ./test.sh
+```
+
+Code ঠিক করুন:
+
+```bash
 perl -pi -e 's/ok_or\("no coupon"\)\?/unwrap_or_default()/' src/bin/price.rs
+```
+
+Test আবার চালান:
+
+```bash
 ./test.sh
 ```
 :::
@@ -1051,10 +1308,30 @@ perl -pi -e 's/ok_or\("no coupon"\)\?/unwrap_or_default()/' src/bin/price.rs
 ```bash
 while [ "$(aws cloudwatch describe-alarms --alarm-names dva-lab-price-errors \
   --query 'MetricAlarms[0].StateValue' --output text)" = ALARM ]; do sleep 10; done
+```
+
+সংশোধনটি release করুন:
+
+```bash
 ./release.sh
+```
+
+অনুমোদন দিন, আর canary চলতে থাকা অবস্থায় সঙ্গে সঙ্গে গ্রাহক পাঠান:
+
+```bash
 ./approve.sh
 ./traffic.sh 40
+```
+
+শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 ./wait.sh
+```
+
+আবার গ্রাহক পাঠান:
+
+```bash
 ./traffic.sh 10
 ```
 
@@ -1071,7 +1348,17 @@ while [ "$(aws cloudwatch describe-alarms --alarm-names dva-lab-price-errors \
 aws codepipeline rollback-stage --pipeline-name dva-lab-price --stage-name Deploy \
   --target-pipeline-execution-id "$(cat good.txt)" \
   --query pipelineExecutionId --output text > run.txt
+```
+
+শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 ./wait.sh
+```
+
+10টি request পাঠান:
+
+```bash
 ./traffic.sh 10
 ```
 

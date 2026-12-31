@@ -56,9 +56,21 @@ case "$(uname -m)" in
 esac
 ```
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
+```
+
+Processor-এর ধরন দেখুন:
+
+```bash
 echo "$CPU"
 ```
 
@@ -397,15 +409,37 @@ target
 
 ### ধাপ 1.2: Build করুন ও চালান
 
+Image build করুন:
+
 ```bash
 docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION=1 -t dva-lab-web:1 .
+```
+
+সেটি থেকে একটি container চালু করুন:
+
+```bash
 docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1
+```
+
+একটু সময় দিন, তারপর app-টি call করুন:
+
+```bash
 sleep 3
 curl -s http://localhost:8080/
 echo
+```
+
+Health check call করুন:
+
+```bash
 curl -s http://localhost:8080/health
 echo
+```
+
+Container-এর log পড়ুন:
+
+```bash
 docker logs dva-lab-web
 ```
 
@@ -418,11 +452,28 @@ docker logs dva-lab-web
 
 **লক্ষ্য:** আসল image-এ যে তিনটি জিনিস প্রায়ই ভুল হয়, সেগুলো যাচাই করা।
 
+Container-এ কোন user চলে, দেখুন:
+
 ```bash
 docker run --rm --entrypoint id dva-lab-web:1
+```
+
+যেসব command দিয়ে image তৈরি হয়েছে, সেগুলো দেখুন:
+
+```bash
 docker history --no-trunc --format '{{.CreatedBy}}' dva-lab-web:1
+```
+
+Container থামান, তারপর এর log পড়ুন:
+
+```bash
 docker stop dva-lab-web
 docker logs dva-lab-web
+```
+
+Container-টি মুছুন:
+
+```bash
 docker rm dva-lab-web
 ```
 
@@ -441,13 +492,35 @@ docker rm dva-lab-web
 
 ### ধাপ 3.1: Repository তৈরি করে push করুন
 
+Repository তৈরি করুন:
+
 ```bash
 aws ecr create-repository --repository-name dva-lab-web \
   --image-tag-mutability IMMUTABLE \
   --image-scanning-configuration scanOnPush=true --query repository.repositoryUri
+```
+
+Registry-তে sign in করুন:
+
+```bash
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+```
+
+Registry-র address দিয়ে image-এ tag দিন:
+
+```bash
 docker tag dva-lab-web:1 "$REGISTRY/dva-lab-web:1"
+```
+
+Push করুন:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
+```
+
+ECR-এ image-টি দেখুন:
+
+```bash
 aws ecr describe-images --repository-name dva-lab-web \
   --query "imageDetails[].[imageTags[0], imageDigest]" --output text
 ```
@@ -456,9 +529,16 @@ aws ecr describe-images --repository-name dva-lab-web \
 
 ### ধাপ 3.2: একটি tag বদলানোর চেষ্টা করুন
 
+একই tag দিয়ে আরেকটি image build করুন:
+
 ```bash
 docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION=other -t "$REGISTRY/dva-lab-web:1" .
+```
+
+সেটি push করার চেষ্টা করুন:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:1"
 ```
 
@@ -507,6 +587,8 @@ aws ecr put-lifecycle-policy --repository-name dva-lab-web \
 
 ### ধাপ 4.1: দুটি role
 
+ECS task-এর জন্য একটি trust policy লিখুন:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -520,10 +602,20 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+সেটি দিয়ে দুটি role-ই তৈরি করুন:
+
+```bash
 for name in task execution; do
   aws iam create-role --role-name "dva-lab-web-$name-role" \
     --assume-role-policy-document file://trust.json --query Role.Arn
 done
+```
+
+Execution role-কে তার সাধারণ permission-গুলো দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-web-execution-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
 ```
@@ -533,26 +625,61 @@ aws iam attach-role-policy --role-name dva-lab-web-execution-role \
 
 ### ধাপ 4.2: Network, একটি table ও একটি log group
 
+আপনার default VPC খুঁজে নিন:
+
 ```bash
 VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
   --query "Vpcs[0].VpcId" --output text)
+```
+
+এর subnet-গুলো খুঁজে নিন:
+
+```bash
 SUBNETS=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" \
   --query "Subnets[].SubnetId" --output text | tr -s '[:space:]' ',' | sed 's/,$//')
+```
+
+একটি security group তৈরি করুন:
+
+```bash
 GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-web \
   --description "DVA lab" --vpc-id "$VPC_ID" --query GroupId --output text)
+```
+
+শুধু আপনার নিজের address থেকেই app-এ পৌঁছাতে দিন:
+
+```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
 aws ec2 authorize-security-group-ingress --group-id "$GROUP_ID" \
   --protocol tcp --port 8080 --cidr "$MY_IP/32" --query Return
+```
+
+মান তিনটি `lab.env`-এ রাখুন:
+
+```bash
 echo "export VPC_ID=$VPC_ID SUBNETS=$SUBNETS GROUP_ID=$GROUP_ID" >> lab.env
+```
+
+একটি log group তৈরি করুন:
+
+```bash
 aws logs create-log-group --log-group-name /ecs/dva-lab-web
+```
+
+Log এক দিন রাখতে বলুন:
+
+```bash
 aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1
+```
+
+Table তৈরি করুন:
+
+```bash
 aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
 ```
-
-শুধু আপনার নিজের address থেকেই app-এ পৌঁছানো যায়।
 
 ### ধাপ 4.3: Task definition নিবন্ধন করুন
 
@@ -598,9 +725,16 @@ aws ecs register-task-definition --cli-input-json file://task.json \
   --query "taskDefinition.[family, revision]" --output text
 ```
 
+Settings load করুন, আর script-টি চালানোর permission দিন:
+
 ```bash
 source lab.env
 chmod +x register.sh
+```
+
+Version 1-এর task definition register করুন:
+
+```bash
 ./register.sh 1
 ```
 
@@ -608,14 +742,26 @@ chmod +x register.sh
 
 ### ধাপ 4.4: Service তৈরি করুন
 
+Cluster তৈরি করুন:
+
 ```bash
 aws ecs create-cluster --cluster-name dva-lab --query cluster.status
+```
+
+নতুন role-গুলোর জন্য একটু অপেক্ষা করে service তৈরি করুন:
+
+```bash
 sleep 10
 aws ecs create-service --cluster dva-lab --service-name web \
   --task-definition dva-lab-web --desired-count 1 --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}" \
   --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true},minimumHealthyPercent=100,maximumPercent=200" \
   --query service.status
+```
+
+Service স্থির হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
 ```
 
@@ -637,9 +783,16 @@ address=$(aws ec2 describe-network-interfaces --network-interface-ids "$network"
 curl -s -w ' [%{http_code}]\n' -X "$1" "http://$address:8080$2"
 ```
 
+App-টি call করুন:
+
 ```bash
 chmod +x call.sh
 ./call.sh GET /
+```
+
+এর log পড়ুন:
+
+```bash
 aws logs tail /ecs/dva-lab-web --since 10m --format short
 ```
 
@@ -652,8 +805,15 @@ aws logs tail /ecs/dva-lab-web --since 10m --format short
 
 **লক্ষ্য:** দুটি role-এর পার্থক্য দেখা।
 
+একটি visit গোনার চেষ্টা করুন:
+
 ```bash
 ./call.sh POST /visits
+```
+
+Log পড়ুন:
+
+```bash
 aws logs tail /ecs/dva-lab-web --since 5m --format short
 ```
 
@@ -672,10 +832,25 @@ cat > task-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি task role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-web-task-role \
   --policy-name count-visits --policy-document file://task-policy.json
 sleep 15
+```
+
+একটি visit গুনুন:
+
+```bash
 ./call.sh POST /visits
+```
+
+আরেকটি গুনুন:
+
+```bash
 ./call.sh POST /visits
 ```
 
@@ -695,13 +870,25 @@ Image বা task, কোনোটিই বদলাননি। SDK task-এ�
 
 ### ধাপ 6.1: সেভ করুন ও দেখিয়ে দিন
 
+একটি random key encrypt করে রাখুন:
+
 ```bash
 aws ssm put-parameter --name /dva-lab/web-key --type SecureString \
   --value "$(openssl rand -hex 16)" --query Version
+```
+
+Key-র ARN `lab.env`-এ যোগ করে load করুন:
+
+```bash
 cat >> lab.env <<'EOF'
 export SECRETS='{"name": "API_KEY", "valueFrom": "arn:aws:ssm:'$AWS_REGION':'$ACCOUNT_ID':parameter/dva-lab/web-key"}'
 EOF
 source lab.env
+```
+
+সেটির দিকে point করে এমন নতুন revision register করুন:
+
+```bash
 ./register.sh 1
 ```
 
@@ -715,13 +902,25 @@ Service বদলানোর আগে নতুন revision দিয়ে �
 TASK=$(aws ecs run-task --cluster dva-lab --task-definition dva-lab-web \
   --launch-type FARGATE --query "tasks[0].taskArn" --output text \
   --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}")
+```
+
+Task থেমে যাওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws ecs wait tasks-stopped --cluster dva-lab --tasks "$TASK"
+```
+
+কেন থামল, দেখুন:
+
+```bash
 aws ecs describe-tasks --cluster dva-lab --tasks "$TASK" --query "tasks[0].stoppedReason"
 ```
 
 Task-টি **`ResourceInitializationError`** দিয়ে থেমে যায়। কারণে সেই permission-এর নাম আছে যেটি নেই: `ssm:GetParameters`। App শুরু হওয়ার **আগেই** ECS secret আনে, তাই এটি execution role-এর কাজ। Task শুরু না হলে সবার আগে `stoppedReason` পড়ুন। ECS এটি প্রায় এক ঘণ্টা রাখে।
 
 ### ধাপ 6.3: ঠিক করুন ও service update করুন
+
+শুধু এই parameter পড়ার permission দিয়ে একটি policy লিখুন:
 
 ```bash
 cat > execution-policy.json <<EOF
@@ -736,12 +935,32 @@ cat > execution-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি execution role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-web-execution-role \
   --policy-name read-key --policy-document file://execution-policy.json
 sleep 15
+```
+
+Service-কে নতুন revision-এ update করুন:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web \
   --task-definition dva-lab-web --query service.status
+```
+
+Service স্থির হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
+```
+
+App-টি call করুন:
+
+```bash
 ./call.sh GET /
 ```
 
@@ -758,14 +977,41 @@ aws ecs wait services-stable --cluster dva-lab --services web
 
 ### ধাপ 7.1: একটি ভালো release
 
+Version 2 build করুন:
+
 ```bash
 docker build --platform "$PLATFORM" --provenance=false \
   --build-arg VERSION=2 -t "$REGISTRY/dva-lab-web:2" .
+```
+
+Push করুন:
+
+```bash
 docker push "$REGISTRY/dva-lab-web:2"
+```
+
+এর জন্য একটি revision register করুন:
+
+```bash
 ./register.sh 2
+```
+
+Service update করুন:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web \
   --task-definition dva-lab-web --query "service.deployments[].status"
+```
+
+Service স্থির হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
+```
+
+App-টি call করুন:
+
+```bash
 ./call.sh GET /
 ```
 
@@ -777,17 +1023,42 @@ Version 3 কখনো push করা হয়নি:
 
 ```bash
 ./register.sh 3
+```
+
+তবু service update করুন:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web \
   --task-definition dva-lab-web --query "service.deployments[].status"
+```
+
+30 সেকেন্ড পরে app-টি call করুন:
+
+```bash
 sleep 30
 ./call.sh GET /
+```
+
+আরও 4 মিনিট অপেক্ষা করুন, তারপর service কী জানায়, পড়ুন:
+
+```bash
 sleep 240
 aws ecs describe-services --cluster dva-lab --services web \
   --query "services[0].[taskDefinition, events[0:3].message]"
+```
+
+Task-গুলো কেন থামল, দেখুন:
+
+```bash
 aws ecs describe-tasks --cluster dva-lab --output text \
   --query "tasks[].[taskDefinitionArn, stoppedReason]" \
   --tasks $(aws ecs list-tasks --cluster dva-lab --service-name web \
   --desired-status STOPPED --query "taskArns[]" --output text)
+```
+
+App-টি আবার call করুন:
+
+```bash
 ./call.sh GET /
 ```
 
@@ -811,13 +1082,30 @@ aws ecs describe-tasks --cluster dva-lab --output text \
 
 ### ধাপ 8.1: তিনটি task, আর একটি দুর্ঘটনা
 
+তিনটি task চান:
+
 ```bash
 aws ecs update-service --cluster dva-lab --service web --desired-count 3 \
   --query service.desiredCount
+```
+
+সেগুলো চালু হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws ecs wait services-stable --cluster dva-lab --services web
+```
+
+একটি task বেছে নিয়ে থামান:
+
+```bash
 VICTIM=$(aws ecs list-tasks --cluster dva-lab --service-name web \
   --query "taskArns[0]" --output text)
 aws ecs stop-task --cluster dva-lab --task "$VICTIM" --query task.desiredStatus
+```
+
+1 মিনিট অপেক্ষা করুন, তারপর কয়টি task চলছে, দেখুন:
+
+```bash
 sleep 60
 aws ecs describe-services --cluster dva-lab --services web \
   --query "services[0].[desiredCount, runningCount]" --output text
@@ -827,15 +1115,27 @@ aws ecs describe-services --cluster dva-lab --services web \
 
 ### ধাপ 8.2: নিজে নিজে scale হতে দিন
 
+সবচেয়ে কম ও সবচেয়ে বেশি কয়টি task চলবে, ঠিক করুন:
+
 ```bash
 aws application-autoscaling register-scalable-target --service-namespace ecs \
   --resource-id service/dva-lab/web --scalable-dimension ecs:service:DesiredCount \
   --min-capacity 1 --max-capacity 3
+```
+
+Scaling policy যোগ করুন:
+
+```bash
 aws application-autoscaling put-scaling-policy --service-namespace ecs \
   --resource-id service/dva-lab/web --scalable-dimension ecs:service:DesiredCount \
   --policy-name cpu --policy-type TargetTrackingScaling --query "Alarms[].AlarmName" \
   --target-tracking-scaling-policy-configuration \
   "TargetValue=50,PredefinedMetricSpecification={PredefinedMetricType=ECSServiceAverageCPUUtilization}"
+```
+
+আবার একটি task-এ ফিরে যান:
+
+```bash
 aws ecs update-service --cluster dva-lab --service web --desired-count 1 \
   --query service.desiredCount
 ```
@@ -986,14 +1286,31 @@ Outputs:
     Value: !Ref Cluster
 ```
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+Template-এ ভুল আছে কি না দেখুন:
+
+```bash
 aws cloudformation validate-template --template-body file://template.yaml \
   --query "Parameters[].ParameterKey"
+```
+
+Stack deploy করুন:
+
+```bash
 aws cloudformation deploy --stack-name dva-lab-containers \
   --template-file template.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides "Image=$REGISTRY/dva-lab-web:2" "Cpu=$CPU" "Vpc=$VPC_ID" \
   "Subnets=$SUBNETS" "AllowedAddress=$(curl -s https://checkip.amazonaws.com)/32"
+```
+
+এটি কী কী তৈরি করেছে, দেখুন:
+
+```bash
 aws cloudformation list-stack-resources --stack-name dva-lab-containers \
   --query "StackResourceSummaries[].ResourceType"
 ```

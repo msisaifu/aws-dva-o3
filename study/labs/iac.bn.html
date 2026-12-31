@@ -216,10 +216,13 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>একটি bucket-এর নাম ঠিক করে settings load করুন:</p>
 <pre><code>echo &#x27;export BUCKET=dva-lab-iac-${ACCOUNT_ID}-${AWS_REGION}&#x27; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity
-aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
+source lab.env</code></pre>
+<p>কোন account ও identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
+<p>Bucket তৈরি করুন:</p>
+<pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
   --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;</code></pre>
 <p>ARN-এর শেষে <code>:root</code> থাকলে থামুন, আর অন্য identity ব্যবহার করুন। CloudFormation এই bucket থেকেই function-এর code নেবে।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-iac-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
@@ -446,10 +449,13 @@ aws cloudformation deploy --template-file packaged.yaml --stack-name &quot;$stac
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;$@&quot;</code></pre>
 <ul><li><strong><code>package</code></strong> <code>dist/count.zip</code> upload করে, আর template-এর একটি কপি লেখে, যাতে S3-এর ঠিকানা থাকে।</li><li><strong><code>deploy</code></strong> stack তৈরি করে, বা আগে থেকে থাকলে update করে, আর অপেক্ষা করে।</li><li><strong><code>--capabilities CAPABILITY_IAM</code></strong> হলো আপনার স্বাক্ষর: আপনি জানেন যে এই template একটি IAM role তৈরি করে।</li></ul>
+<p>Script-টি চালানোর permission দিন, আর template-এ ভুল আছে কি না দেখুন:</p>
 <pre><code>chmod +x deploy.sh
-aws cloudformation validate-template --template-body file://stack.yaml --query Description
-./deploy.sh dva-lab-count
-aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
+aws cloudformation validate-template --template-body file://stack.yaml --query Description</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-count</code></pre>
+<p>এর output দেখুন:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
   --query &quot;Stacks[0].Outputs[].[OutputKey, OutputValue]&quot;</code></pre>
 <p>এটি <code>visit.sh</code> নামে সেভ করুন:</p>
 <pre><code>#!/bin/bash
@@ -457,18 +463,23 @@ name=$(aws cloudformation describe-stacks --stack-name &quot;$1&quot; --output t
   --query &quot;Stacks[0].Outputs[?OutputKey==&#x27;FunctionName&#x27;].OutputValue&quot;)
 aws lambda invoke --function-name &quot;$name&quot; --payload &#x27;{}&#x27; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<p>একটি visit গুনুন:</p>
 <pre><code>chmod +x visit.sh
-./visit.sh dva-lab-count
 ./visit.sh dva-lab-count</code></pre>
+<p>আরেকটি গুনুন:</p>
+<pre><code>./visit.sh dva-lab-count</code></pre>
 <p>Function ও table-এর নাম আপনি ঠিক করেননি, করেছে CloudFormation। এটি ভালো: একই template থেকে তৈরি দ্বিতীয় stack প্রথমটির সঙ্গে ধাক্কা খায় না।</p>
 <h3>ধাপ 1.3: কী কী করেছে, দেখুন</h3>
 <pre><code>aws cloudformation describe-stack-events --stack-name dva-lab-count --output text \
   --query &quot;reverse(StackEvents)[].[LogicalResourceId, ResourceStatus]&quot;</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="The counter counts"><span>Counter গুনছে</span></label></li><li class="task"><label><input type="checkbox" data-key="In the events, you can find the table before the function"><span>Event-এর তালিকায় function-এর আগে table দেখতে পাচ্ছেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> <code>Ref</code> একটি parameter-এর মান দেয়, বা একটি resource-এর মূল পরিচয়। Table ও function-এর ক্ষেত্রে সেটি হলো <strong>নাম</strong>। ARN-এর জন্য <code>!GetAtt</code> ব্যবহার করুন।</blockquote></section><section id="s3" class="part"><h2>লেভেল 2: একটি template, দুটি stage</h2><p><strong>লক্ষ্য:</strong> development ও production-এর জন্য একই file।</p>
-<pre><code>./deploy.sh dva-lab-count-prod Stage=prod
-./visit.sh dva-lab-count-prod
-for stack in dva-lab-count dva-lab-count-prod; do
+<p>একই template production হিসেবে deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-count-prod Stage=prod</code></pre>
+<p>সেখানে একটি visit গুনুন:</p>
+<pre><code>./visit.sh dva-lab-count-prod</code></pre>
+<p>দুটি stack-এর resource মিলিয়ে দেখুন:</p>
+<pre><code>for stack in dva-lab-count dva-lab-count-prod; do
   echo &quot;$stack&quot;
   aws cloudformation describe-stack-resources --stack-name &quot;$stack&quot; --output text \
     --query &quot;StackResources[].LogicalResourceId&quot;
@@ -494,40 +505,53 @@ aws cloudformation describe-change-set --output text \
 aws cloudformation delete-change-set --stack-name dva-lab-count --change-set-name preview</code></pre>
 <p>প্রথমে একটি নিরীহ পরিবর্তন, একটু বেশি memory:</p>
 <pre><code>chmod +x preview.sh
-perl -pi -e &#x27;s/Memory: 128/Memory: 192/&#x27; stack.yaml
-./preview.sh
-./deploy.sh dva-lab-count</code></pre>
+perl -pi -e &#x27;s/Memory: 128/Memory: 192/&#x27; stack.yaml</code></pre>
+<p>কী কী বদলাবে, দেখুন:</p>
+<pre><code>./preview.sh</code></pre>
+<p>পরিবর্তনটি deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-count</code></pre>
 <p>একটি line বলে <code>Modify  Count  False</code>: function-টি জায়গায় রেখেই বদলানো হবে। এবার এক সহকর্মীর মনে হলো, table-এর key-র নাম হওয়া উচিত <code>page</code>:</p>
-<pre><code>perl -pi -e &#x27;s/AttributeName: id/AttributeName: page/&#x27; stack.yaml
-./preview.sh</code></pre>
+<pre><code>perl -pi -e &#x27;s/AttributeName: id/AttributeName: page/&#x27; stack.yaml</code></pre>
+<p>কী কী বদলাবে, দেখুন:</p>
+<pre><code>./preview.sh</code></pre>
 <p><code>Visits</code>-এর line-এ লেখা <code>Conditional</code>: table replace <strong>হতে পারে</strong>, CloudFormation আগে থেকে নিশ্চিত বলতে পারে না। একে <code>True</code> ধরে নিন। আমরা একটি কপিতে এই পরিবর্তন execute করলে table সত্যিই replace হয়েছে। <strong>Replacement</strong> মানে একটি নতুন, খালি table, আর আপনার function সেটিই ব্যবহার করবে। এতদিনের দর্শনের হিসাব পড়ে থাকবে পুরোনোটিতে। Key জায়গায় রেখে বদলানো যায় না।</p>
 <p>আপনি সময়মতো দেখে ফেলেছেন, তাই পরিবর্তনটি ফিরিয়ে নিন:</p>
-<pre><code>perl -pi -e &#x27;s/AttributeName: page/AttributeName: id/&#x27; stack.yaml
-./visit.sh dva-lab-count</code></pre>
+<pre><code>perl -pi -e &#x27;s/AttributeName: page/AttributeName: id/&#x27; stack.yaml</code></pre>
+<p>Counter এখনো কাজ করে কি না দেখুন:</p>
+<pre><code>./visit.sh dva-lab-count</code></pre>
 <p>কেউ না দেখলেও দুটি setting data বাঁচায়:</p>
 <ul><li><strong><code>UpdateReplacePolicy: Retain</code></strong> replace হওয়ার সময় পুরোনো table রেখে দেয়।</li><li><strong><code>DeletionPolicy: RetainExceptOnCreate</code></strong> stack মুছলেও table রেখে দেয়, কিন্তু একেবারে প্রথমবার তৈরি করতে গিয়ে ব্যর্থ হলে রাখে না। সাধারণ <code>Retain</code> তখনও একটি খালি table ফেলে রাখত।</li></ul>
 <ul><li class="task"><label><input type="checkbox" data-key="You found the possible replacement in a change set, and you didn&#x27;t execute it"><span>Change set-এ সম্ভাব্য replacement খুঁজে পেয়েছেন, আর সেটি execute করেননি</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;কিছু ঘটার আগেই দেখা দরকার, update কোনো resource replace করবে কি না&quot;, এর মানে <strong>change set</strong>।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: নরম মাটিতে পড়া</h2><p><strong>লক্ষ্য:</strong> একটি ব্যর্থতা ঘটানো, কারণ পড়া, আর কী থাকে তা দেখা।</p>
 <h3>ধাপ 4.1: ব্যর্থ update</h3>
 <p>Function-এর জন্য 5,000 concurrent execution reserve করুন। Account-এ এত নেই। একই সঙ্গে একটি নিরীহ জিনিস বদলান, timeout:</p>
-<pre><code>perl -pi -e &#x27;s/Timeout: 10/Timeout: 20/&#x27; stack.yaml
-./deploy.sh dva-lab-count Reserved=5000
-aws cloudformation describe-stacks --stack-name dva-lab-count \
-  --query &quot;Stacks[0].StackStatus&quot;
-aws cloudformation describe-stack-events --stack-name dva-lab-count \
-  --query &quot;StackEvents[?contains(ResourceStatus, &#x27;FAILED&#x27;)].[LogicalResourceId, ResourceStatusReason]&quot;
-./visit.sh dva-lab-count
-aws lambda list-functions \
+<pre><code>perl -pi -e &#x27;s/Timeout: 10/Timeout: 20/&#x27; stack.yaml</code></pre>
+<p>Reserve করা সংখ্যাটি সহ deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-count Reserved=5000</code></pre>
+<p>Stack-এর status দেখুন:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-count \
+  --query &quot;Stacks[0].StackStatus&quot;</code></pre>
+<p>Event-এ কারণটি খুঁজুন:</p>
+<pre><code>aws cloudformation describe-stack-events --stack-name dva-lab-count \
+  --query &quot;StackEvents[?contains(ResourceStatus, &#x27;FAILED&#x27;)].[LogicalResourceId, ResourceStatusReason]&quot;</code></pre>
+<p>Counter এখনো কাজ করে কি না দেখুন:</p>
+<pre><code>./visit.sh dva-lab-count</code></pre>
+<p>Function-এর memory ও timeout দেখুন:</p>
+<pre><code>aws lambda list-functions \
   --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab-count-Count&#x27;)].[MemorySize, Timeout]&quot;</code></pre>
 <ul><li>Status হলো <code>UPDATE_ROLLBACK_COMPLETE</code>। শুনতে খারাপ, কিন্তু এটি সুস্থ অবস্থা: সব আগের মতোই আছে।</li><li>কারণ লেখা থাকে <strong>event</strong>-এ, <code>deploy</code>-এর message-এ নয়। একাধিক থাকলে <strong>সবচেয়ে আগেরটিই</strong> কারণ, আর সেটি থাকে <strong>সবার নিচে</strong>: তালিকা শুরু হয় সবচেয়ে নতুনটি দিয়ে।</li><li>Timeout এখনো 10, যদিও তাতে কোনো ভুল ছিল না। Default-এ একটি update হয় পুরোটা কাজ করে, নয়তো একেবারেই না।</li></ul>
 <h3>ধাপ 4.2: ব্যর্থ creation</h3>
-<pre><code>./deploy.sh dva-lab-count-try Reserved=5000
-aws cloudformation describe-stacks --stack-name dva-lab-count-try \
+<p>একই ভুল দিয়ে নতুন একটি stack তৈরি করুন:</p>
+<pre><code>./deploy.sh dva-lab-count-try Reserved=5000</code></pre>
+<p>এর status দেখুন:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-count-try \
   --query &quot;Stacks[0].StackStatus&quot;</code></pre>
 <p>নতুন stack-এর ফিরে যাওয়ার মতো আগের কোনো অবস্থা নেই। তাই CloudFormation যা তৈরি করেছিল তা মুছে ফেলে, আর খালি stack-টি <code>ROLLBACK_COMPLETE</code> অবস্থায় থেকে যায়, যাতে আপনি event পড়তে পারেন। এটি আর update করা যায় না। মুছে ফেলুন:</p>
-<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count-try
-aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try
-perl -pi -e &#x27;s/Timeout: 20/Timeout: 10/&#x27; stack.yaml</code></pre>
+<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count-try</code></pre>
+<p>মুছে যাওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try</code></pre>
+<p>Timeout-এর পরিবর্তনটি ফিরিয়ে নিন:</p>
+<pre><code>perl -pi -e &#x27;s/Timeout: 20/Timeout: 10/&#x27; stack.yaml</code></pre>
 <div class="scroll"><table><thead><tr><th>Status</th><th>মানে</th><th>এখন কী?</th></tr></thead><tbody><tr><td><code>UPDATE_ROLLBACK_COMPLETE</code></td><td>শেষ ভালো অবস্থায় ফিরেছে</td><td>Template ঠিক করে আবার deploy করুন</td></tr><tr><td><code>ROLLBACK_COMPLETE</code></td><td>প্রথমবার তৈরি করা ব্যর্থ হয়েছে</td><td>Stack মুছে আবার তৈরি করুন</td></tr><tr><td><code>UPDATE_ROLLBACK_FAILED</code></td><td>Rollback নিজেও আটকে গেছে</td><td>যা আটকাচ্ছে তা ঠিক করে <code>continue-update-rollback</code></td></tr><tr><td><code>DELETE_FAILED</code></td><td>কিছু একটা মোছা যাচ্ছে না, যেমন file সহ একটি bucket</td><td>খালি করুন বা রেখে দিন, তারপর আবার মুছুন</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox" data-key="You found the reason in the events"><span>Event-এ কারণটি খুঁজে পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why the two failures ended in different states"><span>দুটি ব্যর্থতা কেন আলাদা অবস্থায় শেষ হলো, বলতে পারেন</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: কেউ হাতে বদলে দিয়েছে</h2><p><strong>লক্ষ্য:</strong> এমন পরিবর্তন খুঁজে বের করা, যা template-এ নেই।</p>
 <p>গভীর রাতে এক সহকর্মী সরাসরি function-এর memory বাড়িয়ে দিলেন:</p>
@@ -548,9 +572,11 @@ aws cloudformation describe-stack-drift-detection-status \
 aws cloudformation describe-stack-resource-drifts --stack-name &quot;$1&quot; \
   --stack-resource-drift-status-filters MODIFIED DELETED --query \
   &quot;StackResourceDrifts[].{resource: LogicalResourceId, differences: PropertyDifferences}&quot;</code></pre>
+<p>Drift আছে কি না দেখুন:</p>
 <pre><code>chmod +x drift.sh
-./drift.sh dva-lab-count
-./deploy.sh dva-lab-count</code></pre>
+./drift.sh dva-lab-count</code></pre>
+<p>একই template আবার deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-count</code></pre>
 <p><code>DRIFTED</code>: CloudFormation 192 আশা করেছিল, পেয়েছে 1024। কিন্তু একই template আবার deploy করলে <strong>কিছুই</strong> ঠিক হয় না। CloudFormation নতুন template-কে মেলায় <strong>পুরোনো template</strong>-এর সঙ্গে, আর সে দুটি এক।</p>
 <p>এর জন্য একটি বিশেষ ধরনের change set আছে। সেটি template-কে মেলায় <strong>আসল</strong> resource-এর সঙ্গে:</p>
 <p>এটি <code>revert.sh</code> নামে সেভ করুন:</p>
@@ -565,9 +591,11 @@ aws cloudformation describe-change-set &quot;${names[@]}&quot; --output text \
   --query &quot;Changes[].ResourceChange.[Action, LogicalResourceId, Replacement]&quot;
 aws cloudformation execute-change-set &quot;${names[@]}&quot;
 aws cloudformation wait stack-update-complete --stack-name &quot;$1&quot;</code></pre>
+<p>পরিবর্তনটি ফিরিয়ে নিন:</p>
 <pre><code>chmod +x revert.sh
-./revert.sh dva-lab-count
-./drift.sh dva-lab-count</code></pre>
+./revert.sh dva-lab-count</code></pre>
+<p>Drift আছে কি না আবার দেখুন:</p>
+<pre><code>./drift.sh dva-lab-count</code></pre>
 <p>আপনার AWS CLI <code>--deployment-mode</code> না চিনলে সেটি update করুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You found the drift, and removed it"><span>Drift খুঁজে পেয়েছেন, আর দূর করেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why a normal deployment didn&#x27;t"><span>সাধারণ deployment কেন তা পারেনি, বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;CloudFormation-এর বাইরে resource বদলানো হয়েছে কি না জানা দরকার&quot;, এর মানে <strong>drift detection</strong>। এটি শুধু জানায়, নিজে থেকে কিছু ঠিক করে না।</blockquote></section><section id="s7" class="part"><h2>লেভেল 6: যেসব stack ভাগাভাগি করে</h2><p><strong>লক্ষ্য:</strong> অন্য stack-এর একটি মান ব্যবহার করা, আর সেটি কীভাবে সুরক্ষিত থাকে তা দেখা।</p>
@@ -591,12 +619,17 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching</code></pre>
-<pre><code>aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch
-aws cloudformation list-exports --output text \
-  --query &quot;Exports[?starts_with(Name, &#x27;dva-lab&#x27;)].[Name, Value]&quot;
-aws cloudformation list-imports --export-name dva-lab-count-table
-aws cloudformation delete-stack --stack-name dva-lab-count
-sleep 10
+<p>দ্বিতীয় stack-টি deploy করুন:</p>
+<pre><code>aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch</code></pre>
+<p>Export-গুলোর তালিকা দেখুন:</p>
+<pre><code>aws cloudformation list-exports --output text \
+  --query &quot;Exports[?starts_with(Name, &#x27;dva-lab&#x27;)].[Name, Value]&quot;</code></pre>
+<p>এই export কে ব্যবহার করে, দেখুন:</p>
+<pre><code>aws cloudformation list-imports --export-name dva-lab-count-table</code></pre>
+<p>Counter-এর stack মোছার চেষ্টা করুন:</p>
+<pre><code>aws cloudformation delete-stack --stack-name dva-lab-count</code></pre>
+<p>একটু অপেক্ষা করুন, তারপর কী হলো দেখুন:</p>
+<pre><code>sleep 10
 aws cloudformation describe-stacks --stack-name dva-lab-count \
   --query &quot;Stacks[0].[StackStatus, StackStatusReason]&quot;</code></pre>
 <p>অন্য stack যতক্ষণ export-টি ব্যবহার করছে, CloudFormation ততক্ষণ counter-এর stack মুছতে রাজি হয় না। Export-টি বদলানোও যায় না। এটিই সুরক্ষা, আবার এটিই মূল্য: দুটি stack এখন একসঙ্গে বাঁধা। আলগা সংযোগ চাইলে মানটি Parameter Store-এ রাখুন।</p>
@@ -638,12 +671,16 @@ Resources:
 Outputs:
   FunctionName:
     Value: !Ref Count</code></pre>
-<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-count-sam --region &quot;$AWS_REGION&quot; --resolve-s3 \
+<p>Template-এ ভুল আছে কি না দেখুন:</p>
+<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-count-sam --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides &quot;Runtime=$RUNTIME&quot;
-./visit.sh dva-lab-count-sam
-aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
+<p>একটি visit গুনুন:</p>
+<pre><code>./visit.sh dva-lab-count-sam</code></pre>
+<p>SAM কী কী তৈরি করেছে, দেখুন:</p>
+<pre><code>aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
   --query &quot;StackResources[].[LogicalResourceId, ResourceType]&quot; --output text</code></pre>
 <p>আপনি দুটি resource বর্ণনা করেছেন, পেয়েছেন <strong>তিনটি</strong>: trust policy সহ role-টি SAM লিখেছে। <code>Transform</code> line-টির কারণেই CloudFormation template-টিকে বিস্তৃত করে। ফলাফল একটি সাধারণ stack, যার event, change set ও drift সবই আছে।</p>
 <ul><li><code>--resolve-s3</code> দিলে SAM নিজের একটি bucket তৈরি করে ব্যবহার করে, তাই <code>package</code> লাগে না।</li><li>Dependency সহ আসল code-এর ক্ষেত্রে আগে <code>sam build</code> চালাতে হয়। এখানে সেই কাজ করে <code>build.sh</code>।</li></ul>
@@ -749,13 +786,18 @@ new CounterStack(new App(), &quot;dva-lab-count-cdk&quot;);</code></pre>
 <pre><code>{ &quot;app&quot;: &quot;node app.mjs&quot; }</code></pre></div>
 <p><code>TableV2</code> ও <code>Function</code> হলো <strong>construct</strong>: বুঝেশুনে ঠিক করা default সহ তৈরি অংশ। <code>grant</code> আপনার হয়ে policy লিখে দেয়, আর শুধু সেই action-এর জন্য, যার নাম আপনি বলেছেন।</p>
 <h3>ধাপ 8.2: Template দেখুন</h3>
-<pre><code>npx --yes --package aws-cdk cdk synth --quiet
-grep &#x27;&quot;Type&quot;: &quot;AWS&#x27; cdk.out/dva-lab-count-cdk.template.json</code></pre>
+<p>Program-টি চালান:</p>
+<pre><code>npx --yes --package aws-cdk cdk synth --quiet</code></pre>
+<p>Template-এর type-গুলো দেখুন:</p>
+<pre><code>grep &#x27;&quot;Type&quot;: &quot;AWS&#x27; cdk.out/dva-lab-count-cdk.template.json</code></pre>
 <p><strong>Synthesis</strong> আপনার program চালায়, আর <code>cdk.out</code>-এ একটি CloudFormation template লেখে। এর জন্য AWS-এ কোনো call লাগে না। বেশির ভাগ type আপনার চেনা। <code>TableV2</code> যা তৈরি করে, তা হলো <code>GlobalTable</code>: এমন table, যার কপি অন্য Region-এও থাকতে পারে, এখানে আছে মাত্র একটি।</p>
 <h3>ধাপ 8.3: Deploy করুন</h3>
-<pre><code>npx --yes --package aws-cdk cdk bootstrap &quot;aws://$ACCOUNT_ID/$AWS_REGION&quot;
-npx --yes --package aws-cdk cdk diff
-npx --yes --package aws-cdk cdk deploy --require-approval never</code></pre>
+<p>Account ও Region প্রস্তুত করুন:</p>
+<pre><code>npx --yes --package aws-cdk cdk bootstrap &quot;aws://$ACCOUNT_ID/$AWS_REGION&quot;</code></pre>
+<p>কী কী বদলাবে, দেখুন:</p>
+<pre><code>npx --yes --package aws-cdk cdk diff</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>npx --yes --package aws-cdk cdk deploy --require-approval never</code></pre>
 <p>প্রতিটি account ও Region-এ একবার <strong>bootstrapping</strong> লাগে। এতে <code>CDKToolkit</code> নামে একটি stack তৈরি হয়, যাতে file রাখার bucket, image রাখার repository ও deployment-এর role থাকে। <code>cdk diff</code> হলো CDK-র আগাম দর্শন: এতে &quot;replace&quot; বা &quot;destroy&quot; খুঁজুন।</p>
 <pre><code>./visit.sh dva-lab-count-cdk</code></pre>
 <div class="scroll"><table><thead><tr><th></th><th>CloudFormation</th><th>SAM</th><th>CDK</th></tr></thead><tbody><tr><td>আপনি লেখেন</td><td>YAML বা JSON</td><td>আরও ছোট YAML</td><td>একটি program</td></tr><tr><td>যেখানে ভালো</td><td>সবকিছু, পূর্ণ নিয়ন্ত্রণ সহ</td><td>Serverless application</td><td>Loop, test ও ভাগ করা অংশ</td></tr><tr><td>আগাম দর্শন</td><td>Change set</td><td>Change set</td><td><code>cdk diff</code></td></tr><tr><td>প্রস্তুতি</td><td><code>package</code></td><td><code>sam build</code></td><td><code>cdk synth</code></td></tr><tr><td>শুরুতে লাগে</td><td>একটি bucket</td><td><code>--resolve-s3</code></td><td><code>cdk bootstrap</code></td></tr><tr><td>শেষ পর্যন্ত</td><td><strong>একটি stack</strong></td><td><strong>একটি stack</strong></td><td><strong>একটি stack</strong></td></tr></tbody></table></div>

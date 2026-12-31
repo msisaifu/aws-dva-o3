@@ -216,14 +216,19 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p><code>lab.env</code>-এ একটি bucket-এর নাম যোগ করুন, আর settings load করুন:</p>
 <pre><code>echo &#x27;export BUCKET=dva-lab-cicd-${ACCOUNT_ID}-${AWS_REGION}&#x27; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity
-aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
-  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;
-aws s3api put-bucket-versioning --bucket &quot;$BUCKET&quot; \
+source lab.env</code></pre>
+<p>কোন account ও identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
+<p>ARN-এর শেষে <code>:root</code> থাকলে থামুন, আর অন্য identity ব্যবহার করুন।</p>
+<p>Bucket তৈরি করুন:</p>
+<pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;</code></pre>
+<p>Versioning চালু করুন:</p>
+<pre><code>aws s3api put-bucket-versioning --bucket &quot;$BUCKET&quot; \
   --versioning-configuration Status=Enabled</code></pre>
-<p>ARN-এর শেষে <code>:root</code> থাকলে থামুন, আর অন্য identity ব্যবহার করুন। Versioning লাগবে, কারণ আপনার code-এর কোন version নিয়ে কাজ হচ্ছে, pipeline-কে তা জানতে হয়।</p>
+<p>Versioning লাগবে, কারণ আপনার code-এর কোন version নিয়ে কাজ হচ্ছে, pipeline-কে তা জানতে হয়।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> <code>cd ~/dva-cicd-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
 <h3>ধাপ 0.2: Function, তার test ও তার build</h3>
 <p>নিয়মটি হলো: AU$100 বা তার বেশি দামের order-এ 10% ছাড়। টাকার অঙ্ক cent-এ লেখা।</p>
@@ -349,11 +354,14 @@ rm -rf dist
 mkdir dist
 cp target/lambda/price/bootstrap dist/</code></pre>
 <p>প্রথম build-এ কয়েক মিনিট লাগে, পরেরগুলো দ্রুত হয়।</p></div>
+<p>Test চালান:</p>
 <pre><code>chmod +x test.sh build.sh
-./test.sh
-./build.sh</code></pre>
+./test.sh</code></pre>
+<p>Package build করুন:</p>
+<pre><code>./build.sh</code></pre>
 <p>Pipeline ঠিক এই দুটি script-ই চালাবে। তাই build কী করবে, তা সব সময় নিজের computer-এ চালিয়ে দেখতে পারেন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The tests pass, and dist contains the function"><span>Test পাস করে, আর <code>dist</code>-এ function আছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: Version ও একটি alias</h2><p><strong>লক্ষ্য:</strong> যারা function-টি call করে, তাদের এমন ঠিকানা দেওয়া, যা কখনো বদলায় না।</p>
+<p>Trust policy লিখুন, যা Lambda-কে role ব্যবহার করতে দেয়:</p>
 <pre><code>cat &gt; lambda-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -365,20 +373,26 @@ cp target/lambda/price/bootstrap dist/</code></pre>
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-price-role --query Role.Arn \
-  --assume-role-policy-document file://lambda-trust.json
-aws iam attach-role-policy --role-name dva-lab-price-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-sleep 10
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-price-role --query Role.Arn \
+  --assume-role-policy-document file://lambda-trust.json</code></pre>
+<p>Function-কে log লেখার permission দিন:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-price-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে code zip করুন, আর function তৈরি করুন:</p>
+<pre><code>sleep 10
 (cd dist &amp;&amp; zip -qr ../function.zip .)
 aws lambda create-function --function-name dva-lab-price --query FunctionName \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler price.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-price-role&quot; \
-  --zip-file fileb://function.zip --timeout 10 --memory-size 256
-aws lambda wait function-active-v2 --function-name dva-lab-price
-aws lambda publish-version --function-name dva-lab-price --query Version
-aws lambda create-alias --function-name dva-lab-price --name live \
+  --zip-file fileb://function.zip --timeout 10 --memory-size 256</code></pre>
+<p>Function active হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-price</code></pre>
+<p>Version 1 publish করুন:</p>
+<pre><code>aws lambda publish-version --function-name dva-lab-price --query Version</code></pre>
+<p><code>live</code> নামে একটি alias তৈরি করে version 1-এর দিকে point করুন:</p>
+<pre><code>aws lambda create-alias --function-name dva-lab-price --name live \
   --function-version 1 --query AliasArn</code></pre>
 <ul><li><strong>Version</strong> হলো code ও setting-এর একটি ছবি। এটি আর কখনো বদলায় না।</li><li>শুধু <code>$LATEST</code>-এই পরিবর্তন করা যায়।</li><li><strong>Alias</strong> একটি নাম, যা একটি version-এর দিকে তাকিয়ে থাকে। সবাই <code>dva-lab-price:live</code> call করে, আর পেছনে কোন version আছে তা টেরও পায় না।</li></ul>
 <ul><li class="task"><label><input type="checkbox" data-key="The alias live points to version 1"><span><code>live</code> alias version 1-এর দিকে তাকিয়ে আছে</span></label></li></ul></section><section id="s3" class="part"><h2>লেভেল 2: হাতে করা canary</h2><p><strong>লক্ষ্য:</strong> নতুন version-কে traffic-এর শুধু ছোট একটি অংশ দেওয়া।</p>
@@ -388,19 +402,26 @@ seq &quot;$1&quot; | xargs -P 5 -I{} aws lambda invoke --function-name dva-lab-p
   --payload &#x27;{&quot;cents&quot;: 20000}&#x27; --cli-binary-format raw-in-base64-out \
   --query &#x27;[ExecutedVersion, FunctionError]&#x27; --output text /dev/null | sort | uniq -c</code></pre>
 <p>Version 2 বেশি memory পায়। চার ভাগের এক ভাগ request তার কাছে পাঠান:</p>
-<pre><code>chmod +x traffic.sh
-aws lambda update-function-configuration --function-name dva-lab-price \
-  --memory-size 512 --query MemorySize
-aws lambda wait function-updated-v2 --function-name dva-lab-price
-aws lambda publish-version --function-name dva-lab-price --query Version
-aws lambda update-alias --function-name dva-lab-price --name live \
-  --routing-config &#x27;AdditionalVersionWeights={2=0.25}&#x27; --query RoutingConfig
-./traffic.sh 40</code></pre>
+<p>Script-টি চালানোর permission দিন:</p>
+<pre><code>chmod +x traffic.sh</code></pre>
+<p>Memory বাড়িয়ে 512 MB করুন:</p>
+<pre><code>aws lambda update-function-configuration --function-name dva-lab-price \
+  --memory-size 512 --query MemorySize</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-price</code></pre>
+<p>Version 2 publish করুন:</p>
+<pre><code>aws lambda publish-version --function-name dva-lab-price --query Version</code></pre>
+<p>একে 25% request দিন:</p>
+<pre><code>aws lambda update-alias --function-name dva-lab-price --name live \
+  --routing-config &#x27;AdditionalVersionWeights={2=0.25}&#x27; --query RoutingConfig</code></pre>
+<p>40টি request পাঠান:</p>
+<pre><code>./traffic.sh 40</code></pre>
 <p>Column-গুলো হলো উত্তরের সংখ্যা, version, আর error। <code>None</code> মানে ভালো খবর। Version 2 থেকে ঠিক 10টি উত্তর পাবেন না: প্রতিটি request-এর ক্ষেত্রে ভাগ্য ঠিক করে, আর 40টি request খুব কম।</p>
 <p>Version 2 ঠিকমতো চলছে, তাই এবার সব traffic তার:</p>
 <pre><code>aws lambda update-alias --function-name dva-lab-price --name live \
-  --function-version 2 --routing-config &#x27;AdditionalVersionWeights={}&#x27; --query FunctionVersion
-./traffic.sh 10</code></pre>
+  --function-version 2 --routing-config &#x27;AdditionalVersionWeights={}&#x27; --query FunctionVersion</code></pre>
+<p>10টি request পাঠান:</p>
+<pre><code>./traffic.sh 10</code></pre>
 <p>Rollback হতো একই command, শুধু <code>1</code> দিয়ে। কিছু build বা upload করতে হয় না, তাই এক সেকেন্ড লাগে। এই কারণেই Lambda-র সব deployment tool একটি alias নিয়ে কাজ করে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="For a moment, two versions answered"><span>কিছুক্ষণ দুটি version উত্তর দিয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what a rollback would be"><span>Rollback কী হতো, বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> একটি alias সর্বোচ্চ <strong>দুটি</strong> version-এর মধ্যে traffic ভাগ করতে পারে। দুটিই publish করা হতে হবে, তাই <code>$LATEST</code> চলে না।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: CodeBuild আপনার test চালায়</h2><p><strong>লক্ষ্য:</strong> আপনার code ভালো কি না, তা একটি পরিষ্কার computer-কে ঠিক করতে দেওয়া।</p>
@@ -461,6 +482,7 @@ artifacts:
 <ul><li><strong><code>runtime-versions</code></strong> ভাষার version ঠিক করে।</li><li><strong><code>pre_build</code></strong> test চালায়। এটি ব্যর্থ হলে <code>build</code> শুরুই হয় না।</li><li><strong><code>artifacts</code></strong> বলে শেষে কী থাকবে: <code>dist</code>-এর ভেতরের file, folder-টি নিজে নয়।</li></ul>
 <h3>ধাপ 3.2: একটি role ও একটি project</h3>
 <p>Build শুধু নিজের log লিখতে আর এই একটি bucket ব্যবহার করতে পারে, আর কিছু নয়:</p>
+<p>Trust policy লিখুন:</p>
 <pre><code>cat &gt; build-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -472,8 +494,9 @@ artifacts:
     }
   ]
 }
-EOF
-cat &gt; build-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Permission-এর policy লিখুন:</p>
+<pre><code>cat &gt; build-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -494,8 +517,9 @@ cat &gt; build-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-cat &gt; project.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Project-এর settings লিখুন:</p>
+<pre><code>cat &gt; project.json &lt;&lt;EOF
 {
   &quot;name&quot;: &quot;dva-lab-price&quot;,
   &quot;source&quot;: { &quot;type&quot;: &quot;S3&quot;, &quot;location&quot;: &quot;${BUCKET}/app.zip&quot; },
@@ -507,12 +531,15 @@ cat &gt; project.json &lt;&lt;EOF
   },
   &quot;serviceRole&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-build-role&quot;
 }
-EOF
-aws iam create-role --role-name dva-lab-build-role --query Role.Arn \
-  --assume-role-policy-document file://build-trust.json
-aws iam put-role-policy --role-name dva-lab-build-role --policy-name build \
-  --policy-document file://build-policy.json
-sleep 10
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-build-role --query Role.Arn \
+  --assume-role-policy-document file://build-trust.json</code></pre>
+<p>Policy-টি এতে যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-build-role --policy-name build \
+  --policy-document file://build-policy.json</code></pre>
+<p>নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে project তৈরি করুন:</p>
+<pre><code>sleep 10
 aws codebuild create-project --cli-input-json file://project.json --query project.arn</code></pre>
 <h3>ধাপ 3.3: প্রথম build</h3>
 <p>এটি <code>upload.sh</code> নামে সেভ করুন:</p>
@@ -531,10 +558,12 @@ aws codebuild batch-get-builds --ids &quot;$id&quot; --output text \
   --query &quot;builds[0].phases[].[phaseType, phaseStatus]&quot;
 aws logs get-log-events --log-group-name /aws/codebuild/dva-lab-price \
   --log-stream-name &quot;${id#*:}&quot; --query &quot;events[].[message]&quot; --output text | tail -n 12</code></pre>
+<p>Settings load করুন, আর source upload করুন:</p>
 <pre><code>source lab.env
 chmod +x upload.sh cloud-build.sh
-./upload.sh
-./cloud-build.sh</code></pre>
+./upload.sh</code></pre>
+<p>Build শুরু করুন:</p>
+<pre><code>./cloud-build.sh</code></pre>
 <p>প্রতিটি phase ও তার ফল দেখবেন, তারপর log-এর শেষ কয়েকটি line। আপনার জন্য নতুন একটি computer চালু হয়েছিল, আর সেটি এর মধ্যেই চলে গেছে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="All phases say SUCCEEDED"><span>সব phase-এ লেখা <code>SUCCEEDED</code></span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> <code>install</code> বা <code>pre_build</code> ব্যর্থ হলে build শেষ হয়ে যায়। কিন্তু <strong><code>build</code></strong> ব্যর্থ হলেও <code>post_build</code> <strong>চলে</strong>। তাই <code>CODEBUILD_BUILD_SUCCEEDING</code> না দেখে <code>post_build</code>-এ কিছু publish করবেন না, বা <code>on-failure: ABORT</code> দিন।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: অনুমোদন সহ একটি pipeline</h2><p><strong>লক্ষ্য:</strong> একটি upload, আর বাকি সব নিজে থেকে একের পর এক ঘটে।</p>
@@ -548,8 +577,10 @@ chmod +x upload.sh cloud-build.sh
 <p>এটি শুধু alias দিয়ে আসা error গোনে, অর্থাৎ শুধু সেগুলোই, যা গ্রাহকরা দেখে। এক মিনিটে একটি error-ই যথেষ্ট। ল্যাবের জন্য এটি ঠিক, কিন্তু বড় system-এর জন্য বেশি সংবেদনশীল।</p>
 <h3>ধাপ 4.2: Pipeline-এর role</h3>
 <p>Pipeline এই সব কাজ আপনার হয়ে করে, তাই ল্যাবের সবচেয়ে লম্বা role এটিই:</p>
-<pre><code>sed &#x27;s/codebuild.amazonaws/codepipeline.amazonaws/&#x27; build-trust.json &gt; pipeline-trust.json
-cat &gt; pipeline-policy.json &lt;&lt;EOF
+<p>Build-এর trust policy থেকে এর trust policy বানান:</p>
+<pre><code>sed &#x27;s/codebuild.amazonaws/codepipeline.amazonaws/&#x27; build-trust.json &gt; pipeline-trust.json</code></pre>
+<p>Permission-এর policy লিখুন:</p>
+<pre><code>cat &gt; pipeline-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -595,10 +626,12 @@ cat &gt; pipeline-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-pipeline-role --query Role.Arn \
-  --assume-role-policy-document file://pipeline-trust.json
-aws iam put-role-policy --role-name dva-lab-pipeline-role --policy-name pipeline \
+EOF</code></pre>
+<p>Role তৈরি করুন:</p>
+<pre><code>aws iam create-role --role-name dva-lab-pipeline-role --query Role.Arn \
+  --assume-role-policy-document file://pipeline-trust.json</code></pre>
+<p>Policy-টি এতে যোগ করুন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-pipeline-role --policy-name pipeline \
   --policy-document file://pipeline-policy.json</code></pre>
 <h3>ধাপ 4.3: চারটি stage</h3>
 <pre><code>cat &gt; pipeline.json &lt;&lt;EOF
@@ -667,11 +700,13 @@ EOF</code></pre>
 <p><code>Canary20Percent5Minutes</code> মানে: 5 মিনিট ধরে 20% request, তারপর বাকিটা। এর মধ্যে alarm বাজলে সব আগের জায়গায় ফিরে যায়।</p>
 <p>এখন থেকে project তার code পাবে pipeline থেকে:</p>
 <pre><code>aws codebuild update-project --name dva-lab-price --source type=CODEPIPELINE \
-  --artifacts type=CODEPIPELINE --query project.source.type
-sleep 10
+  --artifacts type=CODEPIPELINE --query project.source.type</code></pre>
+<p>Pipeline তৈরি করুন:</p>
+<pre><code>sleep 10
 aws codepipeline create-pipeline --cli-input-json file://pipeline.json \
-  --query pipeline.version
-sleep 5
+  --query pipeline.version</code></pre>
+<p>এর প্রথম run-এর ID <code>run.txt</code>-এ রাখুন:</p>
+<pre><code>sleep 5
 aws codepipeline list-pipeline-executions --pipeline-name dva-lab-price --max-results 1 \
   --query &quot;pipelineExecutionSummaries[0].pipelineExecutionId&quot; --output text &gt; run.txt</code></pre>
 <p>নতুন pipeline নিজে থেকেই শুরু হয়, আপনার upload করা <code>app.zip</code> দিয়ে।</p>
@@ -709,9 +744,11 @@ done</code></pre>
 <pre><code>chmod +x wait.sh approve.sh
 ./wait.sh</code></pre>
 <p><code>Approve  InProgress</code>: pipeline আপনার জন্য অপেক্ষা করছে, সর্বোচ্চ 7 দিন। কোম্পানিতে এই সময়েই কেউ আগে একটি test system দেখে নেন। অনুমোদন দিন, আর canary শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
-<pre><code>./approve.sh
-./wait.sh
-./traffic.sh 10</code></pre>
+<pre><code>./approve.sh</code></pre>
+<p>শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>./wait.sh</code></pre>
+<p>10টি request পাঠান:</p>
+<pre><code>./traffic.sh 10</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="All four actions succeeded, and version 3 answers"><span>চারটি action-ই সফল, আর version 3 উত্তর দিচ্ছে</span></label></li></ul></section><section id="s6" class="part"><h2>লেভেল 5: দুটি release</h2><p><strong>লক্ষ্য:</strong> দেখা, pipeline কীভাবে ফিরিয়ে দেয়, আর কীভাবে পৌঁছে দেয়।</p>
 <p>এটি <code>release.sh</code> নামে সেভ করুন:</p>
 <pre><code>#!/bin/bash
@@ -724,20 +761,27 @@ aws codepipeline start-pipeline-execution --name dva-lab-price \
 <div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>perl -pi -e &#x27;s/PERCENT = 10/PERCENT = 20/&#x27; price.py</code></pre></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>perl -pi -e &#x27;s/PERCENT = 10/PERCENT = 20/&#x27; price.mjs</code></pre></div>
 <div class="code-part" data-code="rust"><p class="code-name">Rust</p><pre><code>perl -pi -e &#x27;s/PERCENT: u64 = 10/PERCENT: u64 = 20/&#x27; src/bin/price.rs</code></pre></div>
+<p>Release করুন:</p>
 <pre><code>chmod +x release.sh
-./release.sh
-./traffic.sh 5</code></pre>
+./release.sh</code></pre>
+<p>গ্রাহকরা কী পাচ্ছেন, দেখুন:</p>
+<pre><code>./traffic.sh 5</code></pre>
 <p>Build ব্যর্থ হয়েছে <code>PRE_BUILD</code>-এ। কারও কাছে অনুমোদন চাওয়াই হয়নি, আর গ্রাহকরা এখনো version 3 পাচ্ছেন। Pipeline এর জন্যই।</p>
 <h3>ধাপ 5.2: Test ঠিক করুন</h3>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>perl -pi -e &#x27;s/9000/8000/&#x27; test_price.py</code></pre></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>perl -pi -e &#x27;s/9000/8000/&#x27; price.test.mjs</code></pre></div>
 <div class="code-part" data-code="rust"><p class="code-name">Rust</p><pre><code>perl -pi -e &#x27;s/9000/8000/&#x27; src/bin/price.rs</code></pre></div>
-<pre><code>./release.sh
-./approve.sh
-./traffic.sh 40
-./wait.sh
-./traffic.sh 10
-cp run.txt good.txt</code></pre>
+<p>আবার release করুন:</p>
+<pre><code>./release.sh</code></pre>
+<p>অনুমোদন দিন, আর canary চলতে থাকা অবস্থায় সঙ্গে সঙ্গে গ্রাহক পাঠান:</p>
+<pre><code>./approve.sh
+./traffic.sh 40</code></pre>
+<p>শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>./wait.sh</code></pre>
+<p>আবার গ্রাহক পাঠান:</p>
+<pre><code>./traffic.sh 10</code></pre>
+<p>এই ভালো release-এর ID রাখুন:</p>
+<pre><code>cp run.txt good.txt</code></pre>
 <p>প্রথম গণনায় দুটি version-ই দেখা যায়, পুরোনোটি প্রায় 80% উত্তর দেয়। 5 মিনিট পর সব যায় version 4-এ। এই ভালো release-এর ID <code>good.txt</code>-এ রেখেছেন, পরে লাগবে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="A wrong release stopped before the approval"><span>ভুল release অনুমোদনের আগেই থেমে গেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You saw the canary with your own eyes"><span>Canary নিজের চোখে দেখেছেন</span></label></li></ul></section><section id="s7" class="part"><h2>লেভেল 6: যে ভুল কোনো test ধরে না</h2><p><strong>লক্ষ্য:</strong> Alarm-কে আপনাকে বাঁচাতে দেওয়া।</p>
 <p>Marketing একটি coupon চায়: <code>SUMMER</code> দিলে গ্রাহক AU$5 কম দেবেন। নতুন code ও তার test তাড়াতাড়ি লেখা হলো। সব test-ই একটি coupon পাঠায়, কারণ পরিবর্তনটি তো তা নিয়েই:</p>
@@ -830,17 +874,22 @@ mod tests {
         assert_eq!(price(&amp;order).unwrap(), 8000);
     }
 }</code></pre></div>
-<p>ভুলটি দেখতে পাচ্ছেন? Test-গুলো পায় না। Release করুন, আর canary চলার সময় গ্রাহক পাঠান:</p>
-<pre><code>./release.sh
-./approve.sh
-./traffic.sh 60
-./wait.sh</code></pre>
+<p>ভুলটি দেখতে পাচ্ছেন? Test-গুলো পায় না। Release করুন:</p>
+<pre><code>./release.sh</code></pre>
+<p>অনুমোদন দিন, আর canary চলতে থাকা অবস্থায় সঙ্গে সঙ্গে গ্রাহক পাঠান:</p>
+<pre><code>./approve.sh
+./traffic.sh 60</code></pre>
+<p>শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>./wait.sh</code></pre>
 <p>বেশির ভাগ গ্রাহকের কোনো coupon নেই, আর তাঁদের ক্ষেত্রে version 5 ভেঙে পড়ে। Alarm বাজে, আর deployment শেষ হয় <code>Failed</code> হয়ে। দেখুন কী রইল:</p>
+<p>Alarm-এর history:</p>
 <pre><code>aws cloudwatch describe-alarm-history --alarm-name dva-lab-price-errors \
-  --history-item-type StateUpdate --query &quot;AlarmHistoryItems[].HistorySummary&quot;
-aws lambda get-alias --function-name dva-lab-price --name live \
-  --query &quot;[FunctionVersion, RoutingConfig]&quot;
-./traffic.sh 20</code></pre>
+  --history-item-type StateUpdate --query &quot;AlarmHistoryItems[].HistorySummary&quot;</code></pre>
+<p>Alias:</p>
+<pre><code>aws lambda get-alias --function-name dva-lab-price --name live \
+  --query &quot;[FunctionVersion, RoutingConfig]&quot;</code></pre>
+<p>গ্রাহকরা যা পাচ্ছেন:</p>
+<pre><code>./traffic.sh 20</code></pre>
 <p>Alias আবার version 4-এর দিকে তাকিয়ে আছে, আর কেউ error দেখছে না। এক বা দুই মিনিট ধরে প্রায় পাঁচ ভাগের এক ভাগ গ্রাহক সমস্যায় পড়েছেন। All-at-once release হলে কেউ টের না পাওয়া পর্যন্ত <strong>সবাই</strong> পড়তেন।</p>
 <blockquote><strong>Alarm-এর traffic লাগে।</strong> Request না থাকলে error-ও নেই, আর খারাপ version-টি পার হয়ে যেত। রাতে কম গ্রাহক আসে এমন system-এ canary চলার সময় নিজেই test request পাঠান।</blockquote>
 <h3>ঠিক করুন</h3>
@@ -849,44 +898,59 @@ aws lambda get-alias --function-name dva-lab-price --name live \
 
     def test_no_coupon(self):
         self.assertEqual(handler({&quot;cents&quot;: 9999}, None)[&quot;cents&quot;], 9999)
-EOF
-./test.sh
-perl -pi -e &#x27;s/event\[&quot;coupon&quot;\]/event.get(&quot;coupon&quot;, &quot;&quot;)/&#x27; price.py
-./test.sh</code></pre></div>
+EOF</code></pre>
+<p>Test চালান:</p>
+<pre><code>./test.sh</code></pre>
+<p>Code ঠিক করুন:</p>
+<pre><code>perl -pi -e &#x27;s/event\[&quot;coupon&quot;\]/event.get(&quot;coupon&quot;, &quot;&quot;)/&#x27; price.py</code></pre>
+<p>Test আবার চালান:</p>
+<pre><code>./test.sh</code></pre></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><pre><code>cat &gt;&gt; price.test.mjs &lt;&lt;EOF
 
 test(&quot;no coupon&quot;, async () =&gt; {
   assert.equal((await handler({ cents: 9999 })).cents, 9999);
 });
-EOF
-./test.sh
-perl -pi -e &#x27;s/cents, coupon \}/cents, coupon = &quot;&quot; }/&#x27; price.mjs
-./test.sh</code></pre></div>
+EOF</code></pre>
+<p>Test চালান:</p>
+<pre><code>./test.sh</code></pre>
+<p>Code ঠিক করুন:</p>
+<pre><code>perl -pi -e &#x27;s/cents, coupon \}/cents, coupon = &quot;&quot; }/&#x27; price.mjs</code></pre>
+<p>Test আবার চালান:</p>
+<pre><code>./test.sh</code></pre></div>
 <div class="code-part" data-code="rust"><p class="code-name">Rust</p><pre><code>cat &gt;&gt; src/bin/price.rs &lt;&lt;EOF
 
 #[test]
 fn no_coupon() {
     assert_eq!(price(&amp;json!({ &quot;cents&quot;: 9999 })).unwrap(), 9999);
 }
-EOF
-./test.sh
-perl -pi -e &#x27;s/ok_or\(&quot;no coupon&quot;\)\?/unwrap_or_default()/&#x27; src/bin/price.rs
-./test.sh</code></pre></div>
+EOF</code></pre>
+<p>Test চালান:</p>
+<pre><code>./test.sh</code></pre>
+<p>Code ঠিক করুন:</p>
+<pre><code>perl -pi -e &#x27;s/ok_or\(&quot;no coupon&quot;\)\?/unwrap_or_default()/&#x27; src/bin/price.rs</code></pre>
+<p>Test আবার চালান:</p>
+<pre><code>./test.sh</code></pre></div>
 <p>প্রথমবার ব্যর্থ হয়: এখন একটি test ভুলটি চেনে। দ্বিতীয়বার পাস করে। Alarm আবার শান্ত হওয়া পর্যন্ত অপেক্ষা করুন, তারপর release করুন:</p>
 <pre><code>while [ &quot;$(aws cloudwatch describe-alarms --alarm-names dva-lab-price-errors \
-  --query &#x27;MetricAlarms[0].StateValue&#x27; --output text)&quot; = ALARM ]; do sleep 10; done
-./release.sh
-./approve.sh
-./traffic.sh 40
-./wait.sh
-./traffic.sh 10</code></pre>
+  --query &#x27;MetricAlarms[0].StateValue&#x27; --output text)&quot; = ALARM ]; do sleep 10; done</code></pre>
+<p>সংশোধনটি release করুন:</p>
+<pre><code>./release.sh</code></pre>
+<p>অনুমোদন দিন, আর canary চলতে থাকা অবস্থায় সঙ্গে সঙ্গে গ্রাহক পাঠান:</p>
+<pre><code>./approve.sh
+./traffic.sh 40</code></pre>
+<p>শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>./wait.sh</code></pre>
+<p>আবার গ্রাহক পাঠান:</p>
+<pre><code>./traffic.sh 10</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="The alarm brought version 4 back, without you"><span>Alarm আপনাকে ছাড়াই version 4 ফিরিয়ে এনেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The mistake now has a test"><span>ভুলটির জন্য এখন একটি test আছে</span></label></li></ul></section><section id="s8" class="part"><h2>লেভেল 7: ফেরার পথ</h2><p><strong>লক্ষ্য:</strong> সুস্থ, কিন্তু অনাকাঙ্ক্ষিত একটি release ফিরিয়ে নেওয়া।</p>
 <p>কোনো error নেই, কিন্তু coupon-টি ঘোষণা করা হয়েছিল আগামী সপ্তাহের জন্য। কোনো alarm তা জানতে পারে না। <code>Deploy</code> stage-কে ভালো release-টিতে ফিরিয়ে নিন:</p>
 <pre><code>aws codepipeline rollback-stage --pipeline-name dva-lab-price --stage-name Deploy \
   --target-pipeline-execution-id &quot;$(cat good.txt)&quot; \
-  --query pipelineExecutionId --output text &gt; run.txt
-./wait.sh
-./traffic.sh 10</code></pre>
+  --query pipelineExecutionId --output text &gt; run.txt</code></pre>
+<p>শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>./wait.sh</code></pre>
+<p>10টি request পাঠান:</p>
+<pre><code>./traffic.sh 10</code></pre>
 <p>Pipeline <strong>পুরোনো package</strong>-টি আবার deploy করেছে, নতুন build ছাড়াই। Lambda-র version নম্বর শুধু বাড়ে, তাই পুরোনো code-এর এখন নতুন নম্বর।</p>
 <div class="scroll"><table><thead><tr><th>পরিস্থিতি</th><th>ফেরার পথ</th></tr></thead><tbody><tr><td>Canary চলার সময় error</td><td>Alarm নিজেই করে</td></tr><tr><td>সুস্থ, কিন্তু অনাকাঙ্ক্ষিত</td><td><code>rollback-stage</code>, বা alias-কে পুরোনো version-এর দিকে ফেরানো</td></tr><tr><td>Canary-র পরে ভাঙা</td><td>একই। স্বয়ংক্রিয়ভাবে চাইলে একটি <strong>On Success</strong> condition, যা আরও কিছুক্ষণ একটি alarm-এ নজর রাখে</td></tr><tr><td><code>Deploy</code> stage নিজেই ব্যর্থ হয়</td><td>স্বয়ংক্রিয়: stage-এ <code>onFailure</code> ও <code>ROLLBACK</code></td></tr><tr><td>কোনো ধাপ দুর্ঘটনায় ব্যর্থ, যেমন network error</td><td><code>retry-stage-execution</code>, নতুন release ছাড়াই</td></tr></tbody></table></div>
 <h3>কৌশল বেছে নিন</h3>

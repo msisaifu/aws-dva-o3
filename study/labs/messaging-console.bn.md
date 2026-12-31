@@ -749,6 +749,11 @@ IAM-এ **Step Functions** service-এর জন্য একটি role তৈ�
 
 ```bash
 read -r TOKEN
+```
+
+আপনার অনুমোদন পাঠান:
+
+```bash
 aws stepfunctions send-task-success --task-token "$TOKEN" --task-output '{"approved": true}'
 ```
 
@@ -760,6 +765,11 @@ aws stepfunctions send-task-success --task-token "$TOKEN" --task-output '{"appro
 
 ```bash
 read -r TOKEN
+```
+
+আপনার প্রত্যাখ্যান পাঠান:
+
+```bash
 aws stepfunctions send-task-failure --task-token "$TOKEN" --error Rejected --cause "Refused by a person"
 ```
 

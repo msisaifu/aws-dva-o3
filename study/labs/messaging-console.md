@@ -749,6 +749,11 @@ Start an execution with this input:
 
 ```bash
 read -r TOKEN
+```
+
+Send your approval:
+
+```bash
 aws stepfunctions send-task-success --task-token "$TOKEN" --task-output '{"approved": true}'
 ```
 
@@ -760,6 +765,11 @@ Start the same input again with `o-14`. Copy the new token, and run this:
 
 ```bash
 read -r TOKEN
+```
+
+Send your refusal:
+
+```bash
 aws stepfunctions send-task-failure --task-token "$TOKEN" --error Rejected --cause "Refused by a person"
 ```
 

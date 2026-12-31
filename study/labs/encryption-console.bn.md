@@ -97,7 +97,17 @@ CloudShell-এ:
 echo "0491 570 006" > phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --query CiphertextBlob --output text | openssl base64 -d -A > phone.sealed
+```
+
+Ciphertext-টি দেখুন:
+
+```bash
 openssl base64 -in phone.sealed
+```
+
+এটি decrypt করুন:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A
 ```
@@ -106,8 +116,15 @@ Decrypt করার সময় আপনি কোনো key-র নাম �
 
 ### ধাপ 1.3: সীমাটি খুঁজে বের করুন
 
+5,000 byte-এর একটি file তৈরি করুন:
+
 ```bash
 head -c 5000 /dev/zero > big.txt
+```
+
+এটি encrypt করার চেষ্টা করুন:
+
+```bash
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId
 ```
@@ -131,19 +148,36 @@ Context **গোপন নয়**। CloudTrail এটি সাধারণ �
 
 ### ধাপ 2.1: দুটি label দিয়ে দেখুন
 
+Number-টি একবার Ana-র জন্য, একবার Ben-এর জন্য encrypt করুন:
+
 ```bash
 for name in ana ben; do
   aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
     --encryption-context "customer=$name" \
     --query CiphertextBlob --output text | openssl base64 -d -A > "$name.sealed"
 done
+```
+
+সঠিক নাম দিয়ে decrypt করে এমন একটি script তৈরি করুন:
+
+```bash
 cat > open.sh <<'EOF'
 #!/bin/bash
 aws kms decrypt --ciphertext-blob "fileb://$1.sealed" \
   --encryption-context "customer=$1" --query Plaintext --output text | openssl base64 -d -A
 EOF
 chmod +x open.sh
+```
+
+Ana-র data খুলুন:
+
+```bash
 ./open.sh ana
+```
+
+Ben-এর নাম দিয়ে সেটি decrypt করার চেষ্টা করুন:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext
 ```
@@ -171,6 +205,8 @@ Encrypted file-এর সঙ্গে **encrypted data key** রাখুন
 
 ### ধাপ 3.1: একটি file বন্ধ করুন ও খুলুন
 
+File encrypt করে এমন একটি script তৈরি করুন:
+
 ```bash
 cat > seal-file.sh <<'EOF'
 #!/bin/bash
@@ -184,6 +220,11 @@ openssl enc -aes-256-cbc -K "$hex" -iv "$(cat "$1.iv")" -in "$1" -out "$1.sealed
 echo "$sealed" | openssl base64 -d -A > "$1.key"
 echo "sealed: $1"
 EOF
+```
+
+File decrypt করে এমন আরেকটি তৈরি করুন:
+
+```bash
 cat > open-file.sh <<'EOF'
 #!/bin/bash
 plain=$(aws kms decrypt --ciphertext-blob "fileb://$1.key" \
@@ -192,9 +233,29 @@ hex=$(echo "$plain" | openssl base64 -d -A | od -An -v -tx1 | tr -d ' \n')
 openssl enc -d -aes-256-cbc -K "$hex" -iv "$(cat "$1.iv")" -in "$1.sealed"
 EOF
 chmod +x seal-file.sh open-file.sh
+```
+
+একটি বড় file তৈরি করুন:
+
+```bash
 yes "customer record" | head -n 100000 > records.txt
+```
+
+এটি encrypt করুন:
+
+```bash
 ./seal-file.sh records.txt
+```
+
+Size-গুলো তুলনা করুন:
+
+```bash
 ls -l records.txt records.txt.sealed records.txt.key
+```
+
+Decrypt করুন, আর ফলটি মূল file-এর সঙ্গে মিলিয়ে দেখুন:
+
+```bash
 ./open-file.sh records.txt | cmp - records.txt && echo identical
 ```
 
@@ -243,6 +304,11 @@ unset AWS_PROFILE
 "$@"
 EOF
 chmod +x as-user.sh
+```
+
+Role হিসেবে Ana-র data খোলার চেষ্টা করুন:
+
+```bash
 ./as-user.sh ./open.sh ana
 ```
 
@@ -270,6 +336,11 @@ Role-এ `open-ana` নামে এই inline policy যোগ করুন। 
 
 ```bash
 ./as-user.sh ./open.sh ana
+```
+
+এবার Ben-এরটি:
+
+```bash
 ./as-user.sh ./open.sh ben
 ```
 
@@ -281,6 +352,8 @@ Role-টি Ana-র data খুলতে পারে, Ben-এরটি নয�
 
 Console-এ grant তৈরি করা যায় না, তাই CloudShell ব্যবহার করুন:
 
+Encrypt করার permission দিয়ে একটি grant তৈরি করুন, আর কয়েক সেকেন্ড সময় দিন:
+
 ```bash
 KEY_ARN=$(aws kms describe-key --key-id alias/dva-lab-key \
   --query KeyMetadata.Arn --output text)
@@ -288,10 +361,25 @@ GRANT_ID=$(aws kms create-grant --key-id "$KEY_ARN" --operations Encrypt \
   --grantee-principal "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user" \
   --query GrantId --output text)
 sleep 10
+```
+
+Role হিসেবে encrypt করুন:
+
+```bash
 ./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId
+```
+
+Grant-টি ফিরিয়ে নিন, আর আবার একটু অপেক্ষা করুন:
+
+```bash
 aws kms revoke-grant --key-id "$KEY_ARN" --grant-id "$GRANT_ID"
 sleep 15
+```
+
+আবার encrypt করার চেষ্টা করুন:
+
+```bash
 ./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId
 ```
@@ -389,6 +477,11 @@ Role-টির object পড়ার অনুমতি আছে, তবু `A
 ```bash
 ./as-user.sh aws s3api get-object --bucket "$BUCKET" --key report.txt copy.txt \
   --query ContentLength
+```
+
+সরাসরি Ben-এর data খোলার চেষ্টা করুন:
+
+```bash
 ./as-user.sh ./open.sh ben
 ```
 
@@ -609,8 +702,15 @@ aws secretsmanager create-secret --name dva-lab/app-login \
 2. নাম দিন `/dva-lab/greeting`, আর **Standard** ও **SecureString** বেছে নিন। Key `alias/dva-lab-key` select করুন, আর মান দিন `Hello from Parameter Store`।
 3. CloudShell-এ দুইবার পড়ুন:
 
+যেমন আছে তেমন:
+
 ```bash
 aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
+```
+
+Decrypt করে:
+
+```bash
 aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value
 ```
 

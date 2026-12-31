@@ -1073,11 +1073,16 @@ Outputs:
 EOF
 ```
 
-3. This block downloads the code of your three functions and puts it into the bucket. Replace `YOUR-BUCKET`:
+3. Upload the template to the bucket. Replace `YOUR-BUCKET`:
 
 ```bash
 BUCKET=YOUR-BUCKET
 aws s3 cp template.yaml "s3://$BUCKET/template.yaml"
+```
+
+Then download the code of your three functions, and put it into the bucket too:
+
+```bash
 for name in classify tools assistant; do
   url=$(aws lambda get-function --function-name "dva-lab-$name" --query Code.Location --output text)
   curl -s -o "$name.zip" "$url"

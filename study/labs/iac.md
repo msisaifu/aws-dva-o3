@@ -86,10 +86,22 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Choose a bucket name, and load the settings:
+
 ```bash
 echo 'export BUCKET=dva-lab-iac-${ACCOUNT_ID}-${AWS_REGION}' >> lab.env
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
+```
+
+Create the bucket:
+
+```bash
 aws s3api create-bucket --bucket "$BUCKET" --query Location \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION"
 ```
@@ -381,10 +393,22 @@ aws cloudformation deploy --template-file packaged.yaml --stack-name "$stack" \
 - **`deploy`** creates the stack, or updates it if it exists, and waits.
 - **`--capabilities CAPABILITY_IAM`** is your signature: you know that this template creates an IAM role.
 
+Allow the script to run, and check the template for mistakes:
+
 ```bash
 chmod +x deploy.sh
 aws cloudformation validate-template --template-body file://stack.yaml --query Description
+```
+
+Deploy the stack:
+
+```bash
 ./deploy.sh dva-lab-count
+```
+
+Show its outputs:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
   --query "Stacks[0].Outputs[].[OutputKey, OutputValue]"
 ```
@@ -399,9 +423,16 @@ aws lambda invoke --function-name "$name" --payload '{}' \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Count a visit:
+
 ```bash
 chmod +x visit.sh
 ./visit.sh dva-lab-count
+```
+
+Count another one:
+
+```bash
 ./visit.sh dva-lab-count
 ```
 
@@ -423,9 +454,21 @@ aws cloudformation describe-stack-events --stack-name dva-lab-count --output tex
 
 **Goal:** the same file for development and production.
 
+Deploy the same template as production:
+
 ```bash
 ./deploy.sh dva-lab-count-prod Stage=prod
+```
+
+Count a visit there:
+
+```bash
 ./visit.sh dva-lab-count-prod
+```
+
+Compare the resources of the two stacks:
+
+```bash
 for stack in dva-lab-count dva-lab-count-prod; do
   echo "$stack"
   aws cloudformation describe-stack-resources --stack-name "$stack" --output text \
@@ -475,7 +518,17 @@ First a harmless change, more memory:
 ```bash
 chmod +x preview.sh
 perl -pi -e 's/Memory: 128/Memory: 192/' stack.yaml
+```
+
+Look at what would change:
+
+```bash
 ./preview.sh
+```
+
+Deploy the change:
+
+```bash
 ./deploy.sh dva-lab-count
 ```
 
@@ -483,6 +536,11 @@ One line says `Modify  Count  False`: the function is changed in place. Now a co
 
 ```bash
 perl -pi -e 's/AttributeName: id/AttributeName: page/' stack.yaml
+```
+
+Look at what would change:
+
+```bash
 ./preview.sh
 ```
 
@@ -492,6 +550,11 @@ You saw it in time, so take the change back:
 
 ```bash
 perl -pi -e 's/AttributeName: page/AttributeName: id/' stack.yaml
+```
+
+Check that the counter still works:
+
+```bash
 ./visit.sh dva-lab-count
 ```
 
@@ -514,12 +577,37 @@ Reserve 5,000 concurrent executions for the function. That's more than the accou
 
 ```bash
 perl -pi -e 's/Timeout: 10/Timeout: 20/' stack.yaml
+```
+
+Deploy it with the reservation:
+
+```bash
 ./deploy.sh dva-lab-count Reserved=5000
+```
+
+Ask for the stack's status:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-count \
   --query "Stacks[0].StackStatus"
+```
+
+Find the reason in the events:
+
+```bash
 aws cloudformation describe-stack-events --stack-name dva-lab-count \
   --query "StackEvents[?contains(ResourceStatus, 'FAILED')].[LogicalResourceId, ResourceStatusReason]"
+```
+
+Check that the counter still works:
+
+```bash
 ./visit.sh dva-lab-count
+```
+
+Check the function's memory and timeout:
+
+```bash
 aws lambda list-functions \
   --query "Functions[?starts_with(FunctionName, 'dva-lab-count-Count')].[MemorySize, Timeout]"
 ```
@@ -530,8 +618,15 @@ aws lambda list-functions \
 
 ### Step 4.2: A failed creation
 
+Create a new stack with the same mistake:
+
 ```bash
 ./deploy.sh dva-lab-count-try Reserved=5000
+```
+
+Ask for its status:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-count-try \
   --query "Stacks[0].StackStatus"
 ```
@@ -540,7 +635,17 @@ A new stack has no earlier state to go back to. So CloudFormation deletes what i
 
 ```bash
 aws cloudformation delete-stack --stack-name dva-lab-count-try
+```
+
+Wait until it is gone:
+
+```bash
 aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try
+```
+
+Take back the change of the timeout:
+
+```bash
 perl -pi -e 's/Timeout: 20/Timeout: 10/' stack.yaml
 ```
 
@@ -584,9 +689,16 @@ aws cloudformation describe-stack-resource-drifts --stack-name "$1" \
   "StackResourceDrifts[].{resource: LogicalResourceId, differences: PropertyDifferences}"
 ```
 
+Look for drift:
+
 ```bash
 chmod +x drift.sh
 ./drift.sh dva-lab-count
+```
+
+Deploy the same template again:
+
+```bash
 ./deploy.sh dva-lab-count
 ```
 
@@ -610,9 +722,16 @@ aws cloudformation execute-change-set "${names[@]}"
 aws cloudformation wait stack-update-complete --stack-name "$1"
 ```
 
+Undo the change:
+
 ```bash
 chmod +x revert.sh
 ./revert.sh dva-lab-count
+```
+
+Look for drift again:
+
+```bash
 ./drift.sh dva-lab-count
 ```
 
@@ -652,12 +771,34 @@ Resources:
       TreatMissingData: notBreaching
 ```
 
+Deploy the second stack:
+
 ```bash
 aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch
+```
+
+List the exports:
+
+```bash
 aws cloudformation list-exports --output text \
   --query "Exports[?starts_with(Name, 'dva-lab')].[Name, Value]"
+```
+
+See who uses this one:
+
+```bash
 aws cloudformation list-imports --export-name dva-lab-count-table
+```
+
+Try to delete the counter's stack:
+
+```bash
 aws cloudformation delete-stack --stack-name dva-lab-count
+```
+
+Wait a moment, then ask what happened:
+
+```bash
 sleep 10
 aws cloudformation describe-stacks --stack-name dva-lab-count \
   --query "Stacks[0].[StackStatus, StackStatusReason]"
@@ -713,12 +854,29 @@ Outputs:
     Value: !Ref Count
 ```
 
+Check the template for mistakes:
+
 ```bash
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy it:
+
+```bash
 sam deploy --stack-name dva-lab-count-sam --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"
+```
+
+Count a visit:
+
+```bash
 ./visit.sh dva-lab-count-sam
+```
+
+List what SAM created:
+
+```bash
 aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
   --query "StackResources[].[LogicalResourceId, ResourceType]" --output text
 ```
@@ -881,8 +1039,15 @@ Save this as `cdk.json`:
 
 ### Step 8.2: See the template
 
+Run the program:
+
 ```bash
 npx --yes --package aws-cdk cdk synth --quiet
+```
+
+List the types in the template:
+
+```bash
 grep '"Type": "AWS' cdk.out/dva-lab-count-cdk.template.json
 ```
 
@@ -890,9 +1055,21 @@ grep '"Type": "AWS' cdk.out/dva-lab-count-cdk.template.json
 
 ### Step 8.3: Deploy it
 
+Prepare the account and Region:
+
 ```bash
 npx --yes --package aws-cdk cdk bootstrap "aws://$ACCOUNT_ID/$AWS_REGION"
+```
+
+Look at what would change:
+
+```bash
 npx --yes --package aws-cdk cdk diff
+```
+
+Deploy the stack:
+
+```bash
 npx --yes --package aws-cdk cdk deploy --require-approval never
 ```
 

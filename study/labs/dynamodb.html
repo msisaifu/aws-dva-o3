@@ -217,18 +217,22 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
-<pre><code>source lab.env
-aws sts get-caller-identity</code></pre>
+<p>Load the settings:</p>
+<pre><code>source lab.env</code></pre>
+<p>Check which account and identity you are using:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-dynamodb-lab</code> and then <code>source lab.env</code>.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: One table, one item</h2><p><strong>Goal:</strong> create, read, change and accidentally damage an item.</p>
 <p>A <strong>table</strong> holds <strong>items</strong>, and an item is a set of <strong>attributes</strong>. Only the key must be the same in every item. Everything else can differ from one item to the next.</p>
 <h3>Step 1.1: Create a table</h3>
+<p>Create the table:</p>
 <pre><code>aws dynamodb create-table --table-name dva-lab-products \
   --attribute-definitions AttributeName=productId,AttributeType=S \
   --key-schema AttributeName=productId,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is ready:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
 <ul><li><code>HASH</code> means <strong>partition key</strong>. DynamoDB uses its value to decide where to store the item.</li><li><code>attribute-definitions</code> lists only attributes used in keys. <code>S</code> means string.</li><li><code>PAY_PER_REQUEST</code> is <strong>on-demand mode</strong>: no capacity to plan.</li></ul>
 <h3>Step 1.2: Write and read an item</h3>
 <p>Save this as <code>mug.json</code>:</p>
@@ -238,21 +242,27 @@ aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
   &quot;priceCents&quot;: { &quot;N&quot;: &quot;1800&quot; },
   &quot;stock&quot;: { &quot;N&quot;: &quot;5&quot; }
 }</code></pre>
-<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
-aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
+<p>Write the item:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json</code></pre>
+<p>Read it back:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
 <p>Every value carries its type, and numbers travel as text so that no digits are lost. The SDKs can hide this format, as you will see in Level 3.</p>
 <h3>Step 1.3: Change it safely, then unsafely</h3>
+<p>Change only the price:</p>
 <pre><code>aws dynamodb update-item --table-name dva-lab-products \
   --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
   --update-expression &quot;SET priceCents = :price&quot; \
   --expression-attribute-values &#x27;{&quot;:price&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27; \
-  --return-values UPDATED_NEW
-aws dynamodb put-item --table-name dva-lab-products \
-  --item &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}, &quot;priceCents&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27;
-aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
+  --return-values UPDATED_NEW</code></pre>
+<p>Now write the price with <code>put-item</code>:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-products \
+  --item &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}, &quot;priceCents&quot;: {&quot;N&quot;: &quot;1950&quot;}}&#x27;</code></pre>
+<p>Read the item:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-products --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27;</code></pre>
 <p>The name and the stock are gone. <code>update-item</code> changes the attributes you mention. <code>put-item</code> <strong>replaces the whole item</strong>, without a warning. Put it back, then try to rename it:</p>
-<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
-aws dynamodb update-item --table-name dva-lab-products \
+<pre><code>aws dynamodb put-item --table-name dva-lab-products --item file://mug.json</code></pre>
+<p>Try to change the name:</p>
+<pre><code>aws dynamodb update-item --table-name dva-lab-products \
   --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; \
   --update-expression &quot;SET name = :name&quot; \
   --expression-attribute-values &#x27;{&quot;:name&quot;: {&quot;S&quot;: &quot;Blue coffee mug&quot;}}&#x27;</code></pre>
@@ -267,12 +277,14 @@ aws dynamodb update-item --table-name dva-lab-products \
 <blockquote><strong>Exam link:</strong> <code>GetItem</code> is <strong>eventually consistent</strong> by default, so it may miss a write from a moment ago. Add <code>--consistent-read</code> for the latest value, at twice the read cost.</blockquote></section><section id="s3" class="part"><h2>Level 2: Keys, Query and Scan</h2><p><strong>Goal:</strong> design keys from questions, and measure what a good key saves.</p>
 <p>The shop asks two questions: &quot;What did this customer order, newest first?&quot; and &quot;What does this warehouse still have to send?&quot; This level answers the first one.</p>
 <h3>Step 2.1: Create a table with two-part keys</h3>
+<p>Create the table:</p>
 <pre><code>aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=customerId,AttributeType=S \
     AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=customerId,KeyType=HASH AttributeName=orderId,KeyType=RANGE \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is ready:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
 <p><code>RANGE</code> means <strong>sort key</strong>. Orders with the same <code>customerId</code> are stored together, sorted by <code>orderId</code>. Each order ID starts with its date, such as <code>2026-12-08#0035</code>, so sorting by ID also sorts by date.</p>
 <h3>Step 2.2: Add 100 orders</h3>
 <p>Save this as <code>seed.sh</code>:</p>
@@ -303,26 +315,31 @@ done</code></pre>
 ./seed.sh</code></pre>
 <p>A batch can hold up to <strong>25</strong> puts and deletes, so 100 orders need four. Each should print <code>&quot;UnprocessedItems&quot;: {}</code>, meaning that nothing was left out. The long <code>invoiceText</code> makes the orders big enough to measure.</p>
 <h3>Step 2.3: Ask with a Query</h3>
+<p>Get the three newest orders:</p>
 <pre><code>aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; \
-  --no-scan-index-forward --max-items 3 --query &quot;Items[].orderId.S&quot;
-aws dynamodb query --table-name dva-lab-orders \
+  --no-scan-index-forward --max-items 3 --query &quot;Items[].orderId.S&quot;</code></pre>
+<p>Get the ten orders from 10 to 19 December:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression &quot;customerId = :c AND begins_with(orderId, :day)&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:day&quot;: {&quot;S&quot;: &quot;2026-12-1&quot;}}&#x27; \
   --query &quot;Items[].orderId.S&quot;</code></pre>
-<p>The first shows the three newest orders. The second shows the ten orders from 10 to 19 December. The partition key always needs <code>=</code>. The sort key can also use <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code> and <code>begins_with</code>.</p>
+<p>The partition key always needs <code>=</code>. The sort key can also use <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code> and <code>begins_with</code>.</p>
 <h3>Step 2.4: Compare it with a Scan</h3>
 <p>All three commands count orders of customer <code>c-1</code>, or the open ones:</p>
+<p>A Query for the customer:</p>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; --return-consumed-capacity TOTAL \
-  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;
-aws dynamodb scan --table-name dva-lab-orders --select COUNT \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;</code></pre>
+<p>A Scan with a filter for the customer:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-orders --select COUNT \
   --filter-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}}&#x27; --return-consumed-capacity TOTAL \
-  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;
-aws dynamodb query --table-name dva-lab-orders --select COUNT \
+  --query &quot;{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}&quot;</code></pre>
+<p>A Query with a filter for the open orders:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression &quot;customerId = :c&quot; --filter-expression &quot;#s = :open&quot; \
   --expression-attribute-names &#x27;{&quot;#s&quot;: &quot;status&quot;}&#x27; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-1&quot;}, &quot;:open&quot;: {&quot;S&quot;: &quot;OPEN&quot;}}&#x27; \
@@ -363,6 +380,7 @@ aws dynamodb query --table-name dva-lab-orders --select COUNT \
     }
   ]
 }</code></pre>
+<p>Write a policy that allows only queries on the orders table:</p>
 <pre><code>cat &gt; read-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -374,12 +392,15 @@ aws dynamodb query --table-name dva-lab-orders --select COUNT \
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-shop-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-shop-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-shop-role \
+EOF</code></pre>
+<p>Create the role:</p>
+<pre><code>aws iam create-role --role-name dva-lab-shop-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Let it write logs:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-shop-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>Attach your own policy:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name read-orders --policy-document file://read-policy.json</code></pre>
 <h3>Step 3.2: Write the function</h3>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>list_orders.py</code>:</p>
@@ -571,12 +592,16 @@ aws lambda wait function-active-v2 --function-name &quot;$name&quot;</code></pre
 <pre><code>#!/bin/bash
 aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
+<p>Package the code:</p>
 <pre><code>chmod +x build.sh create-fn.sh call.sh
-./build.sh
-sleep 10
-./create-fn.sh list_orders dva-lab-shop-role
-./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2}&#x27;
-./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2, &quot;next&quot;: &quot;2026-12-19#0090&quot;}&#x27;</code></pre>
+./build.sh</code></pre>
+<p>Create the function, once the new role is ready:</p>
+<pre><code>sleep 10
+./create-fn.sh list_orders dva-lab-shop-role</code></pre>
+<p>Get the first page:</p>
+<pre><code>./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2}&#x27;</code></pre>
+<p>Use <code>next</code> to get the second page:</p>
+<pre><code>./call.sh list-orders &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;limit&quot;: 2, &quot;next&quot;: &quot;2026-12-19#0090&quot;}&#x27;</code></pre>
 <p>The first page ends with <code>&quot;next&quot;: &quot;2026-12-19#0090&quot;</code>. The second call continues from there with the next two older orders.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The two pages don&#x27;t repeat or skip an order</span></label></li></ul></section><section id="s5" class="part"><h2>Level 4: A second way to search</h2><p><strong>Goal:</strong> answer &quot;What does this warehouse still have to send?&quot; without a Scan.</p>
 <p><code>warehouse</code> isn&#x27;t part of the key, so a Query on the table can&#x27;t use it. A <strong>global secondary index</strong> (GSI) is a copy of the table, arranged by other keys, which DynamoDB keeps up to date.</p>
@@ -597,11 +622,13 @@ sleep 10
     }
   }
 ]</code></pre>
+<p>Add the index to the table:</p>
 <pre><code>aws dynamodb update-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=warehouse,AttributeType=S \
     AttributeName=openSince,AttributeType=S \
-  --global-secondary-index-updates file://index.json --query TableDescription.TableStatus
-index_status() {
+  --global-secondary-index-updates file://index.json --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is active:</p>
+<pre><code>index_status() {
   aws dynamodb describe-table --table-name dva-lab-orders \
     --query &quot;Table.GlobalSecondaryIndexes[0].IndexStatus&quot; --output text
 }
@@ -611,13 +638,15 @@ index_status</code></pre>
 <p><strong>Projection</strong> says what the index copies. The keys of the index and the table are always included. Here <code>totalCents</code> is added, and the long <code>invoiceText</code> is left out to save storage and writes.</p>
 <p>Each key of a global index can combine up to four attributes. You no longer have to glue values together into one attribute, as older examples do.</p>
 <h3>Step 4.2: Use it</h3>
+<p>Query the index for one warehouse:</p>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send \
   --key-condition-expression &quot;warehouse = :w&quot; \
   --expression-attribute-values &#x27;{&quot;:w&quot;: {&quot;S&quot;: &quot;SYD&quot;}}&#x27; \
-  --query &quot;Items[].[openSince.S, orderId.S, totalCents.N]&quot; --output text
-aws dynamodb describe-table --table-name dva-lab-orders \
+  --query &quot;Items[].[openSince.S, orderId.S, totalCents.N]&quot; --output text</code></pre>
+<p>Compare the number of items in the table and in the index:</p>
+<pre><code>aws dynamodb describe-table --table-name dva-lab-orders \
   --query &quot;Table.[ItemCount, GlobalSecondaryIndexes[0].ItemCount]&quot;</code></pre>
-<p>You see nine orders for Sydney, oldest first, and all of them are open. Shipped orders have no <code>openSince</code>, so they aren&#x27;t in the index at all. This is a <strong>sparse index</strong>: small, cheap and already filtered. The second command compares the number of items in the table and the index. DynamoDB updates those counts about every six hours, so they may show zero today.</p>
+<p>You see nine orders for Sydney, oldest first, and all of them are open. Shipped orders have no <code>openSince</code>, so they aren&#x27;t in the index at all. This is a <strong>sparse index</strong>: small, cheap and already filtered. DynamoDB updates the two item counts about every six hours, so they may show zero today.</p>
 <h3>Step 4.3: Find its limit</h3>
 <pre><code>aws dynamodb query --table-name dva-lab-orders --index-name to-send --consistent-read \
   --key-condition-expression &quot;warehouse = :w&quot; \
@@ -731,18 +760,26 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre></div>
 <ul><li><code>REMOVE openSince</code> also takes the order out of the <code>to-send</code> index.</li><li><code>ReturnValuesOnConditionCheckFailure</code> returns the item as it is now, which saves a second read.</li></ul>
-<pre><code>./build.sh
-./create-fn.sh ship_order dva-lab-shop-role
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-01#0000&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the function:</p>
+<pre><code>./create-fn.sh ship_order dva-lab-shop-role</code></pre>
+<p>Try to ship an order:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-01#0000&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
 <p>You get an error that includes <code>is not authorized to perform: dynamodb:UpdateItem</code>. The role may only query.</p>
 <h3>Step 5.2: Allow the update and try again</h3>
-<pre><code>sed &#x27;s/dynamodb:Query/dynamodb:UpdateItem/&#x27; read-policy.json &gt; update-policy.json
-aws iam put-role-policy --role-name dva-lab-shop-role \
+<p>Make a policy that allows <code>UpdateItem</code>:</p>
+<pre><code>sed &#x27;s/dynamodb:Query/dynamodb:UpdateItem/&#x27; read-policy.json &gt; update-policy.json</code></pre>
+<p>Attach it to the role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name update-orders --policy-document file://update-policy.json
-sleep 15
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;no-such-order&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+sleep 15</code></pre>
+<p>Ship an open order:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>Ship it again with the old version number:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;2026-12-05#0020&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>Ship an order that doesn&#x27;t exist:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;orderId&quot;: &quot;no-such-order&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
 <pre class=output><code>{&quot;result&quot;: &quot;shipped&quot;, &quot;version&quot;: 2}
 {&quot;result&quot;: &quot;conflict&quot;, &quot;currentVersion&quot;: 2}
 {&quot;result&quot;: &quot;not found&quot;}</code></pre>
@@ -937,6 +974,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre></div>
 <ul><li>The function reads the price from the table. Never trust a price that the caller sends.</li><li><code>CancellationReasons</code> has one entry for each action, in the same order, so you can tell which condition failed.</li><li><code>ClientRequestToken</code> makes a repeated request harmless for <strong>10 minutes</strong>. After that, <code>attribute_not_exists</code> still stops a duplicate, because the order ID is built from the request ID.</li></ul>
 <h3>Step 6.2: Allow it and buy the mugs</h3>
+<p>Write a policy for both tables:</p>
 <pre><code>cat &gt; place-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -953,17 +991,24 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-shop-role \
-  --policy-name place-orders --policy-document file://place-policy.json
-./build.sh
-sleep 15
+EOF</code></pre>
+<p>Attach it to the role:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-shop-role \
+  --policy-name place-orders --policy-document file://place-policy.json</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Give IAM a few seconds, then create the function:</p>
+<pre><code>sleep 15
 ./create-fn.sh place_order dva-lab-shop-role</code></pre>
 <p>There is no permission called <code>TransactWriteItems</code>. A transaction needs the permissions of the actions inside it. Five mugs are in stock, and each customer wants three:</p>
-<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;
-./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;
-./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-2&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-2&quot;}&#x27;
-aws dynamodb get-item --table-name dva-lab-products --consistent-read \
+<p>The first customer buys three:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;</code></pre>
+<p>Send the same request again:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-1&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-1&quot;}&#x27;</code></pre>
+<p>A second customer wants three:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-2&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 3, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-2&quot;}&#x27;</code></pre>
+<p>See how many are left:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-products --consistent-read \
   --key &#x27;{&quot;productId&quot;: {&quot;S&quot;: &quot;p-1&quot;}}&#x27; --query Item.stock.N</code></pre>
 <p>The first call places the order. The second repeats it, as a nervous customer or an SDK retry would, and also reports <code>placed</code>, but nothing changes. The third is <code>out of stock</code>. Two mugs are left, not minus one.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The repeated request didn&#x27;t take more stock</span></label></li><li class="task"><label><input type="checkbox"><span>The refused order left no trace in either table</span></label></li></ul>
@@ -1087,28 +1132,38 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre>
 <p>The wait doubles each time, which is <strong>exponential backoff</strong>. Busy systems also add a random part, called <strong>jitter</strong>.</p></div>
-<pre><code>./build.sh
-./create-fn.sh load_orders dva-lab-shop-role
-./call.sh load-orders &#x27;{&quot;customerId&quot;: &quot;c-9&quot;, &quot;count&quot;: 60}&#x27;
-aws dynamodb query --table-name dva-lab-orders --select COUNT \
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the function:</p>
+<pre><code>./create-fn.sh load_orders dva-lab-shop-role</code></pre>
+<p>Load 60 orders:</p>
+<pre><code>./call.sh load-orders &#x27;{&quot;customerId&quot;: &quot;c-9&quot;, &quot;count&quot;: 60}&#x27;</code></pre>
+<p>Count them:</p>
+<pre><code>aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression &quot;customerId = :c&quot; \
   --expression-attribute-values &#x27;{&quot;:c&quot;: {&quot;S&quot;: &quot;c-9&quot;}}&#x27; --query Count</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>All 60 orders arrived</span></label></li></ul>
 <div class="scroll"><table><thead><tr><th></th><th><code>BatchWriteItem</code></th><th><code>TransactWriteItems</code></th></tr></thead><tbody><tr><td>Limit</td><td>25 puts or deletes, 16 MB</td><td>100 actions, 4 MB</td></tr><tr><td>All or nothing</td><td>No</td><td>Yes</td></tr><tr><td>Conditions and updates</td><td>No</td><td>Yes</td></tr><tr><td>Write capacity</td><td>Normal</td><td>Double</td></tr></tbody></table></div></section><section id="s9" class="part"><h2>Level 8: React to changes</h2><p><strong>Goal:</strong> keep a sales total for each customer, and make it survive duplicates and bad data.</p>
 <p>A <strong>stream</strong> records every change to a table for <strong>24 hours</strong>. Lambda reads it and passes your function batches of records. Changes to one item always arrive in order.</p>
 <h3>Step 8.1: Turn on the stream and make a totals table</h3>
+<p>Turn on the stream:</p>
 <pre><code>aws dynamodb update-table --table-name dva-lab-orders \
   --stream-specification StreamEnabled=true,StreamViewType=NEW_IMAGE \
-  --query TableDescription.TableStatus
-aws dynamodb create-table --table-name dva-lab-sales \
+  --query TableDescription.TableStatus</code></pre>
+<p>Create the totals table:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-sales \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-sales
-STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
-  --query Table.LatestStreamArn --output text)
-DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)
-DLQ_ARN=&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed&quot;
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is ready:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-sales</code></pre>
+<p>Find the stream&#x27;s ARN:</p>
+<pre><code>STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
+  --query Table.LatestStreamArn --output text)</code></pre>
+<p>Create a queue for records that fail:</p>
+<pre><code>DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)</code></pre>
+<p>Keep the values in <code>lab.env</code>:</p>
+<pre><code>DLQ_ARN=&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed&quot;
 echo &quot;export STREAM_ARN=$STREAM_ARN DLQ_URL=$DLQ_URL DLQ_ARN=$DLQ_ARN&quot; &gt;&gt; lab.env</code></pre>
 <p><code>NEW_IMAGE</code> puts the item, as it is after the change, in each record. The other choices are <code>OLD_IMAGE</code>, <code>NEW_AND_OLD_IMAGES</code> and <code>KEYS_ONLY</code>.</p>
 <h3>Step 8.2: Write the consumer</h3>
@@ -1254,6 +1309,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre></div>
 <p>On an error the function stops and reports that record. Lambda keeps the earlier records and retries from the reported one. Without this <strong>partial batch response</strong>, one failure would repeat the whole batch.</p>
 <h3>Step 8.3: Connect it to the stream</h3>
+<p>Write a policy for the stream, the totals table and the queue:</p>
 <pre><code>cat &gt; sales-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -1272,15 +1328,20 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;sqs:SendMessage&quot;, &quot;Resource&quot;: &quot;${DLQ_ARN}&quot; }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-sales-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-sales-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-sales-role \
-  --policy-name count-sales --policy-document file://sales-policy.json
-./build.sh
-sleep 15
+EOF</code></pre>
+<p>Create a role for the consumer:</p>
+<pre><code>aws iam create-role --role-name dva-lab-sales-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Let it write logs:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-sales-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>Attach your own policy:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-sales-role \
+  --policy-name count-sales --policy-document file://sales-policy.json</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the function, once the new role is ready:</p>
+<pre><code>sleep 15
 ./create-fn.sh count_sales dva-lab-sales-role</code></pre>
 <p>Save this as <code>filter.json</code>:</p>
 <pre><code>{ &quot;Filters&quot;: [{ &quot;Pattern&quot;: &quot;{\&quot;eventName\&quot;: [\&quot;INSERT\&quot;]}&quot; }] }</code></pre>
@@ -1293,14 +1354,20 @@ sleep 15
 sleep 60</code></pre>
 <ul><li>The <strong>filter</strong> passes on only new orders. Shipping an order is a <code>MODIFY</code>, so it doesn&#x27;t start the function, or cost anything.</li><li>By default Lambda retries a failing record <strong>until it expires</strong>, which holds up everything behind it in that shard. Two retries and a failure queue prevent that.</li><li><code>TRIM_HORIZON</code> starts with the oldest record in the stream. <code>LATEST</code> would start with new ones.</li></ul>
 <h3>Step 8.4: Buy, ship and break something</h3>
-<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-3&quot;}&#x27;
-./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;orderId&quot;: &quot;2026-12-29#r-3&quot;, &quot;version&quot;: 1}&#x27;
-aws dynamodb put-item --table-name dva-lab-orders \
-  --item &#x27;{&quot;customerId&quot;: {&quot;S&quot;: &quot;c-3&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-29#broken&quot;}}&#x27;
-./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-4&quot;}&#x27;
-sleep 30
-aws dynamodb get-item --table-name dva-lab-sales --key &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;customer#c-3&quot;}}&#x27;
-aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 \
+<p>Buy a mug:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-3&quot;}&#x27;</code></pre>
+<p>Ship that order:</p>
+<pre><code>./call.sh ship-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;orderId&quot;: &quot;2026-12-29#r-3&quot;, &quot;version&quot;: 1}&#x27;</code></pre>
+<p>Write a broken order, without a total:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-orders \
+  --item &#x27;{&quot;customerId&quot;: {&quot;S&quot;: &quot;c-3&quot;}, &quot;orderId&quot;: {&quot;S&quot;: &quot;2026-12-29#broken&quot;}}&#x27;</code></pre>
+<p>Buy another mug:</p>
+<pre><code>./call.sh place-order &#x27;{&quot;customerId&quot;: &quot;c-3&quot;, &quot;productId&quot;: &quot;p-1&quot;, &quot;quantity&quot;: 1, &quot;date&quot;: &quot;2026-12-29&quot;, &quot;requestId&quot;: &quot;r-4&quot;}&#x27;</code></pre>
+<p>Give the stream half a minute, then look at the customer&#x27;s total:</p>
+<pre><code>sleep 30
+aws dynamodb get-item --table-name dva-lab-sales --key &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;customer#c-3&quot;}}&#x27;</code></pre>
+<p>Read the message about the broken order:</p>
+<pre><code>aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 \
   --query &quot;Messages[0].Body&quot; --output text</code></pre>
 <p>The total shows <strong>two</strong> orders worth 3600 cents. Shipping didn&#x27;t add to it, and the broken order, which has no <code>totalCents</code>, didn&#x27;t stop the one after it. If the total or the message isn&#x27;t there yet, wait a moment and repeat the last two commands.</p>
 <p>The message in the queue describes the failure and gives the position in the stream (<code>DDBStreamBatchInfo</code>), <strong>not the item itself</strong>. Use it to look up the record within 24 hours.</p>
@@ -1308,11 +1375,14 @@ aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --wait-time-seconds 10 
 <blockquote><strong>Exam link:</strong> &quot;react to every change in a table&quot; means DynamoDB Streams with Lambda. A growing <code>IteratorAge</code> metric means that the function can&#x27;t keep up. Raise <code>ParallelizationFactor</code>, or make the function faster.</blockquote></section><section id="s10" class="part"><h2>Level 9: Let old items disappear</h2><p><strong>Goal:</strong> delete the remembered event IDs automatically and for free.</p>
 <p>The sales table gains one <code>event#…</code> item for each order. They matter only while the stream could repeat a record, so the code gives each one an <code>expiresAt</code> two days ahead. <strong>Time to Live</strong> (TTL) does the deleting:</p>
 <pre><code>aws dynamodb update-time-to-live --table-name dva-lab-sales \
-  --time-to-live-specification Enabled=true,AttributeName=expiresAt
-aws dynamodb describe-time-to-live --table-name dva-lab-sales
-aws dynamodb put-item --table-name dva-lab-sales \
-  --item &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;event#old&quot;}, &quot;expiresAt&quot;: {&quot;N&quot;: &quot;1700000000&quot;}}&#x27;
-aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</code></pre>
+  --time-to-live-specification Enabled=true,AttributeName=expiresAt</code></pre>
+<p>Check the setting:</p>
+<pre><code>aws dynamodb describe-time-to-live --table-name dva-lab-sales</code></pre>
+<p>Add an item that has already expired:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-sales \
+  --item &#x27;{&quot;id&quot;: {&quot;S&quot;: &quot;event#old&quot;}, &quot;expiresAt&quot;: {&quot;N&quot;: &quot;1700000000&quot;}}&#x27;</code></pre>
+<p>List the items:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</code></pre>
 <p><code>event#old</code> expired in 2023, and it is probably still in the list. TTL usually deletes within <strong>a few days</strong>, not at the exact moment. When it matters, filter expired items out as you read:</p>
 <pre><code>aws dynamodb scan --table-name dva-lab-sales \
   --filter-expression &quot;attribute_not_exists(expiresAt) OR expiresAt &gt; :now&quot; \
@@ -1330,20 +1400,24 @@ aws dynamodb scan --table-name dva-lab-sales --query &quot;Items[].id.S&quot;</c
 <div class="scroll"><table><thead><tr><th>Sign</th><th>Likely cause</th><th>What helps</th></tr></thead><tbody><tr><td>Throttling across the table</td><td>Too little provisioned capacity</td><td>Auto scaling, or on-demand mode</td></tr><tr><td>Throttling on one key only</td><td>Hot key</td><td>A key with more variety, or a suffix such as <code>SYD#1</code> to <code>SYD#4</code></td></tr><tr><td>Writes throttled, but the table has capacity</td><td>An under-provisioned GSI</td><td>More write capacity for the index</td></tr><tr><td>The same items are read again and again</td><td>Hot reads</td><td>A cache, such as DynamoDB Accelerator (DAX)</td></tr></tbody></table></div>
 <p>In our index, all open orders of one warehouse share a key. That is fine for a shop of this size. For thousands of orders a second you would add a suffix. This is called <strong>write sharding</strong>. Its price: to read all open orders of Sydney, you then run one Query for each suffix, and combine the results.</p>
 <h3>Step 10.3: Turn on backups and add alarms</h3>
+<p>Turn on point-in-time recovery:</p>
 <pre><code>aws dynamodb update-continuous-backups --table-name dva-lab-orders \
   --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true \
-  --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus
-aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
+  --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus</code></pre>
+<p>Add an alarm for throttled writes:</p>
+<pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
   --namespace AWS/DynamoDB --metric-name WriteThrottleEvents \
   --dimensions Name=TableName,Value=dva-lab-orders \
   --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 \
-  --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
-aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
+  --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching</code></pre>
+<p>Add an alarm for a consumer that falls behind:</p>
+<pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
   --namespace AWS/Lambda --metric-name IteratorAge \
   --dimensions Name=FunctionName,Value=dva-lab-count-sales \
   --statistic Maximum --period 60 --evaluation-periods 5 --threshold 60000 \
-  --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
-aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
+  --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching</code></pre>
+<p>Check both alarms:</p>
+<pre><code>aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
   --query &quot;MetricAlarms[].[AlarmName, StateValue]&quot; --output text</code></pre>
 <p><strong>Point-in-time recovery</strong> lets you go back to any second, up to about five minutes ago, for up to 35 days. It always restores to a <strong>new table</strong>, so your application must then be pointed at that one. The second alarm watches for a consumer more than a minute behind.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You got all four calculations right</span></label></li><li class="task"><label><input type="checkbox"><span>Both alarms exist</span></label></li></ul></section><section id="s12" class="part"><h2>Level 11: Rebuild it with AWS SAM</h2><p><strong>Goal:</strong> describe the tables, functions and stream in one file.</p>
@@ -1461,12 +1535,15 @@ Outputs:
     Value: !Ref SalesTable
   PlaceOrder:
     Value: !Ref PlaceOrder</code></pre>
+<p>Load the settings, and check the template for mistakes:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-shop --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Deploy the stack:</p>
+<pre><code>sam deploy --stack-name dva-lab-shop --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
-  --parameter-overrides &quot;Runtime=$RUNTIME&quot;
-aws cloudformation describe-stacks --stack-name dva-lab-shop \
+  --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
+<p>Show its outputs:</p>
+<pre><code>aws cloudformation describe-stacks --stack-name dva-lab-shop \
   --query &quot;Stacks[0].Outputs[].[OutputKey, OutputValue]&quot; --output text</code></pre>
 <ul><li><code>AWS::Serverless::SimpleTable</code> is a shortcut for a table with one partition key. It can&#x27;t have a sort key, an index or a stream, so the orders table uses the full <code>AWS::DynamoDB::Table</code>.</li><li><code>DynamoDBWritePolicy</code> is a <strong>SAM policy template</strong>: ready-made permissions for one table.</li><li>The <code>DynamoDB</code> event adds the stream permissions and the mapping. You need no <code>add-permission</code>, because Lambda <strong>reads</strong> the stream itself.</li></ul>
 <p>To try it, put a product in the new products table, then invoke the new function with <code>aws lambda invoke</code>, as <code>call.sh</code> does.</p>

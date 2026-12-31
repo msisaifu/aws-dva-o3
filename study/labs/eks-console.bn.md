@@ -88,8 +88,23 @@ chmod 600 "$KUBECONFIG"
 echo "The practice cluster is ready."
 EOF
 source lab.env
+```
+
+Cluster চালু করুন, এতে প্রায় এক মিনিট লাগে:
+
+```bash
 bash start.sh
+```
+
+Node-গুলোর তালিকা দেখুন:
+
+```bash
 kubectl get nodes
+```
+
+Namespace-গুলোর তালিকা দেখুন:
+
+```bash
 kubectl get namespaces
 ```
 
@@ -216,6 +231,11 @@ ENV PYTHONPATH=/packages
 EXPOSE 8080
 CMD ["python", "app.py"]
 EOF
+```
+
+Image build করুন:
+
+```bash
 docker build -q --provenance=false --build-arg VERSION=1 -t "$IMAGE:1" .
 ```
 :::
@@ -300,6 +320,11 @@ ENV VERSION=$VERSION
 EXPOSE 8080
 CMD ["node", "app.mjs"]
 EOF
+```
+
+Image build করুন:
+
+```bash
 docker build -q --provenance=false --build-arg VERSION=1 -t "$IMAGE:1" .
 ```
 :::
@@ -312,12 +337,42 @@ Build-এ এক-দুই মিনিট লাগে। আসল cluster হ
 
 ```bash
 docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION "$IMAGE:1"
+```
+
+একটু সময় দিন, তারপর app-টি call করুন:
+
+```bash
 sleep 6
 curl -s http://localhost:8090/; echo
+```
+
+এটি প্রস্তুত কি না দেখুন:
+
+```bash
 curl -s http://localhost:8090/ready; echo
+```
+
+Container-টি মুছুন:
+
+```bash
 docker rm -f pod
+```
+
+এবার setting ছাড়া চালু করুন:
+
+```bash
 docker run --name pod "$IMAGE:1"
+```
+
+এর exit code দেখুন:
+
+```bash
 docker inspect pod --format 'exit code {{.State.ExitCode}}'
+```
+
+এই container-ও মুছুন:
+
+```bash
 docker rm pod
 ```
 
@@ -425,12 +480,39 @@ EOF
 
 ### ধাপ 2.2: Apply করুন
 
+একটি namespace তৈরি করুন:
+
 ```bash
 kubectl create namespace dva-lab
+```
+
+এখন থেকে সব command-এ এটিই ব্যবহার করতে বলুন:
+
+```bash
 kubectl config set-context --current --namespace dva-lab
+```
+
+App-এর জন্য একটি service account তৈরি করুন:
+
+```bash
 kubectl create serviceaccount web
+```
+
+আগে file-টি পরীক্ষা করুন:
+
+```bash
 kubectl apply -f app.yaml --dry-run=server
+```
+
+Apply করুন:
+
+```bash
 kubectl apply -f app.yaml
+```
+
+একটু অপেক্ষা করুন, তারপর pod-গুলোর তালিকা দেখুন:
+
+```bash
 sleep 10
 kubectl get pods
 ```
@@ -543,14 +625,41 @@ while True:
         report(pod, numbers.setdefault(name, len(numbers) + 10), settings, tries)
     time.sleep(2)
 EOF
+```
+
+Script-টি background-এ চালু করুন:
+
+```bash
 nohup python3 node.py > node.log 2>&1 &
 ```
 
+Pod-গুলোর জন্য অপেক্ষা করুন:
+
 ```bash
 kubectl rollout status deployment/web --timeout 90s
+```
+
+Node-গুলোর তালিকা দেখুন:
+
+```bash
 kubectl get nodes
+```
+
+Pod-গুলোর তালিকা দেখুন:
+
+```bash
 kubectl get pods -o wide
+```
+
+Service-টি দেখুন:
+
+```bash
 kubectl get service web
+```
+
+এর পেছনের ঠিকানাগুলো দেখুন:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -569,9 +678,21 @@ kubectl get endpointslices -l kubernetes.io/service-name=web
 
 ### ধাপ 3.1: একটি pod মুছুন
 
+Pod-গুলোর তালিকা দেখুন:
+
 ```bash
 kubectl get pods
+```
+
+প্রথমটি মুছুন:
+
+```bash
 kubectl delete "$(kubectl get pods -o name | head -n 1)"
+```
+
+একটু অপেক্ষা করে আবার দেখুন:
+
+```bash
 sleep 5
 kubectl get pods
 ```
@@ -580,11 +701,33 @@ kubectl get pods
 
 ### ধাপ 3.2: তিনটি কপি, আবার আগের মতো
 
+তিনটি কপি চান:
+
 ```bash
 kubectl scale deployment/web --replicas 3
+```
+
+নতুন pod-এর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+কয়টি কপি আছে, দেখুন:
+
+```bash
 kubectl get deployment web
+```
+
+এবার আপনার file-টি আবার apply করুন:
+
+```bash
 kubectl apply -f app.yaml
+```
+
+আবার দেখুন কয়টি আছে:
+
+```bash
 kubectl get deployment web
 ```
 
@@ -689,18 +832,47 @@ chmod +x *.sh
 
 ### ধাপ 4.4: দুটি, যা সুস্থ দেখায়
 
+3 নম্বর ভুলটি করে দেখুন:
+
 ```bash
 ./break.sh 3; ./look.sh
+```
+
+Rollout-এর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web --timeout 90s
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
 `Running`, কিন্তু `0/1`: app চলছে, কিন্তু কেউ তাকে কিছু জিজ্ঞেস করছে না, কারণ readiness probe কড়া নাড়ছে 9090 port-এ। `progressDeadlineSeconds` পার হলে rollout ব্যর্থতার কথা জানায়। এটি নিজে থেকে ফিরে যায় না। Amazon ECS তা পারে, যদি **rollback সহ** circuit breaker চালু রাখেন।
 
+এবার 7 নম্বর ভুলটি করে দেখুন:
+
 ```bash
 ./break.sh 7; ./look.sh
+```
+
+Service-এর পেছনের ঠিকানাগুলো দেখুন:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
+```
+
+ঠিকানাগুলো আবার দেখুন:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -724,6 +896,11 @@ kubectl get endpointslices -l kubernetes.io/service-name=web
 
 ```bash
 ./break.sh; ./look.sh; ./last-words.sh
+```
+
+Service-এর পেছনের ঠিকানাগুলো দেখুন:
+
+```bash
 kubectl get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -731,6 +908,11 @@ kubectl get endpointslices -l kubernetes.io/service-name=web
 
 ```bash
 kubectl diff -f app.yaml
+```
+
+ঠিক করে দিন:
+
+```bash
 ./repair.sh
 ```
 
@@ -755,16 +937,43 @@ kubectl diff -f app.yaml
 
 ```bash
 kubectl set image deployment/web "web=$IMAGE:2"
+```
+
+নতুন pod-গুলোর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+কোন image চলছে, দেখুন:
+
+```bash
 kubectl get deployment web -o wide
+```
+
+History দেখুন:
+
+```bash
 kubectl rollout history deployment/web
 ```
 
 ### ধাপ 5.2: আবার version 1
 
+Release-টি ফিরিয়ে নিন:
+
 ```bash
 kubectl rollout undo deployment/web
+```
+
+Pod-গুলোর জন্য অপেক্ষা করুন:
+
+```bash
 kubectl rollout status deployment/web
+```
+
+এখন কোন image চলছে, দেখুন:
+
+```bash
 kubectl get deployment web -o wide
 ```
 
@@ -837,8 +1046,15 @@ App-এ কিছুই বদলায় না। SDK নিজেই credent
 
 ### ধাপ 7.1: একটি group, যা শুধু পড়তে পারে
 
+`viewers` group-কে শুধু পড়ার permission দিন:
+
 ```bash
 kubectl create rolebinding viewers --clusterrole view --group viewers
+```
+
+Group-এর সদস্য Dana কী কী করতে পারে, দেখুন:
+
+```bash
 for question in "get pods" "get pods/log" "delete pods" "get secrets"; do
   echo "$question: $(kubectl auth can-i $question --as dana --as-group viewers)"
 done

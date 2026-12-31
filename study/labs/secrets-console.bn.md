@@ -124,13 +124,25 @@ export const handler = async ({ orderId, amount }) => {
 
 বেশির ভাগ মানুষ প্রথমে যা করে, তা-ই করুন: লাইনটি মুছে আবার commit করুন। CloudShell-এ আলাদা একটি ছোট repository-তে এটি হবে:
 
+Repository তৈরি করুন, আর key-টি commit করুন:
+
 ```bash
 git init -q leak-demo
 echo 'API_KEY = "demo-key-1111-2222-3333"' > leak-demo/settings.txt
 git -C leak-demo add settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -m "Add settings"
+```
+
+Key-টি সরিয়ে আবার commit করুন:
+
+```bash
 echo 'API_KEY = "see Secrets Manager"' > leak-demo/settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -a -m "Remove the key"
+```
+
+History-তে key-টি খুঁজুন:
+
+```bash
 git -C leak-demo log -p -S demo-key --format="commit: %s" | grep -E "^commit|demo-key"
 ```
 
@@ -248,6 +260,11 @@ done
 ```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev \
   --query "Parameters[].[Name, Type, Value]" --output text
+```
+
+এবার decrypt করে:
+
+```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev --with-decryption \
   --query "Parameters[?Type=='SecureString'].Value" --output text
 ```

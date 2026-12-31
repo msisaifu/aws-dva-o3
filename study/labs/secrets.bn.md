@@ -86,8 +86,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -281,10 +288,22 @@ cat > lambda-trust.json <<EOF
 EOF
 ```
 
+Code package করুন:
+
 ```bash
 chmod +x build.sh create-function.sh update-function.sh call.sh
 ./build.sh
+```
+
+Function তৈরি করুন:
+
+```bash
 ./create-function.sh pay "STAGE=dev"
+```
+
+এটি call করুন:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
@@ -300,13 +319,25 @@ Compile করা program-ও এটি লুকায় না। একই c
 
 এবার বেশিরভাগ মানুষ প্রথমে যা করে, তা-ই করুন: line-টি মুছে আবার commit করুন। এটি হবে আলাদা একটি ছোট repository-তে:
 
+Repository তৈরি করুন, আর key-টি commit করুন:
+
 ```bash
 git init -q leak-demo
 echo 'API_KEY = "demo-key-1111-2222-3333"' > leak-demo/settings.txt
 git -C leak-demo add settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -m "Add settings"
+```
+
+Key-টি সরিয়ে আবার commit করুন:
+
+```bash
 echo 'API_KEY = "see Secrets Manager"' > leak-demo/settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -a -m "Remove the key"
+```
+
+History-তে key-টি খুঁজুন:
+
+```bash
 git -C leak-demo log -p -S demo-key --format="commit: %s" | grep -E "^commit|demo-key"
 ```
 
@@ -340,11 +371,33 @@ perl -pi -e 's|= API_KEY;|= std::env::var("API_KEY")?;|' src/bin/pay.rs
 ```
 :::
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Function update করুন, আর key-টি variable হিসেবে দিন:
+
+```bash
 ./update-function.sh pay "API_KEY=demo-key-1111-2222-3333"
+```
+
+এটি call করুন:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
+```
+
+Package-এ key-টি খুঁজুন:
+
+```bash
 unzip -p dist/pay.zip | grep -a -c "demo-key"
+```
+
+Function-এর configuration দেখুন:
+
+```bash
 aws lambda get-function-configuration --function-name dva-lab-pay \
   --query Environment.Variables
 ```
@@ -360,6 +413,8 @@ Package এখন পরিষ্কার: `grep` গুনে 0 পায়�
 
 **লক্ষ্য:** setting-গুলো code-এর বাইরে রাখা, প্রতিটি environment-এর জন্য একটি শাখা।
 
+`dev`-এর জন্য চারটি আর `prod`-এর জন্য চারটি setting তৈরি করুন:
+
 ```bash
 for stage in dev prod; do
   aws ssm put-parameter --name "/dva-lab/pay/$stage/currency" --type String \
@@ -371,8 +426,18 @@ for stage in dev prod; do
   aws ssm put-parameter --name "/dva-lab/pay/$stage/support-code" --type SecureString \
     --value "code-for-$stage" --query Version
 done
+```
+
+`dev` branch পড়ুন:
+
+```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev \
   --query "Parameters[].[Name, Type, Value]" --output text
+```
+
+এর encrypted value-টি decrypt করে পড়ুন:
+
+```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev --with-decryption \
   --query "Parameters[?Type=='SecureString'].Value" --output text
 ```
@@ -622,15 +687,34 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 4.3: Deploy করুন, এবং error-টি পড়ুন
 
+Function-এর settings `lab.env`-এ রাখুন:
+
 ```bash
 echo 'export SETTINGS="SETTINGS_PATH=/dva-lab/pay/dev,SECRET_ID=dva-lab/payment,CACHE_SECONDS=5"' >> lab.env
 source lab.env
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+Function update করুন:
+
+```bash
 ./update-function.sh pay "$SETTINGS"
+```
+
+এটি call করুন:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
 Call-টি `AccessDeniedException` দিয়ে ব্যর্থ হয়। Role-টি শুধু log লিখতে পারে, আর কিছু নয়। শুরু করার জন্য এটাই সবচেয়ে ভালো জায়গা: message যা চায়, ঠিক তা-ই যোগ করুন।
+
+শুধু এই settings ও এই secret-এর জন্য একটি policy লিখুন:
 
 ```bash
 cat > pay-policy.json <<EOF
@@ -653,9 +737,19 @@ cat > pay-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-pay-role \
   --policy-name read-settings --policy-document file://pay-policy.json
 sleep 15
+```
+
+Function-টি আবার call করুন:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
@@ -665,9 +759,21 @@ Signature লেভেল 1-এর মতোই, অর্থাৎ key এক�
 
 ### ধাপ 4.4: অন্য environment-টি চেষ্টা করুন
 
+Function-কে `prod`-এর settings দিন:
+
 ```bash
 ./update-function.sh pay "SETTINGS_PATH=/dva-lab/pay/prod,SECRET_ID=dva-lab/payment,CACHE_SECONDS=5"
+```
+
+এটি call করুন:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
+```
+
+আবার `dev`-এ ফিরে যান:
+
+```bash
 ./update-function.sh pay "$SETTINGS"
 ```
 
@@ -691,11 +797,23 @@ Code ও history **পরিষ্কার করুন**
 
 আসল provider-এর ক্ষেত্রে আগে নতুন key তৈরি করে জায়গামতো রাখবেন, তারপর পুরোনোটি revoke করবেন। এখানে provider কাল্পনিক:
 
+Function-টি call করুন, আর signature খেয়াল করুন:
+
 ```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
+```
+
+নতুন key রাখুন, আর cache পুরোনো হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws secretsmanager put-secret-value --secret-id dva-lab/payment \
   --secret-string '{"apiKey": "demo-key-7777-8888-9999"}' --query VersionStages
 sleep 6
+```
+
+Function-টি আবার call করুন:
+
+```bash
 ./call.sh pay '{"orderId": "42", "amount": 40}'
 ```
 
@@ -720,12 +838,34 @@ aws cloudtrail lookup-events \
 
 **লক্ষ্য:** হাজার হাজারের মধ্যে একটি request খুঁজে বের করা।
 
+একটি সঠিক order পাঠান:
+
 ```bash
 ./call.sh pay '{"orderId": "43", "amount": 25}'
+```
+
+ভুল order ID দিয়ে একটি পাঠান:
+
+```bash
 ./call.sh pay '{"orderId": "abc", "amount": 25}'
+```
+
+খুব বেশি amount দিয়ে একটি পাঠান:
+
+```bash
 ./call.sh pay '{"orderId": "44", "amount": 9000}'
+```
+
+সব error খুঁজুন:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.level = "ERROR" }' --query "events[].message" --output text
+```
+
+Order 43-এর সবকিছু খুঁজুন:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.orderId = "43" }' --query "events[].message" --output text
 ```
@@ -753,6 +893,11 @@ fields @timestamp, action, error, requestId
 ```bash
 aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-pay \
   --retention-in-days 7
+```
+
+দেখে নিন:
+
+```bash
 aws logs describe-log-groups --log-group-name-prefix /aws/lambda/dva-lab-pay \
   --query "logGroups[].retentionInDays"
 ```
@@ -771,18 +916,40 @@ aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
 
 **Metric filter** মিলে যাওয়া line গোনে, আর একটি alarm সেই সংখ্যা দেখে:
 
+Metric filter তৈরি করুন:
+
 ```bash
 aws logs put-metric-filter --log-group-name /aws/lambda/dva-lab-pay \
   --filter-name dva-lab-pay-errors --filter-pattern '{ $.level = "ERROR" }' \
   --metric-transformations \
   metricName=PayErrors,metricNamespace=DvaLab,metricValue=1,defaultValue=0
+```
+
+Alarm তৈরি করুন:
+
+```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-pay-errors \
   --namespace DvaLab --metric-name PayErrors --statistic Sum --period 60 \
   --evaluation-periods 1 --threshold 0 --comparison-operator GreaterThanThreshold \
   --treat-missing-data notBreaching
+```
+
+এর state দেখুন:
+
+```bash
 aws cloudwatch describe-alarms --alarm-names dva-lab-pay-errors \
   --query "MetricAlarms[].StateValue" --output text
+```
+
+একটি error ঘটান:
+
+```bash
 ./call.sh pay '{"orderId": "45", "amount": -1}'
+```
+
+2 মিনিট অপেক্ষা করুন, তারপর আবার দেখুন:
+
+```bash
 sleep 120
 aws cloudwatch describe-alarms --alarm-names dva-lab-pay-errors \
   --query "MetricAlarms[].StateValue" --output text
@@ -804,16 +971,30 @@ aws cloudwatch describe-alarms --alarm-names dva-lab-pay-errors \
 
 `dev`-এ কিছু একটা ঠিক নেই, তাই এক সহকর্মী `debug` চালু করলেন। Function এখন পুরো event log করে:
 
+`debug` চালু করুন, আর function-এ কার্যকর হওয়া পর্যন্ত অপেক্ষা করুন:
+
 ```bash
 aws ssm put-parameter --name /dva-lab/pay/dev/debug --type String \
   --value on --overwrite --query Version
 sleep 6
+```
+
+Email address সহ একটি order পাঠান:
+
+```bash
 ./call.sh pay '{"orderId": "46", "amount": 30, "email": "ana@example.com"}'
+```
+
+Debug-এর লাইনগুলো পড়ুন:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.level = "DEBUG" }' --query "events[].message" --output text
 ```
 
 Ana-র address এখন log-এ, যে কেউ log পড়তে পারে সে-ই দেখবে। একটি **data protection policy** যোগ করুন:
+
+Policy লিখুন:
 
 ```bash
 cat > mask.json <<EOF
@@ -834,12 +1015,32 @@ cat > mask.json <<EOF
   ]
 }
 EOF
+```
+
+এটি log group-এ বসান:
+
+```bash
 aws logs put-data-protection-policy --log-group-identifier /aws/lambda/dva-lab-pay \
   --policy-document file://mask.json --query logGroupIdentifier
 sleep 5
+```
+
+Address সহ আরেকটি order পাঠান:
+
+```bash
 ./call.sh pay '{"orderId": "47", "amount": 30, "email": "ben@example.com"}'
+```
+
+Debug-এর লাইনগুলো আবার পড়ুন:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.level = "DEBUG" }' --query "events[].message" --output text
+```
+
+Mask ছাড়া পড়ুন, এর জন্য বিশেষ permission লাগে:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay --unmask \
   --filter-pattern '{ $.level = "DEBUG" }' --query "events[].message" --output text
 ```
@@ -981,9 +1182,16 @@ Outputs:
     Value: !Ref Pay
 ```
 
+Template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-secrets --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

@@ -97,7 +97,17 @@ In CloudShell:
 echo "0491 570 006" > phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --query CiphertextBlob --output text | openssl base64 -d -A > phone.sealed
+```
+
+Look at the ciphertext:
+
+```bash
 openssl base64 -in phone.sealed
+```
+
+Decrypt it:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A
 ```
@@ -106,8 +116,15 @@ You didn't name a key when decrypting. The ciphertext of a symmetric key contain
 
 ### Step 1.3: Find the limit
 
+Make a file of 5,000 bytes:
+
 ```bash
 head -c 5000 /dev/zero > big.txt
+```
+
+Try to encrypt it:
+
+```bash
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId
 ```
@@ -131,19 +148,36 @@ The context **isn't secret**. CloudTrail records it in plain text, so you can se
 
 ### Step 2.1: Try two labels
 
+Encrypt the number once for Ana and once for Ben:
+
 ```bash
 for name in ana ben; do
   aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
     --encryption-context "customer=$name" \
     --query CiphertextBlob --output text | openssl base64 -d -A > "$name.sealed"
 done
+```
+
+Make a script that decrypts with the right name:
+
+```bash
 cat > open.sh <<'EOF'
 #!/bin/bash
 aws kms decrypt --ciphertext-blob "fileb://$1.sealed" \
   --encryption-context "customer=$1" --query Plaintext --output text | openssl base64 -d -A
 EOF
 chmod +x open.sh
+```
+
+Open Ana's data:
+
+```bash
 ./open.sh ana
+```
+
+Try to decrypt it with Ben's name:
+
+```bash
 aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext
 ```
@@ -171,6 +205,8 @@ It is fast and has no size limit, because KMS sees only the small key. S3, EBS a
 
 ### Step 3.1: Seal and open a file
 
+Make a script that encrypts a file:
+
 ```bash
 cat > seal-file.sh <<'EOF'
 #!/bin/bash
@@ -184,6 +220,11 @@ openssl enc -aes-256-cbc -K "$hex" -iv "$(cat "$1.iv")" -in "$1" -out "$1.sealed
 echo "$sealed" | openssl base64 -d -A > "$1.key"
 echo "sealed: $1"
 EOF
+```
+
+Make another that decrypts it:
+
+```bash
 cat > open-file.sh <<'EOF'
 #!/bin/bash
 plain=$(aws kms decrypt --ciphertext-blob "fileb://$1.key" \
@@ -192,9 +233,29 @@ hex=$(echo "$plain" | openssl base64 -d -A | od -An -v -tx1 | tr -d ' \n')
 openssl enc -d -aes-256-cbc -K "$hex" -iv "$(cat "$1.iv")" -in "$1.sealed"
 EOF
 chmod +x seal-file.sh open-file.sh
+```
+
+Make a large file:
+
+```bash
 yes "customer record" | head -n 100000 > records.txt
+```
+
+Encrypt it:
+
+```bash
 ./seal-file.sh records.txt
+```
+
+Compare the sizes:
+
+```bash
 ls -l records.txt records.txt.sealed records.txt.key
+```
+
+Decrypt it, and compare the result with the original:
+
+```bash
 ./open-file.sh records.txt | cmp - records.txt && echo identical
 ```
 
@@ -243,6 +304,11 @@ unset AWS_PROFILE
 "$@"
 EOF
 chmod +x as-user.sh
+```
+
+Try to open Ana's data as the role:
+
+```bash
 ./as-user.sh ./open.sh ana
 ```
 
@@ -270,6 +336,11 @@ Wait ten seconds, and try both:
 
 ```bash
 ./as-user.sh ./open.sh ana
+```
+
+Now Ben's:
+
+```bash
 ./as-user.sh ./open.sh ben
 ```
 
@@ -281,6 +352,8 @@ The role can open Ana's data, but not Ben's, because the policy looks at the enc
 
 The console can't create grants, so use CloudShell:
 
+Create a grant that allows encrypting, and give it a few seconds:
+
 ```bash
 KEY_ARN=$(aws kms describe-key --key-id alias/dva-lab-key \
   --query KeyMetadata.Arn --output text)
@@ -288,10 +361,25 @@ GRANT_ID=$(aws kms create-grant --key-id "$KEY_ARN" --operations Encrypt \
   --grantee-principal "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user" \
   --query GrantId --output text)
 sleep 10
+```
+
+Encrypt as the role:
+
+```bash
 ./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId
+```
+
+Take the grant back, and wait again:
+
+```bash
 aws kms revoke-grant --key-id "$KEY_ARN" --grant-id "$GRANT_ID"
 sleep 15
+```
+
+Try to encrypt again:
+
+```bash
 ./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId
 ```
@@ -389,6 +477,11 @@ The role may read the object, and still gets `AccessDenied`. Read the end of the
 ```bash
 ./as-user.sh aws s3api get-object --bucket "$BUCKET" --key report.txt copy.txt \
   --query ContentLength
+```
+
+Try to open Ben's data directly:
+
+```bash
 ./as-user.sh ./open.sh ben
 ```
 
@@ -609,8 +702,15 @@ Now put a parameter next to it:
 2. Enter the name `/dva-lab/greeting`, and choose **Standard** and **SecureString**. Select the key `alias/dva-lab-key`, and enter the value `Hello from Parameter Store`.
 3. Read it twice in CloudShell:
 
+As it is:
+
 ```bash
 aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
+```
+
+Decrypted:
+
+```bash
 aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value
 ```
 

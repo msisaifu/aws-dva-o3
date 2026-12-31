@@ -226,10 +226,13 @@ docker exec dva-lab-k8s cat /etc/rancher/k3s/k3s.yaml &gt; &quot;$KUBECONFIG&quo
 chmod 600 &quot;$KUBECONFIG&quot;
 echo &quot;The practice cluster is ready.&quot;
 EOF
-source lab.env
-bash start.sh
-kubectl get nodes
-kubectl get namespaces</code></pre>
+source lab.env</code></pre>
+<p>Cluster চালু করুন, এতে প্রায় এক মিনিট লাগে:</p>
+<pre><code>bash start.sh</code></pre>
+<p>Node-গুলোর তালিকা দেখুন:</p>
+<pre><code>kubectl get nodes</code></pre>
+<p>Namespace-গুলোর তালিকা দেখুন:</p>
+<pre><code>kubectl get namespaces</code></pre>
 <p>প্রায় এক মিনিট পরে <code>kubectl</code> চারটি namespace দেখায়, আর node-এর বেলায় বলে <code>No resources found</code>। ঠিকই আছে: মস্তিষ্ক আছে, কিন্তু এখনো কোনো server নেই।</p>
 <ul><li><strong>kubeconfig</strong> হলো সেই file, যাতে cluster-এর ঠিকানা ও credentials থাকে। আসল cluster-এর জন্য <code>aws eks update-kubeconfig --name NAME</code> এটি লেখে।</li><li>প্রতিটি <code>kubectl</code> command হলো API server-এর কাছে একটি request।</li></ul>
 <blockquote><strong>বিরতির পরে</strong> CloudShell নতুন করে শুরু হয়, আর অনুশীলন-cluster থাকে না। আপনার file থেকে যায়। <code>cd ~/dva-eks-lab</code>, <code>source lab.env</code> ও <code>bash start.sh</code> চালান, আর ধাপ 2.2 থেকে এগিয়ে যান।</blockquote>
@@ -333,8 +336,9 @@ ENV VERSION=$VERSION
 ENV PYTHONPATH=/packages
 EXPOSE 8080
 CMD [&quot;python&quot;, &quot;app.py&quot;]
-EOF
-docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
+EOF</code></pre>
+<p>Image build করুন:</p>
+<pre><code>docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>এই পুরো block-টি CloudShell-এ paste করুন:</p>
 <pre><code>cat &gt; app.mjs &lt;&lt;&#x27;EOF&#x27;
 import { createServer } from &quot;node:http&quot;;
@@ -411,19 +415,26 @@ ARG VERSION=dev
 ENV VERSION=$VERSION
 EXPOSE 8080
 CMD [&quot;node&quot;, &quot;app.mjs&quot;]
-EOF
-docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
+EOF</code></pre>
+<p>Image build করুন:</p>
+<pre><code>docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
 <p>Build-এ এক-দুই মিনিট লাগে। আসল cluster হলে এখন image-টি Amazon ECR-এ push করতেন, যেমন <a href="containers-console.bn.html">container ল্যাবে</a> আছে।</p>
 <h3>ধাপ 1.2: দুভাবে চালু করুন</h3>
 <p>প্রথমে setting সহ, তারপর ছাড়া:</p>
-<pre><code>docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION &quot;$IMAGE:1&quot;
-sleep 6
-curl -s http://localhost:8090/; echo
-curl -s http://localhost:8090/ready; echo
-docker rm -f pod
-docker run --name pod &quot;$IMAGE:1&quot;
-docker inspect pod --format &#x27;exit code {{.State.ExitCode}}&#x27;
-docker rm pod</code></pre>
+<pre><code>docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION &quot;$IMAGE:1&quot;</code></pre>
+<p>একটু সময় দিন, তারপর app-টি call করুন:</p>
+<pre><code>sleep 6
+curl -s http://localhost:8090/; echo</code></pre>
+<p>এটি প্রস্তুত কি না দেখুন:</p>
+<pre><code>curl -s http://localhost:8090/ready; echo</code></pre>
+<p>Container-টি মুছুন:</p>
+<pre><code>docker rm -f pod</code></pre>
+<p>এবার setting ছাড়া চালু করুন:</p>
+<pre><code>docker run --name pod &quot;$IMAGE:1&quot;</code></pre>
+<p>এর exit code দেখুন:</p>
+<pre><code>docker inspect pod --format &#x27;exit code {{.State.ExitCode}}&#x27;</code></pre>
+<p>এই container-ও মুছুন:</p>
+<pre><code>docker rm pod</code></pre>
 <p>প্রথম container উত্তর দেয়। দ্বিতীয়টি সঙ্গে সঙ্গে শেষ হয়ে যায়: <code>TABLE_NAME is missing</code>, আর <strong>exit code 1</strong>। এই message মনে রাখুন। Kubernetes-এ আবার এর দেখা পাবেন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The app greets you"><span>App শুভেচ্ছা জানায়</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say what a failed readiness probe does, and what a failed liveness probe does"><span>Readiness probe ব্যর্থ হলে কী হয়, আর liveness probe ব্যর্থ হলে কী হয়, বলতে পারেন</span></label></li></ul></section><section id="s3" class="part"><h2>লেভেল 2: Manifest</h2><p><strong>লক্ষ্য:</strong> কী চান তা বর্ণনা করা, আর কাজটি cluster-কে করতে দেওয়া।</p>
 <h3>তত্ত্ব: ECS-এর ভাষায় Kubernetes</h3>
@@ -502,12 +513,18 @@ spec:
 EOF</code></pre>
 <p><strong>Label</strong>-গুলোর দিকে খেয়াল রাখুন। Service তার pod খুঁজে পায় শুধু <code>app: web</code> দিয়ে। আর কিছুই এদের জোড়া দেয় না।</p>
 <h3>ধাপ 2.2: Apply করুন</h3>
-<pre><code>kubectl create namespace dva-lab
-kubectl config set-context --current --namespace dva-lab
-kubectl create serviceaccount web
-kubectl apply -f app.yaml --dry-run=server
-kubectl apply -f app.yaml
-sleep 10
+<p>একটি namespace তৈরি করুন:</p>
+<pre><code>kubectl create namespace dva-lab</code></pre>
+<p>এখন থেকে সব command-এ এটিই ব্যবহার করতে বলুন:</p>
+<pre><code>kubectl config set-context --current --namespace dva-lab</code></pre>
+<p>App-এর জন্য একটি service account তৈরি করুন:</p>
+<pre><code>kubectl create serviceaccount web</code></pre>
+<p>আগে file-টি পরীক্ষা করুন:</p>
+<pre><code>kubectl apply -f app.yaml --dry-run=server</code></pre>
+<p>Apply করুন:</p>
+<pre><code>kubectl apply -f app.yaml</code></pre>
+<p>একটু অপেক্ষা করুন, তারপর pod-গুলোর তালিকা দেখুন:</p>
+<pre><code>sleep 10
 kubectl get pods</code></pre>
 <p><code>--dry-run=server</code> দিলে cluster কিছু না বদলেই file-টি পরীক্ষা করে। এরপর দুটি pod দেখা যায়, আর দুটিই <strong><code>Pending</code></strong>। Control plane আপনার চাওয়া মেনে নিয়েছে, কিন্তু চালানোর মতো কোনো node নেই।</p>
 <h3>ধাপ 2.3: একটি node যোগ করুন</h3>
@@ -612,29 +629,43 @@ while True:
             continue
         report(pod, numbers.setdefault(name, len(numbers) + 10), settings, tries)
     time.sleep(2)
-EOF
-nohup python3 node.py &gt; node.log 2&gt;&amp;1 &amp;</code></pre>
-<pre><code>kubectl rollout status deployment/web --timeout 90s
-kubectl get nodes
-kubectl get pods -o wide
-kubectl get service web
-kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+EOF</code></pre>
+<p>Script-টি background-এ চালু করুন:</p>
+<pre><code>nohup python3 node.py &gt; node.log 2&gt;&amp;1 &amp;</code></pre>
+<p>Pod-গুলোর জন্য অপেক্ষা করুন:</p>
+<pre><code>kubectl rollout status deployment/web --timeout 90s</code></pre>
+<p>Node-গুলোর তালিকা দেখুন:</p>
+<pre><code>kubectl get nodes</code></pre>
+<p>Pod-গুলোর তালিকা দেখুন:</p>
+<pre><code>kubectl get pods -o wide</code></pre>
+<p>Service-টি দেখুন:</p>
+<pre><code>kubectl get service web</code></pre>
+<p>এর পেছনের ঠিকানাগুলো দেখুন:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>এখন দুটি pod-ই <code>Running</code>, আর <code>READY 1/1</code>: একটির মধ্যে একটি container প্রস্তুত। শেষ command-টি Service-এর পেছনের pod-গুলোর ঠিকানা দেখায়। মনে রাখুন: এটি এমন একটি ভুল ধরবে, যা আর কিছুই দেখায় না।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You saw the pods change from Pending to Running"><span>Pod-গুলোকে <code>Pending</code> থেকে <code>Running</code> হতে দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can name the ECS word for Pod, Deployment and Service"><span>Pod, Deployment ও Service-কে ECS-এ কী বলে, বলতে পারেন</span></label></li></ul></section><section id="s4" class="part"><h2>লেভেল 3: Kubernetes নিজে থেকে যা করে</h2><p><strong>লক্ষ্য:</strong> চাওয়া আর আদেশের তফাত দেখা।</p>
 <h3>তত্ত্ব: অন্তহীন মিলিয়ে দেখা</h3>
 <p>একটি <strong>controller</strong> সারাক্ষণ মিলিয়ে দেখে আপনি কী চান আর কী আছে, আর তফাতটুকু ঠিক করে। Deployment তার pod-এর জন্য এটি করে, যেমন ECS service করে তার task-এর জন্য। আপনি কখনো বলেন না &quot;একটি pod চালু করো&quot;। বলেন &quot;দুটি থাকতে হবে&quot;।</p>
 <h3>ধাপ 3.1: একটি pod মুছুন</h3>
-<pre><code>kubectl get pods
-kubectl delete &quot;$(kubectl get pods -o name | head -n 1)&quot;
-sleep 5
+<p>Pod-গুলোর তালিকা দেখুন:</p>
+<pre><code>kubectl get pods</code></pre>
+<p>প্রথমটি মুছুন:</p>
+<pre><code>kubectl delete &quot;$(kubectl get pods -o name | head -n 1)&quot;</code></pre>
+<p>একটু অপেক্ষা করে আবার দেখুন:</p>
+<pre><code>sleep 5
 kubectl get pods</code></pre>
 <p>আবার দুটি আছে, তার একটির নাম নতুন।</p>
 <h3>ধাপ 3.2: তিনটি কপি, আবার আগের মতো</h3>
-<pre><code>kubectl scale deployment/web --replicas 3
-kubectl rollout status deployment/web
-kubectl get deployment web
-kubectl apply -f app.yaml
-kubectl get deployment web</code></pre>
+<p>তিনটি কপি চান:</p>
+<pre><code>kubectl scale deployment/web --replicas 3</code></pre>
+<p>নতুন pod-এর জন্য অপেক্ষা করুন:</p>
+<pre><code>kubectl rollout status deployment/web</code></pre>
+<p>কয়টি কপি আছে, দেখুন:</p>
+<pre><code>kubectl get deployment web</code></pre>
+<p>এবার আপনার file-টি আবার apply করুন:</p>
+<pre><code>kubectl apply -f app.yaml</code></pre>
+<p>আবার দেখুন কয়টি আছে:</p>
+<pre><code>kubectl get deployment web</code></pre>
 <p>শেষ লাইনগুলো আবার <strong>দুটি</strong> ফিরিয়ে আনে, কারণ file-এ তা-ই লেখা। হাতে যা বদলান, তা পরের <code>apply</code> পর্যন্তই থাকে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The deleted pod was replaced"><span>মুছে ফেলা pod-এর জায়গায় নতুন একটি এসেছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why the third copy disappeared"><span>তৃতীয় কপিটি কেন উধাও হলো, বলতে পারেন</span></label></li></ul></section><section id="s5" class="part"><h2>লেভেল 4: সাতটি ভুল, সাতটি লক্ষণ</h2><p><strong>লক্ষ্য:</strong> লক্ষণ দেখে ভুলের নাম বলা।</p>
 <h3>তত্ত্ব: status, event, শেষ কথা</h3>
@@ -694,24 +725,33 @@ chmod +x *.sh</code></pre>
 <p>এবার app কিছুই বলে না, কারণ অভিযোগ করার সময়ই পায়নি। কিন্তু কারণ হলো <strong><code>OOMKilled</code></strong>, আর exit code <strong>137</strong>: এটি তার 256 MiB সীমার চেয়ে বেশি memory চেয়েছিল। সীমা বাড়ান, বা এত memory কেন লাগে খুঁজে বের করুন।</p>
 <p>আসল cluster-এ <code>kubectl logs NAME --previous</code> ব্যবহার করতেন। অনুশীলন-node-এর কোনো log নেই, কারণ সে কোনো container চালায় না। তাই script-টি message-টি পড়ে pod-এর শেষ state থেকে।</p>
 <h3>ধাপ 4.4: দুটি, যা সুস্থ দেখায়</h3>
-<pre><code>./break.sh 3; ./look.sh
-kubectl rollout status deployment/web --timeout 90s
-./repair.sh</code></pre>
+<p>3 নম্বর ভুলটি করে দেখুন:</p>
+<pre><code>./break.sh 3; ./look.sh</code></pre>
+<p>Rollout-এর জন্য অপেক্ষা করুন:</p>
+<pre><code>kubectl rollout status deployment/web --timeout 90s</code></pre>
+<p>ঠিক করে দিন:</p>
+<pre><code>./repair.sh</code></pre>
 <p><code>Running</code>, কিন্তু <code>0/1</code>: app চলছে, কিন্তু কেউ তাকে কিছু জিজ্ঞেস করছে না, কারণ readiness probe কড়া নাড়ছে 9090 port-এ। <code>progressDeadlineSeconds</code> পার হলে rollout ব্যর্থতার কথা জানায়। এটি নিজে থেকে ফিরে যায় না। Amazon ECS তা পারে, যদি <strong>rollback সহ</strong> circuit breaker চালু রাখেন।</p>
-<pre><code>./break.sh 7; ./look.sh
-kubectl get endpointslices -l kubernetes.io/service-name=web
-./repair.sh
-kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>এবার 7 নম্বর ভুলটি করে দেখুন:</p>
+<pre><code>./break.sh 7; ./look.sh</code></pre>
+<p>Service-এর পেছনের ঠিকানাগুলো দেখুন:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>ঠিক করে দিন:</p>
+<pre><code>./repair.sh</code></pre>
+<p>ঠিকানাগুলো আবার দেখুন:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>সব pod <code>1/1</code>, আর কোনো event কিছু বলে না। কিন্তু ঠিকানার তালিকাটি <strong>খালি</strong>: Service খুঁজছে <code>app: wep</code>, আর কোনো pod-এ সেই label নেই। User কোনো উত্তর পেত না। Kubernetes একে ভুল মনে করে না। হয়তো সেসব pod এখনো আসবে।</p>
 <h3>যে সারণি মনে রাখবেন</h3>
 <div class="scroll"><table><thead><tr><th>যা দেখছেন</th><th>মানে</th><th>কোথায় দেখবেন</th></tr></thead><tbody><tr><td><code>Pending</code></td><td>কোনো node-এ জায়গা নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>ImagePullBackOff</code></td><td>ভুল image, ভুল tag, বা permission নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CreateContainerConfigError</code></td><td>একটি ConfigMap, Secret বা key নেই</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CrashLoopBackOff</code></td><td>App চালু হয়, আবার শেষ হয়ে যায়</td><td><code>kubectl logs --previous</code></td></tr><tr><td><code>OOMKilled</code>, exit code 137</td><td>Memory-র সীমা পার হয়েছে</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>Running</code>, কিন্তু <code>0/1</code></td><td>Readiness probe ব্যর্থ</td><td><code>kubectl describe pod</code></td></tr><tr><td>সব সুস্থ, তবু উত্তর নেই</td><td>Service-এর selector কোনো pod-এর সঙ্গে মেলে না</td><td><code>kubectl get endpointslices</code></td></tr></tbody></table></div>
 <h3>ধাপ 4.5: Quiz</h3>
 <p>এবার সাহায্য ছাড়া। এটি যেকোনো একটি জিনিস ভাঙে:</p>
-<pre><code>./break.sh; ./look.sh; ./last-words.sh
-kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<pre><code>./break.sh; ./look.sh; ./last-words.sh</code></pre>
+<p>Service-এর পেছনের ঠিকানাগুলো দেখুন:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>সাতটির মধ্যে কোনটি? Cluster-কে আপনার file-এর সঙ্গে মিলিয়ে উত্তর যাচাই করুন, তারপর ঠিক করুন:</p>
-<pre><code>kubectl diff -f app.yaml
-./repair.sh</code></pre>
+<pre><code>kubectl diff -f app.yaml</code></pre>
+<p>ঠিক করে দিন:</p>
+<pre><code>./repair.sh</code></pre>
 <p>পরপর তিনবার ঠিক না হওয়া পর্যন্ত আবার করুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You named the mistake before you ran kubectl diff"><span><code>kubectl diff</code> চালানোর আগেই ভুলের নাম বলেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why CrashLoopBackOff is a symptom and not a cause"><span><code>CrashLoopBackOff</code> কেন লক্ষণ, কারণ নয়, বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার সূত্র:</strong> <strong>Readiness</strong> probe ব্যর্থ হলে pod-টি Service থেকে বাদ পড়ে, কিন্তু চলতে থাকে। <strong>Liveness</strong> probe ব্যর্থ হলে container আবার চালু করা হয়।</blockquote></section><section id="s6" class="part"><h2>লেভেল 5: নতুন version, আর ফেরার পথ</h2><p><strong>লক্ষ্য:</strong> release করা, আর ফিরিয়ে নেওয়া।</p>
@@ -719,14 +759,20 @@ kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>দুটি কপি থাকলে Kubernetes একটি নতুন pod চালু করে, সেটি প্রস্তুত হওয়া পর্যন্ত অপেক্ষা করে, তারপরই পুরোনো একটি সরায়। ECS-এর মতোই এটি <strong>rolling update</strong>। <code>template</code>-এর প্রতিটি বদলে একটি নতুন <strong>revision</strong> হয়, আর Kubernetes শেষ দশটি পুরোনো revision মনে রাখে।</p>
 <h3>ধাপ 5.1: Version 2</h3>
 <p>অনুশীলন-node <code>1</code> ও <code>2</code> tag চেনে, তাই আরেকটি image build করতে হবে না:</p>
-<pre><code>kubectl set image deployment/web &quot;web=$IMAGE:2&quot;
-kubectl rollout status deployment/web
-kubectl get deployment web -o wide
-kubectl rollout history deployment/web</code></pre>
+<pre><code>kubectl set image deployment/web &quot;web=$IMAGE:2&quot;</code></pre>
+<p>নতুন pod-গুলোর জন্য অপেক্ষা করুন:</p>
+<pre><code>kubectl rollout status deployment/web</code></pre>
+<p>কোন image চলছে, দেখুন:</p>
+<pre><code>kubectl get deployment web -o wide</code></pre>
+<p>History দেখুন:</p>
+<pre><code>kubectl rollout history deployment/web</code></pre>
 <h3>ধাপ 5.2: আবার version 1</h3>
-<pre><code>kubectl rollout undo deployment/web
-kubectl rollout status deployment/web
-kubectl get deployment web -o wide</code></pre>
+<p>Release-টি ফিরিয়ে নিন:</p>
+<pre><code>kubectl rollout undo deployment/web</code></pre>
+<p>Pod-গুলোর জন্য অপেক্ষা করুন:</p>
+<pre><code>kubectl rollout status deployment/web</code></pre>
+<p>এখন কোন image চলছে, দেখুন:</p>
+<pre><code>kubectl get deployment web -o wide</code></pre>
 <p><code>IMAGES</code> কলামে দেখা যায় <code>2</code> tag, তারপর আবার <code>1</code>। <code>undo</code> সতর্কও করে: আপনার file এই বদলের কথা জানে না। তাই আসল project-এ <code>app.yaml</code>-এ tag বদলাবেন, commit করবেন, আর একটি pipeline-কে তা apply করতে দেবেন। নইলে file আর cluster আলাদা গল্প বলে।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You released version 2, and went back to version 1"><span>Version 2 release করেছেন, আর version 1-এ ফিরে গেছেন</span></label></li></ul></section><section id="s7" class="part"><h2>লেভেল 6: আপনার pod-এর permission</h2><p><strong>লক্ষ্য:</strong> app-কে node-এর নয়, তার নিজের role কীভাবে দিতে হয় তা জানা।</p>
 <h3>তত্ত্ব: node-এর role বেশি চওড়া</h3>
@@ -757,8 +803,10 @@ kubectl get deployment web -o wide</code></pre>
 <p><strong>IAM</strong> ঠিক করে <strong>আপনি কে</strong>। <strong>Kubernetes</strong> ঠিক করে ভেতরে <strong>আপনি কী করতে পারবেন</strong>, তার নিজের নিয়ম (RBAC) দিয়ে। <strong>Access entry</strong> এই দুটিকে জোড়া দেয়: এটি একটি IAM role-কে cluster-এ একটি group-এর নাম দেয়, বা তৈরি access policy-গুলোর একটি দেয়।</p>
 <p><code>kubectl</code> যদি বলে <strong><code>You must be logged in to the server (Unauthorized)</code></strong>, তাহলে cluster আপনার IAM identity চেনে না: এর কোনো access entry নেই, বা আপনি যা ভাবছেন তার বদলে অন্য role ব্যবহার করছেন। আপনি কে, তা বলে দেয় <code>aws sts get-caller-identity</code>।</p>
 <h3>ধাপ 7.1: একটি group, যা শুধু পড়তে পারে</h3>
-<pre><code>kubectl create rolebinding viewers --clusterrole view --group viewers
-for question in &quot;get pods&quot; &quot;get pods/log&quot; &quot;delete pods&quot; &quot;get secrets&quot;; do
+<p><code>viewers</code> group-কে শুধু পড়ার permission দিন:</p>
+<pre><code>kubectl create rolebinding viewers --clusterrole view --group viewers</code></pre>
+<p>Group-এর সদস্য Dana কী কী করতে পারে, দেখুন:</p>
+<pre><code>for question in &quot;get pods&quot; &quot;get pods/log&quot; &quot;delete pods&quot; &quot;get secrets&quot;; do
   echo &quot;$question: $(kubectl auth can-i $question --as dana --as-group viewers)&quot;
 done</code></pre>
 <p><code>--as</code> দিয়ে অন্য কারও নামে প্রশ্ন করা যায়। Pod ও log: হ্যাঁ। মোছা: না। আর Secret-ও না, কারণ <code>view</code> ইচ্ছা করেই সেগুলো বাদ রাখে।</p>

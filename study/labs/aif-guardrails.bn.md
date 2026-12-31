@@ -55,8 +55,15 @@ export MODEL_NAME=amazon.nova-lite-v1:0
 export MODEL_ID=apac.amazon.nova-lite-v1:0
 ```
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -158,9 +165,16 @@ chmod +x run.sh
 
 ### ধাপ 1.2: তৈরি করুন
 
+Guardrail তৈরি করুন:
+
 ```bash
 aws bedrock create-guardrail --cli-input-json file://shop.json \
   --query "{id: guardrailId, version: version}"
+```
+
+এর ID `lab.env`-এ রাখুন:
+
+```bash
 echo "export GUARDRAIL_ID=$(aws bedrock list-guardrails --query "guardrails[?name=='aif-lab-shop'].id" --output text)" >> lab.env
 source lab.env
 echo "$GUARDRAIL_ID"
@@ -400,13 +414,20 @@ passed   My cactus is fine, thank you.
 
 ### ধাপ 3.3: একটি version স্থির করুন
 
+Guardrail-এর একটি স্থির version বানান:
+
 ```bash
 aws bedrock create-guardrail-version --guardrail-identifier "$GUARDRAIL_ID" \
   --description "Filters and personal data" --query version
+```
+
+Version 1 দিয়ে ব্যক্তিগত তথ্যের লাইনগুলো যাচাই করুন, model-এর উত্তর হিসেবে:
+
+```bash
 ./run.sh check private.txt 1 OUTPUT
 ```
 
-Version `1` আর কখনো বদলায় না। Application-এর একটি নম্বর ব্যবহার করা উচিত, যাতে draft-এর পরিবর্তন তাকে চমকে না দেয়। দ্বিতীয় command একই লাইনগুলো এমনভাবে যাচাই করে, যেন একটি **model** সেগুলো লিখেছে: guardrail দুই দিকেই সুরক্ষা দেয়।
+Version `1` আর কখনো বদলায় না। Application-এর একটি নম্বর ব্যবহার করা উচিত, যাতে draft-এর পরিবর্তন তাকে চমকে না দেয়। `OUTPUT` দিলে একই লাইনগুলো এমনভাবে যাচাই হয়, যেন একটি **model** সেগুলো লিখেছে: guardrail দুই দিকেই সুরক্ষা দেয়।
 
 - [ ] কোন নিয়মে কথাবার্তা চলতে থাকে, বলতে পারেন
 - [ ] Version `1` আছে
@@ -441,9 +462,16 @@ Version `1` আর কখনো বদলায় না। Application-এর 
 }
 ```
 
+Guardrail তৈরি করুন:
+
 ```bash
 aws bedrock create-guardrail --cli-input-json file://grounding.json \
   --query "{id: guardrailId, version: version}"
+```
+
+এর ID `lab.env`-এ রাখুন:
+
+```bash
 echo "export GROUNDING_ID=$(aws bedrock list-guardrails --query "guardrails[?name=='aif-lab-grounding'].id" --output text)" >> lab.env
 source lab.env
 ```
@@ -516,9 +544,21 @@ for (const { type, score, threshold, action } of reply.assessments[0].contextual
 
 চালানোর আগে প্রতিটি উত্তরের জন্য বলুন, কোন score কম হওয়ার কথা:
 
+প্রথম উত্তর:
+
 ```bash
 ./run.sh ground "Send a photo within 48 hours, and the plant is reimbursed in full."
+```
+
+দ্বিতীয় উত্তর:
+
+```bash
 ./run.sh ground "Send a photo within 30 days, and you get half of your money back."
+```
+
+তৃতীয় উত্তর:
+
+```bash
 ./run.sh ground "The greenhouse is open from Tuesday to Saturday."
 ```
 
@@ -540,10 +580,22 @@ The greenhouse is open from Tuesday to Saturday.
 
 ### ধাপ 4.3: আরও কড়া threshold
 
+Threshold 0.95 দিয়ে settings-এর একটি কপি লিখুন:
+
 ```bash
 sed 's/0\.7/0.95/' grounding.json > strict.json
+```
+
+সেটি দিয়ে guardrail update করুন:
+
+```bash
 aws bedrock update-guardrail --guardrail-identifier "$GROUNDING_ID" \
   --cli-input-json file://strict.json --query version
+```
+
+প্রথম উত্তরটি আবার যাচাই করুন:
+
+```bash
 ./run.sh ground "Send a photo within 48 hours, and the plant is reimbursed in full."
 ```
 
@@ -564,6 +616,8 @@ aws bedrock update-guardrail --guardrail-identifier "$GROUNDING_ID" \
 
 Assistant নিজের একটি **IAM role** পায়: application-এর একটি identity, যার key সাময়িক। আগে এক বাক্যে লিখুন, তার কী করতে পারা দরকার। যেমন: "Call Nova Lite, with our guardrail."
 
+Trust policy লিখুন:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -577,6 +631,11 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name aif-lab-app \
   --assume-role-policy-document file://trust.json --query Role.Arn
 ```
@@ -610,8 +669,15 @@ aws bedrock-runtime converse --model-id "$1" "${options[@]}" \
   --query "output.message.content[0].text"
 ```
 
+দুটি script-ই চালানোর অনুমতি দিন:
+
 ```bash
 chmod +x as-app.sh ask.sh
+```
+
+নতুন role-কে কয়েক সেকেন্ড সময় দিন, তারপর application হিসেবে model call করুন:
+
+```bash
 sleep 15
 ./as-app.sh ./ask.sh "$MODEL_ID"
 ```
@@ -619,6 +685,8 @@ sleep 15
 `AccessDeniedException` দেখবেন, আর এটাই ঠিক। Policy অনুমতি না দেওয়া পর্যন্ত নতুন role কিছুই করতে পারে না। Message-এ লেখা থাকে কোন **action** ও কোন **resource**-এর অনুমতি নেই।
 
 ### ধাপ 5.2: একটি model
+
+একটি model-এর অনুমতি দিয়ে policy লিখুন:
 
 ```bash
 cat > one-model.json <<EOF
@@ -637,10 +705,25 @@ cat > one-model.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name aif-lab-app --policy-name bedrock \
   --policy-document file://one-model.json
 sleep 15
+```
+
+অনুমতি দেওয়া model-টি call করুন:
+
+```bash
 ./as-app.sh ./ask.sh "$MODEL_ID"
+```
+
+অন্য একটি model call করুন:
+
+```bash
 ./as-app.sh ./ask.sh apac.amazon.nova-micro-v1:0
 ```
 
@@ -686,10 +769,25 @@ cat > with-guardrail.json <<EOF
   ]
 }
 EOF
+```
+
+Role-এর আগের policy-র জায়গায় এটি বসান, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name aif-lab-app --policy-name bedrock \
   --policy-document file://with-guardrail.json
 sleep 15
+```
+
+Guardrail ছাড়া model call করুন:
+
+```bash
 ./as-app.sh ./ask.sh "$MODEL_ID"
+```
+
+Guardrail-সহ call করুন:
+
+```bash
 ./as-app.sh ./ask.sh "$MODEL_ID" guarded
 ```
 

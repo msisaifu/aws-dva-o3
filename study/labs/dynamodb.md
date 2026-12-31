@@ -88,8 +88,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -107,11 +114,18 @@ A **table** holds **items**, and an item is a set of **attributes**. Only the ke
 
 ### Step 1.1: Create a table
 
+Create the table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-products \
   --attribute-definitions AttributeName=productId,AttributeType=S \
   --key-schema AttributeName=productId,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-products
 ```
 
@@ -132,8 +146,15 @@ Save this as `mug.json`:
 }
 ```
 
+Write the item:
+
 ```bash
 aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
+```
+
+Read it back:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "p-1"}}'
 ```
 
@@ -141,14 +162,26 @@ Every value carries its type, and numbers travel as text so that no digits are l
 
 ### Step 1.3: Change it safely, then unsafely
 
+Change only the price:
+
 ```bash
 aws dynamodb update-item --table-name dva-lab-products \
   --key '{"productId": {"S": "p-1"}}' \
   --update-expression "SET priceCents = :price" \
   --expression-attribute-values '{":price": {"N": "1950"}}' \
   --return-values UPDATED_NEW
+```
+
+Now write the price with `put-item`:
+
+```bash
 aws dynamodb put-item --table-name dva-lab-products \
   --item '{"productId": {"S": "p-1"}, "priceCents": {"N": "1950"}}'
+```
+
+Read the item:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "p-1"}}'
 ```
 
@@ -156,6 +189,11 @@ The name and the stock are gone. `update-item` changes the attributes you mentio
 
 ```bash
 aws dynamodb put-item --table-name dva-lab-products --item file://mug.json
+```
+
+Try to change the name:
+
+```bash
 aws dynamodb update-item --table-name dva-lab-products \
   --key '{"productId": {"S": "p-1"}}' \
   --update-expression "SET name = :name" \
@@ -186,12 +224,19 @@ The shop asks two questions: "What did this customer order, newest first?" and "
 
 ### Step 2.1: Create a table with two-part keys
 
+Create the table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=customerId,AttributeType=S \
     AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=customerId,KeyType=HASH AttributeName=orderId,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-orders
 ```
 
@@ -236,32 +281,51 @@ A batch can hold up to **25** puts and deletes, so 100 orders need four. Each sh
 
 ### Step 2.3: Ask with a Query
 
+Get the three newest orders:
+
 ```bash
 aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-1"}}' \
   --no-scan-index-forward --max-items 3 --query "Items[].orderId.S"
+```
+
+Get the ten orders from 10 to 19 December:
+
+```bash
 aws dynamodb query --table-name dva-lab-orders \
   --key-condition-expression "customerId = :c AND begins_with(orderId, :day)" \
   --expression-attribute-values '{":c": {"S": "c-1"}, ":day": {"S": "2026-12-1"}}' \
   --query "Items[].orderId.S"
 ```
 
-The first shows the three newest orders. The second shows the ten orders from 10 to 19 December. The partition key always needs `=`. The sort key can also use `<`, `>`, `BETWEEN` and `begins_with`.
+The partition key always needs `=`. The sort key can also use `<`, `>`, `BETWEEN` and `begins_with`.
 
 ### Step 2.4: Compare it with a Scan
 
 All three commands count orders of customer `c-1`, or the open ones:
+
+A Query for the customer:
 
 ```bash
 aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-1"}}' --return-consumed-capacity TOTAL \
   --query "{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}"
+```
+
+A Scan with a filter for the customer:
+
+```bash
 aws dynamodb scan --table-name dva-lab-orders --select COUNT \
   --filter-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-1"}}' --return-consumed-capacity TOTAL \
   --query "{Found: Count, Read: ScannedCount, Units: ConsumedCapacity.CapacityUnits}"
+```
+
+A Query with a filter for the open orders:
+
+```bash
 aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression "customerId = :c" --filter-expression "#s = :open" \
   --expression-attribute-names '{"#s": "status"}' \
@@ -336,6 +400,8 @@ Save this as `trust.json`:
 }
 ```
 
+Write a policy that allows only queries on the orders table:
+
 ```bash
 cat > read-policy.json <<EOF
 {
@@ -349,10 +415,25 @@ cat > read-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-shop-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Let it write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-shop-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Attach your own policy:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name read-orders --policy-document file://read-policy.json
 ```
@@ -600,12 +681,29 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+Package the code:
+
 ```bash
 chmod +x build.sh create-fn.sh call.sh
 ./build.sh
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 ./create-fn.sh list_orders dva-lab-shop-role
+```
+
+Get the first page:
+
+```bash
 ./call.sh list-orders '{"customerId": "c-1", "limit": 2}'
+```
+
+Use `next` to get the second page:
+
+```bash
 ./call.sh list-orders '{"customerId": "c-1", "limit": 2, "next": "2026-12-19#0090"}'
 ```
 
@@ -641,11 +739,18 @@ Save this as `index.json`:
 ]
 ```
 
+Add the index to the table:
+
 ```bash
 aws dynamodb update-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=warehouse,AttributeType=S \
     AttributeName=openSince,AttributeType=S \
   --global-secondary-index-updates file://index.json --query TableDescription.TableStatus
+```
+
+Wait until it is active:
+
+```bash
 index_status() {
   aws dynamodb describe-table --table-name dva-lab-orders \
     --query "Table.GlobalSecondaryIndexes[0].IndexStatus" --output text
@@ -662,16 +767,23 @@ Each key of a global index can combine up to four attributes. You no longer have
 
 ### Step 4.2: Use it
 
+Query the index for one warehouse:
+
 ```bash
 aws dynamodb query --table-name dva-lab-orders --index-name to-send \
   --key-condition-expression "warehouse = :w" \
   --expression-attribute-values '{":w": {"S": "SYD"}}' \
   --query "Items[].[openSince.S, orderId.S, totalCents.N]" --output text
+```
+
+Compare the number of items in the table and in the index:
+
+```bash
 aws dynamodb describe-table --table-name dva-lab-orders \
   --query "Table.[ItemCount, GlobalSecondaryIndexes[0].ItemCount]"
 ```
 
-You see nine orders for Sydney, oldest first, and all of them are open. Shipped orders have no `openSince`, so they aren't in the index at all. This is a **sparse index**: small, cheap and already filtered. The second command compares the number of items in the table and the index. DynamoDB updates those counts about every six hours, so they may show zero today.
+You see nine orders for Sydney, oldest first, and all of them are open. Shipped orders have no `openSince`, so they aren't in the index at all. This is a **sparse index**: small, cheap and already filtered. DynamoDB updates the two item counts about every six hours, so they may show zero today.
 
 ### Step 4.3: Find its limit
 
@@ -834,9 +946,21 @@ async fn main() -> Result<(), Error> {
 - `REMOVE openSince` also takes the order out of the `to-send` index.
 - `ReturnValuesOnConditionCheckFailure` returns the item as it is now, which saves a second read.
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Create the function:
+
+```bash
 ./create-fn.sh ship_order dva-lab-shop-role
+```
+
+Try to ship an order:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "2026-12-01#0000", "version": 1}'
 ```
 
@@ -844,13 +968,35 @@ You get an error that includes `is not authorized to perform: dynamodb:UpdateIte
 
 ### Step 5.2: Allow the update and try again
 
+Make a policy that allows `UpdateItem`:
+
 ```bash
 sed 's/dynamodb:Query/dynamodb:UpdateItem/' read-policy.json > update-policy.json
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name update-orders --policy-document file://update-policy.json
 sleep 15
+```
+
+Ship an open order:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "2026-12-05#0020", "version": 1}'
+```
+
+Ship it again with the old version number:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "2026-12-05#0020", "version": 1}'
+```
+
+Ship an order that doesn't exist:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-1", "orderId": "no-such-order", "version": 1}'
 ```
 
@@ -1082,6 +1228,8 @@ async fn main() -> Result<(), Error> {
 
 ### Step 6.2: Allow it and buy the mugs
 
+Write a policy for both tables:
+
 ```bash
 cat > place-policy.json <<EOF
 {
@@ -1100,19 +1248,51 @@ cat > place-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-shop-role \
   --policy-name place-orders --policy-document file://place-policy.json
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Give IAM a few seconds, then create the function:
+
+```bash
 sleep 15
 ./create-fn.sh place_order dva-lab-shop-role
 ```
 
 There is no permission called `TransactWriteItems`. A transaction needs the permissions of the actions inside it. Five mugs are in stock, and each customer wants three:
 
+The first customer buys three:
+
 ```bash
 ./call.sh place-order '{"customerId": "c-1", "productId": "p-1", "quantity": 3, "date": "2026-12-29", "requestId": "r-1"}'
+```
+
+Send the same request again:
+
+```bash
 ./call.sh place-order '{"customerId": "c-1", "productId": "p-1", "quantity": 3, "date": "2026-12-29", "requestId": "r-1"}'
+```
+
+A second customer wants three:
+
+```bash
 ./call.sh place-order '{"customerId": "c-2", "productId": "p-1", "quantity": 3, "date": "2026-12-29", "requestId": "r-2"}'
+```
+
+See how many are left:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --consistent-read \
   --key '{"productId": {"S": "p-1"}}' --query Item.stock.N
 ```
@@ -1269,10 +1449,27 @@ async fn main() -> Result<(), Error> {
 The wait doubles each time, which is **exponential backoff**. Busy systems also add a random part, called **jitter**.
 :::
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Create the function:
+
+```bash
 ./create-fn.sh load_orders dva-lab-shop-role
+```
+
+Load 60 orders:
+
+```bash
 ./call.sh load-orders '{"customerId": "c-9", "count": 60}'
+```
+
+Count them:
+
+```bash
 aws dynamodb query --table-name dva-lab-orders --select COUNT \
   --key-condition-expression "customerId = :c" \
   --expression-attribute-values '{":c": {"S": "c-9"}}' --query Count
@@ -1295,18 +1492,45 @@ A **stream** records every change to a table for **24 hours**. Lambda reads it a
 
 ### Step 8.1: Turn on the stream and make a totals table
 
+Turn on the stream:
+
 ```bash
 aws dynamodb update-table --table-name dva-lab-orders \
   --stream-specification StreamEnabled=true,StreamViewType=NEW_IMAGE \
   --query TableDescription.TableStatus
+```
+
+Create the totals table:
+
+```bash
 aws dynamodb create-table --table-name dva-lab-sales \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-sales
+```
+
+Find the stream's ARN:
+
+```bash
 STREAM_ARN=$(aws dynamodb describe-table --table-name dva-lab-orders \
   --query Table.LatestStreamArn --output text)
+```
+
+Create a queue for records that fail:
+
+```bash
 DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-sales-failed --query QueueUrl --output text)
+```
+
+Keep the values in `lab.env`:
+
+```bash
 DLQ_ARN="arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-sales-failed"
 echo "export STREAM_ARN=$STREAM_ARN DLQ_URL=$DLQ_URL DLQ_ARN=$DLQ_ARN" >> lab.env
 ```
@@ -1478,6 +1702,8 @@ On an error the function stops and reports that record. Lambda keeps the earlier
 
 ### Step 8.3: Connect it to the stream
 
+Write a policy for the stream, the totals table and the queue:
+
 ```bash
 cat > sales-policy.json <<EOF
 {
@@ -1498,13 +1724,38 @@ cat > sales-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create a role for the consumer:
+
+```bash
 aws iam create-role --role-name dva-lab-sales-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Let it write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-sales-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Attach your own policy:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-sales-role \
   --policy-name count-sales --policy-document file://sales-policy.json
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 15
 ./create-fn.sh count_sales dva-lab-sales-role
 ```
@@ -1531,14 +1782,41 @@ sleep 60
 
 ### Step 8.4: Buy, ship and break something
 
+Buy a mug:
+
 ```bash
 ./call.sh place-order '{"customerId": "c-3", "productId": "p-1", "quantity": 1, "date": "2026-12-29", "requestId": "r-3"}'
+```
+
+Ship that order:
+
+```bash
 ./call.sh ship-order '{"customerId": "c-3", "orderId": "2026-12-29#r-3", "version": 1}'
+```
+
+Write a broken order, without a total:
+
+```bash
 aws dynamodb put-item --table-name dva-lab-orders \
   --item '{"customerId": {"S": "c-3"}, "orderId": {"S": "2026-12-29#broken"}}'
+```
+
+Buy another mug:
+
+```bash
 ./call.sh place-order '{"customerId": "c-3", "productId": "p-1", "quantity": 1, "date": "2026-12-29", "requestId": "r-4"}'
+```
+
+Give the stream half a minute, then look at the customer's total:
+
+```bash
 sleep 30
 aws dynamodb get-item --table-name dva-lab-sales --key '{"id": {"S": "customer#c-3"}}'
+```
+
+Read the message about the broken order:
+
+```bash
 aws sqs receive-message --queue-url "$DLQ_URL" --wait-time-seconds 10 \
   --query "Messages[0].Body" --output text
 ```
@@ -1561,9 +1839,24 @@ The sales table gains one `event#…` item for each order. They matter only whil
 ```bash
 aws dynamodb update-time-to-live --table-name dva-lab-sales \
   --time-to-live-specification Enabled=true,AttributeName=expiresAt
+```
+
+Check the setting:
+
+```bash
 aws dynamodb describe-time-to-live --table-name dva-lab-sales
+```
+
+Add an item that has already expired:
+
+```bash
 aws dynamodb put-item --table-name dva-lab-sales \
   --item '{"id": {"S": "event#old"}, "expiresAt": {"N": "1700000000"}}'
+```
+
+List the items:
+
+```bash
 aws dynamodb scan --table-name dva-lab-sales --query "Items[].id.S"
 ```
 
@@ -1618,20 +1911,37 @@ In our index, all open orders of one warehouse share a key. That is fine for a s
 
 ### Step 10.3: Turn on backups and add alarms
 
+Turn on point-in-time recovery:
+
 ```bash
 aws dynamodb update-continuous-backups --table-name dva-lab-orders \
   --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true \
   --query ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus
+```
+
+Add an alarm for throttled writes:
+
+```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-orders-throttled \
   --namespace AWS/DynamoDB --metric-name WriteThrottleEvents \
   --dimensions Name=TableName,Value=dva-lab-orders \
   --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 \
   --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
+```
+
+Add an alarm for a consumer that falls behind:
+
+```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-sales-behind \
   --namespace AWS/Lambda --metric-name IteratorAge \
   --dimensions Name=FunctionName,Value=dva-lab-count-sales \
   --statistic Maximum --period 60 --evaluation-periods 5 --threshold 60000 \
   --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+```
+
+Check both alarms:
+
+```bash
 aws cloudwatch describe-alarms --alarm-name-prefix dva-lab \
   --query "MetricAlarms[].[AlarmName, StateValue]" --output text
 ```
@@ -1763,12 +2073,24 @@ Outputs:
     Value: !Ref PlaceOrder
 ```
 
+Load the settings, and check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-shop --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"
+```
+
+Show its outputs:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-shop \
   --query "Stacks[0].Outputs[].[OutputKey, OutputValue]" --output text
 ```

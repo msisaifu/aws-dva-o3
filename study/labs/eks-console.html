@@ -226,10 +226,13 @@ docker exec dva-lab-k8s cat /etc/rancher/k3s/k3s.yaml &gt; &quot;$KUBECONFIG&quo
 chmod 600 &quot;$KUBECONFIG&quot;
 echo &quot;The practice cluster is ready.&quot;
 EOF
-source lab.env
-bash start.sh
-kubectl get nodes
-kubectl get namespaces</code></pre>
+source lab.env</code></pre>
+<p>Start the cluster, which takes about a minute:</p>
+<pre><code>bash start.sh</code></pre>
+<p>List the nodes:</p>
+<pre><code>kubectl get nodes</code></pre>
+<p>List the namespaces:</p>
+<pre><code>kubectl get namespaces</code></pre>
 <p>After about a minute, <code>kubectl</code> lists four namespaces and says <code>No resources found</code> for the nodes. That&#x27;s right: there is a brain, but no server yet.</p>
 <ul><li><strong>kubeconfig</strong> is the file with the address and the credentials of the cluster. For a real cluster, <code>aws eks update-kubeconfig --name NAME</code> writes it.</li><li>Every <code>kubectl</code> command is a request to the API server.</li></ul>
 <blockquote><strong>After a break,</strong> CloudShell starts again and the practice cluster is gone. Your files are still there. Run <code>cd ~/dva-eks-lab</code>, <code>source lab.env</code> and <code>bash start.sh</code>, and continue at Step 2.2.</blockquote>
@@ -333,8 +336,9 @@ ENV VERSION=$VERSION
 ENV PYTHONPATH=/packages
 EXPOSE 8080
 CMD [&quot;python&quot;, &quot;app.py&quot;]
-EOF
-docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
+EOF</code></pre>
+<p>Build the image:</p>
+<pre><code>docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><p>Paste this whole block into CloudShell:</p>
 <pre><code>cat &gt; app.mjs &lt;&lt;&#x27;EOF&#x27;
 import { createServer } from &quot;node:http&quot;;
@@ -411,19 +415,26 @@ ARG VERSION=dev
 ENV VERSION=$VERSION
 EXPOSE 8080
 CMD [&quot;node&quot;, &quot;app.mjs&quot;]
-EOF
-docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
+EOF</code></pre>
+<p>Build the image:</p>
+<pre><code>docker build -q --provenance=false --build-arg VERSION=1 -t &quot;$IMAGE:1&quot; .</code></pre></div>
 <p>The build takes one or two minutes. For a real cluster, you would push the image to Amazon ECR now, as in the <a href="containers-console.html">containers lab</a>.</p>
 <h3>Step 1.2: Start it in two ways</h3>
 <p>First with its setting, then without:</p>
-<pre><code>docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION &quot;$IMAGE:1&quot;
-sleep 6
-curl -s http://localhost:8090/; echo
-curl -s http://localhost:8090/ready; echo
-docker rm -f pod
-docker run --name pod &quot;$IMAGE:1&quot;
-docker inspect pod --format &#x27;exit code {{.State.ExitCode}}&#x27;
-docker rm pod</code></pre>
+<pre><code>docker run -d --name pod -p 8090:8080 -e TABLE_NAME=dva-lab-visits -e AWS_REGION &quot;$IMAGE:1&quot;</code></pre>
+<p>Give it a moment, then call the app:</p>
+<pre><code>sleep 6
+curl -s http://localhost:8090/; echo</code></pre>
+<p>Ask whether it&#x27;s ready:</p>
+<pre><code>curl -s http://localhost:8090/ready; echo</code></pre>
+<p>Remove the container:</p>
+<pre><code>docker rm -f pod</code></pre>
+<p>Now start it without the setting:</p>
+<pre><code>docker run --name pod &quot;$IMAGE:1&quot;</code></pre>
+<p>Read its exit code:</p>
+<pre><code>docker inspect pod --format &#x27;exit code {{.State.ExitCode}}&#x27;</code></pre>
+<p>Remove this container too:</p>
+<pre><code>docker rm pod</code></pre>
 <p>The first container answers. The second ends at once with <code>TABLE_NAME is missing</code> and <strong>exit code 1</strong>. Remember this message. You&#x27;ll meet it again in Kubernetes.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The app greets you</span></label></li><li class="task"><label><input type="checkbox"><span>You can say what a failed readiness probe does, and what a failed liveness probe does</span></label></li></ul></section><section id="s3" class="part"><h2>Level 2: The manifest</h2><p><strong>Goal:</strong> describe what you want, and let the cluster do it.</p>
 <h3>Theory: Kubernetes in the words of ECS</h3>
@@ -502,12 +513,18 @@ spec:
 EOF</code></pre>
 <p>Pay attention to the <strong>labels</strong>. The Service finds its pods only by <code>app: web</code>. Nothing else connects them.</p>
 <h3>Step 2.2: Apply it</h3>
-<pre><code>kubectl create namespace dva-lab
-kubectl config set-context --current --namespace dva-lab
-kubectl create serviceaccount web
-kubectl apply -f app.yaml --dry-run=server
-kubectl apply -f app.yaml
-sleep 10
+<p>Create a namespace:</p>
+<pre><code>kubectl create namespace dva-lab</code></pre>
+<p>Use it for every command from now on:</p>
+<pre><code>kubectl config set-context --current --namespace dva-lab</code></pre>
+<p>Create a service account for the app:</p>
+<pre><code>kubectl create serviceaccount web</code></pre>
+<p>Check the file first:</p>
+<pre><code>kubectl apply -f app.yaml --dry-run=server</code></pre>
+<p>Apply it:</p>
+<pre><code>kubectl apply -f app.yaml</code></pre>
+<p>Wait a moment, then list the pods:</p>
+<pre><code>sleep 10
 kubectl get pods</code></pre>
 <p><code>--dry-run=server</code> lets the cluster check the file without changing anything. Then there are two pods, and both are <strong><code>Pending</code></strong>. The control plane has accepted your wish, but there is no node to run them.</p>
 <h3>Step 2.3: Add a node</h3>
@@ -612,29 +629,43 @@ while True:
             continue
         report(pod, numbers.setdefault(name, len(numbers) + 10), settings, tries)
     time.sleep(2)
-EOF
-nohup python3 node.py &gt; node.log 2&gt;&amp;1 &amp;</code></pre>
-<pre><code>kubectl rollout status deployment/web --timeout 90s
-kubectl get nodes
-kubectl get pods -o wide
-kubectl get service web
-kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+EOF</code></pre>
+<p>Start it in the background:</p>
+<pre><code>nohup python3 node.py &gt; node.log 2&gt;&amp;1 &amp;</code></pre>
+<p>Wait for the pods:</p>
+<pre><code>kubectl rollout status deployment/web --timeout 90s</code></pre>
+<p>List the nodes:</p>
+<pre><code>kubectl get nodes</code></pre>
+<p>List the pods:</p>
+<pre><code>kubectl get pods -o wide</code></pre>
+<p>Look at the Service:</p>
+<pre><code>kubectl get service web</code></pre>
+<p>List the addresses behind it:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>Now both pods are <code>Running</code> with <code>READY 1/1</code>: one of one container is ready. The last command shows the addresses of the pods behind the Service. Remember it: it will find a mistake that nothing else shows.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You saw the pods change from <code>Pending</code> to <code>Running</code></span></label></li><li class="task"><label><input type="checkbox"><span>You can name the ECS word for Pod, Deployment and Service</span></label></li></ul></section><section id="s4" class="part"><h2>Level 3: What Kubernetes does by itself</h2><p><strong>Goal:</strong> see the difference between a wish and a command.</p>
 <h3>Theory: the endless comparison</h3>
 <p>A <strong>controller</strong> compares what you want with what there is, all the time, and corrects the difference. A Deployment does this for its pods, as an ECS service does for its tasks. You never say &quot;start a pod&quot;. You say &quot;there should be two&quot;.</p>
 <h3>Step 3.1: Delete a pod</h3>
-<pre><code>kubectl get pods
-kubectl delete &quot;$(kubectl get pods -o name | head -n 1)&quot;
-sleep 5
+<p>List the pods:</p>
+<pre><code>kubectl get pods</code></pre>
+<p>Delete the first one:</p>
+<pre><code>kubectl delete &quot;$(kubectl get pods -o name | head -n 1)&quot;</code></pre>
+<p>Wait a moment, then look again:</p>
+<pre><code>sleep 5
 kubectl get pods</code></pre>
 <p>There are two again, and one of them has a new name.</p>
 <h3>Step 3.2: Three copies, and back</h3>
-<pre><code>kubectl scale deployment/web --replicas 3
-kubectl rollout status deployment/web
-kubectl get deployment web
-kubectl apply -f app.yaml
-kubectl get deployment web</code></pre>
+<p>Ask for three copies:</p>
+<pre><code>kubectl scale deployment/web --replicas 3</code></pre>
+<p>Wait for the new pod:</p>
+<pre><code>kubectl rollout status deployment/web</code></pre>
+<p>Count the copies:</p>
+<pre><code>kubectl get deployment web</code></pre>
+<p>Now apply your file again:</p>
+<pre><code>kubectl apply -f app.yaml</code></pre>
+<p>Count again:</p>
+<pre><code>kubectl get deployment web</code></pre>
 <p>The last lines bring back <strong>two</strong>, because that&#x27;s what the file says. What you change by hand lasts until the next <code>apply</code>.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The deleted pod was replaced</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why the third copy disappeared</span></label></li></ul></section><section id="s5" class="part"><h2>Level 4: Seven mistakes, seven symptoms</h2><p><strong>Goal:</strong> name the mistake from its symptom.</p>
 <h3>Theory: status, event, last words</h3>
@@ -694,24 +725,33 @@ chmod +x *.sh</code></pre>
 <p>This time the app says nothing, because it had no time to complain. But the reason is <strong><code>OOMKilled</code></strong> and the exit code <strong>137</strong>: it wanted more memory than its limit of 256 MiB. Raise the limit, or find out why it needs so much.</p>
 <p>On a real cluster, you would use <code>kubectl logs NAME --previous</code>. The practice node has no logs, because it runs no containers, so the script reads the message from the pod&#x27;s last state.</p>
 <h3>Step 4.4: Two that look healthy</h3>
-<pre><code>./break.sh 3; ./look.sh
-kubectl rollout status deployment/web --timeout 90s
-./repair.sh</code></pre>
+<p>Make mistake 3, and look at it:</p>
+<pre><code>./break.sh 3; ./look.sh</code></pre>
+<p>Wait for the rollout:</p>
+<pre><code>kubectl rollout status deployment/web --timeout 90s</code></pre>
+<p>Repair it:</p>
+<pre><code>./repair.sh</code></pre>
 <p><code>Running</code>, but <code>0/1</code>: the app works, and nobody asks it anything, because the readiness probe knocks on port 9090. After <code>progressDeadlineSeconds</code>, the rollout reports a failure. It doesn&#x27;t go back by itself. Amazon ECS can do that, if you switch on the circuit breaker <strong>with rollback</strong>.</p>
-<pre><code>./break.sh 7; ./look.sh
-kubectl get endpointslices -l kubernetes.io/service-name=web
-./repair.sh
-kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>Now make mistake 7, and look at it:</p>
+<pre><code>./break.sh 7; ./look.sh</code></pre>
+<p>List the addresses behind the Service:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<p>Repair it:</p>
+<pre><code>./repair.sh</code></pre>
+<p>List the addresses again:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>All pods are <code>1/1</code> and no event explains anything. But the list of addresses is <strong>empty</strong>: the Service looks for <code>app: wep</code>, and no pod has that label. Users would get no answer. Kubernetes doesn&#x27;t see a mistake there. Perhaps those pods are still coming.</p>
 <h3>The table to remember</h3>
 <div class="scroll"><table><thead><tr><th>What you see</th><th>What it means</th><th>Look here</th></tr></thead><tbody><tr><td><code>Pending</code></td><td>No node has room</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>ImagePullBackOff</code></td><td>Wrong image, wrong tag, or no permission</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CreateContainerConfigError</code></td><td>A ConfigMap, a Secret or a key is missing</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>CrashLoopBackOff</code></td><td>The app starts and ends</td><td><code>kubectl logs --previous</code></td></tr><tr><td><code>OOMKilled</code>, exit code 137</td><td>Over the memory limit</td><td><code>kubectl describe pod</code></td></tr><tr><td><code>Running</code>, but <code>0/1</code></td><td>The readiness probe fails</td><td><code>kubectl describe pod</code></td></tr><tr><td>Everything healthy, no answer</td><td>The Service&#x27;s selector matches no pod</td><td><code>kubectl get endpointslices</code></td></tr></tbody></table></div>
 <h3>Step 4.5: The quiz</h3>
 <p>Now without help. This breaks something at random:</p>
-<pre><code>./break.sh; ./look.sh; ./last-words.sh
-kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
+<pre><code>./break.sh; ./look.sh; ./last-words.sh</code></pre>
+<p>List the addresses behind the Service:</p>
+<pre><code>kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>Which of the seven is it? Check your answer by comparing the cluster with your file, then repair it:</p>
-<pre><code>kubectl diff -f app.yaml
-./repair.sh</code></pre>
+<pre><code>kubectl diff -f app.yaml</code></pre>
+<p>Repair it:</p>
+<pre><code>./repair.sh</code></pre>
 <p>Repeat it until you&#x27;re right three times in a row.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You named the mistake before you ran <code>kubectl diff</code></span></label></li><li class="task"><label><input type="checkbox"><span>You can say why <code>CrashLoopBackOff</code> is a symptom and not a cause</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> a failed <strong>readiness</strong> probe takes the pod out of the Service, and it keeps running. A failed <strong>liveness</strong> probe restarts the container.</blockquote></section><section id="s6" class="part"><h2>Level 5: A new version, and the way back</h2><p><strong>Goal:</strong> release, and undo.</p>
@@ -719,14 +759,20 @@ kubectl get endpointslices -l kubernetes.io/service-name=web</code></pre>
 <p>With two copies, Kubernetes starts one new pod, waits until it&#x27;s ready, and only then removes an old one. That&#x27;s a <strong>rolling update</strong>, as in ECS. Every change of the <code>template</code> makes a new <strong>revision</strong>, and Kubernetes remembers the last ten old ones.</p>
 <h3>Step 5.1: Version 2</h3>
 <p>The practice node knows the tags <code>1</code> and <code>2</code>, so you don&#x27;t have to build another image:</p>
-<pre><code>kubectl set image deployment/web &quot;web=$IMAGE:2&quot;
-kubectl rollout status deployment/web
-kubectl get deployment web -o wide
-kubectl rollout history deployment/web</code></pre>
+<pre><code>kubectl set image deployment/web &quot;web=$IMAGE:2&quot;</code></pre>
+<p>Wait for the new pods:</p>
+<pre><code>kubectl rollout status deployment/web</code></pre>
+<p>See which image runs:</p>
+<pre><code>kubectl get deployment web -o wide</code></pre>
+<p>Look at the history:</p>
+<pre><code>kubectl rollout history deployment/web</code></pre>
 <h3>Step 5.2: Back to version 1</h3>
-<pre><code>kubectl rollout undo deployment/web
-kubectl rollout status deployment/web
-kubectl get deployment web -o wide</code></pre>
+<p>Undo the release:</p>
+<pre><code>kubectl rollout undo deployment/web</code></pre>
+<p>Wait for the pods:</p>
+<pre><code>kubectl rollout status deployment/web</code></pre>
+<p>See which image runs now:</p>
+<pre><code>kubectl get deployment web -o wide</code></pre>
 <p>The column <code>IMAGES</code> shows the tag <code>2</code>, and then <code>1</code> again. <code>undo</code> also warns you: your file doesn&#x27;t know about this change. That&#x27;s why, in a real project, you&#x27;d change the tag in <code>app.yaml</code>, commit it, and let a pipeline apply it. Otherwise the file and the cluster tell different stories.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You released version 2, and went back to version 1</span></label></li></ul></section><section id="s7" class="part"><h2>Level 6: Permissions for your pods</h2><p><strong>Goal:</strong> know how to give an app its own role, not the node&#x27;s.</p>
 <h3>Theory: the node&#x27;s role is too wide</h3>
@@ -757,8 +803,10 @@ kubectl get deployment web -o wide</code></pre>
 <p><strong>IAM</strong> decides <strong>who you are</strong>. <strong>Kubernetes</strong> decides <strong>what you may do</strong> inside, with its own rules (RBAC). An <strong>access entry</strong> connects the two: it gives an IAM role a group name in the cluster, or one of the ready-made access policies.</p>
 <p>If <code>kubectl</code> says <strong><code>You must be logged in to the server (Unauthorized)</code></strong>, the cluster doesn&#x27;t know your IAM identity: it has no access entry, or you&#x27;re using another role than you think. <code>aws sts get-caller-identity</code> tells you who you are.</p>
 <h3>Step 7.1: A group that may only read</h3>
-<pre><code>kubectl create rolebinding viewers --clusterrole view --group viewers
-for question in &quot;get pods&quot; &quot;get pods/log&quot; &quot;delete pods&quot; &quot;get secrets&quot;; do
+<p>Let the group <code>viewers</code> read:</p>
+<pre><code>kubectl create rolebinding viewers --clusterrole view --group viewers</code></pre>
+<p>Ask what Dana, a member of the group, may do:</p>
+<pre><code>for question in &quot;get pods&quot; &quot;get pods/log&quot; &quot;delete pods&quot; &quot;get secrets&quot;; do
   echo &quot;$question: $(kubectl auth can-i $question --as dana --as-group viewers)&quot;
 done</code></pre>
 <p><code>--as</code> lets you ask in somebody else&#x27;s name. Pods and logs: yes. Deleting: no. And Secrets: no either, because <code>view</code> leaves them out on purpose.</p>

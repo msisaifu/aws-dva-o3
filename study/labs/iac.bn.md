@@ -86,10 +86,22 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+একটি bucket-এর নাম ঠিক করে settings load করুন:
+
 ```bash
 echo 'export BUCKET=dva-lab-iac-${ACCOUNT_ID}-${AWS_REGION}' >> lab.env
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
+```
+
+Bucket তৈরি করুন:
+
+```bash
 aws s3api create-bucket --bucket "$BUCKET" --query Location \
   --create-bucket-configuration "LocationConstraint=$AWS_REGION"
 ```
@@ -381,10 +393,22 @@ aws cloudformation deploy --template-file packaged.yaml --stack-name "$stack" \
 - **`deploy`** stack তৈরি করে, বা আগে থেকে থাকলে update করে, আর অপেক্ষা করে।
 - **`--capabilities CAPABILITY_IAM`** হলো আপনার স্বাক্ষর: আপনি জানেন যে এই template একটি IAM role তৈরি করে।
 
+Script-টি চালানোর permission দিন, আর template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 chmod +x deploy.sh
 aws cloudformation validate-template --template-body file://stack.yaml --query Description
+```
+
+Stack deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-count
+```
+
+এর output দেখুন:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
   --query "Stacks[0].Outputs[].[OutputKey, OutputValue]"
 ```
@@ -399,9 +423,16 @@ aws lambda invoke --function-name "$name" --payload '{}' \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+একটি visit গুনুন:
+
 ```bash
 chmod +x visit.sh
 ./visit.sh dva-lab-count
+```
+
+আরেকটি গুনুন:
+
+```bash
 ./visit.sh dva-lab-count
 ```
 
@@ -423,9 +454,21 @@ aws cloudformation describe-stack-events --stack-name dva-lab-count --output tex
 
 **লক্ষ্য:** development ও production-এর জন্য একই file।
 
+একই template production হিসেবে deploy করুন:
+
 ```bash
 ./deploy.sh dva-lab-count-prod Stage=prod
+```
+
+সেখানে একটি visit গুনুন:
+
+```bash
 ./visit.sh dva-lab-count-prod
+```
+
+দুটি stack-এর resource মিলিয়ে দেখুন:
+
+```bash
 for stack in dva-lab-count dva-lab-count-prod; do
   echo "$stack"
   aws cloudformation describe-stack-resources --stack-name "$stack" --output text \
@@ -475,7 +518,17 @@ aws cloudformation delete-change-set --stack-name dva-lab-count --change-set-nam
 ```bash
 chmod +x preview.sh
 perl -pi -e 's/Memory: 128/Memory: 192/' stack.yaml
+```
+
+কী কী বদলাবে, দেখুন:
+
+```bash
 ./preview.sh
+```
+
+পরিবর্তনটি deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-count
 ```
 
@@ -483,6 +536,11 @@ perl -pi -e 's/Memory: 128/Memory: 192/' stack.yaml
 
 ```bash
 perl -pi -e 's/AttributeName: id/AttributeName: page/' stack.yaml
+```
+
+কী কী বদলাবে, দেখুন:
+
+```bash
 ./preview.sh
 ```
 
@@ -492,6 +550,11 @@ perl -pi -e 's/AttributeName: id/AttributeName: page/' stack.yaml
 
 ```bash
 perl -pi -e 's/AttributeName: page/AttributeName: id/' stack.yaml
+```
+
+Counter এখনো কাজ করে কি না দেখুন:
+
+```bash
 ./visit.sh dva-lab-count
 ```
 
@@ -514,12 +577,37 @@ Function-এর জন্য 5,000 concurrent execution reserve করুন। 
 
 ```bash
 perl -pi -e 's/Timeout: 10/Timeout: 20/' stack.yaml
+```
+
+Reserve করা সংখ্যাটি সহ deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-count Reserved=5000
+```
+
+Stack-এর status দেখুন:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-count \
   --query "Stacks[0].StackStatus"
+```
+
+Event-এ কারণটি খুঁজুন:
+
+```bash
 aws cloudformation describe-stack-events --stack-name dva-lab-count \
   --query "StackEvents[?contains(ResourceStatus, 'FAILED')].[LogicalResourceId, ResourceStatusReason]"
+```
+
+Counter এখনো কাজ করে কি না দেখুন:
+
+```bash
 ./visit.sh dva-lab-count
+```
+
+Function-এর memory ও timeout দেখুন:
+
+```bash
 aws lambda list-functions \
   --query "Functions[?starts_with(FunctionName, 'dva-lab-count-Count')].[MemorySize, Timeout]"
 ```
@@ -530,8 +618,15 @@ aws lambda list-functions \
 
 ### ধাপ 4.2: ব্যর্থ creation
 
+একই ভুল দিয়ে নতুন একটি stack তৈরি করুন:
+
 ```bash
 ./deploy.sh dva-lab-count-try Reserved=5000
+```
+
+এর status দেখুন:
+
+```bash
 aws cloudformation describe-stacks --stack-name dva-lab-count-try \
   --query "Stacks[0].StackStatus"
 ```
@@ -540,7 +635,17 @@ aws cloudformation describe-stacks --stack-name dva-lab-count-try \
 
 ```bash
 aws cloudformation delete-stack --stack-name dva-lab-count-try
+```
+
+মুছে যাওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws cloudformation wait stack-delete-complete --stack-name dva-lab-count-try
+```
+
+Timeout-এর পরিবর্তনটি ফিরিয়ে নিন:
+
+```bash
 perl -pi -e 's/Timeout: 20/Timeout: 10/' stack.yaml
 ```
 
@@ -584,9 +689,16 @@ aws cloudformation describe-stack-resource-drifts --stack-name "$1" \
   "StackResourceDrifts[].{resource: LogicalResourceId, differences: PropertyDifferences}"
 ```
 
+Drift আছে কি না দেখুন:
+
 ```bash
 chmod +x drift.sh
 ./drift.sh dva-lab-count
+```
+
+একই template আবার deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-count
 ```
 
@@ -610,9 +722,16 @@ aws cloudformation execute-change-set "${names[@]}"
 aws cloudformation wait stack-update-complete --stack-name "$1"
 ```
 
+পরিবর্তনটি ফিরিয়ে নিন:
+
 ```bash
 chmod +x revert.sh
 ./revert.sh dva-lab-count
+```
+
+Drift আছে কি না আবার দেখুন:
+
+```bash
 ./drift.sh dva-lab-count
 ```
 
@@ -652,12 +771,34 @@ Resources:
       TreatMissingData: notBreaching
 ```
 
+দ্বিতীয় stack-টি deploy করুন:
+
 ```bash
 aws cloudformation deploy --template-file watch.yaml --stack-name dva-lab-watch
+```
+
+Export-গুলোর তালিকা দেখুন:
+
+```bash
 aws cloudformation list-exports --output text \
   --query "Exports[?starts_with(Name, 'dva-lab')].[Name, Value]"
+```
+
+এই export কে ব্যবহার করে, দেখুন:
+
+```bash
 aws cloudformation list-imports --export-name dva-lab-count-table
+```
+
+Counter-এর stack মোছার চেষ্টা করুন:
+
+```bash
 aws cloudformation delete-stack --stack-name dva-lab-count
+```
+
+একটু অপেক্ষা করুন, তারপর কী হলো দেখুন:
+
+```bash
 sleep 10
 aws cloudformation describe-stacks --stack-name dva-lab-count \
   --query "Stacks[0].[StackStatus, StackStatusReason]"
@@ -713,12 +854,29 @@ Outputs:
     Value: !Ref Count
 ```
 
+Template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-count-sam --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"
+```
+
+একটি visit গুনুন:
+
+```bash
 ./visit.sh dva-lab-count-sam
+```
+
+SAM কী কী তৈরি করেছে, দেখুন:
+
+```bash
 aws cloudformation describe-stack-resources --stack-name dva-lab-count-sam \
   --query "StackResources[].[LogicalResourceId, ResourceType]" --output text
 ```
@@ -881,8 +1039,15 @@ new CounterStack(new App(), "dva-lab-count-cdk");
 
 ### ধাপ 8.2: Template দেখুন
 
+Program-টি চালান:
+
 ```bash
 npx --yes --package aws-cdk cdk synth --quiet
+```
+
+Template-এর type-গুলো দেখুন:
+
+```bash
 grep '"Type": "AWS' cdk.out/dva-lab-count-cdk.template.json
 ```
 
@@ -890,9 +1055,21 @@ grep '"Type": "AWS' cdk.out/dva-lab-count-cdk.template.json
 
 ### ধাপ 8.3: Deploy করুন
 
+Account ও Region প্রস্তুত করুন:
+
 ```bash
 npx --yes --package aws-cdk cdk bootstrap "aws://$ACCOUNT_ID/$AWS_REGION"
+```
+
+কী কী বদলাবে, দেখুন:
+
+```bash
 npx --yes --package aws-cdk cdk diff
+```
+
+Stack deploy করুন:
+
+```bash
 npx --yes --package aws-cdk cdk deploy --require-approval never
 ```
 

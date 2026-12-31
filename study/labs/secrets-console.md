@@ -124,13 +124,25 @@ The answer contains the signature `c45c75c2c721`. The function returns only its 
 
 Do what most people do first: delete the line, and commit again. This happens in a small separate repository in CloudShell:
 
+Make the repository, and commit the key:
+
 ```bash
 git init -q leak-demo
 echo 'API_KEY = "demo-key-1111-2222-3333"' > leak-demo/settings.txt
 git -C leak-demo add settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -m "Add settings"
+```
+
+Remove the key, and commit again:
+
+```bash
 echo 'API_KEY = "see Secrets Manager"' > leak-demo/settings.txt
 git -C leak-demo -c user.name=lab -c user.email=lab@example.com commit -q -a -m "Remove the key"
+```
+
+Search the history for it:
+
+```bash
 git -C leak-demo log -p -S demo-key --format="commit: %s" | grep -E "^commit|demo-key"
 ```
 
@@ -248,6 +260,11 @@ Reload the list:
 ```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev \
   --query "Parameters[].[Name, Type, Value]" --output text
+```
+
+Now decrypted:
+
+```bash
 aws ssm get-parameters-by-path --path /dva-lab/pay/dev --with-decryption \
   --query "Parameters[?Type=='SecureString'].Value" --output text
 ```

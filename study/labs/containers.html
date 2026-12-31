@@ -208,9 +208,12 @@ case &quot;$(uname -m)&quot; in
   arm64 | aarch64) export CPU=ARM64 PLATFORM=linux/arm64 ;;
   *) export CPU=X86_64 PLATFORM=linux/amd64 ;;
 esac</code></pre>
-<pre><code>source lab.env
-aws sts get-caller-identity
-echo &quot;$CPU&quot;</code></pre>
+<p>Load the settings:</p>
+<pre><code>source lab.env</code></pre>
+<p>Check which account and identity you are using:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
+<p>Show the kind of processor:</p>
+<pre><code>echo &quot;$CPU&quot;</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity. The last line matters: an image is built for <strong>one kind of processor</strong>. The lab uses your computer&#x27;s kind everywhere.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-container-lab</code> and then <code>source lab.env</code>.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>Docker answers, and the command shows the account you expected</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: Your first image</h2><p><strong>Goal:</strong> run the app in a container on your own computer.</p>
@@ -484,39 +487,55 @@ node_modules
 target</code></pre>
 <ul><li><strong>Two stages:</strong> the first installs or compiles, and the second takes only the result. Compilers and download tools stay out of the final image.</li><li><strong>Dependencies before code:</strong> where the language allows it, Docker reuses the slow install layer as long as the dependency file is the same.</li><li><strong><code>USER</code>:</strong> the app doesn&#x27;t run as root.</li><li><strong><code>.dockerignore</code></strong> keeps your settings and local files out of the image.</li></ul>
 <h3>Step 1.2: Build and run it</h3>
+<p>Build the image:</p>
 <pre><code>docker build --platform &quot;$PLATFORM&quot; --provenance=false \
-  --build-arg VERSION=1 -t dva-lab-web:1 .
-docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1
-sleep 3
+  --build-arg VERSION=1 -t dva-lab-web:1 .</code></pre>
+<p>Start a container from it:</p>
+<pre><code>docker run -d --name dva-lab-web -p 8080:8080 -e AWS_REGION dva-lab-web:1</code></pre>
+<p>Give it a moment, then call the app:</p>
+<pre><code>sleep 3
 curl -s http://localhost:8080/
-echo
-curl -s http://localhost:8080/health
-echo
-docker logs dva-lab-web</code></pre>
+echo</code></pre>
+<p>Call the health check:</p>
+<pre><code>curl -s http://localhost:8080/health
+echo</code></pre>
+<p>Read the container&#x27;s log:</p>
+<pre><code>docker logs dva-lab-web</code></pre>
 <p><code>-p 8080:8080</code> connects port 8080 of your computer to port 8080 of the container, and <code>-e AWS_REGION</code> passes on your Region. <code>--provenance=false</code> keeps the pushed image simple: one image, without an extra record that some AWS features can&#x27;t read.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You see the greeting and version 1</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain why the Dockerfile has two <code>FROM</code> lines</span></label></li></ul></section><section id="s3" class="part"><h2>Level 2: Look inside</h2><p><strong>Goal:</strong> check three things that go wrong in real images.</p>
-<pre><code>docker run --rm --entrypoint id dva-lab-web:1
-docker history --no-trunc --format &#x27;{{.CreatedBy}}&#x27; dva-lab-web:1
-docker stop dva-lab-web
-docker logs dva-lab-web
-docker rm dva-lab-web</code></pre>
+<p>Ask which user runs in the container:</p>
+<pre><code>docker run --rm --entrypoint id dva-lab-web:1</code></pre>
+<p>List the commands that made the image:</p>
+<pre><code>docker history --no-trunc --format &#x27;{{.CreatedBy}}&#x27; dva-lab-web:1</code></pre>
+<p>Stop the container, then read its log:</p>
+<pre><code>docker stop dva-lab-web
+docker logs dva-lab-web</code></pre>
+<p>Remove the container:</p>
+<pre><code>docker rm dva-lab-web</code></pre>
 <ol><li><strong>Who runs the app?</strong> <code>id</code> shows a normal user, not <code>root</code>.</li><li><strong>What can others read?</strong> <code>docker history</code> shows every step and every <code>ENV</code> and <code>ARG</code>. A password there can be read by everybody who can pull the image, even if a later step deletes it.</li><li><strong>Does it stop politely?</strong> The log ends with <code>stopping</code>. <code>docker stop</code> sends <code>SIGTERM</code> and waits 10 seconds before it kills the container. ECS does the same, and waits 30 seconds by default. Use that time to finish open requests.</li></ol>
 <ul><li class="task"><label><input type="checkbox"><span>The app doesn&#x27;t run as root</span></label></li><li class="task"><label><input type="checkbox"><span>The log says <code>stopping</code></span></label></li></ul>
 <blockquote><strong>For the exam:</strong> write <code>CMD [&quot;python&quot;, &quot;app.py&quot;]</code> with brackets, not <code>CMD python app.py</code>. Without brackets, a shell starts your app and may not pass on <code>SIGTERM</code>.</blockquote></section><section id="s4" class="part"><h2>Level 3: Store it in Amazon ECR</h2><p><strong>Goal:</strong> push the image to a private repository.</p>
 <h3>Step 3.1: Create the repository and push</h3>
+<p>Create the repository:</p>
 <pre><code>aws ecr create-repository --repository-name dva-lab-web \
   --image-tag-mutability IMMUTABLE \
-  --image-scanning-configuration scanOnPush=true --query repository.repositoryUri
-aws ecr get-login-password | docker login --username AWS --password-stdin &quot;$REGISTRY&quot;
-docker tag dva-lab-web:1 &quot;$REGISTRY/dva-lab-web:1&quot;
-docker push &quot;$REGISTRY/dva-lab-web:1&quot;
-aws ecr describe-images --repository-name dva-lab-web \
+  --image-scanning-configuration scanOnPush=true --query repository.repositoryUri</code></pre>
+<p>Sign in to the registry:</p>
+<pre><code>aws ecr get-login-password | docker login --username AWS --password-stdin &quot;$REGISTRY&quot;</code></pre>
+<p>Tag the image with the registry&#x27;s address:</p>
+<pre><code>docker tag dva-lab-web:1 &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
+<p>Push it:</p>
+<pre><code>docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
+<p>Look at the image in ECR:</p>
+<pre><code>aws ecr describe-images --repository-name dva-lab-web \
   --query &quot;imageDetails[].[imageTags[0], imageDigest]&quot; --output text</code></pre>
 <p>The order is worth learning: create the repository, sign in, tag with the registry&#x27;s address, push. The username is always <code>AWS</code>, and the password works for 12 hours. The console marks the scan setting of a single repository as deprecated: in new projects, set scans for the whole registry instead.</p>
 <h3>Step 3.2: Try to change a tag</h3>
+<p>Build another image with the same tag:</p>
 <pre><code>docker build --platform &quot;$PLATFORM&quot; --provenance=false \
-  --build-arg VERSION=other -t &quot;$REGISTRY/dva-lab-web:1&quot; .
-docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
+  --build-arg VERSION=other -t &quot;$REGISTRY/dva-lab-web:1&quot; .</code></pre>
+<p>Try to push it:</p>
+<pre><code>docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
 <p>The push is refused, because the tag <code>1</code> already exists and tags are <strong>immutable</strong>. What you tested as version 1 is what runs as version 1. A tag such as <code>latest</code> can&#x27;t promise that.</p>
 <h3>Step 3.3: Clean up old images automatically</h3>
 <p>Save this as <code>lifecycle.json</code>:</p>
@@ -540,6 +559,7 @@ docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
 <blockquote><strong>For the exam:</strong> <code>denied: Your authorization token has expired</code> means: run <code>get-login-password</code> again. Basic scanning checks operating system packages. Enhanced scanning uses Amazon Inspector, and also checks language packages.</blockquote></section><section id="s5" class="part"><h2>Level 4: Run it on Fargate</h2><p><strong>Goal:</strong> run the app on AWS, without a server of your own.</p>
 <div class="scroll"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Task definition</td><td>The recipe: image, CPU, memory, ports, roles and settings. Each change makes a new <strong>revision</strong>.</td></tr><tr><td>Task</td><td>One running copy of the recipe</td></tr><tr><td>Service</td><td>Keeps the number of tasks that you ask for running</td></tr><tr><td>Cluster</td><td>A group of services and tasks</td></tr></tbody></table></div>
 <h3>Step 4.1: Two roles</h3>
+<p>Write a trust policy for ECS tasks:</p>
 <pre><code>cat &gt; trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -551,32 +571,41 @@ docker push &quot;$REGISTRY/dva-lab-web:1&quot;</code></pre>
     }
   ]
 }
-EOF
-for name in task execution; do
+EOF</code></pre>
+<p>Create both roles with it:</p>
+<pre><code>for name in task execution; do
   aws iam create-role --role-name &quot;dva-lab-web-$name-role&quot; \
     --assume-role-policy-document file://trust.json --query Role.Arn
-done
-aws iam attach-role-policy --role-name dva-lab-web-execution-role \
+done</code></pre>
+<p>Give the execution role its standard permissions:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-web-execution-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy</code></pre>
 <ul><li>The <strong>execution role</strong> is for <strong>ECS</strong>: it pulls the image, writes logs and fetches secrets.</li><li>The <strong>task role</strong> is for <strong>your code</strong>. It has no permissions yet.</li></ul>
 <h3>Step 4.2: The network, a table and a log group</h3>
+<p>Find your default VPC:</p>
 <pre><code>VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
-  --query &quot;Vpcs[0].VpcId&quot; --output text)
-SUBNETS=$(aws ec2 describe-subnets --filters &quot;Name=vpc-id,Values=$VPC_ID&quot; \
-  --query &quot;Subnets[].SubnetId&quot; --output text | tr -s &#x27;[:space:]&#x27; &#x27;,&#x27; | sed &#x27;s/,$//&#x27;)
-GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-web \
-  --description &quot;DVA lab&quot; --vpc-id &quot;$VPC_ID&quot; --query GroupId --output text)
-MY_IP=$(curl -s https://checkip.amazonaws.com)
+  --query &quot;Vpcs[0].VpcId&quot; --output text)</code></pre>
+<p>Find its subnets:</p>
+<pre><code>SUBNETS=$(aws ec2 describe-subnets --filters &quot;Name=vpc-id,Values=$VPC_ID&quot; \
+  --query &quot;Subnets[].SubnetId&quot; --output text | tr -s &#x27;[:space:]&#x27; &#x27;,&#x27; | sed &#x27;s/,$//&#x27;)</code></pre>
+<p>Create a security group:</p>
+<pre><code>GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-web \
+  --description &quot;DVA lab&quot; --vpc-id &quot;$VPC_ID&quot; --query GroupId --output text)</code></pre>
+<p>Let only your own address reach the app:</p>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
 aws ec2 authorize-security-group-ingress --group-id &quot;$GROUP_ID&quot; \
-  --protocol tcp --port 8080 --cidr &quot;$MY_IP/32&quot; --query Return
-echo &quot;export VPC_ID=$VPC_ID SUBNETS=$SUBNETS GROUP_ID=$GROUP_ID&quot; &gt;&gt; lab.env
-aws logs create-log-group --log-group-name /ecs/dva-lab-web
-aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1
-aws dynamodb create-table --table-name dva-lab-visits \
+  --protocol tcp --port 8080 --cidr &quot;$MY_IP/32&quot; --query Return</code></pre>
+<p>Keep the three values in <code>lab.env</code>:</p>
+<pre><code>echo &quot;export VPC_ID=$VPC_ID SUBNETS=$SUBNETS GROUP_ID=$GROUP_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>Create a log group:</p>
+<pre><code>aws logs create-log-group --log-group-name /ecs/dva-lab-web</code></pre>
+<p>Keep its logs for one day:</p>
+<pre><code>aws logs put-retention-policy --log-group-name /ecs/dva-lab-web --retention-in-days 1</code></pre>
+<p>Create the table:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-visits \
   --attribute-definitions AttributeName=page,AttributeType=S \
   --key-schema AttributeName=page,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName</code></pre>
-<p>Only your own address may reach the app.</p>
 <h3>Step 4.3: Register the task definition</h3>
 <p>Save this as <code>register.sh</code>:</p>
 <pre><code>#!/bin/bash
@@ -616,19 +645,24 @@ cat &gt; task.json &lt;&lt;EOF
 EOF
 aws ecs register-task-definition --cli-input-json file://task.json \
   --query &quot;taskDefinition.[family, revision]&quot; --output text</code></pre>
+<p>Load the settings, and allow the script to run:</p>
 <pre><code>source lab.env
-chmod +x register.sh
-./register.sh 1</code></pre>
+chmod +x register.sh</code></pre>
+<p>Register the task definition for version 1:</p>
+<pre><code>./register.sh 1</code></pre>
 <p><code>256</code> means a quarter of a processor. Fargate allows only certain combinations of CPU and memory. For 256 these are 512, 1,024 and 2,048 MiB.</p>
 <h3>Step 4.4: Create the service</h3>
-<pre><code>aws ecs create-cluster --cluster-name dva-lab --query cluster.status
-sleep 10
+<p>Create the cluster:</p>
+<pre><code>aws ecs create-cluster --cluster-name dva-lab --query cluster.status</code></pre>
+<p>Create the service, after a short wait for the new roles:</p>
+<pre><code>sleep 10
 aws ecs create-service --cluster dva-lab --service-name web \
   --task-definition dva-lab-web --desired-count 1 --launch-type FARGATE \
   --network-configuration &quot;awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}&quot; \
   --deployment-configuration &quot;deploymentCircuitBreaker={enable=true,rollback=true},minimumHealthyPercent=100,maximumPercent=200&quot; \
-  --query service.status
-aws ecs wait services-stable --cluster dva-lab --services web</code></pre>
+  --query service.status</code></pre>
+<p>Wait until the service is stable:</p>
+<pre><code>aws ecs wait services-stable --cluster dva-lab --services web</code></pre>
 <p>The task needs a public address to pull its image, because our subnets have no NAT gateway. In production, put tasks in private subnets behind a load balancer.</p>
 <h3>Step 4.5: Call it</h3>
 <p>Save this as <code>call.sh</code>:</p>
@@ -641,13 +675,17 @@ network=$(aws ecs describe-tasks --cluster dva-lab --tasks $tasks --output text 
 address=$(aws ec2 describe-network-interfaces --network-interface-ids &quot;$network&quot; \
   --query &quot;NetworkInterfaces[0].Association.PublicIp&quot; --output text)
 curl -s -w &#x27; [%{http_code}]\n&#x27; -X &quot;$1&quot; &quot;http://$address:8080$2&quot;</code></pre>
+<p>Call the app:</p>
 <pre><code>chmod +x call.sh
-./call.sh GET /
-aws logs tail /ecs/dva-lab-web --since 10m --format short</code></pre>
+./call.sh GET /</code></pre>
+<p>Read its log:</p>
+<pre><code>aws logs tail /ecs/dva-lab-web --since 10m --format short</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>The app answers from AWS, and its log is in CloudWatch</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain the four terms in the table</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> Fargate always uses the network mode <code>awsvpc</code>: each task has its own network interface and security group.</blockquote></section><section id="s6" class="part"><h2>Level 5: Permissions for your code</h2><p><strong>Goal:</strong> see the difference between the two roles.</p>
-<pre><code>./call.sh POST /visits
-aws logs tail /ecs/dva-lab-web --since 5m --format short</code></pre>
+<p>Try to count a visit:</p>
+<pre><code>./call.sh POST /visits</code></pre>
+<p>Read the log:</p>
+<pre><code>aws logs tail /ecs/dva-lab-web --since 5m --format short</code></pre>
 <p>The app gets a <code>500</code>, and the log says who was refused: <code>assumed-role/dva-lab-web-task-role</code>. The container runs well, because the <strong>execution</strong> role did its work. The <strong>task</strong> role can&#x27;t write to the table. Give it exactly that:</p>
 <pre><code>cat &gt; task-policy.json &lt;&lt;EOF
 {
@@ -660,33 +698,42 @@ aws logs tail /ecs/dva-lab-web --since 5m --format short</code></pre>
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-web-task-role \
+EOF</code></pre>
+<p>Attach it to the task role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-web-task-role \
   --policy-name count-visits --policy-document file://task-policy.json
-sleep 15
-./call.sh POST /visits
-./call.sh POST /visits</code></pre>
+sleep 15</code></pre>
+<p>Count a visit:</p>
+<pre><code>./call.sh POST /visits</code></pre>
+<p>Count another one:</p>
+<pre><code>./call.sh POST /visits</code></pre>
 <p>You changed neither the image nor the task. The SDK gets temporary credentials for the task role from an address inside the task, and renews them by itself.</p>
 <div class="scroll"><table><thead><tr><th>What happens</th><th>Role to check</th></tr></thead><tbody><tr><td>The task never starts: it can&#x27;t pull the image or fetch a secret</td><td>Execution role</td></tr><tr><td>The app runs, but its AWS calls get <code>AccessDenied</code></td><td>Task role</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox"><span>The visits are counted</span></label></li><li class="task"><label><input type="checkbox"><span>You can say which role your code uses</span></label></li></ul></section><section id="s7" class="part"><h2>Level 6: Give it a secret</h2><p><strong>Goal:</strong> pass a secret to the app, and find out why a task doesn&#x27;t start.</p>
 <h3>Step 6.1: Store it, and point to it</h3>
+<p>Store a random key, encrypted:</p>
 <pre><code>aws ssm put-parameter --name /dva-lab/web-key --type SecureString \
-  --value &quot;$(openssl rand -hex 16)&quot; --query Version
-cat &gt;&gt; lab.env &lt;&lt;&#x27;EOF&#x27;
+  --value &quot;$(openssl rand -hex 16)&quot; --query Version</code></pre>
+<p>Add the key&#x27;s ARN to <code>lab.env</code>, and load it:</p>
+<pre><code>cat &gt;&gt; lab.env &lt;&lt;&#x27;EOF&#x27;
 export SECRETS=&#x27;{&quot;name&quot;: &quot;API_KEY&quot;, &quot;valueFrom&quot;: &quot;arn:aws:ssm:&#x27;$AWS_REGION&#x27;:&#x27;$ACCOUNT_ID&#x27;:parameter/dva-lab/web-key&quot;}&#x27;
 EOF
-source lab.env
-./register.sh 1</code></pre>
+source lab.env</code></pre>
+<p>Register a new revision that points to it:</p>
+<pre><code>./register.sh 1</code></pre>
 <p><code>secrets</code> contains only the <strong>ARN</strong>. The value isn&#x27;t in the image, and not in the task definition, which many people can read. With <code>environment</code> it would be.</p>
 <h3>Step 6.2: Test the revision with one task</h3>
 <p>Before you change the service, start a single task with the new revision:</p>
 <pre><code>TASK=$(aws ecs run-task --cluster dva-lab --task-definition dva-lab-web \
   --launch-type FARGATE --query &quot;tasks[0].taskArn&quot; --output text \
-  --network-configuration &quot;awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}&quot;)
-aws ecs wait tasks-stopped --cluster dva-lab --tasks &quot;$TASK&quot;
-aws ecs describe-tasks --cluster dva-lab --tasks &quot;$TASK&quot; --query &quot;tasks[0].stoppedReason&quot;</code></pre>
+  --network-configuration &quot;awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}&quot;)</code></pre>
+<p>Wait until the task stops:</p>
+<pre><code>aws ecs wait tasks-stopped --cluster dva-lab --tasks &quot;$TASK&quot;</code></pre>
+<p>Ask why it stopped:</p>
+<pre><code>aws ecs describe-tasks --cluster dva-lab --tasks &quot;$TASK&quot; --query &quot;tasks[0].stoppedReason&quot;</code></pre>
 <p>The task stops with <strong><code>ResourceInitializationError</code></strong>. The reason names the missing permission: <code>ssm:GetParameters</code>. ECS fetches the secret <strong>before</strong> the app starts, so this is the execution role&#x27;s job. <code>stoppedReason</code> is the first thing to read when a task doesn&#x27;t start. ECS keeps it for about an hour.</p>
 <h3>Step 6.3: Correct it, and update the service</h3>
+<p>Write a policy that allows reading this one parameter:</p>
 <pre><code>cat &gt; execution-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -698,67 +745,89 @@ aws ecs describe-tasks --cluster dva-lab --tasks &quot;$TASK&quot; --query &quot
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-web-execution-role \
+EOF</code></pre>
+<p>Attach it to the execution role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-web-execution-role \
   --policy-name read-key --policy-document file://execution-policy.json
-sleep 15
-aws ecs update-service --cluster dva-lab --service web \
-  --task-definition dva-lab-web --query service.status
-aws ecs wait services-stable --cluster dva-lab --services web
-./call.sh GET /</code></pre>
+sleep 15</code></pre>
+<p>Update the service to the new revision:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service web \
+  --task-definition dva-lab-web --query service.status</code></pre>
+<p>Wait until the service is stable:</p>
+<pre><code>aws ecs wait services-stable --cluster dva-lab --services web</code></pre>
+<p>Call the app:</p>
+<pre><code>./call.sh GET /</code></pre>
 <p>The answer now says <code>&quot;key&quot;: &quot;set&quot;</code>. The app reads it from an environment variable and knows nothing about Parameter Store. If you encrypt the parameter with your own KMS key, the execution role also needs <code>kms:Decrypt</code>.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You found the reason why a task stopped</span></label></li><li class="task"><label><input type="checkbox"><span>The secret isn&#x27;t in the image or the task definition</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> a secret is read <strong>when the task starts</strong>. After it changes, start new tasks with <code>aws ecs update-service --force-new-deployment</code>.</blockquote></section><section id="s8" class="part"><h2>Level 7: Release, and roll back</h2><p><strong>Goal:</strong> bring out version 2, and survive a broken version 3.</p>
 <h3>Step 7.1: A good release</h3>
+<p>Build version 2:</p>
 <pre><code>docker build --platform &quot;$PLATFORM&quot; --provenance=false \
-  --build-arg VERSION=2 -t &quot;$REGISTRY/dva-lab-web:2&quot; .
-docker push &quot;$REGISTRY/dva-lab-web:2&quot;
-./register.sh 2
-aws ecs update-service --cluster dva-lab --service web \
-  --task-definition dva-lab-web --query &quot;service.deployments[].status&quot;
-aws ecs wait services-stable --cluster dva-lab --services web
-./call.sh GET /</code></pre>
+  --build-arg VERSION=2 -t &quot;$REGISTRY/dva-lab-web:2&quot; .</code></pre>
+<p>Push it:</p>
+<pre><code>docker push &quot;$REGISTRY/dva-lab-web:2&quot;</code></pre>
+<p>Register a revision for it:</p>
+<pre><code>./register.sh 2</code></pre>
+<p>Update the service:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service web \
+  --task-definition dva-lab-web --query &quot;service.deployments[].status&quot;</code></pre>
+<p>Wait until the service is stable:</p>
+<pre><code>aws ecs wait services-stable --cluster dva-lab --services web</code></pre>
+<p>Call the app:</p>
+<pre><code>./call.sh GET /</code></pre>
 <p>This is a <strong>rolling update</strong>. For a moment there are two deployments. With a minimum of 100% and a maximum of 200%, ECS starts the new task first, and stops the old one when the new one runs.</p>
 <h3>Step 7.2: A broken release</h3>
 <p>Version 3 was never pushed:</p>
-<pre><code>./register.sh 3
-aws ecs update-service --cluster dva-lab --service web \
-  --task-definition dva-lab-web --query &quot;service.deployments[].status&quot;
-sleep 30
-./call.sh GET /
-sleep 240
+<pre><code>./register.sh 3</code></pre>
+<p>Update the service all the same:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service web \
+  --task-definition dva-lab-web --query &quot;service.deployments[].status&quot;</code></pre>
+<p>Call the app after half a minute:</p>
+<pre><code>sleep 30
+./call.sh GET /</code></pre>
+<p>Wait four more minutes, then read what the service reports:</p>
+<pre><code>sleep 240
 aws ecs describe-services --cluster dva-lab --services web \
-  --query &quot;services[0].[taskDefinition, events[0:3].message]&quot;
-aws ecs describe-tasks --cluster dva-lab --output text \
+  --query &quot;services[0].[taskDefinition, events[0:3].message]&quot;</code></pre>
+<p>Ask why the tasks stopped:</p>
+<pre><code>aws ecs describe-tasks --cluster dva-lab --output text \
   --query &quot;tasks[].[taskDefinitionArn, stoppedReason]&quot; \
   --tasks $(aws ecs list-tasks --cluster dva-lab --service-name web \
-  --desired-status STOPPED --query &quot;taskArns[]&quot; --output text)
-./call.sh GET /</code></pre>
+  --desired-status STOPPED --query &quot;taskArns[]&quot; --output text)</code></pre>
+<p>Call the app again:</p>
+<pre><code>./call.sh GET /</code></pre>
 <p>The tasks of the newest revision fail with <strong><code>CannotPullContainerError</code></strong>. Version 2 keeps answering the whole time, because ECS doesn&#x27;t stop the old task before a new one is healthy. After three failed tasks, the <strong>deployment circuit breaker</strong> gives up and goes back to the last revision that worked. If you still see the new revision, wait a few more minutes: ECS pauses longer after each failure.</p>
 <div class="scroll"><table><thead><tr><th>Strategy</th><th>What it does</th><th>Choose it for</th></tr></thead><tbody><tr><td>Rolling</td><td>Replaces tasks step by step</td><td>The simple default</td></tr><tr><td>Blue/green</td><td>Starts the new version beside the old one, then moves all traffic</td><td>Tests before the switch, and a fast way back</td></tr><tr><td>Canary</td><td>Sends a small part of the traffic first, then the rest</td><td>Little risk with real users</td></tr><tr><td>Linear</td><td>Moves the traffic in equal steps</td><td>A slow, steady change</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox"><span>The app answered while the release was failing</span></label></li><li class="task"><label><input type="checkbox"><span>The service went back to version 2 by itself</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> with 4 tasks, a minimum of 50% and a maximum of 200%, ECS keeps at least 2 and runs at most 8 during an update.</blockquote></section><section id="s9" class="part"><h2>Level 8: Scale, heal, and choose</h2><p><strong>Goal:</strong> run more copies, lose one, and know when to use something else.</p>
 <h3>Step 8.1: Three tasks, and an accident</h3>
+<p>Ask for three tasks:</p>
 <pre><code>aws ecs update-service --cluster dva-lab --service web --desired-count 3 \
-  --query service.desiredCount
-aws ecs wait services-stable --cluster dva-lab --services web
-VICTIM=$(aws ecs list-tasks --cluster dva-lab --service-name web \
+  --query service.desiredCount</code></pre>
+<p>Wait until they run:</p>
+<pre><code>aws ecs wait services-stable --cluster dva-lab --services web</code></pre>
+<p>Choose one task, and stop it:</p>
+<pre><code>VICTIM=$(aws ecs list-tasks --cluster dva-lab --service-name web \
   --query &quot;taskArns[0]&quot; --output text)
-aws ecs stop-task --cluster dva-lab --task &quot;$VICTIM&quot; --query task.desiredStatus
-sleep 60
+aws ecs stop-task --cluster dva-lab --task &quot;$VICTIM&quot; --query task.desiredStatus</code></pre>
+<p>Wait a minute, then count the tasks:</p>
+<pre><code>sleep 60
 aws ecs describe-services --cluster dva-lab --services web \
   --query &quot;services[0].[desiredCount, runningCount]&quot; --output text</code></pre>
 <p>You stopped one task, and soon there are three again. The service compares what you <strong>want</strong> with what <strong>runs</strong>, all the time.</p>
 <h3>Step 8.2: Scale automatically</h3>
+<p>Set the smallest and the largest number of tasks:</p>
 <pre><code>aws application-autoscaling register-scalable-target --service-namespace ecs \
   --resource-id service/dva-lab/web --scalable-dimension ecs:service:DesiredCount \
-  --min-capacity 1 --max-capacity 3
-aws application-autoscaling put-scaling-policy --service-namespace ecs \
+  --min-capacity 1 --max-capacity 3</code></pre>
+<p>Add the scaling policy:</p>
+<pre><code>aws application-autoscaling put-scaling-policy --service-namespace ecs \
   --resource-id service/dva-lab/web --scalable-dimension ecs:service:DesiredCount \
   --policy-name cpu --policy-type TargetTrackingScaling --query &quot;Alarms[].AlarmName&quot; \
   --target-tracking-scaling-policy-configuration \
-  &quot;TargetValue=50,PredefinedMetricSpecification={PredefinedMetricType=ECSServiceAverageCPUUtilization}&quot;
-aws ecs update-service --cluster dva-lab --service web --desired-count 1 \
+  &quot;TargetValue=50,PredefinedMetricSpecification={PredefinedMetricType=ECSServiceAverageCPUUtilization}&quot;</code></pre>
+<p>Go back to one task:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service web --desired-count 1 \
   --query service.desiredCount</code></pre>
 <p>This is <strong>target tracking</strong>: ECS adds tasks when the average CPU use is above 50%, and removes them when it is well below. The limits are 1 and 3.</p>
 <h3>Step 8.3: Choose the right place for your code</h3>
@@ -886,14 +955,18 @@ Resources:
 Outputs:
   Cluster:
     Value: !Ref Cluster</code></pre>
-<pre><code>source lab.env
-aws cloudformation validate-template --template-body file://template.yaml \
-  --query &quot;Parameters[].ParameterKey&quot;
-aws cloudformation deploy --stack-name dva-lab-containers \
+<p>Load the settings:</p>
+<pre><code>source lab.env</code></pre>
+<p>Check the template for mistakes:</p>
+<pre><code>aws cloudformation validate-template --template-body file://template.yaml \
+  --query &quot;Parameters[].ParameterKey&quot;</code></pre>
+<p>Deploy the stack:</p>
+<pre><code>aws cloudformation deploy --stack-name dva-lab-containers \
   --template-file template.yaml --capabilities CAPABILITY_IAM \
   --parameter-overrides &quot;Image=$REGISTRY/dva-lab-web:2&quot; &quot;Cpu=$CPU&quot; &quot;Vpc=$VPC_ID&quot; \
-  &quot;Subnets=$SUBNETS&quot; &quot;AllowedAddress=$(curl -s https://checkip.amazonaws.com)/32&quot;
-aws cloudformation list-stack-resources --stack-name dva-lab-containers \
+  &quot;Subnets=$SUBNETS&quot; &quot;AllowedAddress=$(curl -s https://checkip.amazonaws.com)/32&quot;</code></pre>
+<p>List what it created:</p>
+<pre><code>aws cloudformation list-stack-resources --stack-name dva-lab-containers \
   --query &quot;StackResourceSummaries[].ResourceType&quot;</code></pre>
 <p>To release a new version, push an image with a new tag and deploy again with another <code>Image</code>. CloudFormation registers a new revision and updates the service. This second service also costs about US$0.02 an hour, until you clean up.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The stack is created</span></label></li><li class="task"><label><input type="checkbox"><span>You know which parameter to change for a new version</span></label></li></ul></section><section id="s11" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td><code>Cannot connect to the Docker daemon</code></td><td>Docker isn&#x27;t running</td><td>Start Docker Desktop</td></tr><tr><td><code>no basic auth credentials</code> or <code>authorization token has expired</code></td><td>You aren&#x27;t signed in to ECR</td><td>Run <code>get-login-password</code> again</td></tr><tr><td><code>tag … already exists … cannot be overwritten</code></td><td>Tags are immutable</td><td>Use a new tag</td></tr><tr><td><code>exec format error</code> in the log</td><td>The image is for another processor</td><td>Build with the right <code>--platform</code>, and set <code>cpuArchitecture</code></td></tr><tr><td><code>CannotPullContainerError</code></td><td>A wrong tag, no way to reach ECR, or the execution role</td><td>Check the image, the public address or NAT, then the role</td></tr><tr><td><code>ResourceInitializationError</code></td><td>ECS can&#x27;t fetch a secret, or reach the service</td><td>Check the execution role, then the network</td></tr><tr><td><code>AccessDeniedException</code> in the app&#x27;s log</td><td>The task role lacks a permission</td><td>Extend the <strong>task</strong> role</td></tr><tr><td><code>OutOfMemoryError</code>, or exit code 137</td><td>The container used more memory than allowed</td><td>Raise <code>memory</code>, or fix the leak</td></tr><tr><td>The request hangs</td><td>The security group doesn&#x27;t allow your address</td><td>Your address may have changed. Add the new one.</td></tr><tr><td><code>Unable to assume the service linked role</code></td><td>ECS is new in this account</td><td>Wait a minute, and run the command again</td></tr></tbody></table></div></section><section id="s12" class="part"><h2>Clean up</h2><p>Run this from the <code>~/dva-container-lab</code> folder. It deletes only what the lab created. If you skipped a level, ignore the &quot;not found&quot; messages for it.</p>

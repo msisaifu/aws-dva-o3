@@ -55,8 +55,15 @@ export MODEL_NAME=amazon.nova-lite-v1:0
 export MODEL_ID=apac.amazon.nova-lite-v1:0
 ```
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -158,9 +165,16 @@ At `HIGH`, a filter also stops content when it isn't sure. That catches more, bu
 
 ### Step 1.2: Create it
 
+Create the guardrail:
+
 ```bash
 aws bedrock create-guardrail --cli-input-json file://shop.json \
   --query "{id: guardrailId, version: version}"
+```
+
+Keep its ID in `lab.env`:
+
+```bash
 echo "export GUARDRAIL_ID=$(aws bedrock list-guardrails --query "guardrails[?name=='aif-lab-shop'].id" --output text)" >> lab.env
 source lab.env
 echo "$GUARDRAIL_ID"
@@ -400,13 +414,20 @@ Look at the phone number written in words. A filter can miss an unusual form, so
 
 ### Step 3.3: Freeze a version
 
+Make a fixed version of the guardrail:
+
 ```bash
 aws bedrock create-guardrail-version --guardrail-identifier "$GUARDRAIL_ID" \
   --description "Filters and personal data" --query version
+```
+
+Check the private lines with version 1, as an answer from a model:
+
+```bash
 ./run.sh check private.txt 1 OUTPUT
 ```
 
-Version `1` never changes again. Applications should use a number, so that a change to the draft doesn't surprise them. The second command checks the same lines as if a **model** had written them: a guardrail protects both directions.
+Version `1` never changes again. Applications should use a number, so that a change to the draft doesn't surprise them. With `OUTPUT`, the lines are checked as if a **model** had written them: a guardrail protects both directions.
 
 - [ ] You can say which rule lets the conversation continue
 - [ ] Version `1` exists
@@ -441,9 +462,16 @@ An answer below a **threshold** is blocked. Save this as `grounding.json`:
 }
 ```
 
+Create the guardrail:
+
 ```bash
 aws bedrock create-guardrail --cli-input-json file://grounding.json \
   --query "{id: guardrailId, version: version}"
+```
+
+Keep its ID in `lab.env`:
+
+```bash
 echo "export GROUNDING_ID=$(aws bedrock list-guardrails --query "guardrails[?name=='aif-lab-grounding'].id" --output text)" >> lab.env
 source lab.env
 ```
@@ -516,9 +544,21 @@ for (const { type, score, threshold, action } of reply.assessments[0].contextual
 
 Before you run it, say for each answer which score should be low:
 
+The first answer:
+
 ```bash
 ./run.sh ground "Send a photo within 48 hours, and the plant is reimbursed in full."
+```
+
+The second answer:
+
+```bash
 ./run.sh ground "Send a photo within 30 days, and you get half of your money back."
+```
+
+The third answer:
+
+```bash
 ./run.sh ground "The greenhouse is open from Tuesday to Saturday."
 ```
 
@@ -540,10 +580,22 @@ The second answer fits the question but contradicts the source: a **hallucinatio
 
 ### Step 4.3: A stricter threshold
 
+Write a copy of the settings with a threshold of 0.95:
+
 ```bash
 sed 's/0\.7/0.95/' grounding.json > strict.json
+```
+
+Update the guardrail with it:
+
+```bash
 aws bedrock update-guardrail --guardrail-identifier "$GROUNDING_ID" \
   --cli-input-json file://strict.json --query version
+```
+
+Check the first answer again:
+
+```bash
 ./run.sh ground "Send a photo within 48 hours, and the plant is reimbursed in full."
 ```
 
@@ -564,6 +616,8 @@ The check knows only **your** source. If the policy itself is wrong, a wrong ans
 
 The assistant gets its own **IAM role**: an identity for an application, with temporary keys. First write down in one sentence what it must be able to do. For example: "Call Nova Lite, with our guardrail."
 
+Write the trust policy:
+
 ```bash
 cat > trust.json <<EOF
 {
@@ -577,6 +631,11 @@ cat > trust.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name aif-lab-app \
   --assume-role-policy-document file://trust.json --query Role.Arn
 ```
@@ -610,8 +669,15 @@ aws bedrock-runtime converse --model-id "$1" "${options[@]}" \
   --query "output.message.content[0].text"
 ```
 
+Allow both scripts to run:
+
 ```bash
 chmod +x as-app.sh ask.sh
+```
+
+Give the new role a few seconds, then call the model as the application:
+
+```bash
 sleep 15
 ./as-app.sh ./ask.sh "$MODEL_ID"
 ```
@@ -619,6 +685,8 @@ sleep 15
 You see `AccessDeniedException`, and that is right. A new role may do nothing until a policy allows it. The message names the **action** and the **resource** that are missing.
 
 ### Step 5.2: One model
+
+Write a policy that allows one model:
 
 ```bash
 cat > one-model.json <<EOF
@@ -637,10 +705,25 @@ cat > one-model.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name aif-lab-app --policy-name bedrock \
   --policy-document file://one-model.json
 sleep 15
+```
+
+Call the allowed model:
+
+```bash
 ./as-app.sh ./ask.sh "$MODEL_ID"
+```
+
+Call another model:
+
+```bash
 ./as-app.sh ./ask.sh apac.amazon.nova-micro-v1:0
 ```
 
@@ -686,10 +769,25 @@ cat > with-guardrail.json <<EOF
   ]
 }
 EOF
+```
+
+Replace the role's policy with it, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name aif-lab-app --policy-name bedrock \
   --policy-document file://with-guardrail.json
 sleep 15
+```
+
+Call the model without the guardrail:
+
+```bash
 ./as-app.sh ./ask.sh "$MODEL_ID"
+```
+
+Call it with the guardrail:
+
+```bash
 ./as-app.sh ./ask.sh "$MODEL_ID" guarded
 ```
 

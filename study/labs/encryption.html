@@ -216,46 +216,60 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Choose a name for the bucket, and load the settings:</p>
 <pre><code>echo &quot;export BUCKET=dva-lab-sealed-$(openssl rand -hex 5)&quot; &gt;&gt; lab.env
-source lab.env
-aws sts get-caller-identity</code></pre>
+source lab.env</code></pre>
+<p>Check which identity you are using:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-encryption-lab</code> and then <code>source lab.env</code>.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: Your first key</h2><p><strong>Goal:</strong> encrypt a phone number with a key that you can never see.</p>
 <h3>Step 1.1: Create the key and its alias</h3>
+<p>Create the key, and keep its ARN in <code>lab.env</code>:</p>
 <pre><code>KEY_ARN=$(aws kms create-key --description &quot;DVA lab key&quot; \
   --query KeyMetadata.Arn --output text)
-echo &quot;export KEY_ARN=$KEY_ARN&quot; &gt;&gt; lab.env
-aws kms create-alias --alias-name alias/dva-lab-key --target-key-id &quot;$KEY_ARN&quot;
-source lab.env
+echo &quot;export KEY_ARN=$KEY_ARN&quot; &gt;&gt; lab.env</code></pre>
+<p>Give it an alias:</p>
+<pre><code>aws kms create-alias --alias-name alias/dva-lab-key --target-key-id &quot;$KEY_ARN&quot;</code></pre>
+<p>Look at the key&#x27;s settings:</p>
+<pre><code>source lab.env
 aws kms describe-key --key-id alias/dva-lab-key \
   --query &quot;KeyMetadata.[KeyManager, KeySpec, KeyUsage, KeyState]&quot; --output text</code></pre>
 <p>This is a <strong>customer managed key</strong>: you decide its policy, its rotation and its end. The <strong>alias</strong> is a friendly name. Your code can keep using it, even if you put another key behind it.</p>
 <h3>Step 1.2: Encrypt and decrypt</h3>
+<p>Encrypt a phone number:</p>
 <pre><code>echo &quot;0491 570 006&quot; &gt; phone.txt
 aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed
-openssl base64 -in phone.sealed
-aws kms decrypt --ciphertext-blob fileb://phone.sealed \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; phone.sealed</code></pre>
+<p>Look at the ciphertext:</p>
+<pre><code>openssl base64 -in phone.sealed</code></pre>
+<p>Decrypt it:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://phone.sealed \
   --query Plaintext --output text | openssl base64 -d -A</code></pre>
 <p>You didn&#x27;t name a key when decrypting. The ciphertext of a symmetric key contains the key&#x27;s ID. The key itself never left KMS: you sent the data to the key, not the key to the data.</p>
 <h3>Step 1.3: Find the limit</h3>
-<pre><code>head -c 5000 /dev/zero &gt; big.txt
-aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
+<p>Make a file of 5,000 bytes:</p>
+<pre><code>head -c 5000 /dev/zero &gt; big.txt</code></pre>
+<p>Try to encrypt it:</p>
+<pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://big.txt \
   --query KeyId</code></pre>
 <p>This fails, because <code>Encrypt</code> accepts at most <strong>4,096 bytes</strong>. Level 3 shows the way around it.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You got the phone number back</span></label></li><li class="task"><label><input type="checkbox"><span>You know why <code>decrypt</code> didn&#x27;t need the key&#x27;s name</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> an AWS <strong>managed</strong> key, such as <code>aws/s3</code>, has no monthly fee, but you can&#x27;t change its policy or use it from another account. If a question needs either, choose a customer managed key.</blockquote></section><section id="s3" class="part"><h2>Level 2: Put a label on it</h2><p><strong>Goal:</strong> make sure that Ana&#x27;s data can&#x27;t be passed off as Ben&#x27;s.</p>
 <p>An <strong>encryption context</strong> is a set of names and values that you give when encrypting. KMS binds it to the ciphertext, and decrypting works only with exactly the same context.</p>
+<p>Encrypt the number for Ana:</p>
 <pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --encryption-context customer=ana \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ana.sealed
-aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ana.sealed</code></pre>
+<p>Encrypt it for Ben:</p>
+<pre><code>aws kms encrypt --key-id alias/dva-lab-key --plaintext fileb://phone.txt \
   --encryption-context customer=ben \
-  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ben.sealed
-aws kms decrypt --ciphertext-blob fileb://ana.sealed \
-  --encryption-context customer=ana --query Plaintext --output text | openssl base64 -d -A
-aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+  --query CiphertextBlob --output text | openssl base64 -d -A &gt; ben.sealed</code></pre>
+<p>Decrypt Ana&#x27;s data with her name:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://ana.sealed \
+  --encryption-context customer=ana --query Plaintext --output text | openssl base64 -d -A</code></pre>
+<p>Try to decrypt it with Ben&#x27;s name:</p>
+<pre><code>aws kms decrypt --ciphertext-blob fileb://ana.sealed \
   --encryption-context customer=ben --query Plaintext</code></pre>
 <p>The last command fails with <code>InvalidCiphertextException</code>. If somebody copies Ana&#x27;s ciphertext into Ben&#x27;s record, your code notices it.</p>
 <p>The context <strong>isn&#x27;t secret</strong>. It is written to CloudTrail in plain text, which makes the log useful: you can see for which customer a key was used. Never put sensitive data in it.</p>
@@ -279,16 +293,21 @@ plain=$(aws kms decrypt --ciphertext-blob &quot;fileb://$1.key&quot; \
   --encryption-context &quot;file=$1&quot; --query Plaintext --output text) || exit 1
 hex=$(echo &quot;$plain&quot; | openssl base64 -d -A | od -An -v -tx1 | tr -d &#x27; \n&#x27;)
 openssl enc -d -aes-256-cbc -K &quot;$hex&quot; -iv &quot;$(cat &quot;$1.iv&quot;)&quot; -in &quot;$1.sealed&quot;</code></pre>
+<p>Allow the scripts to run, and make a large file:</p>
 <pre><code>chmod +x seal-file.sh open-file.sh
-yes &quot;customer record&quot; | head -n 100000 &gt; records.txt
-./seal-file.sh records.txt
-ls -l records.txt records.txt.sealed records.txt.key
-./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
+yes &quot;customer record&quot; | head -n 100000 &gt; records.txt</code></pre>
+<p>Encrypt it:</p>
+<pre><code>./seal-file.sh records.txt</code></pre>
+<p>Compare the sizes:</p>
+<pre><code>ls -l records.txt records.txt.sealed records.txt.key</code></pre>
+<p>Decrypt it, and compare the result with the original:</p>
+<pre><code>./open-file.sh records.txt | cmp - records.txt &amp;&amp; echo identical</code></pre>
 <p>The file has more than 1 MB, but KMS saw only the small key. This is faster, and there is no size limit. S3, EBS and other services work in the same way.</p>
 <blockquote><strong>In real code</strong>, use the <strong>AWS Encryption SDK</strong>. It does these steps for you, stores the key inside the encrypted file, and notices if somebody changed the data. Our script can&#x27;t notice that, and a key in a command can be seen by other programs on the computer.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>The opened file is identical</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain why the encrypted data key may lie next to the file</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> &quot;encrypt a large file with KMS&quot; means <code>GenerateDataKey</code>, encrypt locally, and store the encrypted data key. <code>GenerateDataKeyWithoutPlaintext</code> is for a key that you will only use later.</blockquote></section><section id="s5" class="part"><h2>Level 4: Who may use the key?</h2><p><strong>Goal:</strong> let a role open Ana&#x27;s data only.</p>
 <h3>Step 4.1: A role without permissions</h3>
+<p>Write the trust policy:</p>
 <pre><code>cat &gt; trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -300,10 +319,12 @@ ls -l records.txt records.txt.sealed records.txt.key
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-key-user \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws kms get-key-policy --key-id &quot;$KEY_ARN&quot; --policy-name default \
+EOF</code></pre>
+<p>Create the role:</p>
+<pre><code>aws iam create-role --role-name dva-lab-key-user \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Read the key&#x27;s own policy:</p>
+<pre><code>aws kms get-key-policy --key-id &quot;$KEY_ARN&quot; --policy-name default \
   --query Policy --output text</code></pre>
 <p>Every key has a <strong>key policy</strong>. This one is the default. It names the account (<code>:root</code>) and allows <code>kms:*</code>. That doesn&#x27;t let everybody in: it means that <strong>IAM policies in this account may decide</strong>. Without this statement, no IAM policy could give access, not even an administrator&#x27;s.</p>
 <h3>Step 4.2: Try, then allow</h3>
@@ -320,10 +341,12 @@ unset AWS_PROFILE
 <pre><code>#!/bin/bash
 aws kms decrypt --ciphertext-blob &quot;fileb://$1.sealed&quot; \
   --encryption-context &quot;customer=$1&quot; --query Plaintext --output text | openssl base64 -d -A</code></pre>
+<p>Try to open Ana&#x27;s data as the role:</p>
 <pre><code>chmod +x as-user.sh open.sh
 sleep 10
-./as-user.sh ./open.sh ana
-cat &gt; user-policy.json &lt;&lt;EOF
+./as-user.sh ./open.sh ana</code></pre>
+<p>Write a policy that allows decrypting for Ana only:</p>
+<pre><code>cat &gt; user-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -335,32 +358,41 @@ cat &gt; user-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-key-user \
+EOF</code></pre>
+<p>Attach it to the role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name open-ana --policy-document file://user-policy.json
-sleep 10
-./as-user.sh ./open.sh ana
-./as-user.sh ./open.sh ben</code></pre>
+sleep 10</code></pre>
+<p>Open Ana&#x27;s data:</p>
+<pre><code>./as-user.sh ./open.sh ana</code></pre>
+<p>Try to open Ben&#x27;s:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>First nothing works. Then the role can open Ana&#x27;s data, but not Ben&#x27;s, because the policy looks at the encryption context.</p>
 <blockquote><strong>A policy needs the key&#x27;s ARN.</strong> An alias in <code>Resource</code> doesn&#x27;t give access to the key behind it.</blockquote>
 <h3>Step 4.3: Lend the key with a grant</h3>
+<p>Create a grant that allows encrypting, and give it a few seconds:</p>
 <pre><code>GRANT_ID=$(aws kms create-grant --key-id &quot;$KEY_ARN&quot; --operations Encrypt \
   --grantee-principal &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-key-user&quot; \
   --query GrantId --output text)
-sleep 10
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
-  --plaintext fileb://phone.txt --query KeyId
-aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
-sleep 10
-./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+sleep 10</code></pre>
+<p>Encrypt as the role:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
+  --plaintext fileb://phone.txt --query KeyId</code></pre>
+<p>Take the grant back, and wait again:</p>
+<pre><code>aws kms revoke-grant --key-id &quot;$KEY_ARN&quot; --grant-id &quot;$GRANT_ID&quot;
+sleep 10</code></pre>
+<p>Try to encrypt again:</p>
+<pre><code>./as-user.sh aws kms encrypt --key-id alias/dva-lab-key \
   --plaintext fileb://phone.txt --query KeyId</code></pre>
 <p>A <strong>grant</strong> gives a few operations to one principal, without touching any policy, and you can take it back. AWS services use grants when they need your key for a while, for example EBS for an attached volume.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The role opens Ana&#x27;s data and not Ben&#x27;s</span></label></li><li class="task"><label><input type="checkbox"><span>You can name three ways to get access to a key</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> to use a key from <strong>another account</strong>, you need both the key policy in the key&#x27;s account and an IAM policy in the caller&#x27;s account.</blockquote></section><section id="s6" class="part"><h2>Level 5: Encrypted files in S3</h2><p><strong>Goal:</strong> understand the most common KMS error.</p>
 <h3>Step 5.1: Encrypt a bucket with your key</h3>
+<p>Create the bucket:</p>
 <pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; \
-  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location
-cat &gt; bucket-encryption.json &lt;&lt;EOF
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot; --query Location</code></pre>
+<p>Write the encryption settings:</p>
+<pre><code>cat &gt; bucket-encryption.json &lt;&lt;EOF
 {
   &quot;Rules&quot;: [
     {
@@ -372,13 +404,16 @@ cat &gt; bucket-encryption.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws s3api put-bucket-encryption --bucket &quot;$BUCKET&quot; \
-  --server-side-encryption-configuration file://bucket-encryption.json
-aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.txt \
+EOF</code></pre>
+<p>Apply them to the bucket:</p>
+<pre><code>aws s3api put-bucket-encryption --bucket &quot;$BUCKET&quot; \
+  --server-side-encryption-configuration file://bucket-encryption.json</code></pre>
+<p>Upload a file:</p>
+<pre><code>aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.txt \
   --query &quot;[ServerSideEncryption, BucketKeyEnabled]&quot;</code></pre>
 <p>New objects are now encrypted with your key, although the upload didn&#x27;t ask for it. The <strong>bucket key</strong> lets S3 call KMS much less often, which can cut the cost of KMS requests by up to 99%.</p>
 <h3>Step 5.2: Read it as the role</h3>
+<p>Write a policy that allows reading the files:</p>
 <pre><code>cat &gt; files-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -390,11 +425,13 @@ aws s3api put-object --bucket &quot;$BUCKET&quot; --key report.txt --body phone.
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-key-user \
+EOF</code></pre>
+<p>Attach it to the role, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name read-files --policy-document file://files-policy.json
-sleep 10
-./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
+sleep 10</code></pre>
+<p>Try to read the file as the role:</p>
+<pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
   --query ContentLength</code></pre>
 <p>The role may read the object, and still gets <code>AccessDenied</code>. Read the end of the message: the missing action is <strong><code>kms:Decrypt</code></strong>, not <code>s3:GetObject</code>. Allow it, but only through S3:</p>
 <pre><code>cat &gt; files-policy.json &lt;&lt;EOF
@@ -416,24 +453,33 @@ sleep 10
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-key-user \
+EOF</code></pre>
+<p>Replace the old policy, and give IAM a few seconds to apply it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-key-user \
   --policy-name read-files --policy-document file://files-policy.json
-sleep 10
-./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
-  --query ContentLength
-./as-user.sh ./open.sh ben</code></pre>
+sleep 10</code></pre>
+<p>Read the file again:</p>
+<pre><code>./as-user.sh aws s3api get-object --bucket &quot;$BUCKET&quot; --key report.txt copy.txt \
+  --query ContentLength</code></pre>
+<p>Try to open Ben&#x27;s data directly:</p>
+<pre><code>./as-user.sh ./open.sh ben</code></pre>
 <p>The file can be read. Ben&#x27;s ciphertext stays closed, because that request goes to KMS directly and not through S3.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You found <code>kms:Decrypt</code> in the error message</span></label></li><li class="task"><label><input type="checkbox"><span>You can say what <code>kms:ViaService</code> does</span></label></li></ul>
 <blockquote><strong>For the exam:</strong> to <strong>upload</strong> to a bucket with SSE-KMS, the caller needs <code>kms:GenerateDataKey</code>. To <strong>download</strong>, <code>kms:Decrypt</code>. A multipart upload needs both.</blockquote></section><section id="s7" class="part"><h2>Level 6: Rotate and switch off</h2><p><strong>Goal:</strong> renew a key without breaking old data, and stop it in an emergency.</p>
-<pre><code>aws kms enable-key-rotation --key-id &quot;$KEY_ARN&quot;
-aws kms get-key-rotation-status --key-id &quot;$KEY_ARN&quot; --query KeyRotationEnabled
-aws kms disable-key --key-id &quot;$KEY_ARN&quot;
-sleep 5
-./open.sh ana
-aws kms enable-key --key-id &quot;$KEY_ARN&quot;
-sleep 5
-./open.sh ana</code></pre>
+<p>Turn on rotation:</p>
+<pre><code>aws kms enable-key-rotation --key-id &quot;$KEY_ARN&quot;</code></pre>
+<p>Check that it is on:</p>
+<pre><code>aws kms get-key-rotation-status --key-id &quot;$KEY_ARN&quot; --query KeyRotationEnabled</code></pre>
+<p>Now switch the key off:</p>
+<pre><code>aws kms disable-key --key-id &quot;$KEY_ARN&quot;
+sleep 5</code></pre>
+<p>Try to open Ana&#x27;s data:</p>
+<pre><code>./open.sh ana</code></pre>
+<p>Switch the key on again:</p>
+<pre><code>aws kms enable-key --key-id &quot;$KEY_ARN&quot;
+sleep 5</code></pre>
+<p>Open the data again:</p>
+<pre><code>./open.sh ana</code></pre>
 <ul><li><strong>Rotation</strong> makes new key material once a year by default. The ID, ARN and alias stay the same, and KMS keeps the old material, so old data can still be opened. It <strong>doesn&#x27;t encrypt</strong> old data again. If you can&#x27;t wait a year, <code>aws kms rotate-key-on-demand</code> rotates a symmetric key now, up to 25 times for each key.</li><li><strong>Disabling</strong> stops every use at once, and you can undo it. While the key is off, everything encrypted with it can&#x27;t be read.</li><li><strong>Deleting</strong> can&#x27;t be undone, so KMS makes you wait 7 to 30 days. If you aren&#x27;t sure, disable the key instead.</li></ul>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Automatic rotation</th></tr></thead><tbody><tr><td>Customer managed, symmetric</td><td>Optional, every 90 to 2,560 days</td></tr><tr><td>AWS managed</td><td>Every year, always</td></tr><tr><td>Asymmetric or HMAC</td><td>No. Create a new key and move the alias.</td></tr></tbody></table></div>
 <ul><li class="task"><label><input type="checkbox"><span>Decrypting failed while the key was off</span></label></li><li class="task"><label><input type="checkbox"><span>You know what rotation doesn&#x27;t do</span></label></li></ul></section><section id="s8" class="part"><h2>Level 7: Encrypt in your code</h2><p><strong>Goal:</strong> a function that seals one field before it is stored anywhere.</p>
@@ -598,8 +644,10 @@ aws lambda wait function-active-v2 --function-name &quot;dva-lab-$1&quot;</code>
 <pre><code>#!/bin/bash
 aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
   --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null &amp;&amp; cat reply.json &amp;&amp; echo</code></pre>
-<pre><code>chmod +x build.sh create-function.sh call.sh
-cat &gt; lambda-trust.json &lt;&lt;EOF
+<p>Allow the scripts to run:</p>
+<pre><code>chmod +x build.sh create-function.sh call.sh</code></pre>
+<p>Write the trust policy:</p>
+<pre><code>cat &gt; lambda-trust.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -610,37 +658,48 @@ cat &gt; lambda-trust.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-cat &gt; seal-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Write a policy that allows encrypting and decrypting with your key:</p>
+<pre><code>cat &gt; seal-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;kms:Encrypt&quot;, &quot;kms:Decrypt&quot;], &quot;Resource&quot;: &quot;${KEY_ARN}&quot; }
   ]
 }
-EOF
-./build.sh
-./create-function.sh seal &quot;KEY_ID=alias/dva-lab-key&quot;</code></pre>
+EOF</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the function:</p>
+<pre><code>./create-function.sh seal &quot;KEY_ID=alias/dva-lab-key&quot;</code></pre>
 <h3>Step 7.3: Seal and open</h3>
+<p>Seal Ana&#x27;s number, and keep the result:</p>
 <pre><code>./call.sh seal &#x27;{&quot;customer&quot;: &quot;ana&quot;, &quot;phone&quot;: &quot;0491 570 006&quot;}&#x27;
-SEALED=$(cut -d&#x27;&quot;&#x27; -f4 reply.json)
-./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ana\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;
-./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ben\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;</code></pre>
+SEALED=$(cut -d&#x27;&quot;&#x27; -f4 reply.json)</code></pre>
+<p>Open it for Ana:</p>
+<pre><code>./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ana\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;</code></pre>
+<p>Try to open it for Ben:</p>
+<pre><code>./call.sh seal &quot;{\&quot;customer\&quot;: \&quot;ben\&quot;, \&quot;sealed\&quot;: \&quot;$SEALED\&quot;}&quot;</code></pre>
 <p>The sealed text can be stored in any table or log. Opening it needs the function&#x27;s role, the key <strong>and</strong> the right customer.</p>
 <p>Each call makes one KMS request. If you encrypt thousands of fields a second, use the Encryption SDK with <strong>data key caching</strong>, or you may reach the KMS request quota.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Ana&#x27;s number comes back, and Ben&#x27;s label is refused</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain how this differs from encryption in the database</span></label></li></ul></section><section id="s9" class="part"><h2>Level 8: Passwords that change themselves</h2><p><strong>Goal:</strong> keep a password out of your code, and rotate it automatically.</p>
 <h3>Step 8.1: Store it</h3>
+<p>Make a random password:</p>
 <pre><code>PASSWORD=$(aws secretsmanager get-random-password --password-length 24 \
-  --exclude-punctuation --query RandomPassword --output text)
-SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/app-login \
+  --exclude-punctuation --query RandomPassword --output text)</code></pre>
+<p>Store it in Secrets Manager, and keep the secret&#x27;s ARN in <code>lab.env</code>:</p>
+<pre><code>SECRET_ARN=$(aws secretsmanager create-secret --name dva-lab/app-login \
   --kms-key-id alias/dva-lab-key \
   --secret-string &quot;{\&quot;user\&quot;: \&quot;app\&quot;, \&quot;password\&quot;: \&quot;$PASSWORD\&quot;}&quot; --query ARN --output text)
 echo &quot;export SECRET_ARN=$SECRET_ARN&quot; &gt;&gt; lab.env
-source lab.env
-aws ssm put-parameter --name /dva-lab/greeting --type SecureString \
-  --key-id alias/dva-lab-key --value &quot;Hello from Parameter Store&quot; --query Version
-aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value
-aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
+source lab.env</code></pre>
+<p>Store a text in Parameter Store:</p>
+<pre><code>aws ssm put-parameter --name /dva-lab/greeting --type SecureString \
+  --key-id alias/dva-lab-key --value &quot;Hello from Parameter Store&quot; --query Version</code></pre>
+<p>Read it as it is:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --query Parameter.Value</code></pre>
+<p>Read it decrypted:</p>
+<pre><code>aws ssm get-parameter --name /dva-lab/greeting --with-decryption --query Parameter.Value</code></pre>
 <p>Without <code>--with-decryption</code>, Parameter Store returns the ciphertext. Secrets Manager always decrypts, if you are allowed to.</p>
 <div class="scroll"><table><thead><tr><th></th><th>Secrets Manager</th><th>Parameter Store</th></tr></thead><tbody><tr><td>Automatic rotation</td><td>Yes</td><td>No</td></tr><tr><td>Encryption</td><td>Always</td><td>With the type <code>SecureString</code></td></tr><tr><td>Cost</td><td>US$0.40 a month for each secret, and requests</td><td>Standard parameters are free</td></tr><tr><td>Choose it for</td><td>Passwords and API keys that must rotate</td><td>Settings, and secrets that don&#x27;t rotate</td></tr></tbody></table></div>
 <h3>Step 8.2: Read it, and rotate it</h3>
@@ -892,6 +951,7 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre></div>
 <p><code>createSecret</code> first checks whether the new version already exists. Secrets Manager may repeat a step, and a second password would break the rotation.</p>
 <h3>Step 8.3: Create both functions</h3>
+<p>Write a policy for the function that reads the secret:</p>
 <pre><code>cat &gt; show-login-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -900,8 +960,9 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;kms:Decrypt&quot;, &quot;Resource&quot;: &quot;${KEY_ARN}&quot; }
   ]
 }
-EOF
-cat &gt; rotate-policy.json &lt;&lt;EOF
+EOF</code></pre>
+<p>Write a policy for the function that rotates it:</p>
+<pre><code>cat &gt; rotate-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -919,27 +980,38 @@ cat &gt; rotate-policy.json &lt;&lt;EOF
     { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: [&quot;kms:Decrypt&quot;, &quot;kms:GenerateDataKey&quot;], &quot;Resource&quot;: &quot;${KEY_ARN}&quot; }
   ]
 }
-EOF
-./build.sh
-./create-function.sh show-login &quot;SECRET_ID=$SECRET_ARN&quot;
-./create-function.sh rotate &quot;NOTE=none&quot;
-aws lambda add-permission --function-name dva-lab-rotate \
+EOF</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the reading function:</p>
+<pre><code>./create-function.sh show-login &quot;SECRET_ID=$SECRET_ARN&quot;</code></pre>
+<p>Create the rotation function:</p>
+<pre><code>./create-function.sh rotate &quot;NOTE=none&quot;</code></pre>
+<p>Let Secrets Manager call it:</p>
+<pre><code>aws lambda add-permission --function-name dva-lab-rotate \
   --statement-id allow-secrets-manager --action lambda:InvokeFunction \
   --principal secretsmanager.amazonaws.com --source-account &quot;$ACCOUNT_ID&quot; \
   --query Statement &gt; /dev/null</code></pre>
 <p>Both roles need access to the <strong>key</strong> as well as the secret, because the secret uses your own key.</p>
 <h3>Step 8.4: Rotate</h3>
-<pre><code>./call.sh show-login &#x27;{}&#x27;
-./call.sh show-login &#x27;{}&#x27;
-aws secretsmanager rotate-secret --secret-id &quot;$SECRET_ARN&quot; \
+<p>Read the login:</p>
+<pre><code>./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>Read it again:</p>
+<pre><code>./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>Rotate the secret now, and again every 30 days. Then wait for it to finish:</p>
+<pre><code>aws secretsmanager rotate-secret --secret-id &quot;$SECRET_ARN&quot; \
   --rotation-lambda-arn &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-rotate&quot; \
   --rotation-rules AutomaticallyAfterDays=30 --query Name
-sleep 20
-aws secretsmanager describe-secret --secret-id &quot;$SECRET_ARN&quot; --query VersionIdsToStages
-./call.sh show-login &#x27;{}&#x27;
-sleep 60
-./call.sh show-login &#x27;{}&#x27;
-aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-rotate \
+sleep 20</code></pre>
+<p>Look at the versions:</p>
+<pre><code>aws secretsmanager describe-secret --secret-id &quot;$SECRET_ARN&quot; --query VersionIdsToStages</code></pre>
+<p>Read the login straight away:</p>
+<pre><code>./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>Wait a minute, then read it again:</p>
+<pre><code>sleep 60
+./call.sh show-login &#x27;{}&#x27;</code></pre>
+<p>Read the rotation function&#x27;s logs:</p>
+<pre><code>aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-rotate \
   --filter-pattern done --query &quot;events[].message&quot; --output text</code></pre>
 <ul><li>The second call says <code>&quot;cached&quot;: true</code>: it asked nobody.</li><li>After the rotation there are two versions. The old one has the label <code>AWSPREVIOUS</code>, so you could go back.</li><li>The third call can still show the <strong>old</strong> version, because of the cache. After a minute, the new one appears.</li></ul>
 <p>A function that caches must expect this. If signing in to the database fails, fetch the secret again and try once more.</p>
@@ -1062,9 +1134,11 @@ Resources:
 Outputs:
   ShowLogin:
     Value: !Ref ShowLogin</code></pre>
+<p>Check the template for mistakes:</p>
 <pre><code>source lab.env
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-encryption --region &quot;$AWS_REGION&quot; --resolve-s3 \
+sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Deploy the stack:</p>
+<pre><code>sam deploy --stack-name dva-lab-encryption --region &quot;$AWS_REGION&quot; --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot;</code></pre>
 <ul><li>The template contains <strong>no password</strong>. Secrets Manager makes one when the stack is created.</li><li>If a template needs the value of a secret, use a <strong>dynamic reference</strong> such as <code>{{resolve:secretsmanager:NAME:SecretString:password}}</code>, never a parameter in plain text.</li><li>Real systems add <code>DeletionPolicy: Retain</code> to a key, so that deleting the stack doesn&#x27;t make data unreadable.</li></ul>

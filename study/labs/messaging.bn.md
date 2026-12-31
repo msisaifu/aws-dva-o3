@@ -90,8 +90,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -107,12 +114,24 @@ ARN-এর শেষে `:root` থাকলে থামুন এবং অন
 
 ### ধাপ 1.1: পাঠান ও নিন
 
+একটি queue তৈরি করুন, আর এর address `lab.env`-এ রাখুন:
+
 ```bash
 export PACKING_URL=$(aws sqs create-queue --queue-name dva-lab-packing \
   --attributes ReceiveMessageWaitTimeSeconds=10 --query QueueUrl --output text)
 echo "export PACKING_URL=$PACKING_URL" >> lab.env
+```
+
+একটি message পাঠান:
+
+```bash
 aws sqs send-message --queue-url "$PACKING_URL" \
   --message-body '{"orderId": "o-1", "shipping": "standard"}' --query MessageId
+```
+
+Message-টি নিন:
+
+```bash
 aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
   --attribute-names ApproximateReceiveCount
 ```
@@ -121,9 +140,16 @@ aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
 
 ### ধাপ 1.2: Message লুকাতে ও ফিরে আসতে দেখুন
 
+সঙ্গে সঙ্গে message-টি আবার চান:
+
 ```bash
 aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 --wait-time-seconds 1 \
   --query "Messages[].Body"
+```
+
+সেটি আবার দেখা যাওয়া পর্যন্ত অপেক্ষা করুন, তারপর আরেকবার চান:
+
+```bash
 sleep 6
 aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
   --attribute-names ApproximateReceiveCount \
@@ -132,13 +158,22 @@ aws sqs receive-message --queue-url "$PACKING_URL" --visibility-timeout 5 \
 
 প্রথম request কিছু পায় না। Message queue-তেই আছে, কিন্তু visibility timeout পর্যন্ত **লুকানো**, যাতে দুটি worker একসঙ্গে সেটি না নেয়। কেউ মোছেনি, তাই 5 সেকেন্ড পরে সেটি ফিরে আসে, receive count 2 নিয়ে।
 
+5 সেকেন্ডের বেশি দেরি হলে message আগেই ফিরে আসে: তখন সেটি সঙ্গে সঙ্গে দেখা যায়, আর count আরও বেশি হয়। খালি উত্তর দেখতে প্রথম command-টি দ্রুত পরপর দুবার চালান।
+
 ### ধাপ 1.3: কাজ শেষ করুন
+
+Message-টি আরেকবার নিন, আর delete করুন:
 
 ```bash
 sleep 6
 HANDLE=$(aws sqs receive-message --queue-url "$PACKING_URL" \
   --query "Messages[0].ReceiptHandle" --output text)
 aws sqs delete-message --queue-url "$PACKING_URL" --receipt-handle "$HANDLE"
+```
+
+Queue-তে কী বাকি আছে, গুনুন:
+
+```bash
 aws sqs get-queue-attributes --queue-url "$PACKING_URL" \
   --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
 ```
@@ -159,15 +194,32 @@ Worker সময়মতো শেষ করে: message **মুছে দে�
 
 **লক্ষ্য:** দেখা যে FIFO queue duplicate বাদ দেয় ও ক্রম ঠিক রাখে।
 
+একটি FIFO queue তৈরি করুন:
+
 ```bash
 FIFO_URL=$(aws sqs create-queue --queue-name dva-lab-steps.fifo \
   --attributes FifoQueue=true,ContentBasedDeduplication=true --query QueueUrl --output text)
+```
+
+চারটি message পাঠান, যার দুটি একই:
+
+```bash
 for step in paid paid packed shipped; do
   aws sqs send-message --queue-url "$FIFO_URL" --message-group-id order-1 \
     --message-body "order-1 $step" --query MessageId
 done
+```
+
+Message-গুলো নিন:
+
+```bash
 aws sqs receive-message --queue-url "$FIFO_URL" --max-number-of-messages 10 \
   --query "Messages[].Body"
+```
+
+Queue-টি delete করুন:
+
+```bash
 aws sqs delete-queue --queue-url "$FIFO_URL"
 ```
 
@@ -186,9 +238,16 @@ aws sqs delete-queue --queue-url "$FIFO_URL"
 
 ### ধাপ 3.1: Topic তৈরি করে queue subscribe করান
 
+Topic তৈরি করুন, আর এর ARN `lab.env`-এ রাখুন:
+
 ```bash
 export TOPIC_ARN=$(aws sns create-topic --name dva-lab-paid-orders --query TopicArn --output text)
 echo "export TOPIC_ARN=$TOPIC_ARN" >> lab.env
+```
+
+Express order-এর জন্য দ্বিতীয় একটি queue তৈরি করুন:
+
+```bash
 export EXPRESS_URL=$(aws sqs create-queue --queue-name dva-lab-express \
   --query QueueUrl --output text)
 echo "export EXPRESS_URL=$EXPRESS_URL" >> lab.env
@@ -225,11 +284,28 @@ aws sns publish --topic-arn "$TOPIC_ARN" \
   --query MessageId
 ```
 
+Packing queue-কে সব order-এর জন্য subscribe করান:
+
 ```bash
 chmod +x subscribe.sh publish.sh
 ./subscribe.sh dva-lab-packing every-order.json
+```
+
+Express queue-কে শুধু express order-এর জন্য subscribe করান:
+
+```bash
 ./subscribe.sh dva-lab-express express-only.json
+```
+
+একটি order publish করুন:
+
+```bash
 ./publish.sh o-lost express
+```
+
+Packing queue-তে সেটি খুঁজুন:
+
+```bash
 sleep 5
 aws sqs receive-message --queue-url "$PACKING_URL" --wait-time-seconds 3 --query "Messages[].Body"
 ```
@@ -265,15 +341,32 @@ done
 
 ### ধাপ 3.3: আবার publish করুন
 
+কয়েক সেকেন্ড অপেক্ষা করুন, তারপর একটি express order publish করুন:
+
 ```bash
 sleep 10
 ./publish.sh o-2 express
+```
+
+একটি standard order publish করুন:
+
+```bash
 ./publish.sh o-3 standard
+```
+
+দুটি queue-তে কয়টি message আছে, গুনুন:
+
+```bash
 sleep 5
 for url in "$PACKING_URL" "$EXPRESS_URL"; do
   aws sqs get-queue-attributes --queue-url "$url" \
     --attribute-names ApproximateNumberOfMessages --query Attributes
 done
+```
+
+Express queue পড়ুন:
+
+```bash
 aws sqs receive-message --queue-url "$EXPRESS_URL" --wait-time-seconds 3 --query "Messages[].Body"
 ```
 
@@ -685,6 +778,8 @@ aws lambda create-function --function-name "$name" \
 aws lambda wait function-active-v2 --function-name "$name"
 ```
 
+Packing queue-এর জন্য একটি policy লিখুন:
+
 ```bash
 cat > pack-policy.json <<EOF
 {
@@ -698,9 +793,24 @@ cat > pack-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Code package করুন:
+
+```bash
 chmod +x build.sh create-role.sh create-fn.sh
 ./build.sh
+```
+
+Role তৈরি করুন:
+
+```bash
 ./create-role.sh pack lambda pack-policy.json
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 ./create-fn.sh pack
 ```
@@ -709,17 +819,34 @@ Lambda function-এর role ব্যবহার করে **আপনার �
 
 ### ধাপ 4.3: একটি dead-letter queue যোগ করে function যুক্ত করুন
 
+Dead-letter queue তৈরি করুন, আর এর address `lab.env`-এ রাখুন:
+
 ```bash
 export DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-packing-dlq \
   --attributes MessageRetentionPeriod=1209600 --query QueueUrl --output text)
 echo "export DLQ_URL=$DLQ_URL" >> lab.env
+```
+
+Packing queue-এর নতুন settings লিখুন:
+
+```bash
 cat > redrive.json <<EOF
 {
   "VisibilityTimeout": "60",
   "RedrivePolicy": "{\"deadLetterTargetArn\": \"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-packing-dlq\", \"maxReceiveCount\": \"2\"}"
 }
 EOF
+```
+
+সেগুলো বসান:
+
+```bash
 aws sqs set-queue-attributes --queue-url "$PACKING_URL" --attributes file://redrive.json
+```
+
+Queue-টিকে function-এর সঙ্গে যুক্ত করুন:
+
+```bash
 aws lambda create-event-source-mapping --function-name dva-lab-pack \
   --event-source-arn "arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-packing" \
   --batch-size 10 --function-response-types ReportBatchItemFailures \
@@ -743,12 +870,24 @@ aws lambda create-event-source-mapping --function-name dva-lab-pack \
 ]
 ```
 
+সংযোগ চালু হতে 30 সেকেন্ড সময় দিন, তারপর batch-টি পাঠান:
+
 ```bash
 sleep 30
 aws sqs send-message-batch --queue-url "$PACKING_URL" --entries file://batch.json \
   --query "[length(Successful), Failed]"
+```
+
+Retry-র জন্য 3 মিনিট অপেক্ষা করুন, তারপর log পড়ুন:
+
+```bash
 sleep 180
 aws logs tail /aws/lambda/dva-lab-pack --since 10m --format short | grep -E "packed|failed"
+```
+
+Dead-letter queue-তে কী আছে, দেখুন:
+
+```bash
 aws sqs receive-message --queue-url "$DLQ_URL" --visibility-timeout 5 --wait-time-seconds 3 \
   --query "Messages[].Body"
 ```
@@ -765,12 +904,22 @@ aws sqs receive-message --queue-url "$DLQ_URL" --visibility-timeout 5 --wait-tim
 sleep 6
 aws sqs start-message-move-task \
   --source-arn "arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-packing-dlq"
+```
+
+3 মিনিট অপেক্ষা করুন, তারপর log-এ ব্যর্থতাগুলো গুনুন:
+
+```bash
 sleep 180
 aws logs tail /aws/lambda/dva-lab-pack --since 20m --format short | grep -c "failed"
+```
+
+Dead-letter queue খালি করুন:
+
+```bash
 aws sqs purge-queue --queue-url "$DLQ_URL"
 ```
 
-আমরা কিছু ঠিক করিনি, তাই message আরও দুবার ব্যর্থ হয়, log-এ মোট 4টি ব্যর্থতা দেখা যায়, আর সেটি dead-letter queue-তে ফিরে যায়। শেষ command সেই queue খালি করে।
+আমরা কিছু ঠিক করিনি, তাই message আরও দুবার ব্যর্থ হয়, log-এ মোট 4টি ব্যর্থতা দেখা যায়, আর সেটি dead-letter queue-তে ফিরে যায়।
 
 - [ ] ভালো order প্যাক হয়েছে, শুধু খারাপ message সরেছে
 - [ ] খালি `batchItemFailures` তালিকার মানে বলতে পারেন
@@ -812,10 +961,22 @@ SNS subscriber-দের একটি তালিকায় পাঠায�
 }
 ```
 
+Bus তৈরি করুন:
+
 ```bash
 aws events create-event-bus --name dva-lab-shop --query EventBusArn
+```
+
+Rule তৈরি করুন:
+
+```bash
 aws events put-rule --name dva-lab-orders --event-bus-name dva-lab-shop \
   --event-pattern file://order-pattern.json --query RuleArn
+```
+
+নমুনা event দিয়ে pattern-টি পরীক্ষা করুন:
+
+```bash
 aws events test-event-pattern --event-pattern file://order-pattern.json \
   --event file://sample-event.json
 ```
@@ -828,21 +989,40 @@ Pattern-এ শুধু আপনার দরকারি field থাকে�
 
 আপাতত একটি queue প্রতিটি event-এর কপি রাখবে, যাতে আপনি একটি দেখতে পারেন:
 
+Queue তৈরি করুন, আর এর address `lab.env`-এ রাখুন:
+
 ```bash
 export AUDIT_URL=$(aws sqs create-queue --queue-name dva-lab-audit --query QueueUrl --output text)
 echo "export AUDIT_URL=$AUDIT_URL" >> lab.env
+```
+
+শুধু এই rule-কে message পাঠাতে দেয়, এমন একটি policy লিখুন:
+
+```bash
 cat > audit-attributes.json <<EOF
 {
   "Policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"events.amazonaws.com\"}, \"Action\": \"sqs:SendMessage\", \"Resource\": \"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-audit\", \"Condition\": {\"ArnEquals\": {\"aws:SourceArn\": \"arn:aws:events:${AWS_REGION}:${ACCOUNT_ID}:rule/dva-lab-shop/dva-lab-orders\"}}}]}"
 }
 EOF
+```
+
+সেটি queue-তে বসান:
+
+```bash
 aws sqs set-queue-attributes --queue-url "$AUDIT_URL" --attributes file://audit-attributes.json
+```
+
+Rule-এ target হিসেবে queue-টি যোগ করুন:
+
+```bash
 aws events put-targets --rule dva-lab-orders --event-bus-name dva-lab-shop \
   --targets "Id=audit,Arn=arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-audit" \
   --query FailedEntryCount
 ```
 
 ### ধাপ 5.3: Code থেকে publish করুন
+
+শুধু এই bus-এ event পাঠানোর permission দিয়ে একটি policy লিখুন:
 
 ```bash
 cat > place-order-policy.json <<EOF
@@ -857,7 +1037,17 @@ cat > place-order-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 ./create-role.sh place-order lambda place-order-policy.json
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 ./create-fn.sh place_order
 ```
@@ -870,12 +1060,19 @@ aws lambda invoke --function-name "dva-lab-$1" --payload "$2" \
   --cli-binary-format raw-in-base64-out reply.json > /dev/null && cat reply.json && echo
 ```
 
+দুটি order দিন, যার একটির total 0:
+
 ```bash
 chmod +x call.sh
 ./call.sh place-order '{"orders": [
   {"orderId": "o-7", "totalCents": 4500, "shipping": "standard"},
   {"orderId": "o-8", "totalCents": 0, "shipping": "standard"}
 ]}'
+```
+
+Queue-তে কী আছে, দেখুন:
+
+```bash
 sleep 5
 aws sqs receive-message --queue-url "$AUDIT_URL" --wait-time-seconds 3 \
   --max-number-of-messages 10 --query "Messages[].Body" --output text
@@ -1052,11 +1249,23 @@ aws kinesis delete-stream --stream-name dva-lab-clicks
 
 ### ধাপ 6.2: তৈরি করুন
 
+অনুমোদনের জন্য একটি queue তৈরি করুন, আর এর address `lab.env`-এ রাখুন:
+
 ```bash
 export APPROVAL_URL=$(aws sqs create-queue --queue-name dva-lab-approvals \
   --query QueueUrl --output text)
 echo "export APPROVAL_URL=$APPROVAL_URL" >> lab.env
+```
+
+`charge` function-এর role তৈরি করুন:
+
+```bash
 ./create-role.sh charge lambda
+```
+
+Workflow-র জন্য একটি policy লিখুন:
+
+```bash
 cat > workflow-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1067,12 +1276,32 @@ cat > workflow-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Workflow-র role তৈরি করুন:
+
+```bash
 ./create-role.sh workflow states workflow-policy.json
+```
+
+Role ready হওয়ার জন্য একটু অপেক্ষা করে `charge` function তৈরি করুন:
+
+```bash
 sleep 10
 ./create-fn.sh charge
+```
+
+Definition-এ তিনটি মান বসান:
+
+```bash
 sed -e "s|\${ApprovalQueueUrl}|$APPROVAL_URL|" -e "s|\${TopicArn}|$TOPIC_ARN|" \
   -e "s|\${ChargeFunctionArn}|arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-charge|" \
   order.asl.json > filled.asl.json
+```
+
+State machine তৈরি করুন, আর এর ARN `lab.env`-এ রাখুন:
+
+```bash
 export MACHINE_ARN=$(aws stepfunctions create-state-machine --name dva-lab-order \
   --type STANDARD --definition file://filled.asl.json \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-workflow-role" \
@@ -1108,11 +1337,28 @@ aws stepfunctions describe-execution --execution-arn "$arn" \
   --query "[status, output, error, cause]"
 ```
 
+একটি সাধারণ order:
+
 ```bash
 chmod +x run.sh
 ./run.sh '{"orderId": "o-10", "totalCents": 4500, "shipping": "express"}'
+```
+
+এমন একটি order, যার card প্রত্যাখ্যাত হয়:
+
+```bash
 ./run.sh '{"orderId": "o-11", "totalCents": 4500, "shipping": "standard", "card": "declined"}'
+```
+
+Card service ব্যস্ত থাকা অবস্থায় একটি order:
+
+```bash
 ./run.sh '{"orderId": "o-12", "totalCents": 4500, "shipping": "standard", "card": "busy"}'
+```
+
+শেষ run-এর ভেতরে কী ঘটেছে, দেখুন:
+
+```bash
 aws stepfunctions get-execution-history --execution-arn "$(cat last-run.txt)" \
   --query "events[?ends_with(type, 'Failed') || ends_with(type, 'Succeeded')].type"
 ```
@@ -1134,10 +1380,17 @@ Console-এ state machine খুলে একটি run বেছে নিন�
 
 ### ধাপ 7.1: একটি বড় order শুরু করুন
 
+Workflow শুরু করুন:
+
 ```bash
 aws stepfunctions start-execution --state-machine-arn "$MACHINE_ARN" \
   --input '{"detail": {"orderId": "o-13", "totalCents": 90000, "shipping": "express"}}' \
   --query executionArn --output text > last-run.txt
+```
+
+এর status দেখুন:
+
+```bash
 sleep 5
 aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --query status
 ```
@@ -1164,15 +1417,37 @@ fi
 aws sqs delete-message --queue-url "$APPROVAL_URL" --receipt-handle "$handle"
 ```
 
+Order-টি অনুমোদন করুন:
+
 ```bash
 chmod +x decide.sh
 ./decide.sh approve
+```
+
+Run কীভাবে শেষ হলো, দেখুন:
+
+```bash
 sleep 5
 aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --query "[status, output]"
+```
+
+আরেকটি বড় order শুরু করুন:
+
+```bash
 aws stepfunctions start-execution --state-machine-arn "$MACHINE_ARN" \
   --input '{"detail": {"orderId": "o-14", "totalCents": 90000, "shipping": "express"}}' \
   --query executionArn --output text > last-run.txt
+```
+
+এটি প্রত্যাখ্যান করুন:
+
+```bash
 ./decide.sh reject
+```
+
+এটি কীভাবে শেষ হলো, দেখুন:
+
+```bash
 sleep 5
 aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --query "[status, error, cause]"
 ```
@@ -1194,6 +1469,8 @@ aws stepfunctions describe-execution --execution-arn "$(cat last-run.txt)" --que
 
 আপনার state machine শুরু করতে EventBridge-এর একটি role লাগে:
 
+শুধু এই workflow শুরু করার permission দিয়ে একটি policy লিখুন:
+
 ```bash
 cat > start-policy.json <<EOF
 {
@@ -1203,18 +1480,43 @@ cat > start-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 ./create-role.sh start events start-policy.json
+```
+
+Rule-এ target হিসেবে workflow-টি যোগ করুন:
+
+```bash
 sleep 10
 aws events put-targets --rule dva-lab-orders --event-bus-name dva-lab-shop \
   --targets "Id=workflow,Arn=${MACHINE_ARN},RoleArn=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-start-role" \
   --query FailedEntryCount
+```
+
+দুটি order দিন, যার একটির card প্রত্যাখ্যাত হয়:
+
+```bash
 ./call.sh place-order '{"orders": [
   {"orderId": "o-20", "totalCents": 2500, "shipping": "express"},
   {"orderId": "o-21", "totalCents": 3500, "shipping": "standard", "card": "declined"}
 ]}'
+```
+
+30 সেকেন্ড অপেক্ষা করুন, তারপর run-গুলো কীভাবে শেষ হলো দেখুন:
+
+```bash
 sleep 30
 aws stepfunctions list-executions --state-machine-arn "$MACHINE_ARN" \
   --max-items 2 --query "executions[].status"
+```
+
+কোন order প্যাক হয়েছে, দেখুন:
+
+```bash
 aws logs tail /aws/lambda/dva-lab-pack --since 5m --format short | grep -E "o-2[01]"
 ```
 
@@ -1224,12 +1526,19 @@ aws logs tail /aws/lambda/dva-lab-pack --since 5m --format short | grep -E "o-2[
 
 কেউ না দেখলে dead-letter queue কোনো কাজে আসে না:
 
+প্রথম message এলেই বাজবে, এমন একটি alarm তৈরি করুন:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-packing-dlq \
   --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible \
   --dimensions Name=QueueName,Value=dva-lab-packing-dlq \
   --statistic Maximum --period 60 --evaluation-periods 1 \
   --threshold 0 --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
+```
+
+এর settings দেখে নিন:
+
+```bash
 aws cloudwatch describe-alarms --alarm-names dva-lab-packing-dlq \
   --query "MetricAlarms[].[MetricName, Threshold]"
 ```
@@ -1382,9 +1691,16 @@ Outputs:
     Value: !Ref PlaceOrder
 ```
 
+Settings load করুন, আর template-এ ভুল আছে কি না দেখুন:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-back-office --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"

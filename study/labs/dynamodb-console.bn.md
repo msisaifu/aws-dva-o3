@@ -127,6 +127,11 @@ aws sts get-caller-identity --query Account --output text
 ```bash
 aws dynamodb put-item --table-name dva-lab-products \
   --item '{"productId": {"S": "p-1"}, "priceCents": {"N": "1950"}}'
+```
+
+Item-টি পড়ুন:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-products --key '{"productId": {"S": "p-1"}}'
 ```
 
@@ -223,6 +228,11 @@ for part in 0 1 2 3; do
   aws dynamodb batch-write-item --request-items "file://orders-$part.json"
 done
 END
+```
+
+তারপর script-টি চালান:
+
+```bash
 chmod +x seed.sh
 ./seed.sh
 ```

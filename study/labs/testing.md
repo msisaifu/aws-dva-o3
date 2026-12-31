@@ -86,8 +86,15 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -100,8 +107,15 @@ If the ARN ends in `:root`, stop and switch to another identity.
 They stay on your computer and never go into the function's package.
 
 ::: python
+Make a virtual environment:
+
 ```bash
 python3 -m venv .venv
+```
+
+Install the tools in it:
+
+```bash
 .venv/bin/pip install --quiet boto3 pytest
 ```
 
@@ -126,8 +140,15 @@ The `PYTHONDONTWRITEBYTECODE` setting turns off Python's cache of compiled files
 :::
 
 ::: node
+Make a `package.json`:
+
 ```bash
 npm init -y > /dev/null
+```
+
+Install the tools:
+
+```bash
 npm install --silent --save-dev @aws-sdk/client-dynamodb @aws-sdk/client-lambda aws-sdk-client-mock
 ```
 
@@ -290,11 +311,16 @@ Both tests pass, and they run every line. Coverage would say 100%.
 
 ### Step 1.2: Break the rule
 
-Change `>=` to `>`. An order of exactly AU$100 now pays the full price. Then run the tests:
+Change `>=` to `>`. An order of exactly AU$100 now pays the full price:
 
 ::: python
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.py
+```
+
+Run the tests:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -302,6 +328,11 @@ perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.py
 ::: node
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.mjs
+```
+
+Run the tests:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -309,6 +340,11 @@ perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' price.mjs
 ::: rust
 ```bash
 perl -pi -e 's/>= DISCOUNT_FROM/> DISCOUNT_FROM/' src/price.rs
+```
+
+Run the tests:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -331,8 +367,23 @@ def test_discount_starts_at_exactly_100_dollars():
 def test_one_cent_less_has_full_price():
     assert total([{"price": 9999, "quantity": 1}]) == 9999
 EOF
+```
+
+Run the tests:
+
+```bash
 ./unit.sh
+```
+
+Correct the rule:
+
+```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.py
+```
+
+Run the tests again:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -349,8 +400,23 @@ test("one cent less has the full price", () => {
   assert.equal(total([{ price: 9999, quantity: 1 }]), 9999);
 });
 EOF
+```
+
+Run the tests:
+
+```bash
 ./unit.sh
+```
+
+Correct the rule:
+
+```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' price.mjs
+```
+
+Run the tests again:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -369,8 +435,23 @@ fn one_cent_less_has_full_price() {
     assert_eq!(total(&[Item { price: 9999, quantity: 1 }]), 9999);
 }
 EOF
+```
+
+Run the tests:
+
+```bash
 ./unit.sh
+```
+
+Correct the rule:
+
+```bash
 perl -pi -e 's/> DISCOUNT_FROM/>= DISCOUNT_FROM/' src/price.rs
+```
+
+Run the tests again:
+
+```bash
 ./unit.sh
 ```
 :::
@@ -768,6 +849,11 @@ You wrote the events in Level 2 yourself, so they look the way you *think* that 
 ```bash
 sam local generate-event apigateway aws-proxy --method POST --path orders \
   --body '{"items": [{"price": 2500, "quantity": 2}]}' > event.json
+```
+
+Look at its first lines:
+
+```bash
 head -6 event.json
 ```
 
@@ -967,14 +1053,36 @@ cat > lambda-trust.json <<EOF
 EOF
 ```
 
+Allow the scripts to run:
+
 ```bash
 chmod +x build.sh create-function.sh
+```
+
+Create the table:
+
+```bash
 aws dynamodb create-table --table-name dva-lab-test-orders \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-test-orders
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the function:
+
+```bash
 ./create-function.sh orders "TABLE=dva-lab-test-orders"
 ```
 
@@ -1089,13 +1197,22 @@ exec cargo test --quiet --test deployed -- --ignored
 ```
 :::
 
+Run the unit tests:
+
 ```bash
 chmod +x integration.sh
 ./unit.sh
+```
+
+Run the integration test:
+
+```bash
 ./integration.sh
 ```
 
 All unit tests pass, and the integration test **fails**: the function's role isn't allowed to call `dynamodb:PutItem`. A stub doesn't know IAM. `sam local invoke` wouldn't have found it either, because it uses **your** credentials.
+
+Write a policy that allows one action on this one table:
 
 ```bash
 cat > orders-policy.json <<EOF
@@ -1110,10 +1227,25 @@ cat > orders-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-orders-role \
   --policy-name orders --policy-document file://orders-policy.json
 sleep 15
+```
+
+Run the integration test again:
+
+```bash
 ./integration.sh
+```
+
+Count the items in the table:
+
+```bash
 aws dynamodb scan --table-name dva-lab-test-orders --select COUNT --query Count
 ```
 
@@ -1224,28 +1356,70 @@ async fn answer_matches_the_contract() {
 
 A **mock integration** returns the same example from API Gateway itself. No function runs.
 
+Create the API, and keep its ID and address in `lab.env`:
+
 ```bash
 API_ID=$(aws apigateway create-rest-api --name dva-lab-testing \
   --endpoint-configuration types=REGIONAL --query id --output text)
 echo "export API_ID=$API_ID" >> lab.env
 echo "export API_URL=https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com" >> lab.env
 source lab.env
+```
+
+Find the ID of the root path, `/`:
+
+```bash
 ROOT_ID=$(aws apigateway get-resources --rest-api-id "$API_ID" \
   --query "items[?path=='/'].id" --output text)
+```
+
+Create the path `/orders` below it:
+
+```bash
 ORDERS_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part orders --query id --output text)
+```
+
+Add the `POST` method to it:
+
+```bash
 aws apigateway put-method --rest-api-id "$API_ID" --resource-id "$ORDERS_ID" \
   --http-method POST --authorization-type NONE --query httpMethod
+```
+
+Allow the status code 201:
+
+```bash
 aws apigateway put-method-response --rest-api-id "$API_ID" --resource-id "$ORDERS_ID" \
   --http-method POST --status-code 201 --query statusCode
+```
+
+Let API Gateway answer by itself:
+
+```bash
 aws apigateway put-integration --rest-api-id "$API_ID" --resource-id "$ORDERS_ID" \
   --http-method POST --type MOCK \
   --request-templates '{"application/json": "{\"statusCode\": 201}"}' --query type
+```
+
+Use the contract as the answer:
+
+```bash
 aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --resource-id "$ORDERS_ID" --http-method POST --status-code 201 \
   --response-templates "application/json='$(cat contract/order.json)'" --query statusCode
+```
+
+Deploy the API:
+
+```bash
 aws apigateway create-deployment --rest-api-id "$API_ID" --stage-name mock --query id
 sleep 5
+```
+
+Call it:
+
+```bash
 curl -s -X POST -H "Content-Type: application/json" -d '{}' "$API_URL/mock/orders"
 ```
 
@@ -1352,6 +1526,11 @@ def test_quantity_limit(table, quantity, status):
     event = {"body": json.dumps({"items": [{"price": 1, "quantity": quantity}]})}
     assert orders.handler(event, None)["statusCode"] == status
 EOF
+```
+
+Run the script again:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1367,6 +1546,11 @@ test("the quantity limit is 99", async () => {
   assert.equal((await order(100)).statusCode, 400);
 });
 EOF
+```
+
+Run the script again:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1386,6 +1570,11 @@ async fn quantity_limit_is_99() {
     }
 }
 EOF
+```
+
+Run the script again:
+
+```bash
 ./break.sh
 ```
 :::
@@ -1467,12 +1656,24 @@ Outputs:
     Value: !Ref OrdersTable
 ```
 
+Load the settings, and check the template for mistakes:
+
 ```bash
 source lab.env
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-testing --region "$AWS_REGION" --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-confirm-changeset \
   --parameter-overrides "Runtime=$RUNTIME"
+```
+
+Call the new function:
+
+```bash
 sam remote invoke Orders --stack-name dva-lab-testing --region "$AWS_REGION" \
   --event-file event.json
 ```
