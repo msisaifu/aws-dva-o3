@@ -129,7 +129,7 @@ Do Levels 1 and 2 of the lab `aif-guardrails`: content filters and denied topics
 - [ ] Test the denied topic in Level 2. Ask about the blocked subject directly, then in other words.
 - [ ] Compare your expectations with the results, and write down one message that was wrongly blocked or wrongly allowed.
 - [ ] Explain aloud why this guardrail wouldn't correct a loan model that is unfair to one group.
-- [ ] Do the clean-up at the end of the lab.
+- [ ] Don't clean up yet. You need the guardrail again on Days 26 and 27.
 
 ## Flashcards
 

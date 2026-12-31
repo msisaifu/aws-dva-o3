@@ -7,7 +7,7 @@ Most lost points in this exam don't come from unknown topics. They come from two
 ## Objectives
 
 - [ ] Tell apart the services, techniques and metrics that are easy to mix up
-- [ ] Use the same three steps for every question
+- [ ] Use the same four steps for every question
 - [ ] Follow a time plan for 65 questions in 90 minutes
 - [ ] Take the official practice question set, and learn from each mistake
 
@@ -178,7 +178,7 @@ Take the **AWS Certification Official Practice Question Set** for AIF-C01. You f
 
 ## Flashcards
 
-- What are the three steps for each question? :: Find the need, find the deciding word, remove what doesn't fit.
+- What are the four steps for each question? :: Find the need, find the deciding word, remove what doesn't fit, choose and go on.
 - How much time is there for each question? :: About 83 seconds. Plan for one minute.
 - Should you guess? :: Yes. There is no penalty, and an unanswered question counts as wrong.
 - Transcribe or Polly? :: Transcribe turns speech into text. Polly turns text into speech.

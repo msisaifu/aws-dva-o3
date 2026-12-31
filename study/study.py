@@ -464,20 +464,31 @@ def write_index():
             rows.append(f"<li>{both(entry(page), entry(bangla) if bangla.exists() else entry(page) + english_only)}</li>")
         tabs.append((track, tab, rows, f"<code>/{track} day-1</code>"))
     exam = lambda path: "AI Practitioner (AIF-C01)" if path.stem.startswith("aif-") else "Developer (DVA-C03)"
-    labs = [(exam(p), f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>")
-            for p in sorted((STUDY / "labs").glob("*.html"), key=lambda p: p.stem) if not p.name.endswith(".bn.html")]
-    if len({name for name, _ in labs}) > 1:  # Labs for more than one exam: put them under headings.
-        labs = [f"<h2>{name}</h2><ul>{''.join(row for exam_name, row in labs if exam_name == name)}</ul>" for name in sorted({n for n, _ in labs}, reverse=True)]
-    else:
-        labs = [f"<ul>{''.join(row for _, row in labs)}</ul>"] if labs else []
+
+    def by_exam(pages, row):
+        """The list items, under one heading for each exam if there is more than one."""
+        groups = {}
+        for page in pages:
+            groups.setdefault(exam(page), []).append(row(page))
+        lists = {name: f"<ul>{''.join(rows)}</ul>" for name, rows in groups.items()}
+        return [f"<h2>{name}</h2>{lists[name]}" for name in sorted(lists, reverse=True)] if len(lists) > 1 else list(lists.values())
+
+    labs = by_exam(sorted((p for p in (STUDY / "labs").glob("*.html") if not p.name.endswith(".bn.html")), key=lambda p: p.stem),
+                   lambda p: f"<li>{both(entry(p), entry(p.with_suffix('.bn.html')) if p.with_suffix('.bn.html').exists() else entry(p) + english_only)}</li>")
     tabs.append(("labs", both("Labs", "ল্যাব"), labs, "<code>study.py build labs lambda</code>"))
     save = lambda p: f' <button type="button" class="save" data-save="study/video/{p.stem}.mp4" hidden></button>'
-    videos = [f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>" for p in sorted((STUDY / "video").glob("*.html"))]
+
+    def video_order(page):
+        """AI Practitioner videos in study order, by the first lesson in their sources. The others by name."""
+        first = re.search(r"\*\*Sources:\*\* (\S+?),?(?:\s|$)", page.with_suffix(".md").read_text(encoding="utf-8"))
+        return (first.group(1) if first and page.stem.startswith("aif-") else "", page.stem)
+
+    videos = by_exam(sorted((STUDY / "video").glob("*.html"), key=video_order), lambda p: f"<li>{both(entry(p), entry(p) + english_only)}{save(p)}</li>")
     tabs.append(("videos", both("Videos", "ভিডিও"), videos, "<code>/video lambda</code>"))
     buttons = "".join(f'<button type="button" role="tab" id="tab-{key}" aria-controls="panel-{key}">{label}</button>'
                       for key, label, _, _ in tabs)
     panels = "".join(f'<section role="tabpanel" id="panel-{key}" aria-labelledby="tab-{key}">'
-                     + (("".join(rows) if key == "labs" else f"<ul>{''.join(rows)}</ul>") if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
+                     + (("".join(rows) if key in ("labs", "videos") else f"<ul>{''.join(rows)}</ul>") if rows else f"<p>{both('Nothing here yet. Run', 'এখনো কিছু নেই। চালান')} {command}</p>")
                      + "</section>" for key, _, rows, command in tabs)
     read = lambda file: (STUDY / file).read_text(encoding="utf-8")
     (STUDY / "index.html").write_text(f"""<!DOCTYPE html>

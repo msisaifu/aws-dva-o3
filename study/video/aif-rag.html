@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG: answers from your own documents</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/aif-rag">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>RAG: answers from your own documents</h1>
+<div class="stage"><div>
+<video id="video" src="aif-rag.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="C"><h3>Question 1</h3><p>A travel agency has built an assistant with RAG. A customer&#x27;s question has just been turned into a vector, and the vector store has returned three matching passages.</p>
+<p>What happens NEXT?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. The vector store writes an answer for the customer</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. The foundation model is fine-tuned with the passages</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. The passages are added to the prompt for the foundation model</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. All documents are split into chunks again</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The passages found by the search go into the prompt, beside the question, and then the foundation model writes the answer. The vector store only finds text. RAG doesn&#x27;t train the model. Documents are split again only when they change, not for each question.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="B"><h3>Question 2</h3><p>A shop uses Amazon Bedrock Knowledge Bases. This morning, an employee replaced the returns policy in the S3 bucket. In the afternoon, the assistant still quotes the old rule.</p>
+<p>What is the MOST likely reason?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The foundation model must be trained again</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The data source hasn&#x27;t been synced</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The temperature is set too high</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. The chunks overlap too much</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A knowledge base answers from the vectors that it stored earlier. Until the data source is synced, they still belong to the old document. RAG needs no training of the model. Temperature changes how varied the wording is, and overlap only repeats a little text between neighbouring chunks.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="D"><h3>Question 3</h3><p>A clinic runs its booking system on Amazon Aurora PostgreSQL. It now wants to build an assistant with RAG. The team knows SQL well, and doesn&#x27;t want to introduce another database.</p>
+<p>Where should the team store the embeddings?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. In a new Amazon Neptune graph</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. In a normal Amazon S3 bucket, as text files</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. In a new Amazon OpenSearch Service domain</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. In Aurora, with the <code>pgvector</code> extension</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The extension adds vector search to the database that the clinic already runs, and the team keeps working with SQL. Neptune and OpenSearch Service can search vectors too, but each one would be a new system to learn. Text files in a normal bucket can&#x27;t be searched by meaning.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">The open-book exam<span>0:00</span></button></li><li><button type="button" class="seek" data-time="36.04">Before the first question<span>0:36</span></button></li><li><button type="button" class="seek" data-time="68.28">When a question arrives<span>1:08</span></button></li><li><button type="button" class="seek" data-time="104.8">Meaning, not matching words<span>1:44</span></button></li><li><button type="button" class="seek" data-time="137.92">When is RAG the right answer?<span>2:17</span></button></li><li><button type="button" class="seek" data-time="174.6">What RAG can&#x27;t promise<span>2:54</span></button></li><li><button type="button" class="seek" data-time="206.12">Knowledge Bases: RAG without the plumbing<span>3:26</span></button></li><li><button type="button" class="seek" data-time="243.68">Which vector store?<span>4:03</span></button></li><li><button type="button" class="seek" data-time="281.8">Recap<span>4:41</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../aif/day-16.html">aif/day-16</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>The open-book exam</h3><button type="button" class="line" data-time="0.0">Remember exams at school? In a closed-book exam, you answer from memory, and sometimes you guess. In an open-book exam, you look up the right page first. A foundation model normally sits the closed-book kind. It has never seen your leave policy, so it guesses. Retrieval Augmented Generation, or RAG, hands it the book.</button><button type="button" class="line" data-time="20.6">First, search your documents for the right passage.</button><button type="button" class="line" data-time="23.8">Then add that passage to the prompt.</button><button type="button" class="line" data-time="26.4">And now the model writes its answer with the page in front of it.</button><button type="button" class="line" data-time="30.2">The model itself doesn&#x27;t change at all. It just gets something better to read.</button><h3>Before the first question</h3><button type="button" class="line" data-time="36.04">Some work has to happen before anyone asks anything. It&#x27;s called ingestion, and you can think of a librarian who prepares a new collection.</button><button type="button" class="line" data-time="44.72">The documents arrive, often in an S3 bucket.</button><button type="button" class="line" data-time="48.16">They&#x27;re cut into short passages, called chunks. Nobody wants to be handed a whole book when one paragraph is enough.</button><button type="button" class="line" data-time="55.12">Next, an embedding model turns each chunk into a list of numbers. That list is a vector, and it stands for the meaning of the text.</button><button type="button" class="line" data-time="62.88">And the vectors go into a vector store, each with a link back to the original.</button><h3>When a question arrives</h3><button type="button" class="line" data-time="68.28">Now Amina, who&#x27;s new in the company, types a question. Can I work from home?</button><button type="button" class="line" data-time="74.08">Her question becomes a vector too. It has to be the same embedding model as before, or the numbers can&#x27;t be compared.</button><button type="button" class="line" data-time="81.48">The store looks for the closest meaning. It finds a passage about remote work arrangements.</button><button type="button" class="line" data-time="87.16">That passage is placed in the prompt, beside her question.</button><button type="button" class="line" data-time="90.8">And the foundation model writes the answer, and can name the document that it used.</button><button type="button" class="line" data-time="95.84">Watch the roles here. The vector store finds. The foundation model writes. Questions like to mix those two up.</button><h3>Meaning, not matching words</h3><button type="button" class="line" data-time="104.8">Did you notice something odd? Amina&#x27;s question and the passage shared almost no words.</button><button type="button" class="line" data-time="111.2">A search that compares meaning, instead of letters, is called semantic search. It&#x27;s the reason for all those vectors.</button><button type="button" class="line" data-time="118.36">The size of the chunks matters, though. A very large chunk drags in rules about parking and holidays.</button><button type="button" class="line" data-time="124.76">A tiny one may say &quot;this needs approval&quot;, and nobody can tell what &quot;this&quot; is.</button><button type="button" class="line" data-time="129.56">So neighbouring chunks often share a little text. That&#x27;s the overlap, and it stops a sentence from being cut off from the one before.</button><h3>When is RAG the right answer?</h3><button type="button" class="line" data-time="137.92">How do you recognise a RAG question? Listen for one of three needs.</button><button type="button" class="line" data-time="143.08">The facts keep changing. If the prices are new every week, you update a file. Nobody has to train anything.</button><button type="button" class="line" data-time="150.68">People want to check the answer. RAG knows which passages it used, so it can show them.</button><button type="button" class="line" data-time="156.52">Or the assistant invents things. With the facts in front of it, that becomes less likely.</button><button type="button" class="line" data-time="162.28">But RAG adds knowledge, not manners. If a company wants a special tone of voice, better prompts or fine-tuning are the place to look. Fine-tuning means training a model further, with examples.</button><h3>What RAG can&#x27;t promise</h3><button type="button" class="line" data-time="174.6">It&#x27;s a good tool, but it isn&#x27;t magic, and the exam checks whether you know the limits.</button><button type="button" class="line" data-time="180.16">An invented answer is called a hallucination. RAG reduces them. If an option says that it removes them completely, be suspicious.</button><button type="button" class="line" data-time="189.12">The answer is only as good as the page. Suppose the search finds the leave policy from three years ago. Amina gets a polite, well written, and wrong answer.</button><button type="button" class="line" data-time="198.92">And the passages aren&#x27;t free. They&#x27;re part of the prompt, so every question sends more text to the model.</button><h3>Knowledge Bases: RAG without the plumbing</h3><button type="button" class="line" data-time="206.12">You could build every one of those steps yourself. Or you could let AWS do it. Amazon Bedrock Knowledge Bases is the managed way.</button><button type="button" class="line" data-time="215.28">It prepares the documents, just like our librarian.</button><button type="button" class="line" data-time="218.76">It handles the search for every question.</button><button type="button" class="line" data-time="221.6">And you choose what comes back: only the passages, or a complete answer with its sources.</button><button type="button" class="line" data-time="227.08">There&#x27;s one job left for you. When a document changes, sync the data source. Until you do, the assistant keeps answering from the old version.</button><button type="button" class="line" data-time="236.08">Today, Bedrock can even run the vector store for you. Older courses describe only the type where you bring your own.</button><h3>Which vector store?</h3><button type="button" class="line" data-time="243.68">If you build the search yourself, you have several choices. Don&#x27;t learn them as a list. Look for the clue in the story.</button><button type="button" class="line" data-time="251.52">Does it talk about a search engine, with keywords and meaning together? That&#x27;s OpenSearch.</button><button type="button" class="line" data-time="257.44">Does the company already keep its data in PostgreSQL? Then stay there. An extension called P.G. vector teaches the database to store and search vectors.</button><button type="button" class="line" data-time="268.28">Is it about who is connected to whom? That&#x27;s a graph, and the graph database is Neptune.</button><button type="button" class="line" data-time="274.04">And an ordinary S3 bucket? It holds the documents very well. But it can&#x27;t search them by meaning.</button><h3>Recap</h3><button type="button" class="line" data-time="281.8">Let&#x27;s close the book again, and see what stays in your memory.</button><button type="button" class="line" data-time="285.84">Before the question: cut the documents into chunks, turn them into vectors, and store them.</button><button type="button" class="line" data-time="291.0">After the question: find the closest passages, put them in the prompt, and let the model write.</button><button type="button" class="line" data-time="296.88">If somebody asks for managed RAG, it&#x27;s Knowledge Bases.</button><button type="button" class="line" data-time="300.8">And if the answers are old, check the sync before you blame the model.</button><button type="button" class="line" data-time="305.0">And Amina? She got her answer, and she could check it herself, because the assistant showed her the page.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 2.3133333333333335, "text": "Remember exams at school?"}, {"start": 2.5933333333333333, "end": 6.412, "text": "In a closed-book exam, you answer from\nmemory, and sometimes you guess."}, {"start": 6.692, "end": 9.849333333333334, "text": "In an open-book exam, you look up the\nright page first."}, {"start": 10.129333333333333, "end": 13.222666666666667, "text": "A foundation model normally sits the\nclosed-book kind."}, {"start": 13.502666666666666, "end": 16.276, "text": "It has never seen your leave policy, so it\nguesses."}, {"start": 16.556, "end": 20.11866666666667, "text": "Retrieval Augmented Generation, or RAG,\nhands it the book."}, {"start": 20.700000000000003, "end": 23.345333333333336, "text": "First, search your documents for the right\npassage."}, {"start": 23.900000000000002, "end": 25.948, "text": "Then add that passage to the prompt."}, {"start": 26.5, "end": 29.721333333333334, "text": "And now the model writes its answer with\nthe page in front of it."}, {"start": 30.3, "end": 32.476, "text": "The model itself doesn't change at all."}, {"start": 32.756, "end": 34.82533333333333, "text": "It just gets something better to read."}, {"start": 36.54, "end": 39.37733333333333, "text": "Some work has to happen before anyone asks\nanything."}, {"start": 39.657333333333334, "end": 41.97764705882353, "text": "It's called ingestion, and you can think\nof"}, {"start": 41.97764705882353, "end": 44.244, "text": "a librarian who prepares a new collection."}, {"start": 44.82, "end": 47.7, "text": "The documents arrive, often in an S3\nbucket."}, {"start": 48.26, "end": 50.82, "text": "They're cut into short passages, called\nchunks."}, {"start": 51.099999999999994, "end": 54.66266666666666, "text": "Nobody wants to be handed a whole book\nwhen one paragraph is enough."}, {"start": 55.22, "end": 58.82533333333333, "text": "Next, an embedding model turns each chunk\ninto a list of numbers."}, {"start": 59.105333333333334, "end": 62.39066666666667, "text": "That list is a vector, and it stands for\nthe meaning of the text."}, {"start": 62.980000000000004, "end": 67.07600000000001, "text": "And the vectors go into a vector store,\neach with a link back to the original."}, {"start": 68.78, "end": 71.76666666666667, "text": "Now Amina, who's new in the company, types\na question."}, {"start": 72.04666666666667, "end": 73.604, "text": "Can I work from home?"}, {"start": 74.17999999999999, "end": 76.27066666666666, "text": "Her question becomes a vector too."}, {"start": 76.55066666666667, "end": 81.00933333333334, "text": "It has to be the same embedding model as\nbefore, or the numbers can't be compared."}, {"start": 81.58, "end": 83.54266666666666, "text": "The store looks for the closest meaning."}, {"start": 83.82266666666668, "end": 86.68133333333334, "text": "It finds a passage about remote work\narrangements."}, {"start": 87.25999999999999, "end": 90.332, "text": "That passage is placed in the prompt,\nbeside her question."}, {"start": 90.89999999999999, "end": 93.238081300813, "text": "And the foundation model writes the\nanswer,"}, {"start": 93.23808130081301, "end": 95.35866666666666, "text": "and can name the document that it used."}, {"start": 95.94, "end": 97.32666666666667, "text": "Watch the roles here."}, {"start": 97.60666666666667, "end": 99.20666666666666, "text": "The vector store finds."}, {"start": 99.48666666666666, "end": 101.25733333333334, "text": "The foundation model writes."}, {"start": 101.53733333333334, "end": 103.58533333333334, "text": "Questions like to mix those two up."}, {"start": 105.3, "end": 107.07066666666667, "text": "Did you notice something odd?"}, {"start": 107.35066666666667, "end": 110.72133333333333, "text": "Amina's question and the passage shared\nalmost no words."}, {"start": 111.3, "end": 115.50266666666667, "text": "A search that compares meaning, instead of\nletters, is called semantic search."}, {"start": 115.78266666666667, "end": 117.87333333333333, "text": "It's the reason for all those vectors."}, {"start": 118.46, "end": 120.52933333333333, "text": "The size of the chunks matters, though."}, {"start": 120.80933333333333, "end": 124.30799999999999, "text": "A very large chunk drags in rules about\nparking and holidays."}, {"start": 124.86, "end": 129.10533333333333, "text": "A tiny one may say \"this needs approval\",\nand nobody can tell what \"this\" is."}, {"start": 129.66, "end": 132.30533333333332, "text": "So neighbouring chunks often share a\nlittle text."}, {"start": 132.58533333333332, "end": 134.75560975609756, "text": "That's the overlap, and it stops a\nsentence"}, {"start": 134.75560975609756, "end": 136.724, "text": "from being cut off from the one before."}, {"start": 138.42, "end": 140.51066666666665, "text": "How do you recognise a RAG question?"}, {"start": 140.79066666666665, "end": 142.62533333333332, "text": "Listen for one of three needs."}, {"start": 143.18, "end": 144.844, "text": "The facts keep changing."}, {"start": 145.12400000000002, "end": 148.02533333333335, "text": "If the prices are new every week, you\nupdate a file."}, {"start": 148.30533333333335, "end": 150.204, "text": "Nobody has to train anything."}, {"start": 150.78, "end": 152.572, "text": "People want to check the answer."}, {"start": 152.852, "end": 156.052, "text": "RAG knows which passages it used, so it\ncan show them."}, {"start": 156.62, "end": 158.58266666666668, "text": "Or the assistant invents things."}, {"start": 158.86266666666668, "end": 161.828, "text": "With the facts in front of it, that\nbecomes less likely."}, {"start": 162.38, "end": 164.492, "text": "But RAG adds knowledge, not manners."}, {"start": 164.772, "end": 167.03153684210525, "text": "If a company wants a special tone of\nvoice,"}, {"start": 167.03153684210525, "end": 169.76399999999998, "text": "better prompts or fine-tuning are the\nplace to look."}, {"start": 170.044, "end": 173.41466666666668, "text": "Fine-tuning means training a model\nfurther, with examples."}, {"start": 175.1, "end": 177.09654901960783, "text": "It's a good tool, but it isn't magic,"}, {"start": 177.09654901960783, "end": 179.68666666666667, "text": "and the exam checks whether you know the\nlimits."}, {"start": 180.26, "end": 183.03333333333333, "text": "An invented answer is called a\nhallucination."}, {"start": 183.31333333333333, "end": 184.78533333333334, "text": "RAG reduces them."}, {"start": 185.06533333333334, "end": 188.64933333333335, "text": "If an option says that it removes them\ncompletely, be suspicious."}, {"start": 189.22, "end": 191.50266666666667, "text": "The answer is only as good as the page."}, {"start": 191.78266666666667, "end": 195.21733333333333, "text": "Suppose the search finds the leave policy\nfrom three years ago."}, {"start": 195.49733333333333, "end": 198.46266666666665, "text": "Amina gets a polite, well written, and\nwrong answer."}, {"start": 199.01999999999998, "end": 200.79066666666665, "text": "And the passages aren't free."}, {"start": 201.07066666666665, "end": 204.932, "text": "They're part of the prompt, so every\nquestion sends more text to the model."}, {"start": 206.62, "end": 209.15866666666668, "text": "You could build every one of those steps\nyourself."}, {"start": 209.43866666666668, "end": 211.55066666666667, "text": "Or you could let AWS do it."}, {"start": 211.83066666666667, "end": 214.81733333333335, "text": "Amazon Bedrock Knowledge Bases is the\nmanaged way."}, {"start": 215.38, "end": 218.30266666666665, "text": "It prepares the documents, just like our\nlibrarian."}, {"start": 218.85999999999999, "end": 221.14266666666666, "text": "It handles the search for every question."}, {"start": 221.7, "end": 224.48787878787877, "text": "And you choose what comes back: only the\npassages,"}, {"start": 224.48787878787877, "end": 226.60666666666665, "text": "or a complete answer with its sources."}, {"start": 227.18, "end": 228.86533333333335, "text": "There's one job left for you."}, {"start": 229.14533333333335, "end": 231.83333333333334, "text": "When a document changes, sync the data\nsource."}, {"start": 232.11333333333334, "end": 235.59066666666666, "text": "Until you do, the assistant keeps\nanswering from the old version."}, {"start": 236.18, "end": 239.03866666666667, "text": "Today, Bedrock can even run the vector\nstore for you."}, {"start": 239.31866666666667, "end": 242.49733333333333, "text": "Older courses describe only the type where\nyou bring your own."}, {"start": 244.18, "end": 247.10266666666666, "text": "If you build the search yourself, you have\nseveral choices."}, {"start": 247.38266666666667, "end": 249.02533333333332, "text": "Don't learn them as a list."}, {"start": 249.30533333333335, "end": 251.03333333333336, "text": "Look for the clue in the story."}, {"start": 251.62, "end": 255.268, "text": "Does it talk about a search engine, with\nkeywords and meaning together?"}, {"start": 255.548, "end": 256.956, "text": "That's OpenSearch."}, {"start": 257.54, "end": 260.8466666666667, "text": "Does the company already keep its data in\nPostgreSQL?"}, {"start": 261.12666666666667, "end": 262.3, "text": "Then stay there."}, {"start": 262.58, "end": 267.828, "text": "An extension called P.G. vector teaches\nthe database to store and search vectors."}, {"start": 268.38, "end": 270.5133333333333, "text": "Is it about who is connected to whom?"}, {"start": 270.7933333333333, "end": 273.5666666666666, "text": "That's a graph, and the graph database is\nNeptune."}, {"start": 274.14000000000004, "end": 276.2093333333334, "text": "And an ordinary S3 bucket?"}, {"start": 276.4893333333334, "end": 278.4306666666667, "text": "It holds the documents very well."}, {"start": 278.71066666666667, "end": 280.6093333333333, "text": "But it can't search them by meaning."}, {"start": 282.3, "end": 285.35066666666665, "text": "Let's close the book again, and see what\nstays in your memory."}, {"start": 285.94, "end": 288.5391111111111, "text": "Before the question: cut the documents\ninto chunks,"}, {"start": 288.5391111111111, "end": 290.52666666666664, "text": "turn them into vectors, and store them."}, {"start": 291.1, "end": 293.69948936170215, "text": "After the question: find the closest\npassages,"}, {"start": 293.69948936170215, "end": 296.41200000000003, "text": "put them in the prompt, and let the model\nwrite."}, {"start": 296.98, "end": 300.32933333333335, "text": "If somebody asks for managed RAG, it's\nKnowledge Bases."}, {"start": 300.90000000000003, "end": 304.5266666666667, "text": "And if the answers are old, check the sync\nbefore you blame the model."}, {"start": 305.1, "end": 306.124, "text": "And Amina?"}, {"start": 306.404, "end": 308.86077419354837, "text": "She got her answer, and she could check it\nherself,"}, {"start": 308.86077419354837, "end": 310.88399999999996, "text": "because the assistant showed her the page."}], "checkpoints": [{"time": 137.92, "number": 1}, {"time": 243.68, "number": 2}, {"time": 281.8, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

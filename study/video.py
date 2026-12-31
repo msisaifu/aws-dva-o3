@@ -50,6 +50,8 @@ SPOKEN = {
     "400": "four hundred", "401": "four oh one", "403": "four oh three", "404": "four oh four",
     "OIDC": "O.I.D.C.", "JWT": "J.W.T.", "TLS": "T.L.S.", "RDS": "R.D.S.", "EBS": "E.B.S.", "NAT": "nat",
     "SaaS": "sass", "Kiro": "Keero", "buildspec": "build spec", "SSE-S3": "S.S.E. S3", "SSE-KMS": "S.S.E. K.M.S.",
+    "RAG": "rag", "LLM": "L.L.M.", "LLMs": "L.L.M.s", "RLHF": "R.L.H.F.", "ROUGE": "roozh", "BLEU": "blue",
+    "BERTScore": "Bert score", "A2I": "A. two I.", "MLOps": "M.L. ops", "MCP": "M.C.P.",
     "429": "four twenty-nine", "502": "five oh two", "504": "five oh four",
 }
 SPOKEN_RE = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, sorted(SPOKEN, key=len, reverse=True))) + r")(?!\w)")
@@ -314,7 +316,7 @@ def build(name, video, voice, folder):
     ffmpeg("-f", "concat", "-safe", 0, "-i", folder / "parts.txt", "-i", folder / "voice.wav",
            "-i", OUT / f"{name}.srt", "-i", folder / "meta.txt",
            "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map_metadata", 3, "-map_chapters", 3,
-           "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-c:a", "aac", "-b:a", "160k",
+           "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-c:a", "aac", "-b:a", "80k",
            "-c:s", "mov_text", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default",
            "-movflags", "+faststart", draft)
     shutil.copyfile(draft, OUT / f"{name}.mp4")

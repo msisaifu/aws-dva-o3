@@ -111,7 +111,7 @@ Do Levels 3, 5 and 6 of the lab `aif-guardrails`: personal data, permissions and
 - [ ] Test something that the role must not do. Look for `AccessDenied` in the answer, and explain why it is a good result.
 - [ ] Do Level 6, on logs. Find who made a call and when, and check whether the text of the prompt is there.
 - [ ] Decide for a medical assistant: would you turn on model invocation logging, who may read the logs, and for how long do you keep them?
-- [ ] Do the clean-up at the end of the lab.
+- [ ] Keep everything until tomorrow. You clean up on Day 27.
 
 ## Flashcards
 

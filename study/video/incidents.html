@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production incidents: six cases to diagnose</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/incidents">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Production incidents: six cases to diagnose</h1>
+<div class="stage"><div>
+<video id="video" src="incidents.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="C"><h3>Question 1</h3><p>A role has a policy that allows <code>sqs:SendMessage</code> on a queue. The call still fails, and the message ends with &quot;with an explicit deny in a resource-based policy&quot;.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Add <code>sqs:*</code> on all queues to the role&#x27;s policy</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Attach the same policy to the role a second time</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Find the deny in the queue&#x27;s policy, and check why it applies</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Create a new role with the same permissions</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>An explicit deny always wins, so no additional permission can help. The message names a resource-based policy, and for a queue that is the queue&#x27;s own access policy. A new role with the same permissions would only avoid the real question of why the deny is there.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="A"><h3>Question 2</h3><p>A task on Amazon ECS runs well for about an hour, and then stops with exit code 137. The memory chart rises steadily until that moment. A new task repeats the same pattern.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. The application has a memory leak, and reaches the task&#x27;s limit</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. The load balancer checks the wrong port of the container</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. The execution role may not pull the image from Amazon ECR</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. The application needs longer to start than the grace period</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Exit code 137 together with steadily rising memory means that the container was killed at its limit. A wrong port or a slow start would show as failed health checks soon after the start. Without permission to pull the image, the task would never have run for an hour.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="D"><h3>Question 3</h3><p>CodeDeploy releases a Lambda function and runs a validation function in the <code>BeforeAllowTraffic</code> hook. The validation function&#x27;s log shows that all its checks passed, but the deployment still fails at this step.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The new version of the function has too little memory</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The CodeDeploy agent isn&#x27;t running on the server</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The alarm watches the old version of the function</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The validation function doesn&#x27;t report its result to CodeDeploy</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The validation function must call <code>PutLifecycleEventHookExecutionStatus</code>. Without that call, CodeDeploy never learns that the checks passed. The memory of the new version would affect the checks themselves, a Lambda deployment has no agent on a server, and an alarm doesn&#x27;t make this hook fail.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Be the detective<span>0:00</span></button></li><li><button type="button" class="seek" data-time="35.8">Before you investigate<span>0:35</span></button></li><li><button type="button" class="seek" data-time="70.28">Case 1: half of the reads fail<span>1:10</span></button></li><li><button type="button" class="seek" data-time="114.96">Case 2: errors, but no logs<span>1:54</span></button></li><li><button type="button" class="seek" data-time="161.68">Case 3: the partner can&#x27;t download<span>2:41</span></button></li><li><button type="button" class="seek" data-time="206.4">Case 4: a new task every two minutes<span>3:26</span></button></li><li><button type="button" class="seek" data-time="253.56">Why did the container stop?<span>4:13</span></button></li><li><button type="button" class="seek" data-time="292.08">Case 5: the release that won&#x27;t stay<span>4:52</span></button></li><li><button type="button" class="seek" data-time="333.56">Case 6: the check that never answers<span>5:33</span></button></li><li><button type="button" class="seek" data-time="382.44">Recap<span>6:22</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-25.html">manus/day-25</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Be the detective</h3><button type="button" class="line" data-time="0.0">The phone rings. Orders are failing, and everybody has a theory. Your job is to be the calm one, with a method.</button><button type="button" class="line" data-time="7.84">First, find the part that fails first. The page that shows the error is often only the last in line.</button><button type="button" class="line" data-time="14.44">Then collect evidence. Not opinions.</button><button type="button" class="line" data-time="18.04">Now name a cause. A good one explains all the details, and not just some of them.</button><button type="button" class="line" data-time="23.44">Change as little as possible.</button><button type="button" class="line" data-time="25.88">And prove that it worked.</button><button type="button" class="line" data-time="28.04">In this lesson, you&#x27;ll get six cases. After each description, stop for a moment, and say your own answer first.</button><h3>Before you investigate</h3><button type="button" class="line" data-time="35.8">There&#x27;s one exception to that calm method.</button><button type="button" class="line" data-time="39.08">If the trouble began right after a release, go back to the old version now. Your customers don&#x27;t want to wait while you study the logs. You can look for the cause afterwards.</button><button type="button" class="line" data-time="49.16">What if there was no release, but it did work until yesterday? Then something else has changed. Systems rarely break out of boredom.</button><button type="button" class="line" data-time="57.72">CloudTrail can tell you who changed a policy, or deleted a queue, and when.</button><button type="button" class="line" data-time="62.44">So if a question asks what to do first, look for the answer that helps the users, or the one that collects evidence.</button><h3>Case 1: half of the reads fail</h3><button type="button" class="line" data-time="70.28">Case one. After a release, a function can still read single orders. But the new list of open orders gets access denied.</button><button type="button" class="line" data-time="78.8">Read the message slowly. It&#x27;s the best witness that you have. It names the role, the action, and the resource. Look at the end of that resource. It&#x27;s an index.</button><button type="button" class="line" data-time="89.6">It even tells you why. No policy allows it. If the message said explicit deny, adding another permission would be useless. You&#x27;d have to find the policy that forbids it.</button><button type="button" class="line" data-time="100.88">So the role was allowed to use the table, but nobody mentioned the index. The smallest fix is one action, on that one index. Allowing everything on every table would also silence the error, and it would be the wrong answer.</button><h3>Case 2: errors, but no logs</h3><button type="button" class="line" data-time="114.96">Case two. Some users get errors, and you open the function&#x27;s log. Nothing. The successful requests are there, but there&#x27;s no trace of the failed ones.</button><button type="button" class="line" data-time="126.32">What does an empty log tell you? The code never ran. So stop reading the code. Somebody stopped the request before it arrived.</button><button type="button" class="line" data-time="135.28">Perhaps the function has reached its limit. Then the Throttles metric goes up.</button><button type="button" class="line" data-time="140.48">Perhaps API Gateway turned the request away, because the authoriser said no.</button><button type="button" class="line" data-time="145.68">Or perhaps API Gateway isn&#x27;t allowed to call the function at all. But then every request would fail, and not just some of them.</button><button type="button" class="line" data-time="153.24">In our case, only some fail, and only at noon. Which cause explains every detail? Throttling at peak time.</button><h3>Case 3: the partner can&#x27;t download</h3><button type="button" class="line" data-time="161.68">Case three. A partner company needs your reports.</button><button type="button" class="line" data-time="166.24">They can see all the file names. So the connection works, and the bucket lets them in.</button><button type="button" class="line" data-time="171.64">But every download is refused.</button><button type="button" class="line" data-time="174.24">What&#x27;s different about a download? The file must be decrypted. And here, S3 uses the key that AWS manages for you.</button><button type="button" class="line" data-time="182.92">You can&#x27;t change the policy of that key, so you can&#x27;t share it with another account.</button><button type="button" class="line" data-time="187.88">The way out is a customer managed key. Its policy allows the partner, and the partner&#x27;s own role needs permission to decrypt. Then encrypt the files again with the new key.</button><button type="button" class="line" data-time="198.4">The lesson here? When S3 says access denied, the bucket may be innocent. Ask about the key.</button><h3>Case 4: a new task every two minutes</h3><button type="button" class="line" data-time="206.4">Case four. An application on ECS never becomes stable. The service starts a container, stops it, and starts the next one, all day long.</button><button type="button" class="line" data-time="216.76">The application is slow in the morning, like many of us. It needs ninety seconds before it can answer.</button><button type="button" class="line" data-time="223.08">But the load balancer asks earlier. Are you healthy? Silence.</button><button type="button" class="line" data-time="228.6">So ECS decides that the task is broken, and replaces it. And the new one gets no more time than the last.</button><button type="button" class="line" data-time="236.04">The evidence is in the service events. They say, failed health checks. The fix is a health check grace period, longer than those ninety seconds.</button><button type="button" class="line" data-time="245.28">But if it still fails after that, look for something else. A wrong port, a wrong path, or a security group that blocks the check.</button><h3>Why did the container stop?</h3><button type="button" class="line" data-time="253.56">ECS writes down why each task stopped. It&#x27;s called the stopped reason, and it&#x27;s worth reading before anything else.</button><button type="button" class="line" data-time="261.28">You&#x27;ve just met the first one.</button><button type="button" class="line" data-time="263.48">Exit code one hundred and thirty-seven means that the container was killed, very often because it used too much memory.</button><button type="button" class="line" data-time="270.52">Exit code one is your own application giving up. ECS can&#x27;t tell you more, but the application&#x27;s log can.</button><button type="button" class="line" data-time="277.76">And if the image can&#x27;t be pulled, the words after it matter. Not found? Check the name and the tag. A timeout? Check the network. Four oh three? Check the execution role.</button><h3>Case 5: the release that won&#x27;t stay</h3><button type="button" class="line" data-time="292.08">Case five. A team has tried to release the same change three times. Each time, a small share of traffic moves to the new version, and moments later, everything goes back.</button><button type="button" class="line" data-time="303.68">The rollback is automatic. So somebody, or something, is ringing a bell.</button><button type="button" class="line" data-time="309.0">But the new code is clean.</button><button type="button" class="line" data-time="311.24">Then look at the bell itself. The alarm watches the whole API, and an old problem set it off a week ago. No new version ever had a chance.</button><button type="button" class="line" data-time="320.72">The fix isn&#x27;t to remove the alarm. Then nothing would protect you. Point it at the new version of the function. And to prove it, release a small mistake on purpose, and see whether it still goes back.</button><h3>Case 6: the check that never answers</h3><button type="button" class="line" data-time="333.56">Our last case. A deployment runs a small check before the users arrive. The check finds no problem, and its log looks perfect. But the deployment fails.</button><button type="button" class="line" data-time="344.52">CodeDeploy can&#x27;t read minds. The check must tell it the result, with a special call. If nobody calls, the answer counts as no. So this check did its work, and forgot to report it.</button><button type="button" class="line" data-time="356.04">Other failed releases have their own favourite signs.</button><button type="button" class="line" data-time="359.6">If a server skips nearly every step, the agent on it probably isn&#x27;t running.</button><button type="button" class="line" data-time="364.4">If CloudFormation shows twelve red lines, most of them only say cancelled. That&#x27;s never the cause. Go back to the first failure, and read its reason.</button><button type="button" class="line" data-time="374.36">And if a stack can&#x27;t be deleted, look for a bucket with files in it. Empty it, or keep it, and delete the stack again.</button><h3>Recap</h3><button type="button" class="line" data-time="382.44">Six cases, one method.</button><button type="button" class="line" data-time="385.24">Help the users first, and be curious afterwards.</button><button type="button" class="line" data-time="388.36">Error messages are full of clues. Read them to the end.</button><button type="button" class="line" data-time="392.72">An empty log is a clue as well.</button><button type="button" class="line" data-time="395.32">And be suspicious of big solutions. Full access, a public bucket or a very long timeout can hide the symptom, and create the next incident.</button><button type="button" class="line" data-time="404.28">The lesson has more cases on paper, with solutions. Give yourself three minutes for each one, and write down your answer before you look.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 1.716, "text": "The phone rings."}, {"start": 1.996, "end": 4.5986666666666665, "text": "Orders are failing, and everybody has a\ntheory."}, {"start": 4.878666666666667, "end": 7.3533333333333335, "text": "Your job is to be the calm one, with a\nmethod."}, {"start": 7.9399999999999995, "end": 10.18, "text": "First, find the part that fails first."}, {"start": 10.46, "end": 13.958666666666668, "text": "The page that shows the error is often\nonly the last in line."}, {"start": 14.54, "end": 16.054666666666666, "text": "Then collect evidence."}, {"start": 16.334666666666667, "end": 17.572, "text": "Not opinions."}, {"start": 18.14, "end": 19.484, "text": "Now name a cause."}, {"start": 19.764, "end": 22.985333333333333, "text": "A good one explains all the details, and\nnot just some of them."}, {"start": 23.540000000000003, "end": 25.417333333333335, "text": "Change as little as possible."}, {"start": 25.98, "end": 27.580000000000002, "text": "And prove that it worked."}, {"start": 28.14, "end": 30.337333333333333, "text": "In this lesson, you'll get six cases."}, {"start": 30.61733333333333, "end": 34.60666666666666, "text": "After each description, stop for a moment,\nand say your own answer first."}, {"start": 36.3, "end": 38.62533333333333, "text": "There's one exception to that calm method."}, {"start": 39.18, "end": 43.254666666666665, "text": "If the trouble began right after a\nrelease, go back to the old version now."}, {"start": 43.534666666666666, "end": 46.47866666666667, "text": "Your customers don't want to wait while\nyou study the logs."}, {"start": 46.75866666666666, "end": 48.699999999999996, "text": "You can look for the cause afterwards."}, {"start": 49.26, "end": 52.56666666666666, "text": "What if there was no release, but it did\nwork until yesterday?"}, {"start": 52.846666666666664, "end": 54.766666666666666, "text": "Then something else has changed."}, {"start": 55.04666666666667, "end": 57.26533333333333, "text": "Systems rarely break out of boredom."}, {"start": 57.82, "end": 61.958666666666666, "text": "CloudTrail can tell you who changed a\npolicy, or deleted a queue, and when."}, {"start": 62.54, "end": 65.90009275362318, "text": "So if a question asks what to do first,\nlook for the answer"}, {"start": 65.90009275362318, "end": 69.08933333333333, "text": "that helps the users, or the one that\ncollects evidence."}, {"start": 70.78, "end": 71.78266666666667, "text": "Case one."}, {"start": 72.06266666666667, "end": 75.19866666666667, "text": "After a release, a function can still read\nsingle orders."}, {"start": 75.47866666666667, "end": 78.33733333333333, "text": "But the new list of open orders gets\naccess denied."}, {"start": 78.89999999999999, "end": 80.62799999999999, "text": "Read the message slowly."}, {"start": 80.908, "end": 82.828, "text": "It's the best witness that you have."}, {"start": 83.108, "end": 85.54, "text": "It names the role, the action, and the\nresource."}, {"start": 85.82, "end": 87.59066666666666, "text": "Look at the end of that resource."}, {"start": 87.87066666666666, "end": 89.12933333333334, "text": "It's an index."}, {"start": 89.69999999999999, "end": 91.25733333333332, "text": "It even tells you why."}, {"start": 91.53733333333332, "end": 93.15866666666666, "text": "No policy allows it."}, {"start": 93.43866666666666, "end": 97.74799999999999, "text": "If the message said explicit deny, adding\nanother permission would be useless."}, {"start": 98.02799999999999, "end": 100.41733333333333, "text": "You'd have to find the policy that forbids\nit."}, {"start": 100.97999999999999, "end": 104.948, "text": "So the role was allowed to use the table,\nbut nobody mentioned the index."}, {"start": 105.228, "end": 108.25733333333332, "text": "The smallest fix is one action, on that\none index."}, {"start": 108.53733333333332, "end": 111.9717800687285, "text": "Allowing everything on every table would\nalso silence the error,"}, {"start": 111.97178006872852, "end": 113.74266666666666, "text": "and it would be the wrong answer."}, {"start": 115.46, "end": 116.84666666666666, "text": "Case two."}, {"start": 117.12666666666667, "end": 120.092, "text": "Some users get errors, and you open the\nfunction's log."}, {"start": 120.372, "end": 121.50266666666667, "text": "Nothing."}, {"start": 121.78266666666666, "end": 125.83599999999998, "text": "The successful requests are there, but\nthere's no trace of the failed ones."}, {"start": 126.41999999999999, "end": 128.25466666666665, "text": "What does an empty log tell you?"}, {"start": 128.53466666666665, "end": 129.94266666666664, "text": "The code never ran."}, {"start": 130.22266666666667, "end": 131.972, "text": "So stop reading the code."}, {"start": 132.25199999999998, "end": 134.79066666666665, "text": "Somebody stopped the request before it\narrived."}, {"start": 135.38, "end": 137.70533333333333, "text": "Perhaps the function has reached its\nlimit."}, {"start": 137.98533333333333, "end": 140.012, "text": "Then the Throttles metric goes up."}, {"start": 140.57999999999998, "end": 145.20933333333332, "text": "Perhaps API Gateway turned the request\naway, because the authoriser said no."}, {"start": 145.78, "end": 149.51333333333332, "text": "Or perhaps API Gateway isn't allowed to\ncall the function at all."}, {"start": 149.79333333333335, "end": 152.78000000000003, "text": "But then every request would fail, and not\njust some of them."}, {"start": 153.34, "end": 156.07066666666668, "text": "In our case, only some fail, and only at\nnoon."}, {"start": 156.35066666666668, "end": 158.5906666666667, "text": "Which cause explains every detail?"}, {"start": 158.87066666666666, "end": 160.492, "text": "Throttling at peak time."}, {"start": 162.18, "end": 163.24666666666667, "text": "Case three."}, {"start": 163.52666666666667, "end": 165.788, "text": "A partner company needs your reports."}, {"start": 166.34, "end": 168.21733333333333, "text": "They can see all the file names."}, {"start": 168.49733333333333, "end": 171.164, "text": "So the connection works, and the bucket\nlets them in."}, {"start": 171.73999999999998, "end": 173.76666666666665, "text": "But every download is refused."}, {"start": 174.34, "end": 176.21733333333333, "text": "What's different about a download?"}, {"start": 176.49733333333333, "end": 178.31066666666666, "text": "The file must be decrypted."}, {"start": 178.59066666666666, "end": 182.452, "text": "And here, S3 uses the key that AWS manages\nfor you."}, {"start": 183.01999999999998, "end": 185.13791164658633, "text": "You can't change the policy of that key,"}, {"start": 185.13791164658633, "end": 187.41466666666665, "text": "so you can't share it with another\naccount."}, {"start": 187.98, "end": 190.19866666666667, "text": "The way out is a customer managed key."}, {"start": 190.47866666666667, "end": 192.15772549019607, "text": "Its policy allows the partner,"}, {"start": 192.15772549019607, "end": 195.236, "text": "and the partner's own role needs\npermission to decrypt."}, {"start": 195.516, "end": 197.94799999999998, "text": "Then encrypt the files again with the new\nkey."}, {"start": 198.5, "end": 199.69466666666668, "text": "The lesson here?"}, {"start": 199.97466666666668, "end": 203.53733333333335, "text": "When S3 says access denied, the bucket may\nbe innocent."}, {"start": 203.81733333333335, "end": 205.18266666666668, "text": "Ask about the key."}, {"start": 206.9, "end": 208.22266666666667, "text": "Case four."}, {"start": 208.50266666666667, "end": 211.63866666666667, "text": "An application on ECS never becomes\nstable."}, {"start": 211.91866666666667, "end": 216.292, "text": "The service starts a container, stops it,\nand starts the next one, all day long."}, {"start": 216.85999999999999, "end": 219.88933333333333, "text": "The application is slow in the morning,\nlike many of us."}, {"start": 220.16933333333333, "end": 222.60133333333332, "text": "It needs ninety seconds before it can\nanswer."}, {"start": 223.18, "end": 225.20666666666668, "text": "But the load balancer asks earlier."}, {"start": 225.48666666666668, "end": 226.63866666666667, "text": "Are you healthy?"}, {"start": 226.91866666666667, "end": 228.11333333333334, "text": "Silence."}, {"start": 228.7, "end": 232.77466666666666, "text": "So ECS decides that the task is broken,\nand replaces it."}, {"start": 233.05466666666666, "end": 235.572, "text": "And the new one gets no more time than the\nlast."}, {"start": 236.14, "end": 238.29466666666664, "text": "The evidence is in the service events."}, {"start": 238.57466666666667, "end": 240.43066666666667, "text": "They say, failed health checks."}, {"start": 240.71066666666667, "end": 244.80666666666667, "text": "The fix is a health check grace period,\nlonger than those ninety seconds."}, {"start": 245.38, "end": 248.32399999999998, "text": "But if it still fails after that, look for\nsomething else."}, {"start": 248.604, "end": 252.38000000000002, "text": "A wrong port, a wrong path, or a security\ngroup that blocks the check."}, {"start": 254.06, "end": 256.748, "text": "ECS writes down why each task stopped."}, {"start": 257.028, "end": 260.80400000000003, "text": "It's called the stopped reason, and it's\nworth reading before anything else."}, {"start": 261.38, "end": 263.0013333333333, "text": "You've just met the first one."}, {"start": 263.58000000000004, "end": 267.7020338983051, "text": "Exit code one hundred and thirty-seven\nmeans that the container was killed,"}, {"start": 267.7020338983051, "end": 270.06533333333334, "text": "very often because it used too much\nmemory."}, {"start": 270.62, "end": 273.67066666666665, "text": "Exit code one is your own application\ngiving up."}, {"start": 273.9506666666666, "end": 277.2786666666666, "text": "ECS can't tell you more, but the\napplication's log can."}, {"start": 277.86, "end": 281.0386666666667, "text": "And if the image can't be pulled, the\nwords after it matter."}, {"start": 281.3186666666667, "end": 282.428, "text": "Not found?"}, {"start": 282.70799999999997, "end": 284.3933333333333, "text": "Check the name and the tag."}, {"start": 284.67333333333335, "end": 285.80400000000003, "text": "A timeout?"}, {"start": 286.084, "end": 287.4066666666667, "text": "Check the network."}, {"start": 287.68666666666667, "end": 288.9026666666667, "text": "Four oh three?"}, {"start": 289.18266666666665, "end": 290.8893333333333, "text": "Check the execution role."}, {"start": 292.58, "end": 293.71066666666667, "text": "Case five."}, {"start": 293.99066666666664, "end": 297.08399999999995, "text": "A team has tried to release the same\nchange three times."}, {"start": 297.364, "end": 300.8943498349835, "text": "Each time, a small share of traffic moves\nto the new version,"}, {"start": 300.8943498349835, "end": 303.2093333333333, "text": "and moments later, everything goes back."}, {"start": 303.78000000000003, "end": 305.72133333333335, "text": "The rollback is automatic."}, {"start": 306.0013333333333, "end": 308.53999999999996, "text": "So somebody, or something, is ringing a\nbell."}, {"start": 309.1, "end": 310.764, "text": "But the new code is clean."}, {"start": 311.34000000000003, "end": 313.0253333333334, "text": "Then look at the bell itself."}, {"start": 313.30533333333335, "end": 317.84933333333333, "text": "The alarm watches the whole API, and an\nold problem set it off a week ago."}, {"start": 318.12933333333336, "end": 320.2626666666667, "text": "No new version ever had a chance."}, {"start": 320.82000000000005, "end": 322.9106666666667, "text": "The fix isn't to remove the alarm."}, {"start": 323.1906666666667, "end": 324.83333333333337, "text": "Then nothing would protect you."}, {"start": 325.11333333333334, "end": 327.37466666666666, "text": "Point it at the new version of the\nfunction."}, {"start": 327.6546666666667, "end": 330.459877394636, "text": "And to prove it, release a small mistake\non purpose,"}, {"start": 330.45987739463607, "end": 332.34800000000007, "text": "and see whether it still goes back."}, {"start": 334.06, "end": 335.276, "text": "Our last case."}, {"start": 335.556, "end": 338.692, "text": "A deployment runs a small check before the\nusers arrive."}, {"start": 338.972, "end": 342.08666666666664, "text": "The check finds no problem, and its log\nlooks perfect."}, {"start": 342.3666666666667, "end": 344.03066666666666, "text": "But the deployment fails."}, {"start": 344.62, "end": 346.64666666666665, "text": "CodeDeploy can't read minds."}, {"start": 346.9266666666667, "end": 349.74266666666665, "text": "The check must tell it the result, with a\nspecial call."}, {"start": 350.0226666666666, "end": 352.5186666666666, "text": "If nobody calls, the answer counts as no."}, {"start": 352.79866666666663, "end": 355.57199999999995, "text": "So this check did its work, and forgot to\nreport it."}, {"start": 356.14000000000004, "end": 359.1266666666667, "text": "Other failed releases have their own\nfavourite signs."}, {"start": 359.70000000000005, "end": 363.9453333333334, "text": "If a server skips nearly every step, the\nagent on it probably isn't running."}, {"start": 364.5, "end": 369.08666666666664, "text": "If CloudFormation shows twelve red lines,\nmost of them only say cancelled."}, {"start": 369.3666666666666, "end": 370.85999999999996, "text": "That's never the cause."}, {"start": 371.14, "end": 373.892, "text": "Go back to the first failure, and read its\nreason."}, {"start": 374.46000000000004, "end": 378.2146666666667, "text": "And if a stack can't be deleted, look for\na bucket with files in it."}, {"start": 378.49466666666666, "end": 381.24666666666667, "text": "Empty it, or keep it, and delete the stack\nagain."}, {"start": 382.94, "end": 384.7746666666667, "text": "Six cases, one method."}, {"start": 385.34000000000003, "end": 387.90000000000003, "text": "Help the users first, and be curious\nafterwards."}, {"start": 388.46000000000004, "end": 390.5506666666667, "text": "Error messages are full of clues."}, {"start": 390.8306666666667, "end": 392.26, "text": "Read them to the end."}, {"start": 392.82000000000005, "end": 394.8466666666667, "text": "An empty log is a clue as well."}, {"start": 395.42, "end": 397.53200000000004, "text": "And be suspicious of big solutions."}, {"start": 397.812, "end": 400.80933333333337, "text": "Full access, a public bucket or a very\nlong timeout"}, {"start": 400.8093333333333, "end": 403.8066666666667, "text": "can hide the symptom, and create the next\nincident."}, {"start": 404.38, "end": 407.388, "text": "The lesson has more cases on paper, with\nsolutions."}, {"start": 407.66799999999995, "end": 409.65682539682535, "text": "Give yourself three minutes for each one,"}, {"start": 409.65682539682535, "end": 411.74266666666665, "text": "and write down your answer before you\nlook."}], "checkpoints": [{"time": 114.96, "number": 1}, {"time": 292.08, "number": 2}, {"time": 382.44, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

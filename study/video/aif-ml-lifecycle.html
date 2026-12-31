@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The machine learning lifecycle and model metrics</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/aif-ml-lifecycle">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>The machine learning lifecycle and model metrics</h1>
+<div class="stage"><div>
+<video id="video" src="aif-ml-lifecycle.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="D"><h3>Question 1</h3><p>A team predicts the arrival times of buses. It runs 30 training jobs on the same data. Each job uses different training settings, and the team keeps the settings that give the best result.</p>
+<p>Which stage of the ML pipeline is this?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Data collection</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Feature engineering</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Model monitoring</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Hyperparameter tuning</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The team compares different training settings, which are hyperparameters. Data collection brings the data together, but here the data stays the same. Feature engineering changes the inputs of the model. Monitoring watches a model after its release.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="B"><h3>Question 2</h3><p>A music service uses a model that automatically deletes copied songs. When it deletes an original song by mistake, the artist often leaves the service. Copied songs that the model doesn&#x27;t find are removed by staff the same day.</p>
+<p>Which metric is MOST important for this model?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Recall</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Precision</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Accuracy</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Return on investment</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The costly mistake is a false alarm, and precision shows how often the model is right when it marks a song as copied. Recall would reduce missed copies, but staff already catch those. Accuracy doesn&#x27;t separate the two kinds of mistake. Return on investment describes money, not the quality of the decisions.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="A"><h3>Question 3</h3><p>A model checks 200 bottles for cracks. It marks 20 bottles as cracked. Of these, 15 really are cracked and 5 are fine. It misses no cracked bottles.</p>
+<p>What is the precision of the model?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. 75%</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. 100%</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. 25%</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. 10%</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Precision is the share of the model&#x27;s alarms that are right: 15 of 20, or 75%. The recall is 100%, because no cracked bottle was missed. False alarms are 25% of all alarms. The model marked 10% of all bottles, which says nothing about how often it was right.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">A bakery with too much bread<span>0:00</span></button></li><li><button type="button" class="seek" data-time="36.4">Getting the data ready<span>0:36</span></button></li><li><button type="button" class="seek" data-time="73.76">Train, tune, evaluate<span>1:13</span></button></li><li><button type="button" class="seek" data-time="107.72">SageMaker AI helps at each step<span>1:47</span></button></li><li><button type="button" class="seek" data-time="156.4">When a good model gets worse<span>2:36</span></button></li><li><button type="button" class="seek" data-time="207.4">Four kinds of answer<span>3:27</span></button></li><li><button type="button" class="seek" data-time="246.32">Three numbers from one table<span>4:06</span></button></li><li><button type="button" class="seek" data-time="286.96">Which mistake is worse?<span>4:46</span></button></li><li><button type="button" class="seek" data-time="327.36">Recap<span>5:27</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../aif/day-06.html">aif/day-06</a> · <a href="../aif/day-07.html">aif/day-07</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>A bakery with too much bread</h3><button type="button" class="line" data-time="0.0">Every evening, a bakery throws away bread. The owner wants to know how much to bake tomorrow. Let&#x27;s follow that project from start to finish.</button><button type="button" class="line" data-time="9.36">It doesn&#x27;t start with an algorithm. It starts with a goal that you can measure, such as twenty percent less waste.</button><button type="button" class="line" data-time="16.2">Then you need data. Sales, weather, holidays.</button><button type="button" class="line" data-time="20.2">Next, you build the model, and test it.</button><button type="button" class="line" data-time="22.88">If it&#x27;s good enough, it goes to work, and somebody keeps watching it.</button><button type="button" class="line" data-time="26.84">And when its quality drops, you train it again with new data.</button><button type="button" class="line" data-time="30.6">So this is a loop, not a straight line. A model is never really finished.</button><h3>Getting the data ready</h3><button type="button" class="line" data-time="36.4">Most mistakes begin here, long before the training.</button><button type="button" class="line" data-time="40.4">First you look. A chart shows that Saturdays are busy, and that all of March is missing. This is called exploratory data analysis.</button><button type="button" class="line" data-time="49.28">Then you clean. Fill the gaps, and remove the duplicates.</button><button type="button" class="line" data-time="53.68">And then you help the model. A date alone doesn&#x27;t say much. But if you add a column that says holiday, yes or no, the model has something useful to learn from. That column is a feature, which is one input of the model.</button><button type="button" class="line" data-time="66.8">If the exam says that somebody creates a new column from existing data, it&#x27;s feature engineering.</button><h3>Train, tune, evaluate</h3><button type="button" class="line" data-time="73.76">Three steps, and they&#x27;re easy to mix up.</button><button type="button" class="line" data-time="76.92">In training, the algorithm finds patterns in two years of sales.</button><button type="button" class="line" data-time="81.08">In tuning, you compare training runs with different settings. A setting that you choose before training is called a hyperparameter. It&#x27;s like the temperature of an oven. You set it, and the bread doesn&#x27;t.</button><button type="button" class="line" data-time="92.8">In evaluation, you ask the model about a month that it has never seen. If you test it with the data it learned from, it may simply remember.</button><button type="button" class="line" data-time="101.12">Evaluation comes before the release. Monitoring comes after it, with real customers.</button><h3>SageMaker AI helps at each step</h3><button type="button" class="line" data-time="107.72">Amazon SageMaker AI is the managed platform for this whole journey. You don&#x27;t need every feature, but five names are worth knowing.</button><button type="button" class="line" data-time="116.48">The baker can&#x27;t program, but knows the business. Canvas lets that person build a model without code.</button><button type="button" class="line" data-time="122.88">JumpStart gives you a model that somebody has already trained, so you can deploy it or adapt it.</button><button type="button" class="line" data-time="128.88">Two teams both need the holiday column. Put it in Feature Store, and they use the same one.</button><button type="button" class="line" data-time="134.72">Which version is live, and who approved it? Ask Model Registry.</button><button type="button" class="line" data-time="139.56">And Pipelines runs the steps in order, the same way each time.</button><button type="button" class="line" data-time="143.84">Older courses also teach Model Monitor and Clarify. Know what they do. Model Monitor finds drift, and Clarify finds bias. But both are now closed to new customers.</button><h3>When a good model gets worse</h3><button type="button" class="line" data-time="156.4">The bakery&#x27;s model worked well for a year. Nobody touched it. Now it&#x27;s wrong every week. What happened?</button><button type="button" class="line" data-time="164.72">A school opened next door, and younger customers buy different things. The inputs have changed. That&#x27;s data drift.</button><button type="button" class="line" data-time="172.88">Sometimes the thing you predict changes instead. After a new law, fraud may look completely different. That&#x27;s concept drift.</button><button type="button" class="line" data-time="181.12">A bigger server won&#x27;t fix either of them. It gives you the wrong answer faster. You need fresh data, and new training.</button><button type="button" class="line" data-time="188.72">To do that calmly, you need MLOps. It takes the good habits of software teams, and applies them to code, data and models. An automated pipeline repeats the steps. Records show which data made which model. If only one person&#x27;s laptop can do it, that isn&#x27;t MLOps.</button><h3>Four kinds of answer</h3><button type="button" class="line" data-time="207.4">How do we know if a model is good? Let&#x27;s test a spam filter with one hundred emails, and count. This table is called a confusion matrix, but it&#x27;s not so confusing.</button><button type="button" class="line" data-time="218.2">Ten emails really are spam. The model finds eight, and those are true positives. It misses two. A miss is called a false negative.</button><button type="button" class="line" data-time="227.72">The other ninety are fine. The model gets eighty-six right, and those are true negatives. But it calls four good emails spam. Those false alarms are false positives.</button><button type="button" class="line" data-time="238.76">Positive doesn&#x27;t mean good. It means the thing that we&#x27;re looking for. Even a disease can be positive.</button><h3>Three numbers from one table</h3><button type="button" class="line" data-time="246.32">Now let&#x27;s use those numbers.</button><button type="button" class="line" data-time="249.04">Accuracy counts every correct answer. Eight plus eighty-six is ninety-four out of a hundred. It sounds excellent.</button><button type="button" class="line" data-time="257.0">Precision asks a different question. When the model says spam, can I believe it? It raised twelve alarms, and eight were right. That&#x27;s about sixty-seven percent.</button><button type="button" class="line" data-time="267.32">Recall asks how much of the real spam we found. Eight out of ten, so eighty percent.</button><button type="button" class="line" data-time="273.24">Now imagine a lazy model that always says fine. It&#x27;s right for ninety emails, so its accuracy is ninety percent. But its recall is zero. That&#x27;s why accuracy can fool you when the thing you&#x27;re looking for is rare.</button><h3>Which mistake is worse?</h3><button type="button" class="line" data-time="286.96">You don&#x27;t choose a metric because it looks good. You choose it because of the harm that a mistake can do. So ask which mistake costs more.</button><button type="button" class="line" data-time="296.0">In a first test for a serious disease, a miss sends a sick person home. Choose recall.</button><button type="button" class="line" data-time="302.32">In a spam filter, a false alarm hides an important email. Choose precision.</button><button type="button" class="line" data-time="308.0">If both matter, the F1 score combines them. It&#x27;s high only when precision and recall are both high.</button><button type="button" class="line" data-time="314.72">But don&#x27;t forget the business. A model can be very accurate, and still annoy your customers. Return on investment compares what you gain with what you spend. No model metric can tell you that.</button><h3>Recap</h3><button type="button" class="line" data-time="327.36">Back to the bakery for a moment.</button><button type="button" class="line" data-time="330.16">The owner began with less waste, not with a clever algorithm.</button><button type="button" class="line" data-time="334.2">When the neighbourhood changed, the model needed new data, not a faster computer.</button><button type="button" class="line" data-time="339.32">If you can&#x27;t afford a miss, watch recall.</button><button type="button" class="line" data-time="342.16">If you can&#x27;t afford a false alarm, watch precision.</button><button type="button" class="line" data-time="345.52">In the lab, count the four kinds of answer by hand before you run any code. After that, these words will stay with you.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 3.1666666666666665, "text": "Every evening, a bakery throws away bread."}, {"start": 3.4466666666666668, "end": 6.0280000000000005, "text": "The owner wants to know how much to bake\ntomorrow."}, {"start": 6.308, "end": 8.889333333333333, "text": "Let's follow that project from start to\nfinish."}, {"start": 9.459999999999999, "end": 11.337333333333332, "text": "It doesn't start with an algorithm."}, {"start": 11.617333333333333, "end": 13.916623376623377, "text": "It starts with a goal that you can\nmeasure,"}, {"start": 13.916623376623377, "end": 15.734666666666667, "text": "such as twenty percent less waste."}, {"start": 16.3, "end": 17.750666666666667, "text": "Then you need data."}, {"start": 18.030666666666665, "end": 19.737333333333332, "text": "Sales, weather, holidays."}, {"start": 20.3, "end": 22.390666666666668, "text": "Next, you build the model, and test it."}, {"start": 22.98, "end": 26.35066666666667, "text": "If it's good enough, it goes to work, and\nsomebody keeps watching it."}, {"start": 26.94, "end": 30.14, "text": "And when its quality drops, you train it\nagain with new data."}, {"start": 30.700000000000003, "end": 32.940000000000005, "text": "So this is a loop, not a straight line."}, {"start": 33.22, "end": 35.204, "text": "A model is never really finished."}, {"start": 36.9, "end": 39.92933333333333, "text": "Most mistakes begin here, long before the\ntraining."}, {"start": 40.5, "end": 41.69466666666667, "text": "First you look."}, {"start": 41.974666666666664, "end": 45.964, "text": "A chart shows that Saturdays are busy, and\nthat all of March is missing."}, {"start": 46.244, "end": 48.82533333333333, "text": "This is called exploratory data analysis."}, {"start": 49.38, "end": 50.51066666666667, "text": "Then you clean."}, {"start": 50.79066666666667, "end": 53.20133333333333, "text": "Fill the gaps, and remove the duplicates."}, {"start": 53.78, "end": 55.294666666666664, "text": "And then you help the model."}, {"start": 55.574666666666666, "end": 57.47333333333333, "text": "A date alone doesn't say much."}, {"start": 57.75333333333333, "end": 60.51077551020408, "text": "But if you add a column that says holiday,\nyes or no,"}, {"start": 60.510775510204084, "end": 62.852000000000004, "text": "the model has something useful to learn\nfrom."}, {"start": 63.132, "end": 66.332, "text": "That column is a feature, which is one\ninput of the model."}, {"start": 66.89999999999999, "end": 69.90333333333332, "text": "If the exam says that somebody creates a\nnew column"}, {"start": 69.90333333333334, "end": 72.55333333333334, "text": "from existing data, it's feature\nengineering."}, {"start": 74.26, "end": 76.45733333333334, "text": "Three steps, and they're easy to mix up."}, {"start": 77.02, "end": 80.604, "text": "In training, the algorithm finds patterns\nin two years of sales."}, {"start": 81.17999999999999, "end": 84.27333333333333, "text": "In tuning, you compare training runs with\ndifferent settings."}, {"start": 84.55333333333333, "end": 87.94533333333332, "text": "A setting that you choose before training\nis called a hyperparameter."}, {"start": 88.22533333333334, "end": 90.16666666666667, "text": "It's like the temperature of an oven."}, {"start": 90.44666666666666, "end": 92.324, "text": "You set it, and the bread doesn't."}, {"start": 92.89999999999999, "end": 96.82533333333332, "text": "In evaluation, you ask the model about a\nmonth that it has never seen."}, {"start": 97.10533333333333, "end": 100.64666666666666, "text": "If you test it with the data it learned\nfrom, it may simply remember."}, {"start": 101.22, "end": 103.396, "text": "Evaluation comes before the release."}, {"start": 103.676, "end": 106.51333333333334, "text": "Monitoring comes after it, with real\ncustomers."}, {"start": 108.22, "end": 112.508, "text": "Amazon SageMaker AI is the managed\nplatform for this whole journey."}, {"start": 112.788, "end": 116.00933333333333, "text": "You don't need every feature, but five\nnames are worth knowing."}, {"start": 116.58, "end": 119.16133333333333, "text": "The baker can't program, but knows the\nbusiness."}, {"start": 119.44133333333333, "end": 122.40666666666667, "text": "Canvas lets that person build a model\nwithout code."}, {"start": 122.97999999999999, "end": 126.53031578947368, "text": "JumpStart gives you a model that somebody\nhas already trained,"}, {"start": 126.53031578947368, "end": 128.42, "text": "so you can deploy it or adapt it."}, {"start": 128.98, "end": 131.26266666666666, "text": "Two teams both need the holiday column."}, {"start": 131.54266666666666, "end": 134.23066666666665, "text": "Put it in Feature Store, and they use the\nsame one."}, {"start": 134.82, "end": 137.20933333333332, "text": "Which version is live, and who approved\nit?"}, {"start": 137.48933333333332, "end": 139.08933333333331, "text": "Ask Model Registry."}, {"start": 139.66, "end": 143.35066666666665, "text": "And Pipelines runs the steps in order, the\nsame way each time."}, {"start": 143.94, "end": 147.37466666666666, "text": "Older courses also teach Model Monitor and\nClarify."}, {"start": 147.65466666666666, "end": 148.97733333333332, "text": "Know what they do."}, {"start": 149.25733333333335, "end": 152.64933333333335, "text": "Model Monitor finds drift, and Clarify\nfinds bias."}, {"start": 152.92933333333335, "end": 155.1906666666667, "text": "But both are now closed to new customers."}, {"start": 156.9, "end": 159.18266666666668, "text": "The bakery's model worked well for a year."}, {"start": 159.46266666666668, "end": 160.828, "text": "Nobody touched it."}, {"start": 161.108, "end": 162.9, "text": "Now it's wrong every week."}, {"start": 163.18, "end": 164.268, "text": "What happened?"}, {"start": 164.82, "end": 168.76666666666665, "text": "A school opened next door, and younger\ncustomers buy different things."}, {"start": 169.04666666666665, "end": 170.64666666666665, "text": "The inputs have changed."}, {"start": 170.92666666666668, "end": 172.39866666666668, "text": "That's data drift."}, {"start": 172.98, "end": 175.732, "text": "Sometimes the thing you predict changes\ninstead."}, {"start": 176.012, "end": 178.828, "text": "After a new law, fraud may look completely\ndifferent."}, {"start": 179.108, "end": 180.644, "text": "That's concept drift."}, {"start": 181.22, "end": 183.396, "text": "A bigger server won't fix either of them."}, {"start": 183.67600000000002, "end": 185.72400000000002, "text": "It gives you the wrong answer faster."}, {"start": 186.00400000000002, "end": 188.26533333333336, "text": "You need fresh data, and new training."}, {"start": 188.82, "end": 191.38, "text": "To do that calmly, you need MLOps."}, {"start": 191.66, "end": 194.13140392156862, "text": "It takes the good habits of software\nteams,"}, {"start": 194.13140392156862, "end": 196.54533333333333, "text": "and applies them to code, data and models."}, {"start": 196.82533333333333, "end": 199.34266666666667, "text": "An automated pipeline repeats the steps."}, {"start": 199.62266666666667, "end": 202.012, "text": "Records show which data made which model."}, {"start": 202.292, "end": 206.21733333333333, "text": "If only one person's laptop can do it,\nthat isn't MLOps."}, {"start": 207.9, "end": 209.84133333333335, "text": "How do we know if a model is good?"}, {"start": 210.12133333333333, "end": 213.38533333333334, "text": "Let's test a spam filter with one hundred\nemails, and count."}, {"start": 213.66533333333334, "end": 217.71866666666668, "text": "This table is called a confusion matrix,\nbut it's not so confusing."}, {"start": 218.29999999999998, "end": 220.15599999999998, "text": "Ten emails really are spam."}, {"start": 220.43599999999998, "end": 223.3373333333333, "text": "The model finds eight, and those are true\npositives."}, {"start": 223.61733333333333, "end": 224.85466666666667, "text": "It misses two."}, {"start": 225.13466666666665, "end": 227.24666666666664, "text": "A miss is called a false negative."}, {"start": 227.82, "end": 229.44133333333332, "text": "The other ninety are fine."}, {"start": 229.72133333333332, "end": 233.26266666666666, "text": "The model gets eighty-six right, and those\nare true negatives."}, {"start": 233.54266666666666, "end": 235.59066666666666, "text": "But it calls four good emails spam."}, {"start": 235.87066666666666, "end": 238.28133333333332, "text": "Those false alarms are false positives."}, {"start": 238.85999999999999, "end": 240.54533333333333, "text": "Positive doesn't mean good."}, {"start": 240.82533333333333, "end": 242.852, "text": "It means the thing that we're looking for."}, {"start": 243.132, "end": 245.13733333333334, "text": "Even a disease can be positive."}, {"start": 246.82, "end": 248.56933333333333, "text": "Now let's use those numbers."}, {"start": 249.14, "end": 251.5293333333333, "text": "Accuracy counts every correct answer."}, {"start": 251.8093333333333, "end": 254.81733333333332, "text": "Eight plus eighty-six is ninety-four out\nof a hundred."}, {"start": 255.09733333333332, "end": 256.52666666666664, "text": "It sounds excellent."}, {"start": 257.1, "end": 259.1906666666667, "text": "Precision asks a different question."}, {"start": 259.47066666666666, "end": 261.86, "text": "When the model says spam, can I believe\nit?"}, {"start": 262.14, "end": 264.4866666666667, "text": "It raised twelve alarms, and eight were\nright."}, {"start": 264.76666666666665, "end": 266.836, "text": "That's about sixty-seven percent."}, {"start": 267.42, "end": 270.25733333333335, "text": "Recall asks how much of the real spam we\nfound."}, {"start": 270.5373333333333, "end": 272.77733333333333, "text": "Eight out of ten, so eighty percent."}, {"start": 273.34000000000003, "end": 276.22, "text": "Now imagine a lazy model that always says\nfine."}, {"start": 276.5, "end": 280.084, "text": "It's right for ninety emails, so its\naccuracy is ninety percent."}, {"start": 280.36400000000003, "end": 282.09200000000004, "text": "But its recall is zero."}, {"start": 282.372, "end": 285.764, "text": "That's why accuracy can fool you when the\nthing you're looking for is rare."}, {"start": 287.46, "end": 289.74266666666665, "text": "You don't choose a metric because it looks\ngood."}, {"start": 290.0226666666666, "end": 293.0306666666666, "text": "You choose it because of the harm that a\nmistake can do."}, {"start": 293.31066666666663, "end": 295.5293333333333, "text": "So ask which mistake costs more."}, {"start": 296.1, "end": 300.324, "text": "In a first test for a serious disease, a\nmiss sends a sick person home."}, {"start": 300.604, "end": 301.8413333333333, "text": "Choose recall."}, {"start": 302.42, "end": 305.94, "text": "In a spam filter, a false alarm hides an\nimportant email."}, {"start": 306.21999999999997, "end": 307.5213333333333, "text": "Choose precision."}, {"start": 308.1, "end": 310.9586666666667, "text": "If both matter, the F1 score combines\nthem."}, {"start": 311.2386666666667, "end": 314.24666666666667, "text": "It's high only when precision and recall\nare both high."}, {"start": 314.82000000000005, "end": 316.4413333333334, "text": "But don't forget the business."}, {"start": 316.72133333333335, "end": 320.00666666666666, "text": "A model can be very accurate, and still\nannoy your customers."}, {"start": 320.2866666666667, "end": 323.7426666666667, "text": "Return on investment compares what you\ngain with what you spend."}, {"start": 324.0226666666667, "end": 326.156, "text": "No model metric can tell you that."}, {"start": 327.86, "end": 329.6946666666667, "text": "Back to the bakery for a moment."}, {"start": 330.26000000000005, "end": 333.73733333333337, "text": "The owner began with less waste, not with\na clever algorithm."}, {"start": 334.3, "end": 338.86533333333335, "text": "When the neighbourhood changed, the model\nneeded new data, not a faster computer."}, {"start": 339.42, "end": 341.7026666666667, "text": "If you can't afford a miss, watch recall."}, {"start": 342.26000000000005, "end": 345.03333333333336, "text": "If you can't afford a false alarm, watch\nprecision."}, {"start": 345.62, "end": 349.652, "text": "In the lab, count the four kinds of answer\nby hand before you run any code."}, {"start": 349.93199999999996, "end": 352.19333333333327, "text": "After that, these words will stay with\nyou."}], "checkpoints": [{"time": 107.72, "number": 1}, {"time": 327.36, "number": 2}, {"time": 327.36, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

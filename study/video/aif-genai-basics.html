@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How generative AI works, and what it costs</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/aif-genai-basics">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>How generative AI works, and what it costs</h1>
+<div class="stage"><div>
+<video id="video" src="aif-genai-basics.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="C"><h3>Question 1</h3><p>A developer sends the sentence &quot;The bus is late&quot; to a model. The model doesn&#x27;t reply with a sentence. It returns a long list of numbers.</p>
+<p>What is the MOST likely explanation?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. The model&#x27;s temperature was set too low</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. The sentence was split into too many tokens</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. It is an embedding model, and the list represents meaning</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. It is a diffusion model, and the list describes noise</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>An embedding model returns a vector, which is a list of numbers that represents meaning. A low temperature makes generated text more predictable, but the result is still text. All language models split text into tokens, and that doesn&#x27;t change the type of result. A diffusion model usually returns an image or a video.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="A"><h3>Question 2</h3><p>A company uses a text model to write product labels. The same prompt gives different wording each time, and the company wants the wording to vary less.</p>
+<p>Which change is MOST likely to help?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Lower the temperature</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Stream the answer</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Use larger chunks</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Use a larger context window</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A lower temperature makes the model choose the most likely tokens more often, so the wording is more predictable. Streaming only shows the first words sooner. Chunks are sections of documents for a search. A larger context window lets the model accept more text, but doesn&#x27;t change how it chooses the next token.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="D"><h3>Question 3</h3><p>An assistant uses an on-demand text model on Amazon Bedrock. Each request includes the same 20 pages of old meeting notes, although no answer ever needs them. The answers are already short.</p>
+<p>Which change lowers the cost MOST directly?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Stream each answer to the user</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Pre-train a model on the notes</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Raise the temperature of the model</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Remove the notes from the prompt</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Everything in the prompt is charged as input tokens, so removing 20 unneeded pages from every request lowers the cost. Streaming doesn&#x27;t change the number of tokens. Pre-training is extremely expensive, and nobody needs the notes. Temperature changes how varied the answers are, not how many input tokens are sent.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">It writes one piece at a time<span>0:00</span></button></li><li><button type="button" class="seek" data-time="34.12">Tokens<span>0:34</span></button></li><li><button type="button" class="seek" data-time="68.84">Meaning becomes numbers<span>1:08</span></button></li><li><button type="button" class="seek" data-time="108.16">Cutting up long documents<span>1:48</span></button></li><li><button type="button" class="seek" data-time="147.0">The models behind it<span>2:27</span></button></li><li><button type="button" class="seek" data-time="191.84">Same question, different answer<span>3:11</span></button></li><li><button type="button" class="seek" data-time="232.48">The life of a foundation model<span>3:52</span></button></li><li><button type="button" class="seek" data-time="277.12">What you pay for<span>4:37</span></button></li><li><button type="button" class="seek" data-time="320.16">Cheaper, faster, or both?<span>5:20</span></button></li><li><button type="button" class="seek" data-time="355.84">Recap<span>5:55</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../aif/day-08.html">aif/day-08</a> · <a href="../aif/day-09.html">aif/day-09</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>It writes one piece at a time</h3><button type="button" class="line" data-time="0.0">When a chat assistant answers you, it isn&#x27;t looking up a sentence that somebody wrote. It&#x27;s building one, a small piece at a time.</button><button type="button" class="line" data-time="8.32">Your text, called the prompt, is cut into small pieces.</button><button type="button" class="line" data-time="12.0">The model works out which pieces matter to each other.</button><button type="button" class="line" data-time="15.24">Then it asks itself, what could come next? Every possible piece gets a probability.</button><button type="button" class="line" data-time="20.76">One of them is chosen.</button><button type="button" class="line" data-time="22.88">And then it starts again, with that piece added.</button><button type="button" class="line" data-time="25.8">This explains a lot. The answer is likely text. Likely text is often right, but it can also be wrong.</button><h3>Tokens</h3><button type="button" class="line" data-time="34.12">Those pieces are called tokens.</button><button type="button" class="line" data-time="37.04">A short word may be one token. A long word, such as unbelievable, may be cut into three. So a token isn&#x27;t always a word.</button><button type="button" class="line" data-time="45.64">Two models can count the same sentence differently. And some languages need more tokens than English for the same meaning.</button><button type="button" class="line" data-time="52.8">Every model also has a limit. The context window is the largest number of tokens that it can handle at one time. Think of a desk. When it&#x27;s full, nothing more fits on it.</button><button type="button" class="line" data-time="64.08">Remember tokens, because at the end of this lesson, you&#x27;ll pay for them.</button><h3>Meaning becomes numbers</h3><button type="button" class="line" data-time="68.84">A customer types, how do I get my money back? The page that helps is called refund policy. The two share no words. So how can a search find it?</button><button type="button" class="line" data-time="79.32">A computer is good with numbers, and a vector is just a list of them.</button><button type="button" class="line" data-time="83.68">An embedding is a vector that represents the meaning of a text or an image. A special model creates it. It doesn&#x27;t write answers. It only returns numbers.</button><button type="button" class="line" data-time="94.4">Now picture a city map. Two cafés in the same street have similar coordinates. In the same way, two texts with similar meanings are close together.</button><button type="button" class="line" data-time="103.84">Searching by meaning like this is called semantic search.</button><h3>Cutting up long documents</h3><button type="button" class="line" data-time="108.16">What about a manual with two hundred pages? If you give it one single embedding, that&#x27;s like one pin on the map for a whole country. So you cut it into sections first. That&#x27;s called chunking, and each chunk gets its own embedding.</button><button type="button" class="line" data-time="122.36">Small chunks match precisely, but a sentence alone may not make sense.</button><button type="button" class="line" data-time="127.16">Large chunks keep the story together, but they&#x27;re less exact, and they use more tokens later.</button><button type="button" class="line" data-time="132.96">Often, chunks overlap a little, so that an idea at the edge isn&#x27;t cut in half.</button><button type="button" class="line" data-time="138.08">Don&#x27;t mix up the two kinds of cutting. Tokens are tiny pieces for the model to read. Chunks are sections for a search to find.</button><h3>The models behind it</h3><button type="button" class="line" data-time="147.0">A foundation model is a large model, trained on broad data, that can do many different tasks. It comes in several types.</button><button type="button" class="line" data-time="155.32">A large language model works with text. Most are transformers, which is a kind of neural network. Its key idea is self-attention. Take this sentence. The trophy didn&#x27;t fit in the bag because it was too big. What was too big? Self-attention helps the model connect the word it with the trophy.</button><button type="button" class="line" data-time="173.96">A multi-modal model takes more than one kind of data. You can show it a photo of a broken part, and ask what&#x27;s wrong.</button><button type="button" class="line" data-time="181.44">A diffusion model makes images. It starts with random noise, and removes a little at each step, like a statue that slowly appears from a block of stone.</button><h3>Same question, different answer</h3><button type="button" class="line" data-time="191.84">Ask the same thing twice, and you may get two answers. Is something broken? Let&#x27;s finish this sentence. I hear the hoof beats of.</button><button type="button" class="line" data-time="201.28">Horses is the most likely next word.</button><button type="button" class="line" data-time="204.16">Zebras is possible.</button><button type="button" class="line" data-time="206.2">And once in a while, you get unicorns.</button><button type="button" class="line" data-time="209.04">The model picks from these choices, a bit like a weighted dice. One different token changes everything that follows. This is called nondeterminism.</button><button type="button" class="line" data-time="218.56">A setting called temperature changes how adventurous the choice is. A low temperature makes the answer more predictable. But predictable isn&#x27;t the same as true. A model can repeat the same mistake very reliably.</button><h3>The life of a foundation model</h3><button type="button" class="line" data-time="232.48">Where does such a model come from? Its life is like the career of a doctor.</button><button type="button" class="line" data-time="238.04">First, somebody chooses good data, and the type and size of the model.</button><button type="button" class="line" data-time="242.56">Pre-training is the broad education. The model learns general patterns from huge amounts of data, mostly without labels. It costs a fortune, so mainly model providers do it.</button><button type="button" class="line" data-time="254.32">Fine-tuning is the speciality. You take an existing model, and train it further with a smaller set of examples.</button><button type="button" class="line" data-time="261.68">Then come the exams, and only after that, real patients.</button><button type="button" class="line" data-time="265.64">And feedback from users leads to the next improvement.</button><button type="button" class="line" data-time="269.16">Most companies skip the expensive part. They choose an existing model, and often a better prompt is all they need.</button><h3>What you pay for</h3><button type="button" class="line" data-time="277.12">Now the bill. With on-demand use of a text model in Amazon Bedrock, you pay for tokens, not for each request.</button><button type="button" class="line" data-time="285.48">Here&#x27;s an example with invented prices, for one hundred thousand requests in a month.</button><button type="button" class="line" data-time="291.04">Input is everything that you send. The instructions, the documents, the earlier messages, and the new question.</button><button type="button" class="line" data-time="297.92">Output is what the model writes. Look closely. It&#x27;s a quarter of the input, but it costs the same, because an output token usually has a higher price.</button><button type="button" class="line" data-time="307.88">A long chat has a hidden cost, too. The model doesn&#x27;t remember your earlier messages. The application sends them again each time, so every new question carries the whole history with it.</button><h3>Cheaper, faster, or both?</h3><button type="button" class="line" data-time="320.16">What can you do when the bill is too high, or the answers are too slow?</button><button type="button" class="line" data-time="324.52">Ask for shorter answers. The model writes one token at a time, so fewer tokens save money and time together.</button><button type="button" class="line" data-time="331.92">Try a smaller model, if it&#x27;s good enough for the job.</button><button type="button" class="line" data-time="335.24">If nobody is waiting, use batch inference. For selected models, it&#x27;s half the price, but the results come later.</button><button type="button" class="line" data-time="342.2">Streaming shows the first words early. People feel better, but the bill doesn&#x27;t change.</button><button type="button" class="line" data-time="347.76">That last one is a favourite trap. Streaming helps the person who waits. It doesn&#x27;t help the person who pays.</button><h3>Recap</h3><button type="button" class="line" data-time="355.84">If you remember only four things, make it these.</button><button type="button" class="line" data-time="359.44">A model reads and writes tokens, one after another.</button><button type="button" class="line" data-time="363.08">An embedding puts meaning on a map, so that similar ideas are neighbours.</button><button type="button" class="line" data-time="367.6">Pre-training gives broad knowledge, and fine-tuning adds a speciality.</button><button type="button" class="line" data-time="372.28">And you pay for what you send, as well as for what you receive.</button><button type="button" class="line" data-time="376.08">In the lab, compare two sentences that share almost no words, and see how close they are. It&#x27;s a small surprise the first time.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 2.3432, "text": "When a chat assistant answers you,"}, {"start": 2.3432, "end": 5.108, "text": "it isn't looking up a sentence that\nsomebody wrote."}, {"start": 5.388, "end": 7.841333333333333, "text": "It's building one, a small piece at a\ntime."}, {"start": 8.42, "end": 11.534666666666666, "text": "Your text, called the prompt, is cut into\nsmall pieces."}, {"start": 12.1, "end": 14.766666666666666, "text": "The model works out which pieces matter to\neach other."}, {"start": 15.34, "end": 17.537333333333333, "text": "Then it asks itself, what could come next?"}, {"start": 17.817333333333334, "end": 20.270666666666667, "text": "Every possible piece gets a probability."}, {"start": 20.860000000000003, "end": 22.417333333333335, "text": "One of them is chosen."}, {"start": 22.98, "end": 25.348, "text": "And then it starts again, with that piece\nadded."}, {"start": 25.900000000000002, "end": 27.41466666666667, "text": "This explains a lot."}, {"start": 27.694666666666667, "end": 29.508, "text": "The answer is likely text."}, {"start": 29.788, "end": 32.924, "text": "Likely text is often right, but it can\nalso be wrong."}, {"start": 34.62, "end": 36.56133333333333, "text": "Those pieces are called tokens."}, {"start": 37.14, "end": 39.14533333333333, "text": "A short word may be one token."}, {"start": 39.425333333333334, "end": 42.71066666666667, "text": "A long word, such as unbelievable, may be\ncut into three."}, {"start": 42.99066666666667, "end": 45.16666666666667, "text": "So a token isn't always a word."}, {"start": 45.74, "end": 48.428000000000004, "text": "Two models can count the same sentence\ndifferently."}, {"start": 48.708, "end": 52.31333333333333, "text": "And some languages need more tokens than\nEnglish for the same meaning."}, {"start": 52.9, "end": 54.82, "text": "Every model also has a limit."}, {"start": 55.099999999999994, "end": 59.66533333333333, "text": "The context window is the largest number\nof tokens that it can handle at one time."}, {"start": 59.94533333333333, "end": 61.22533333333333, "text": "Think of a desk."}, {"start": 61.50533333333333, "end": 63.617333333333335, "text": "When it's full, nothing more fits on it."}, {"start": 64.17999999999999, "end": 67.65733333333333, "text": "Remember tokens, because at the end of\nthis lesson, you'll pay for them."}, {"start": 69.34, "end": 72.00666666666667, "text": "A customer types, how do I get my money\nback?"}, {"start": 72.28666666666668, "end": 74.84666666666668, "text": "The page that helps is called refund\npolicy."}, {"start": 75.12666666666667, "end": 76.748, "text": "The two share no words."}, {"start": 77.028, "end": 78.86266666666667, "text": "So how can a search find it?"}, {"start": 79.41999999999999, "end": 83.21733333333331, "text": "A computer is good with numbers, and a\nvector is just a list of them."}, {"start": 83.78, "end": 88.004, "text": "An embedding is a vector that represents\nthe meaning of a text or an image."}, {"start": 88.284, "end": 90.09733333333334, "text": "A special model creates it."}, {"start": 90.37733333333334, "end": 91.93466666666667, "text": "It doesn't write answers."}, {"start": 92.21466666666667, "end": 93.94266666666667, "text": "It only returns numbers."}, {"start": 94.5, "end": 96.164, "text": "Now picture a city map."}, {"start": 96.444, "end": 99.55866666666667, "text": "Two caf\u00e9s in the same street have similar\ncoordinates."}, {"start": 99.83866666666667, "end": 103.35866666666666, "text": "In the same way, two texts with similar\nmeanings are close together."}, {"start": 103.94, "end": 106.96933333333332, "text": "Searching by meaning like this is called\nsemantic search."}, {"start": 108.66, "end": 111.04933333333334, "text": "What about a manual with two hundred\npages?"}, {"start": 111.32933333333332, "end": 113.26257471264367, "text": "If you give it one single embedding,"}, {"start": 113.26257471264367, "end": 116.00133333333332, "text": "that's like one pin on the map for a whole\ncountry."}, {"start": 116.28133333333334, "end": 118.32933333333334, "text": "So you cut it into sections first."}, {"start": 118.60933333333332, "end": 121.89466666666665, "text": "That's called chunking, and each chunk\ngets its own embedding."}, {"start": 122.46, "end": 126.70533333333333, "text": "Small chunks match precisely, but a\nsentence alone may not make sense."}, {"start": 127.25999999999999, "end": 129.36202898550724, "text": "Large chunks keep the story together,"}, {"start": 129.36202898550724, "end": 132.48666666666665, "text": "but they're less exact, and they use more\ntokens later."}, {"start": 133.06, "end": 137.604, "text": "Often, chunks overlap a little, so that an\nidea at the edge isn't cut in half."}, {"start": 138.18, "end": 140.33466666666666, "text": "Don't mix up the two kinds of cutting."}, {"start": 140.6146666666667, "end": 143.21733333333336, "text": "Tokens are tiny pieces for the model to\nread."}, {"start": 143.49733333333336, "end": 145.80133333333336, "text": "Chunks are sections for a search to find."}, {"start": 147.5, "end": 149.58695652173913, "text": "A foundation model is a large model,"}, {"start": 149.58695652173913, "end": 152.83333333333331, "text": "trained on broad data, that can do many\ndifferent tasks."}, {"start": 153.11333333333334, "end": 154.84133333333335, "text": "It comes in several types."}, {"start": 155.42, "end": 157.74533333333332, "text": "A large language model works with text."}, {"start": 158.02533333333332, "end": 161.11866666666666, "text": "Most are transformers, which is a kind of\nneural network."}, {"start": 161.39866666666666, "end": 163.53199999999998, "text": "Its key idea is self-attention."}, {"start": 163.81199999999998, "end": 165.1773333333333, "text": "Take this sentence."}, {"start": 165.45733333333334, "end": 168.23066666666668, "text": "The trophy didn't fit in the bag because\nit was too big."}, {"start": 168.51066666666665, "end": 169.79066666666665, "text": "What was too big?"}, {"start": 170.07066666666665, "end": 173.48399999999998, "text": "Self-attention helps the model connect the\nword it with the trophy."}, {"start": 174.06, "end": 177.30266666666668, "text": "A multi-modal model takes more than one\nkind of data."}, {"start": 177.58266666666668, "end": 180.97466666666668, "text": "You can show it a photo of a broken part,\nand ask what's wrong."}, {"start": 181.54, "end": 183.60933333333332, "text": "A diffusion model makes images."}, {"start": 183.88933333333333, "end": 187.46956862745097, "text": "It starts with random noise, and removes a\nlittle at each step,"}, {"start": 187.46956862745097, "end": 190.652, "text": "like a statue that slowly appears from a\nblock of stone."}, {"start": 192.34, "end": 195.24133333333333, "text": "Ask the same thing twice, and you may get\ntwo answers."}, {"start": 195.52133333333333, "end": 196.99333333333334, "text": "Is something broken?"}, {"start": 197.27333333333334, "end": 198.93733333333333, "text": "Let's finish this sentence."}, {"start": 199.21733333333333, "end": 200.796, "text": "I hear the hoof beats of."}, {"start": 201.38, "end": 203.684, "text": "Horses is the most likely next word."}, {"start": 204.26, "end": 205.71066666666667, "text": "Zebras is possible."}, {"start": 206.29999999999998, "end": 208.56133333333332, "text": "And once in a while, you get unicorns."}, {"start": 209.14, "end": 212.6173333333333, "text": "The model picks from these choices, a bit\nlike a weighted dice."}, {"start": 212.89733333333334, "end": 215.84133333333332, "text": "One different token changes everything\nthat follows."}, {"start": 216.12133333333333, "end": 218.084, "text": "This is called nondeterminism."}, {"start": 218.66, "end": 222.5, "text": "A setting called temperature changes how\nadventurous the choice is."}, {"start": 222.78, "end": 225.468, "text": "A low temperature makes the answer more\npredictable."}, {"start": 225.748, "end": 227.94533333333334, "text": "But predictable isn't the same as true."}, {"start": 228.22533333333334, "end": 231.276, "text": "A model can repeat the same mistake very\nreliably."}, {"start": 232.98, "end": 234.87866666666665, "text": "Where does such a model come from?"}, {"start": 235.15866666666665, "end": 237.5693333333333, "text": "Its life is like the career of a doctor."}, {"start": 238.14, "end": 242.10799999999998, "text": "First, somebody chooses good data, and the\ntype and size of the model."}, {"start": 242.66, "end": 244.92133333333334, "text": "Pre-training is the broad education."}, {"start": 245.20133333333334, "end": 247.78552845528455, "text": "The model learns general patterns from\nhuge"}, {"start": 247.78552845528455, "end": 250.12933333333334, "text": "amounts of data, mostly without labels."}, {"start": 250.40933333333334, "end": 253.844, "text": "It costs a fortune, so mainly model\nproviders do it."}, {"start": 254.42, "end": 256.55333333333334, "text": "Fine-tuning is the speciality."}, {"start": 256.8333333333333, "end": 261.20666666666665, "text": "You take an existing model, and train it\nfurther with a smaller set of examples."}, {"start": 261.78000000000003, "end": 265.172, "text": "Then come the exams, and only after that,\nreal patients."}, {"start": 265.74, "end": 268.684, "text": "And feedback from users leads to the next\nimprovement."}, {"start": 269.26000000000005, "end": 271.71333333333337, "text": "Most companies skip the expensive part."}, {"start": 271.99333333333334, "end": 275.94, "text": "They choose an existing model, and often a\nbetter prompt is all they need."}, {"start": 277.62, "end": 278.708, "text": "Now the bill."}, {"start": 278.988, "end": 282.38, "text": "With on-demand use of a text model in\nAmazon Bedrock,"}, {"start": 282.38, "end": 285.004, "text": "you pay for tokens, not for each request."}, {"start": 285.58000000000004, "end": 287.88780952380955, "text": "Here's an example with invented prices,"}, {"start": 287.88780952380955, "end": 290.5506666666667, "text": "for one hundred thousand requests in a\nmonth."}, {"start": 291.14000000000004, "end": 293.18800000000005, "text": "Input is everything that you send."}, {"start": 293.468, "end": 297.45733333333334, "text": "The instructions, the documents, the\nearlier messages, and the new question."}, {"start": 298.02000000000004, "end": 299.9826666666667, "text": "Output is what the model writes."}, {"start": 300.2626666666667, "end": 301.4146666666667, "text": "Look closely."}, {"start": 301.6946666666667, "end": 304.5533333333334, "text": "It's a quarter of the input, but it costs\nthe same,"}, {"start": 304.55333333333334, "end": 307.41200000000003, "text": "because an output token usually has a\nhigher price."}, {"start": 307.98, "end": 310.17733333333337, "text": "A long chat has a hidden cost, too."}, {"start": 310.45733333333334, "end": 313.10266666666666, "text": "The model doesn't remember your earlier\nmessages."}, {"start": 313.38266666666664, "end": 315.8010909090909, "text": "The application sends them again each\ntime,"}, {"start": 315.80109090909093, "end": 318.9506666666667, "text": "so every new question carries the whole\nhistory with it."}, {"start": 320.66, "end": 324.0306666666667, "text": "What can you do when the bill is too high,\nor the answers are too slow?"}, {"start": 324.62, "end": 326.30533333333335, "text": "Ask for shorter answers."}, {"start": 326.5853333333333, "end": 331.4493333333333, "text": "The model writes one token at a time, so\nfewer tokens save money and time together."}, {"start": 332.02000000000004, "end": 334.77200000000005, "text": "Try a smaller model, if it's good enough\nfor the job."}, {"start": 335.34000000000003, "end": 337.8573333333334, "text": "If nobody is waiting, use batch inference."}, {"start": 338.13733333333334, "end": 341.74266666666665, "text": "For selected models, it's half the price,\nbut the results come later."}, {"start": 342.3, "end": 344.49733333333336, "text": "Streaming shows the first words early."}, {"start": 344.77733333333333, "end": 347.2733333333333, "text": "People feel better, but the bill doesn't\nchange."}, {"start": 347.86, "end": 349.9293333333334, "text": "That last one is a favourite trap."}, {"start": 350.20933333333335, "end": 352.32133333333337, "text": "Streaming helps the person who waits."}, {"start": 352.60133333333334, "end": 354.64933333333335, "text": "It doesn't help the person who pays."}, {"start": 356.34, "end": 358.964, "text": "If you remember only four things, make it\nthese."}, {"start": 359.54, "end": 362.612, "text": "A model reads and writes tokens, one after\nanother."}, {"start": 363.18, "end": 367.12666666666667, "text": "An embedding puts meaning on a map, so\nthat similar ideas are neighbours."}, {"start": 367.70000000000005, "end": 371.79600000000005, "text": "Pre-training gives broad knowledge, and\nfine-tuning adds a speciality."}, {"start": 372.38, "end": 375.60133333333334, "text": "And you pay for what you send, as well as\nfor what you receive."}, {"start": 376.18, "end": 378.79333333333335, "text": "In the lab, compare two sentences that\nshare"}, {"start": 378.7933333333333, "end": 381.40666666666664, "text": "almost no words, and see how close they\nare."}, {"start": 381.68666666666667, "end": 383.84133333333335, "text": "It's a small surprise the first time."}], "checkpoints": [{"time": 147.0, "number": 1}, {"time": 232.48, "number": 2}, {"time": 355.84, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

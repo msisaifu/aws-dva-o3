@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting DynamoDB, queues and events</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/troubleshooting">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Troubleshooting DynamoDB, queues and events</h1>
+<div class="stage"><div>
+<video id="video" src="troubleshooting.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="A"><h3>Question 1</h3><p>A developer queries a large DynamoDB table with a filter expression. The response contains no items, but it does contain a <code>LastEvaluatedKey</code>. The developer knows that matching items exist.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Repeat the query with that key as the starting point, until no key is returned</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Repeat the same query with exponential backoff, until it returns some items</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Move the filter&#x27;s attribute into the key condition expression</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Raise the table&#x27;s read capacity, and send the query again</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The key shows that the query has read only one page. The matching items may be on a later one. The same request gives the same empty page, however often it is sent. A non-key attribute in the key condition causes an error, and capacity doesn&#x27;t change which page is read.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="C"><h3>Question 2</h3><p>Two copies of a consumer sometimes receive the same booking at nearly the same time. Each one reads the table, finds no booking, and then writes one.</p>
+<p>How should the developer prevent the double booking?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Read the table with strong consistency before writing</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Wait for one second between the read and the write</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Write with a condition that the booking ID doesn&#x27;t exist yet</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Use the SQS message ID as the table&#x27;s partition key</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A conditional write checks and saves in one step, so only one copy can succeed. Between a separate read and write there is always a gap, even with strong consistency, and a pause makes it wider. If the sender sends a booking twice, the message IDs differ.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="B"><h3>Question 3</h3><p>An EventBridge rule should send events to a new SQS queue. The queue stays empty, and the rule&#x27;s <code>FailedInvocations</code> metric rises with every event.</p>
+<p>What is the MOST likely cause?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. The rule&#x27;s event pattern uses the wrong capital letters</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The queue&#x27;s policy doesn&#x27;t allow EventBridge to send messages</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The queue&#x27;s visibility timeout is shorter than the work</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. The event arrives twice, and the queue removes both copies</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The metric counts events that matched the rule but couldn&#x27;t be delivered, which points to a missing permission. With a wrong pattern, nothing would match, so there would be no failed deliveries. The visibility timeout matters only after a message has arrived, and queues never remove both copies.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Quiet failures<span>0:00</span></button></li><li><button type="button" class="seek" data-time="29.16">Throttled, but why?<span>0:29</span></button></li><li><button type="button" class="seek" data-time="65.96">Spreading one busy key<span>1:05</span></button></li><li><button type="button" class="seek" data-time="105.6">The query that finds nothing<span>1:45</span></button></li><li><button type="button" class="seek" data-time="147.48">Try again, or fix it?<span>2:27</span></button></li><li><button type="button" class="seek" data-time="191.16">Charged twice<span>3:11</span></button></li><li><button type="button" class="seek" data-time="225.8">Remembering, safely<span>3:45</span></button></li><li><button type="button" class="seek" data-time="267.68">The message that always fails<span>4:27</span></button></li><li><button type="button" class="seek" data-time="310.68">The event that never arrived<span>5:10</span></button></li><li><button type="button" class="seek" data-time="355.84">Recap<span>5:55</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-24.html">manus/day-24</a> · <a href="../gemini/day-22-24.html">gemini/day-22-24</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Quiet failures</h3><button type="button" class="line" data-time="0.0">Some systems fail with a loud crash. Systems built from tables, queues and events usually fail quietly, and somebody notices three days later.</button><button type="button" class="line" data-time="9.92">Perhaps DynamoDB refuses a write, although you&#x27;re paying for plenty of capacity.</button><button type="button" class="line" data-time="15.44">Perhaps a customer is charged twice for one order.</button><button type="button" class="line" data-time="18.72">Or an event was sent, and it simply never arrived.</button><button type="button" class="line" data-time="22.16">Let&#x27;s solve these cases one by one. None of them is really a mystery, once you know where to look.</button><h3>Throttled, but why?</h3><button type="button" class="line" data-time="29.16">DynamoDB is throttling your writes. That means it&#x27;s refusing some, because they come too fast. Before you buy more capacity, compare three pictures.</button><button type="button" class="line" data-time="39.56">If the whole table is at its limit, you really do need more. Use auto scaling, or on-demand mode.</button><button type="button" class="line" data-time="46.16">If the table is far below its limit, look for one very busy key.</button><button type="button" class="line" data-time="50.48">And if only a global index is at its limit, that index is holding back the table. Give the index more write capacity, or a better key.</button><button type="button" class="line" data-time="59.0">The numbers decide. So look at the consumed capacity of the table, and of each index.</button><h3>Spreading one busy key</h3><button type="button" class="line" data-time="65.96">Here&#x27;s the busy key. A television show counts votes, and everyone votes for the final at the same moment.</button><button type="button" class="line" data-time="73.4">Every write goes to the same partition. One partition accepts a thousand write units per second, and not more. On-demand mode doesn&#x27;t lift that limit.</button><button type="button" class="line" data-time="83.16">So give the key a small suffix, such as a number.</button><button type="button" class="line" data-time="86.36">Now the votes land in different places. This is called write sharding.</button><button type="button" class="line" data-time="91.16">It has a price. To count the votes, you ask for each suffix, and add the results.</button><button type="button" class="line" data-time="96.48">What if the problem is reading, and not writing? If the same few items are read all the time, a cache such as DAX is the better cure.</button><h3>The query that finds nothing</h3><button type="button" class="line" data-time="105.6">Next case. The item is in the table. You can see it in the console. But your query doesn&#x27;t return it.</button><button type="button" class="line" data-time="113.84">If you get an error about the key schema, look at the condition. A query must name the partition key, with an equals sign. Other attributes belong in a filter, or in an index.</button><button type="button" class="line" data-time="124.6">If you get an empty page, look for the last evaluated key in the answer. DynamoDB reads one megabyte, and only then applies your filter. Perhaps nothing on this page matched. The key means, please come back, there&#x27;s more.</button><button type="button" class="line" data-time="138.76">And if an item is missing from an index, check whether it has the attribute that the index uses. No attribute, no entry.</button><h3>Try again, or fix it?</h3><button type="button" class="line" data-time="147.48">When a call fails, your first instinct is to send it again. Sometimes that helps. Sometimes it&#x27;s pointless.</button><button type="button" class="line" data-time="155.36">If the service is busy, wait and repeat. The SDK does this for you. After a server error, be careful. The write may have worked anyway, so it must be safe to do twice.</button><button type="button" class="line" data-time="166.6">If your condition failed, DynamoDB did its job. You said, create this order only if it doesn&#x27;t exist. And it does exist. That&#x27;s an answer, not an accident.</button><button type="button" class="line" data-time="177.88">And a wrong request, or a missing permission, stays wrong until somebody fixes it.</button><button type="button" class="line" data-time="182.96">A useful question to ask is this. Would the same request succeed a second later? If not, don&#x27;t retry.</button><h3>Charged twice</h3><button type="button" class="line" data-time="191.16">Now the customer who paid twice. No setting on the queue was wrong. Watch what happened.</button><button type="button" class="line" data-time="197.92">The function charged the card.</button><button type="button" class="line" data-time="200.32">Then it crashed, one moment before the message was deleted.</button><button type="button" class="line" data-time="204.12">So the queue did the right thing, and delivered the message again. A FIFO queue would do the same here.</button><button type="button" class="line" data-time="210.12">The cure is in your code. It must notice that this order was already handled.</button><button type="button" class="line" data-time="215.32">This is called idempotency. Doing something twice has the same effect as doing it once. You can&#x27;t prevent every repeat, but you can make repeats harmless.</button><h3>Remembering, safely</h3><button type="button" class="line" data-time="225.8">How does the code remember? There are good ways, and there&#x27;s a popular bad way.</button><button type="button" class="line" data-time="231.32">Use an ID from the business, such as the order number. If the shop sends the same order again, it gets a new message ID, and you&#x27;d miss the repeat.</button><button type="button" class="line" data-time="240.6">The bad way is to look first, and write later. Two copies of your function can look at the same moment, and both find nothing. So do both in one step. Write this record, but only if it doesn&#x27;t exist.</button><button type="button" class="line" data-time="253.2">And when you call a payment provider, send your ID along. Then the provider can recognise a repeat as well.</button><button type="button" class="line" data-time="259.92">You don&#x27;t have to build it all yourself. Powertools for AWS Lambda has idempotency ready to use.</button><h3>The message that always fails</h3><button type="button" class="line" data-time="267.68">Some messages fail every single time. The text is broken, for example. We call that a poison message, and after a few attempts, it should land in a dead-letter queue. But that isn&#x27;t the end of the story.</button><button type="button" class="line" data-time="281.04">If nobody watches that queue, you&#x27;ve only moved the problem. So set an alarm.</button><button type="button" class="line" data-time="286.4">Then read the message. Is it broken, or is your code?</button><button type="button" class="line" data-time="290.68">Correct the cause.</button><button type="button" class="line" data-time="292.52">And only then, send the messages back. That&#x27;s called a redrive. If you do it too early, they all fail again.</button><button type="button" class="line" data-time="299.76">One more thing. In a standard queue, a message keeps its original age when it moves. So let the dead-letter queue keep messages for longer than the first queue does.</button><h3>The event that never arrived</h3><button type="button" class="line" data-time="310.68">Our last case. An EventBridge rule matches an order, but the queue stays empty.</button><button type="button" class="line" data-time="316.8">If the target was down for a while, EventBridge keeps trying for a day by default.</button><button type="button" class="line" data-time="321.84">SNS is even more patient, when it delivers to SQS or Lambda.</button><button type="button" class="line" data-time="326.64">But a missing permission isn&#x27;t a short interruption. Neither service will try again. The event is gone, unless there&#x27;s a dead-letter queue.</button><button type="button" class="line" data-time="335.2">So check two things. Does the queue&#x27;s policy allow EventBridge to send messages? And does the rule&#x27;s target have a dead-letter queue? The metric called Failed Invocations tells you that the rule matched, and the delivery failed. If nothing matched at all, compare the event with the pattern. Even one capital letter makes a difference.</button><h3>Recap</h3><button type="button" class="line" data-time="355.84">So, those quiet failures have clear explanations.</button><button type="button" class="line" data-time="359.72">Throttled with capacity to spare? One key is too busy. Spread it.</button><button type="button" class="line" data-time="365.64">Repeats will happen. Write code that doesn&#x27;t mind.</button><button type="button" class="line" data-time="369.68">A dead-letter queue is a waiting room, not a rubbish bin. Watch it, and empty it.</button><button type="button" class="line" data-time="375.32">And if an event is lost straight away, check the permission.</button><button type="button" class="line" data-time="378.76">In the lab, you send the same order twice, and then a broken one. Before you look at the table, write down what you expect to find.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 2.74, "text": "Some systems fail with a loud crash."}, {"start": 3.02, "end": 7.095076923076922, "text": "Systems built from tables, queues and\nevents usually fail quietly,"}, {"start": 7.095076923076922, "end": 9.441333333333333, "text": "and somebody notices three days later."}, {"start": 10.02, "end": 14.969333333333333, "text": "Perhaps DynamoDB refuses a write, although\nyou're paying for plenty of capacity."}, {"start": 15.54, "end": 18.249333333333333, "text": "Perhaps a customer is charged twice for\none order."}, {"start": 18.82, "end": 21.7, "text": "Or an event was sent, and it simply never\narrived."}, {"start": 22.26, "end": 24.47866666666667, "text": "Let's solve these cases one by one."}, {"start": 24.758666666666667, "end": 27.98, "text": "None of them is really a mystery, once you\nknow where to look."}, {"start": 29.66, "end": 32.17733333333334, "text": "DynamoDB is throttling your writes."}, {"start": 32.45733333333333, "end": 35.742666666666665, "text": "That means it's refusing some, because\nthey come too fast."}, {"start": 36.022666666666666, "end": 39.07333333333333, "text": "Before you buy more capacity, compare\nthree pictures."}, {"start": 39.660000000000004, "end": 42.90266666666667, "text": "If the whole table is at its limit, you\nreally do need more."}, {"start": 43.18266666666667, "end": 45.67866666666667, "text": "Use auto scaling, or on-demand mode."}, {"start": 46.26, "end": 49.99333333333333, "text": "If the table is far below its limit, look\nfor one very busy key."}, {"start": 50.58, "end": 53.13706666666666, "text": "And if only a global index is at its\nlimit,"}, {"start": 53.13706666666666, "end": 55.337333333333326, "text": "that index is holding back the table."}, {"start": 55.61733333333333, "end": 58.53999999999999, "text": "Give the index more write capacity, or a\nbetter key."}, {"start": 59.1, "end": 60.614666666666665, "text": "The numbers decide."}, {"start": 60.894666666666666, "end": 64.77733333333333, "text": "So look at the consumed capacity of the\ntable, and of each index."}, {"start": 66.46, "end": 67.93199999999999, "text": "Here's the busy key."}, {"start": 68.21199999999999, "end": 69.97289959839357, "text": "A television show counts votes,"}, {"start": 69.97289959839357, "end": 72.92666666666666, "text": "and everyone votes for the final at the\nsame moment."}, {"start": 73.5, "end": 75.71866666666666, "text": "Every write goes to the same partition."}, {"start": 75.99866666666668, "end": 80.07333333333335, "text": "One partition accepts a thousand write\nunits per second, and not more."}, {"start": 80.35333333333334, "end": 82.67866666666667, "text": "On-demand mode doesn't lift that limit."}, {"start": 83.25999999999999, "end": 85.88399999999999, "text": "So give the key a small suffix, such as a\nnumber."}, {"start": 86.46, "end": 88.67866666666666, "text": "Now the votes land in different places."}, {"start": 88.95866666666666, "end": 90.708, "text": "This is called write sharding."}, {"start": 91.25999999999999, "end": 92.51866666666666, "text": "It has a price."}, {"start": 92.79866666666666, "end": 95.99866666666667, "text": "To count the votes, you ask for each\nsuffix, and add the results."}, {"start": 96.58, "end": 99.05466666666666, "text": "What if the problem is reading, and not\nwriting?"}, {"start": 99.33466666666666, "end": 102.01495582329316, "text": "If the same few items are read all the\ntime,"}, {"start": 102.01495582329318, "end": 104.39066666666668, "text": "a cache such as DAX is the better cure."}, {"start": 106.1, "end": 107.16666666666666, "text": "Next case."}, {"start": 107.44666666666666, "end": 109.08933333333333, "text": "The item is in the table."}, {"start": 109.36933333333333, "end": 111.16133333333333, "text": "You can see it in the console."}, {"start": 111.44133333333333, "end": 113.38266666666667, "text": "But your query doesn't return it."}, {"start": 113.94, "end": 116.99066666666667, "text": "If you get an error about the key schema,\nlook at the condition."}, {"start": 117.27066666666667, "end": 120.64133333333334, "text": "A query must name the partition key, with\nan equals sign."}, {"start": 120.92133333333334, "end": 124.14266666666667, "text": "Other attributes belong in a filter, or in\nan index."}, {"start": 124.69999999999999, "end": 128.77466666666666, "text": "If you get an empty page, look for the\nlast evaluated key in the answer."}, {"start": 129.05466666666666, "end": 133.34266666666667, "text": "DynamoDB reads one megabyte, and only then\napplies your filter."}, {"start": 133.62266666666665, "end": 135.75599999999997, "text": "Perhaps nothing on this page matched."}, {"start": 136.036, "end": 138.276, "text": "The key means, please come back, there's\nmore."}, {"start": 138.85999999999999, "end": 141.1056140350877, "text": "And if an item is missing from an index,"}, {"start": 141.1056140350877, "end": 144.19333333333333, "text": "check whether it has the attribute that\nthe index uses."}, {"start": 144.47333333333333, "end": 146.28666666666666, "text": "No attribute, no entry."}, {"start": 147.98, "end": 151.17999999999998, "text": "When a call fails, your first instinct is\nto send it again."}, {"start": 151.45999999999998, "end": 152.95333333333332, "text": "Sometimes that helps."}, {"start": 153.23333333333332, "end": 154.87599999999998, "text": "Sometimes it's pointless."}, {"start": 155.46, "end": 158.06266666666667, "text": "If the service is busy, wait and repeat."}, {"start": 158.34266666666667, "end": 160.24133333333333, "text": "The SDK does this for you."}, {"start": 160.52133333333336, "end": 162.48400000000004, "text": "After a server error, be careful."}, {"start": 162.764, "end": 166.13466666666667, "text": "The write may have worked anyway, so it\nmust be safe to do twice."}, {"start": 166.7, "end": 170.028, "text": "If your condition failed, DynamoDB did its\njob."}, {"start": 170.308, "end": 173.35866666666666, "text": "You said, create this order only if it\ndoesn't exist."}, {"start": 173.63866666666667, "end": 175.132, "text": "And it does exist."}, {"start": 175.412, "end": 177.41733333333335, "text": "That's an answer, not an accident."}, {"start": 177.98, "end": 180.48074074074074, "text": "And a wrong request, or a missing\npermission,"}, {"start": 180.48074074074074, "end": 182.48133333333334, "text": "stays wrong until somebody fixes it."}, {"start": 183.06, "end": 185.32133333333334, "text": "A useful question to ask is this."}, {"start": 185.60133333333334, "end": 188.14000000000001, "text": "Would the same request succeed a second\nlater?"}, {"start": 188.42000000000002, "end": 189.97733333333335, "text": "If not, don't retry."}, {"start": 191.66, "end": 193.644, "text": "Now the customer who paid twice."}, {"start": 193.924, "end": 195.86533333333335, "text": "No setting on the queue was wrong."}, {"start": 196.14533333333333, "end": 197.44666666666666, "text": "Watch what happened."}, {"start": 198.01999999999998, "end": 199.83333333333331, "text": "The function charged the card."}, {"start": 200.42, "end": 203.6413333333333, "text": "Then it crashed, one moment before the\nmessage was deleted."}, {"start": 204.22, "end": 207.31333333333333, "text": "So the queue did the right thing, and\ndelivered the message again."}, {"start": 207.59333333333333, "end": 209.64133333333334, "text": "A FIFO queue would do the same here."}, {"start": 210.22, "end": 211.86266666666666, "text": "The cure is in your code."}, {"start": 212.14266666666668, "end": 214.83066666666667, "text": "It must notice that this order was already\nhandled."}, {"start": 215.42, "end": 217.27599999999998, "text": "This is called idempotency."}, {"start": 217.55599999999998, "end": 220.75599999999997, "text": "Doing something twice has the same effect\nas doing it once."}, {"start": 221.036, "end": 224.62, "text": "You can't prevent every repeat, but you\ncan make repeats harmless."}, {"start": 226.3, "end": 227.964, "text": "How does the code remember?"}, {"start": 228.244, "end": 230.868, "text": "There are good ways, and there's a popular\nbad way."}, {"start": 231.42, "end": 234.428, "text": "Use an ID from the business, such as the\norder number."}, {"start": 234.708, "end": 237.03028571428572, "text": "If the shop sends the same order again,"}, {"start": 237.0302857142857, "end": 240.12666666666664, "text": "it gets a new message ID, and you'd miss\nthe repeat."}, {"start": 240.7, "end": 243.23866666666666, "text": "The bad way is to look first, and write\nlater."}, {"start": 243.51866666666666, "end": 247.65733333333333, "text": "Two copies of your function can look at\nthe same moment, and both find nothing."}, {"start": 247.93733333333333, "end": 249.644, "text": "So do both in one step."}, {"start": 249.924, "end": 252.74, "text": "Write this record, but only if it doesn't\nexist."}, {"start": 253.29999999999998, "end": 256.4146666666667, "text": "And when you call a payment provider, send\nyour ID along."}, {"start": 256.69466666666665, "end": 259.46799999999996, "text": "Then the provider can recognise a repeat\nas well."}, {"start": 260.02000000000004, "end": 262.004, "text": "You don't have to build it all yourself."}, {"start": 262.284, "end": 266.4653333333333, "text": "Powertools for AWS Lambda has idempotency\nready to use."}, {"start": 268.18, "end": 270.76133333333337, "text": "Some messages fail every single time."}, {"start": 271.04133333333334, "end": 273.068, "text": "The text is broken, for example."}, {"start": 273.348, "end": 276.3346666666667, "text": "We call that a poison message, and after a\nfew attempts,"}, {"start": 276.3346666666667, "end": 278.36133333333333, "text": "it should land in a dead-letter queue."}, {"start": 278.64133333333336, "end": 280.5613333333334, "text": "But that isn't the end of the story."}, {"start": 281.14000000000004, "end": 284.27600000000007, "text": "If nobody watches that queue, you've only\nmoved the problem."}, {"start": 284.55600000000004, "end": 285.9426666666667, "text": "So set an alarm."}, {"start": 286.5, "end": 287.9293333333333, "text": "Then read the message."}, {"start": 288.2093333333333, "end": 290.21466666666663, "text": "Is it broken, or is your code?"}, {"start": 290.78000000000003, "end": 292.0386666666667, "text": "Correct the cause."}, {"start": 292.62, "end": 294.924, "text": "And only then, send the messages back."}, {"start": 295.204, "end": 296.76133333333337, "text": "That's called a redrive."}, {"start": 297.04133333333334, "end": 299.28133333333335, "text": "If you do it too early, they all fail\nagain."}, {"start": 299.86, "end": 301.012, "text": "One more thing."}, {"start": 301.292, "end": 305.1533333333333, "text": "In a standard queue, a message keeps its\noriginal age when it moves."}, {"start": 305.43333333333334, "end": 309.4866666666667, "text": "So let the dead-letter queue keep messages\nfor longer than the first queue does."}, {"start": 311.18, "end": 312.396, "text": "Our last case."}, {"start": 312.676, "end": 316.3453333333333, "text": "An EventBridge rule matches an order, but\nthe queue stays empty."}, {"start": 316.90000000000003, "end": 318.83580246913584, "text": "If the target was down for a while,"}, {"start": 318.83580246913584, "end": 321.38000000000005, "text": "EventBridge keeps trying for a day by\ndefault."}, {"start": 321.94, "end": 326.164, "text": "SNS is even more patient, when it delivers\nto SQS or Lambda."}, {"start": 326.74, "end": 329.4066666666667, "text": "But a missing permission isn't a short\ninterruption."}, {"start": 329.68666666666667, "end": 331.628, "text": "Neither service will try again."}, {"start": 331.90799999999996, "end": 334.72399999999993, "text": "The event is gone, unless there's a\ndead-letter queue."}, {"start": 335.3, "end": 336.81466666666665, "text": "So check two things."}, {"start": 337.0946666666667, "end": 340.5506666666667, "text": "Does the queue's policy allow EventBridge\nto send messages?"}, {"start": 340.8306666666667, "end": 343.3906666666667, "text": "And does the rule's target have a\ndead-letter queue?"}, {"start": 343.67066666666665, "end": 346.12927598566307, "text": "The metric called Failed Invocations tells\nyou"}, {"start": 346.12927598566307, "end": 348.6413333333333, "text": "that the rule matched, and the delivery\nfailed."}, {"start": 348.92133333333334, "end": 352.05733333333336, "text": "If nothing matched at all, compare the\nevent with the pattern."}, {"start": 352.33733333333333, "end": 354.6413333333333, "text": "Even one capital letter makes a\ndifference."}, {"start": 356.34, "end": 359.24133333333333, "text": "So, those quiet failures have clear\nexplanations."}, {"start": 359.82000000000005, "end": 361.97466666666674, "text": "Throttled with capacity to spare?"}, {"start": 362.2546666666667, "end": 363.76933333333335, "text": "One key is too busy."}, {"start": 364.0493333333334, "end": 365.1586666666667, "text": "Spread it."}, {"start": 365.74, "end": 367.148, "text": "Repeats will happen."}, {"start": 367.428, "end": 369.21999999999997, "text": "Write code that doesn't mind."}, {"start": 369.78000000000003, "end": 372.91600000000005, "text": "A dead-letter queue is a waiting room, not\na rubbish bin."}, {"start": 373.196, "end": 374.8386666666667, "text": "Watch it, and empty it."}, {"start": 375.42, "end": 378.3, "text": "And if an event is lost straight away,\ncheck the permission."}, {"start": 378.86, "end": 382.42266666666666, "text": "In the lab, you send the same order twice,\nand then a broken one."}, {"start": 382.70266666666663, "end": 386.116, "text": "Before you look at the table, write down\nwhat you expect to find."}], "checkpoints": [{"time": 147.48, "number": 1}, {"time": 267.68, "number": 2}, {"time": 355.84, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>

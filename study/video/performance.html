@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance: Lambda, APIs and caching</title><style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 40px; justify-content: center; padding: 24px; }
+.layout.single { grid-template-columns: minmax(0, 760px); }
+nav { position: sticky; top: 72px; align-self: start; font-size: .92rem; }
+nav ol { margin: 0; padding-left: 20px; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"] { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover { color: var(--text); }
+[role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] li { margin: 8px 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  nav { position: static; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+.code-picker { position: sticky; top: var(--header, 50px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.code-picker span { color: var(--muted); font-size: .9rem; }
+.code-picker button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .9rem; }
+.code-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+html:has(.code-picker) { scroll-padding-top: calc(var(--header, 50px) + 64px); overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-picker { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ways a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); text-decoration: none; }
+.ways a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+.watch { max-width: 1320px; margin: 24px auto; padding: 0 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; }
+.stage nav { position: static; }
+.stage nav h2 { font-size: 1rem; margin: 0 0 8px; }
+.stage nav ol { list-style: none; padding: 0; }
+.stage nav li { margin: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+video::cue { font-size: 1.05em; line-height: 1.35; color: #fff; background: rgb(0 0 0 / .8); }
+.seek, .line { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.seek { display: flex; justify-content: space-between; gap: 10px; }
+.seek span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seek:hover, .line:hover { background: var(--soft); }
+.seek[aria-current], .line[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.checkpoint { margin-top: 16px; padding: 4px 20px 20px; border: 2px solid var(--accent); border-radius: 8px; }
+.continue { margin-top: 12px; padding: 8px 14px; background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; }
+details { margin: 20px 0; }
+summary { cursor: pointer; }
+.transcript { max-height: 420px; overflow-y: auto; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body data-lesson="video/performance">
+<header><a href="../index.html#videos">All lessons</a><span id="progress"></span></header>
+<main class="watch"><h1>Performance: Lambda, APIs and caching</h1>
+<div class="stage"><div>
+<video id="video" src="performance.mp4" controls playsinline preload="metadata"></video>
+<div id="checkpoints" aria-live="polite"><div class="checkpoint" id="checkpoint-1" hidden><section class="question" data-answer="B"><h3>Question 1</h3><p>A Lambda function calls a partner&#x27;s API and returns the answer. It takes 3 seconds. A developer doubles the memory twice, and it still takes 3 seconds.</p>
+<p>What is the BEST next step?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Double the memory again</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Trace the call to the partner, and see if the answer can be cached</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Set reserved concurrency for the function</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Move the partner&#x27;s client library to a Lambda layer</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The time didn&#x27;t change with more CPU, so the function is waiting and not calculating. The cure is a faster dependency or fewer calls to it. Reserved concurrency controls how many copies run, and a layer only changes how the code is packaged.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-2" hidden><section class="question" data-answer="D"><h3>Question 2</h3><p>A Lambda function receives 200 requests per second, and each one takes 400 ms on average. The function&#x27;s reserved concurrency is 50, and many requests are throttled.</p>
+<p>Which change removes the throttling without raising the limit?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Increase the function&#x27;s timeout to 60 seconds</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Move the client&#x27;s setup code into the handler</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Record more of the requests with X-Ray</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Shorten the average duration to 200 ms</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>At 400 ms, the function needs 200 x 0.4 = 80 environments. At 200 ms, it needs 200 x 0.2 = 40, which fits under 50. A longer timeout doesn&#x27;t speed anything up. Setup inside the handler makes each request slower, and tracing only observes.</p></div></section><button type="button" class="continue">Continue video</button></div><div class="checkpoint" id="checkpoint-3" hidden><section class="question" data-answer="A"><h3>Question 3</h3><p>A quiz application shows a ranking of its 100 best players, which changes every few seconds. If a cache node fails, the ranking must stay available.</p>
+<p>Which solution fits BEST?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. ElastiCache for Valkey with replicas, and a sorted set</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. ElastiCache for Memcached with several nodes</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. An API Gateway cache with the default expiry time</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. DynamoDB Accelerator with strongly consistent reads</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A sorted set keeps the players in order, and a replica takes over if a node fails. Memcached has neither sorted sets nor replication. An API Gateway cache keeps an answer for 300 seconds by default, so the ranking would be old. DAX passes strongly consistent reads on to the table.</p></div></section><button type="button" class="continue">Continue video</button></div></div>
+<p id="quiz-score" class="muted"></p>
+</div><nav aria-label="Chapters"><h2>Chapters</h2><ol><li><button type="button" class="seek" data-time="0.0">Slow is not a diagnosis<span>0:00</span></button></li><li><button type="button" class="seek" data-time="32.16">Read the report line<span>0:32</span></button></li><li><button type="button" class="seek" data-time="67.72">Curing a cold start<span>1:07</span></button></li><li><button type="button" class="seek" data-time="113.64">Does it think, or does it wait?<span>1:53</span></button></li><li><button type="button" class="seek" data-time="157.88">How many copies are running?<span>2:37</span></button></li><li><button type="button" class="seek" data-time="193.64">The database is full<span>3:13</span></button></li><li><button type="button" class="seek" data-time="233.2">Which cache?<span>3:53</span></button></li><li><button type="button" class="seek" data-time="276.44">The old price problem<span>4:36</span></button></li><li><button type="button" class="seek" data-time="312.08">Recap<span>5:12</span></button></li></ol></nav></div>
+<p class="muted">Read more: <a href="../manus/day-23.html">manus/day-23</a> · <a href="../gemini/day-22-24.html">gemini/day-22-24</a></p>
+<details><summary>Transcript (select a line to jump to it)</summary><div class="transcript"><h3>Slow is not a diagnosis</h3><button type="button" class="line" data-time="0.0">A doctor doesn&#x27;t prescribe a tablet because you say, I feel bad. And you shouldn&#x27;t add memory just because somebody says, it&#x27;s slow.</button><button type="button" class="line" data-time="7.72">A slow function may be waiting for Lambda to start a new environment.</button><button type="button" class="line" data-time="12.2">It may need more processing power.</button><button type="button" class="line" data-time="14.8">It may be waiting for a database, or for someone else&#x27;s API.</button><button type="button" class="line" data-time="19.16">Or it may be answering a question that it already answered a second ago.</button><button type="button" class="line" data-time="23.88">Four causes, and four different cures. The exam puts all four cures in the options, so you have to find the cause first.</button><h3>Read the report line</h3><button type="button" class="line" data-time="32.16">After each run, Lambda writes a small report in the log. It&#x27;s your first piece of evidence.</button><button type="button" class="line" data-time="38.52">Here, the code ran for about eight hundred milliseconds. But the customer waited longer than that.</button><button type="button" class="line" data-time="44.56">Why? Because this was a cold start. The init duration is the time to load the code and start it. The normal duration metric doesn&#x27;t include it, but your user feels it.</button><button type="button" class="line" data-time="56.08">Then compare the memory. This function used less than a hundred megabytes, so it isn&#x27;t running out. That still doesn&#x27;t tell us whether it needs more processor, as you&#x27;ll see in a moment.</button><h3>Curing a cold start</h3><button type="button" class="line" data-time="67.72">If only the first calls are slow, it&#x27;s a cold start.</button><button type="button" class="line" data-time="71.56">Begin with the free cure. Fewer libraries, and a smaller package, load faster. By the way, moving code into a layer doesn&#x27;t help. The layer must be loaded too.</button><button type="button" class="line" data-time="82.0">SnapStart starts your function from a saved picture of its memory. But there&#x27;s a catch. Many environments share that picture, so create random IDs and network connections after the restore, not before.</button><button type="button" class="line" data-time="94.96">Provisioned concurrency keeps environments ready. If you know that the rush begins at nine, schedule it for just before nine, and turn it down afterwards.</button><button type="button" class="line" data-time="104.24">A question about Node.js and strict response times? SnapStart doesn&#x27;t support it, so provisioned concurrency is what&#x27;s left.</button><h3>Does it think, or does it wait?</h3><button type="button" class="line" data-time="113.64">In Lambda, more memory also means more processor. So does that make everything faster? Look at these two functions. The times are invented, but the pattern is real.</button><button type="button" class="line" data-time="124.96">With little memory, resizing the image takes eight seconds.</button><button type="button" class="line" data-time="128.72">With four times the memory, it takes two. Same price, because you pay for memory multiplied by time.</button><button type="button" class="line" data-time="135.2">Double it again, and it takes one second. Still the same price, and eight times faster.</button><button type="button" class="line" data-time="140.92">Now look at the last column. That function only waits. More memory changes nothing, except the bill.</button><button type="button" class="line" data-time="148.12">So if it thinks, add memory. If it waits, fix what it&#x27;s waiting for. AWS Lambda Power Tuning can measure your own function for you.</button><h3>How many copies are running?</h3><button type="button" class="line" data-time="157.88">One environment handles one request at a time. So how many do you need? There&#x27;s a short sum for that, and it comes up in the exam.</button><button type="button" class="line" data-time="166.84">Multiply the requests per second by the average time in seconds.</button><button type="button" class="line" data-time="171.32">A hundred requests per second, half a second each. That&#x27;s fifty environments at the same time.</button><button type="button" class="line" data-time="177.64">Make the function twice as fast, and you need only half as many. So speed is also a way out of throttling.</button><button type="button" class="line" data-time="184.48">If requests are throttled, you can shorten the duration, ask for a higher limit, or put a queue in front, if the user doesn&#x27;t need the answer at once.</button><h3>The database is full</h3><button type="button" class="line" data-time="193.64">Fifty copies of a function are no problem for Lambda. But each one opens its own connection to the database.</button><button type="button" class="line" data-time="200.88">At a peak, five hundred environments want five hundred connections. A relational database can&#x27;t take that, and it says, too many connections.</button><button type="button" class="line" data-time="209.48">RDS Proxy stands in between, like a receptionist. It keeps a few lines open, and shares them.</button><button type="button" class="line" data-time="216.08">The database sees a few connections, however many copies are running.</button><button type="button" class="line" data-time="220.32">Would a pool inside the function help? Not much. An environment works on one request at a time, so it needs only one connection anyway. Open it outside the handler, and use it again.</button><h3>Which cache?</h3><button type="button" class="line" data-time="233.2">The fastest work is the work that you don&#x27;t do. A cache keeps an answer, and gives it out again. The question is where to keep it.</button><button type="button" class="line" data-time="241.72">CloudFront keeps copies close to your users, wherever they live.</button><button type="button" class="line" data-time="245.84">API Gateway can answer a repeated request without calling your function at all. It&#x27;s charged by the hour, even when nobody asks.</button><button type="button" class="line" data-time="254.52">DAX sits in front of DynamoDB, and you change almost no code. But it can&#x27;t help with a strongly consistent read. That goes straight through to the table.</button><button type="button" class="line" data-time="264.4">ElastiCache works with anything. Choose Valkey or Redis for rankings, or if the cache must survive a failure. Choose Memcached for a simple cache that uses many processor cores.</button><h3>The old price problem</h3><button type="button" class="line" data-time="276.44">Every cache has a dark side. A shop lowers a price, and customers still see the old one.</button><button type="button" class="line" data-time="282.84">Most applications use lazy loading. If the answer isn&#x27;t in the cache, read the database, and keep a copy.</button><button type="button" class="line" data-time="289.72">Give each copy an expiry time, so it can&#x27;t stay old forever.</button><button type="button" class="line" data-time="293.88">And when the price changes, delete the copy at once. The next reader brings in the new price, and everything else stays fast.</button><button type="button" class="line" data-time="301.32">There&#x27;s a more dangerous mistake. If the answer depends on the user, the user must be part of the cache key. If not, Anna opens her orders, and she sees Ben&#x27;s.</button><h3>Recap</h3><button type="button" class="line" data-time="312.08">Let&#x27;s see your new prescription pad.</button><button type="button" class="line" data-time="315.08">If only the first calls are slow, cure the cold start.</button><button type="button" class="line" data-time="318.56">If it&#x27;s thinking, give it memory. If it&#x27;s waiting, look at what it waits for.</button><button type="button" class="line" data-time="323.56">If the database is full, use RDS Proxy.</button><button type="button" class="line" data-time="327.16">And if it&#x27;s always the same question, keep the answer.</button><button type="button" class="line" data-time="330.64">In the lab, guess first how much faster each function gets with more memory. Then measure it. The surprise is what you&#x27;ll remember.</button></div></details>
+</main>
+<script>window.LESSON = {"cues": [{"start": 0.5, "end": 3.8493333333333335, "text": "A doctor doesn't prescribe a tablet\nbecause you say, I feel bad."}, {"start": 4.129333333333333, "end": 7.244, "text": "And you shouldn't add memory just because\nsomebody says, it's slow."}, {"start": 7.819999999999999, "end": 11.745333333333333, "text": "A slow function may be waiting for Lambda\nto start a new environment."}, {"start": 12.299999999999999, "end": 14.347999999999999, "text": "It may need more processing power."}, {"start": 14.9, "end": 18.697333333333333, "text": "It may be waiting for a database, or for\nsomeone else's API."}, {"start": 19.26, "end": 23.398666666666667, "text": "Or it may be answering a question that it\nalready answered a second ago."}, {"start": 23.98, "end": 26.198666666666668, "text": "Four causes, and four different cures."}, {"start": 26.478666666666665, "end": 28.9544, "text": "The exam puts all four cures in the\noptions,"}, {"start": 28.9544, "end": 30.98, "text": "so you have to find the cause first."}, {"start": 32.66, "end": 35.88133333333333, "text": "After each run, Lambda writes a small\nreport in the log."}, {"start": 36.16133333333333, "end": 38.038666666666664, "text": "It's your first piece of evidence."}, {"start": 38.620000000000005, "end": 41.62800000000001, "text": "Here, the code ran for about eight hundred\nmilliseconds."}, {"start": 41.908, "end": 44.105333333333334, "text": "But the customer waited longer than that."}, {"start": 44.660000000000004, "end": 45.449333333333335, "text": "Why?"}, {"start": 45.72933333333334, "end": 47.628, "text": "Because this was a cold start."}, {"start": 47.908, "end": 51.257333333333335, "text": "The init duration is the time to load the\ncode and start it."}, {"start": 51.537333333333336, "end": 55.612, "text": "The normal duration metric doesn't include\nit, but your user feels it."}, {"start": 56.18, "end": 57.69466666666666, "text": "Then compare the memory."}, {"start": 57.974666666666664, "end": 61.9, "text": "This function used less than a hundred\nmegabytes, so it isn't running out."}, {"start": 62.18, "end": 64.3816, "text": "That still doesn't tell us whether it\nneeds"}, {"start": 64.38159999999999, "end": 66.532, "text": "more processor, as you'll see in a moment."}, {"start": 68.22, "end": 71.1, "text": "If only the first calls are slow, it's a\ncold start."}, {"start": 71.66, "end": 73.23866666666666, "text": "Begin with the free cure."}, {"start": 73.51866666666668, "end": 76.548, "text": "Fewer libraries, and a smaller package,\nload faster."}, {"start": 76.828, "end": 79.53733333333334, "text": "By the way, moving code into a layer\ndoesn't help."}, {"start": 79.81733333333334, "end": 81.54533333333333, "text": "The layer must be loaded too."}, {"start": 82.1, "end": 85.684, "text": "SnapStart starts your function from a\nsaved picture of its memory."}, {"start": 85.964, "end": 87.30799999999999, "text": "But there's a catch."}, {"start": 87.588, "end": 90.9102857142857, "text": "Many environments share that picture, so\ncreate random"}, {"start": 90.91028571428572, "end": 94.47866666666667, "text": "IDs and network connections after the\nrestore, not before."}, {"start": 95.05999999999999, "end": 98.00399999999999, "text": "Provisioned concurrency keeps environments\nready."}, {"start": 98.28399999999999, "end": 100.4664207119741, "text": "If you know that the rush begins at nine,"}, {"start": 100.46642071197411, "end": 103.76666666666667, "text": "schedule it for just before nine, and turn\nit down afterwards."}, {"start": 104.33999999999999, "end": 107.94533333333332, "text": "A question about Node.js and strict\nresponse times?"}, {"start": 108.22533333333332, "end": 112.428, "text": "SnapStart doesn't support it, so\nprovisioned concurrency is what's left."}, {"start": 114.14, "end": 117.084, "text": "In Lambda, more memory also means more\nprocessor."}, {"start": 117.364, "end": 119.62533333333334, "text": "So does that make everything faster?"}, {"start": 119.90533333333333, "end": 121.59066666666666, "text": "Look at these two functions."}, {"start": 121.87066666666666, "end": 124.47333333333333, "text": "The times are invented, but the pattern is\nreal."}, {"start": 125.05999999999999, "end": 128.26, "text": "With little memory, resizing the image\ntakes eight seconds."}, {"start": 128.82, "end": 131.06, "text": "With four times the memory, it takes two."}, {"start": 131.34, "end": 134.71066666666667, "text": "Same price, because you pay for memory\nmultiplied by time."}, {"start": 135.29999999999998, "end": 137.58266666666665, "text": "Double it again, and it takes one second."}, {"start": 137.86266666666666, "end": 140.444, "text": "Still the same price, and eight times\nfaster."}, {"start": 141.01999999999998, "end": 142.72666666666666, "text": "Now look at the last column."}, {"start": 143.00666666666666, "end": 144.73466666666667, "text": "That function only waits."}, {"start": 145.01466666666664, "end": 147.65999999999997, "text": "More memory changes nothing, except the\nbill."}, {"start": 148.22, "end": 150.012, "text": "So if it thinks, add memory."}, {"start": 150.292, "end": 152.55333333333334, "text": "If it waits, fix what it's waiting for."}, {"start": 152.83333333333334, "end": 156.69466666666668, "text": "AWS Lambda Power Tuning can measure your\nown function for you."}, {"start": 158.38, "end": 161.196, "text": "One environment handles one request at a\ntime."}, {"start": 161.476, "end": 163.076, "text": "So how many do you need?"}, {"start": 163.356, "end": 166.364, "text": "There's a short sum for that, and it comes\nup in the exam."}, {"start": 166.94, "end": 170.86533333333333, "text": "Multiply the requests per second by the\naverage time in seconds."}, {"start": 171.42, "end": 174.492, "text": "A hundred requests per second, half a\nsecond each."}, {"start": 174.772, "end": 177.18266666666665, "text": "That's fifty environments at the same\ntime."}, {"start": 177.73999999999998, "end": 181.23866666666666, "text": "Make the function twice as fast, and you\nneed only half as many."}, {"start": 181.51866666666666, "end": 183.99333333333334, "text": "So speed is also a way out of throttling."}, {"start": 184.57999999999998, "end": 188.80657718120804, "text": "If requests are throttled, you can shorten\nthe duration, ask for a higher limit,"}, {"start": 188.80657718120804, "end": 192.452, "text": "or put a queue in front, if the user\ndoesn't need the answer at once."}, {"start": 194.14, "end": 197.148, "text": "Fifty copies of a function are no problem\nfor Lambda."}, {"start": 197.428, "end": 200.41466666666668, "text": "But each one opens its own connection to\nthe database."}, {"start": 200.98, "end": 204.60666666666665, "text": "At a peak, five hundred environments want\nfive hundred connections."}, {"start": 204.88666666666666, "end": 209.004, "text": "A relational database can't take that, and\nit says, too many connections."}, {"start": 209.57999999999998, "end": 212.9933333333333, "text": "RDS Proxy stands in between, like a\nreceptionist."}, {"start": 213.2733333333333, "end": 215.59866666666665, "text": "It keeps a few lines open, and shares\nthem."}, {"start": 216.18, "end": 219.84933333333333, "text": "The database sees a few connections,\nhowever many copies are running."}, {"start": 220.42, "end": 222.53199999999998, "text": "Would a pool inside the function help?"}, {"start": 222.81199999999998, "end": 223.79333333333332, "text": "Not much."}, {"start": 224.07333333333332, "end": 226.79797647058822, "text": "An environment works on one request at a\ntime,"}, {"start": 226.79797647058822, "end": 229.10799999999998, "text": "so it needs only one connection anyway."}, {"start": 229.388, "end": 231.99066666666667, "text": "Open it outside the handler, and use it\nagain."}, {"start": 233.7, "end": 236.13199999999998, "text": "The fastest work is the work that you\ndon't do."}, {"start": 236.41199999999998, "end": 239.01466666666664, "text": "A cache keeps an answer, and gives it out\nagain."}, {"start": 239.29466666666664, "end": 241.236, "text": "The question is where to keep it."}, {"start": 241.82, "end": 245.38266666666667, "text": "CloudFront keeps copies close to your\nusers, wherever they live."}, {"start": 245.94, "end": 250.76133333333334, "text": "API Gateway can answer a repeated request\nwithout calling your function at all."}, {"start": 251.04133333333334, "end": 254.04933333333335, "text": "It's charged by the hour, even when nobody\nasks."}, {"start": 254.62, "end": 258.99333333333334, "text": "DAX sits in front of DynamoDB, and you\nchange almost no code."}, {"start": 259.27333333333337, "end": 261.7906666666667, "text": "But it can't help with a strongly\nconsistent read."}, {"start": 262.0706666666667, "end": 263.94800000000004, "text": "That goes straight through to the table."}, {"start": 264.5, "end": 266.56933333333336, "text": "ElastiCache works with anything."}, {"start": 266.84933333333333, "end": 271.0733333333333, "text": "Choose Valkey or Redis for rankings, or if\nthe cache must survive a failure."}, {"start": 271.3533333333333, "end": 275.2573333333333, "text": "Choose Memcached for a simple cache that\nuses many processor cores."}, {"start": 276.94, "end": 278.81733333333335, "text": "Every cache has a dark side."}, {"start": 279.0973333333333, "end": 282.36133333333333, "text": "A shop lowers a price, and customers still\nsee the old one."}, {"start": 282.94, "end": 285.22266666666667, "text": "Most applications use lazy loading."}, {"start": 285.50266666666664, "end": 289.236, "text": "If the answer isn't in the cache, read the\ndatabase, and keep a copy."}, {"start": 289.82000000000005, "end": 293.42533333333336, "text": "Give each copy an expiry time, so it can't\nstay old forever."}, {"start": 293.98, "end": 296.796, "text": "And when the price changes, delete the\ncopy at once."}, {"start": 297.076, "end": 300.85200000000003, "text": "The next reader brings in the new price,\nand everything else stays fast."}, {"start": 301.42, "end": 303.36133333333333, "text": "There's a more dangerous mistake."}, {"start": 303.6413333333333, "end": 307.6306666666666, "text": "If the answer depends on the user, the\nuser must be part of the cache key."}, {"start": 307.91066666666666, "end": 310.876, "text": "If not, Anna opens her orders, and she\nsees Ben's."}, {"start": 312.58, "end": 314.628, "text": "Let's see your new prescription pad."}, {"start": 315.18, "end": 318.08133333333336, "text": "If only the first calls are slow, cure the\ncold start."}, {"start": 318.66, "end": 320.4946666666667, "text": "If it's thinking, give it memory."}, {"start": 320.7746666666667, "end": 323.1, "text": "If it's waiting, look at what it waits\nfor."}, {"start": 323.66, "end": 326.68933333333337, "text": "If the database is full, use RDS Proxy."}, {"start": 327.26000000000005, "end": 330.1613333333334, "text": "And if it's always the same question, keep\nthe answer."}, {"start": 330.74, "end": 334.772, "text": "In the lab, guess first how much faster\neach function gets with more memory."}, {"start": 335.05199999999996, "end": 336.268, "text": "Then measure it."}, {"start": 336.548, "end": 338.4893333333333, "text": "The surprise is what you'll remember."}], "checkpoints": [{"time": 157.88, "number": 1}, {"time": 233.2, "number": 2}, {"time": 312.08, "number": 3}]};</script><script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>(() => {
+  const { cues, checkpoints } = window.LESSON;
+  const video = document.getElementById("video");
+
+  // Subtitles are added here because browsers block separate subtitle files on pages opened from disk.
+  const track = video.addTextTrack("captions", "English", "en");
+  for (const cue of cues) track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+  track.mode = "showing";
+  // Safari also finds the subtitles inside the MP4, which would show every line twice.
+  const hideOthers = () => [...video.textTracks].forEach((t) => { if (t !== track) t.mode = "disabled"; });
+  video.textTracks.addEventListener("addtrack", hideOthers);
+  video.addEventListener("loadedmetadata", hideOthers);
+
+  const markers = (selector) => [...document.querySelectorAll(selector)].map((node) => ({ node, time: Number(node.dataset.time) }));
+  const lists = [markers(".seek"), markers(".line")];
+  for (const { node, time } of lists.flat()) {
+    node.addEventListener("click", () => {
+      closeCheckpoint();
+      video.currentTime = time + 0.01;
+      video.play();
+    });
+  }
+
+  function highlight() {
+    for (const list of lists) {
+      const active = list.findLast((item) => item.time <= video.currentTime);
+      for (const item of list) {
+        if (item === active) item.node.setAttribute("aria-current", "true");
+        else item.node.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  let open = null;
+  let previous = 0;
+  const passed = new Set();
+
+  function closeCheckpoint() {
+    if (open) open.hidden = true;
+    open = null;
+  }
+
+  function showCheckpoint(point) {
+    passed.add(point);
+    video.pause();
+    if (document.fullscreenElement) document.exitFullscreen();
+    open = document.getElementById(`checkpoint-${point.number}`);
+    open.hidden = false;
+    open.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function next() {
+    const more = checkpoints.find((p) => !passed.has(p) && Math.abs(p.time - video.currentTime) < 1);
+    closeCheckpoint();
+    if (more) showCheckpoint(more);
+    else if (!video.ended) video.play();
+  }
+  document.querySelectorAll(".continue").forEach((button) => button.addEventListener("click", next));
+
+  video.addEventListener("timeupdate", () => {
+    const now = video.currentTime;
+    // Only pause when playback reaches a question, not when the viewer skips past it.
+    if (!video.seeking && now > previous && now - previous < 2) {
+      const point = checkpoints.find((p) => !passed.has(p) && p.time - 0.3 > previous - 0.3 && p.time - 0.3 <= now);
+      if (point && point.time > previous) showCheckpoint(point);
+    }
+    previous = now;
+    highlight();
+  });
+  video.addEventListener("seeked", () => { previous = video.currentTime; highlight(); });
+  video.addEventListener("play", closeCheckpoint);
+})();
+</script><script src="../../offline.js"></script>
+</body></html>
