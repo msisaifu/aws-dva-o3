@@ -89,9 +89,16 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+Protect the file, then load it:
+
 ```bash
 chmod 600 lab.env
 source lab.env
+```
+
+Check who you are:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -139,6 +146,11 @@ cat > api-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the API with that policy, and keep its ID and address in `lab.env`:
+
+```bash
 API_ID=$(aws apigateway create-rest-api --name dva-lab-notes \
   --endpoint-configuration types=REGIONAL \
   --policy file://api-policy.json --query id --output text)
@@ -153,23 +165,47 @@ echo "$API_URL"
 
 ### Step 1.2: Add GET /health
 
+Find the ID of the root path, `/`:
+
 ```bash
 ROOT_ID=$(aws apigateway get-resources --rest-api-id "$API_ID" \
   --query "items[?path=='/'].id" --output text)
+```
+
+Create the path `/health` below it:
+
+```bash
 HEALTH_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part health --query id --output text)
+```
+
+Add the `GET` method to it:
+
+```bash
 aws apigateway put-method --rest-api-id "$API_ID" --resource-id "$HEALTH_ID" \
   --http-method GET --authorization-type NONE
 ```
 
 The method exists, but nothing answers it yet. A **mock integration** lets API Gateway answer by itself. Every request passes through four stages: method request, integration request, integration response and method response. You have made the first, and these commands make the other three:
 
+The integration request, which tells API Gateway to answer by itself:
+
 ```bash
 aws apigateway put-integration --rest-api-id "$API_ID" --resource-id "$HEALTH_ID" \
   --http-method GET --type MOCK \
   --request-templates '{"application/json": "{\"statusCode\": 200}"}'
+```
+
+The method response, which lists the status codes you can return:
+
+```bash
 aws apigateway put-method-response --rest-api-id "$API_ID" \
   --resource-id "$HEALTH_ID" --http-method GET --status-code 200
+```
+
+The integration response, which holds the answer:
+
+```bash
 aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --resource-id "$HEALTH_ID" --http-method GET --status-code 200 \
   --response-templates '{"application/json": "{\"status\": \"ok\"}"}'
@@ -201,11 +237,28 @@ aws apigateway create-deployment --rest-api-id "$API_ID" \
 sleep 5
 ```
 
+Call the API before you deploy it:
+
 ```bash
 chmod +x call.sh deploy-api.sh
 ./call.sh GET /health
+```
+
+Deploy it:
+
+```bash
 ./deploy-api.sh
+```
+
+Make the same call again:
+
+```bash
 ./call.sh GET /health
+```
+
+Call a path that doesn't exist:
+
+```bash
 ./call.sh GET /nothing
 ```
 
@@ -235,11 +288,18 @@ HTTP 403
 
 ### Step 2.1: Create the table and the role
 
+Create the table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-notes \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-notes
 ```
 
@@ -258,6 +318,8 @@ Save this as `trust.json`:
 }
 ```
 
+Write a policy for this one table:
+
 ```bash
 cat > notes-policy.json <<EOF
 {
@@ -271,10 +333,25 @@ cat > notes-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create the role:
+
+```bash
 aws iam create-role --role-name dva-lab-notes-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Let it write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-notes-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Attach your own policy:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-notes-role \
   --policy-name use-notes --policy-document file://notes-policy.json
 ```
@@ -607,15 +684,27 @@ for name in "$@"; do
 done
 ```
 
+Package the code:
+
 ```bash
 chmod +x build.sh deploy.sh
 ./build.sh
+```
+
+Create the function. The 10-second wait gives the new role time to become ready:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-notes \
   --runtime "$RUNTIME" --architectures arm64 --handler app.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-notes-role" \
   --zip-file fileb://dist/dva-lab-notes.zip --timeout 10 --memory-size 256 \
   --environment "Variables={TABLE_NAME=dva-lab-notes}" --query FunctionArn
+```
+
+Wait until the function is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-notes
 ```
 
@@ -641,14 +730,41 @@ aws apigateway put-integration --rest-api-id "$API_ID" --resource-id "$resource_
 
 `--integration-http-method` is always `POST`, even for a `GET` route. It is how API Gateway calls **Lambda**, not how clients call you.
 
+Allow the script to run:
+
 ```bash
 chmod +x add-route.sh
+```
+
+Create the path `/notes`:
+
+```bash
 NOTES_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part notes --query id --output text)
+```
+
+Create `/notes/{id}` below it:
+
+```bash
 NOTE_PATH_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$NOTES_ID" --path-part '{id}' --query id --output text)
+```
+
+Keep the three IDs in `lab.env`:
+
+```bash
 echo "export NOTES_ID=$NOTES_ID NOTE_PATH_ID=$NOTE_PATH_ID ROOT_ID=$ROOT_ID" >> lab.env
+```
+
+Connect `POST /notes` to the function:
+
+```bash
 ./add-route.sh POST /notes
+```
+
+Connect `GET /notes/{id}` too:
+
+```bash
 ./add-route.sh GET '/notes/{id}'
 ```
 
@@ -656,9 +772,21 @@ echo "export NOTES_ID=$NOTES_ID NOTE_PATH_ID=$NOTE_PATH_ID ROOT_ID=$ROOT_ID" >> 
 
 ### Step 2.5: Fix two mistakes
 
+Try to save a note:
+
 ```bash
 ./call.sh POST /notes -d '{"title": "First note"}'
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
+```
+
+Try again:
+
+```bash
 ./call.sh POST /notes -d '{"title": "First note"}'
 ```
 
@@ -686,6 +814,11 @@ aws lambda add-permission --function-name dva-lab-notes \
   --source-arn "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*/*/notes*" \
   --query Statement
 sleep 5
+```
+
+Save the note again, and keep the answer in `note.txt`:
+
+```bash
 ./call.sh POST /notes -d '{"title": "First note"}' | tee note.txt
 ```
 
@@ -708,9 +841,21 @@ echo "export NOTE_ID=$NOTE_ID" >> lab.env
 
 ### Step 3.1: Break it
 
+Send a note without a title:
+
 ```bash
 ./call.sh POST /notes -d '{"content": "I forgot the title"}'
+```
+
+Ask for a note that doesn't exist:
+
+```bash
 ./call.sh GET /notes/no-such-note
+```
+
+Read the function's logs:
+
+```bash
 aws logs tail /aws/lambda/dva-lab-notes --since 5m --format short
 ```
 
@@ -873,13 +1018,45 @@ async fn main() -> Result<(), Error> {
 - A fault on your side gives a **500**. The detail goes to the log, and the caller gets only a request ID to quote when they ask for help.
 - `X-Version` and `ALLOWED_ORIGIN` are for Levels 5 and 9.
 
+Deploy the new code:
+
 ```bash
 ./deploy.sh dva-lab-notes
+```
+
+Add the `PUT` route:
+
+```bash
 ./add-route.sh PUT '/notes/{id}'
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
+```
+
+Send a note without a title:
+
+```bash
 ./call.sh POST /notes -d '{"content": "I forgot the title"}'
+```
+
+Ask for a note that doesn't exist:
+
+```bash
 ./call.sh GET /notes/no-such-note
+```
+
+Change your note:
+
+```bash
 ./call.sh PUT "/notes/$NOTE_ID" -d '{"title": "First note", "content": "Now with text"}'
+```
+
+Try to change a note that doesn't exist:
+
+```bash
 ./call.sh PUT /notes/no-such-note -d '{"title": "Nobody"}'
 ```
 
@@ -912,16 +1089,33 @@ Save this as `note-model.json`:
 
 A **model** is a JSON schema that API Gateway knows by name. A **request validator** says what to check: the body, the parameters, or both.
 
+Create the model:
+
 ```bash
 aws apigateway create-model --rest-api-id "$API_ID" --name Note \
   --content-type application/json --schema file://note-model.json --query name
+```
+
+Create the validator, and keep its ID in `lab.env`:
+
+```bash
 VALIDATOR_ID=$(aws apigateway create-request-validator --rest-api-id "$API_ID" \
   --name check-body --validate-request-body --query id --output text)
 echo "export VALIDATOR_ID=$VALIDATOR_ID" >> lab.env
+```
+
+Use both for `POST /notes`:
+
+```bash
 aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$NOTES_ID" \
   --http-method POST --query requestModels --patch-operations \
   op=replace,path=/requestValidatorId,value="$VALIDATOR_ID" \
   op=add,path=/requestModels/application~1json,value=Note
+```
+
+Use both for `PUT /notes/{id}`:
+
+```bash
 aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$NOTE_PATH_ID" \
   --http-method PUT --query requestModels --patch-operations \
   op=replace,path=/requestValidatorId,value="$VALIDATOR_ID" \
@@ -940,13 +1134,35 @@ By default, API Gateway says only `Invalid request body`. A **gateway response**
 }
 ```
 
+Use it as the answer to every bad body:
+
 ```bash
 aws apigateway put-gateway-response --rest-api-id "$API_ID" \
   --response-type BAD_REQUEST_BODY --status-code 400 \
   --response-templates file://bad-body.json --query responseType
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
+```
+
+Send a note without a title:
+
+```bash
 ./call.sh POST /notes -d '{"content": "I forgot the title"}'
+```
+
+Send a title that is a number:
+
+```bash
 ./call.sh POST /notes -d '{"title": 42}'
+```
+
+Send a good note:
+
+```bash
 ./call.sh POST /notes -d '{"title": "Second note"}'
 ```
 
@@ -969,12 +1185,29 @@ Alias `dev` points to `$LATEST` | Alias `prod` points to version 1
 
 ### Step 5.1: Publish a version and make two aliases
 
+Publish version 1:
+
 ```bash
 aws lambda publish-version --function-name dva-lab-notes --query Version
+```
+
+Create the alias `dev`, which follows the newest code:
+
+```bash
 aws lambda create-alias --function-name dva-lab-notes --name dev \
   --function-version '$LATEST' --query AliasArn
+```
+
+Create the alias `prod`, which stays on version 1:
+
+```bash
 aws lambda create-alias --function-name dva-lab-notes --name prod \
   --function-version 1 --query AliasArn
+```
+
+Let the API call both aliases:
+
+```bash
 for alias in dev prod; do
   aws lambda add-permission --function-name dva-lab-notes --qualifier "$alias" \
     --statement-id allow-notes-api --action lambda:InvokeFunction \
@@ -993,18 +1226,48 @@ A **stage variable** is a setting that belongs to one stage. Put one in the func
 ```bash
 URI="arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:\${stageVariables.alias}/invocations"
 echo "[{\"op\": \"replace\", \"path\": \"/uri\", \"value\": \"$URI\"}]" > use-alias.json
+```
+
+Apply it to `POST /notes`:
+
+```bash
 aws apigateway update-integration --rest-api-id "$API_ID" --resource-id "$NOTES_ID" \
   --http-method POST --patch-operations file://use-alias.json --query uri
+```
+
+Apply it to `GET` and `PUT` on `/notes/{id}`:
+
+```bash
 for method in GET PUT; do
   aws apigateway update-integration --rest-api-id "$API_ID" \
     --resource-id "$NOTE_PATH_ID" --http-method "$method" \
     --patch-operations file://use-alias.json --query uri
 done
+```
+
+Make `add-route.sh` do the same for new routes:
+
+```bash
 perl -pi -e 's/dva-lab-notes"/dva-lab-notes:\\\${stageVariables.alias}"/' add-route.sh
 grep function_arn= add-route.sh
+```
+
+Set the variable for the `dev` stage:
+
+```bash
 aws apigateway update-stage --rest-api-id "$API_ID" --stage-name dev \
   --patch-operations op=replace,path=/variables/alias,value=dev --query variables
+```
+
+Deploy to `dev`:
+
+```bash
 ./deploy-api.sh
+```
+
+Create the `prod` stage, with its own value:
+
+```bash
 aws apigateway create-deployment --rest-api-id "$API_ID" --stage-name prod \
   --variables alias=prod --query id
 sleep 5
@@ -1012,8 +1275,15 @@ sleep 5
 
 This patch is in a file, because the short `op=…,value=…` form can't contain `{` and `}`. The `perl` command makes the same change in `add-route.sh`, for the routes you add later. Now compare the stages:
 
+Ask `dev` which version answers:
+
 ```bash
 ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
+```
+
+Ask `prod` the same:
+
+```bash
 STAGE=/prod ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
 ```
 
@@ -1029,6 +1299,11 @@ A **canary** sends part of a stage's traffic to a new deployment. This one sends
 aws apigateway create-deployment --rest-api-id "$API_ID" --stage-name prod --query id \
   --canary-settings '{"percentTraffic": 50, "stageVariableOverrides": {"alias": "dev"}}'
 sleep 5
+```
+
+Call `prod` ten times:
+
+```bash
 for i in 1 2 3 4 5 6 7 8 9 10; do
   STAGE=/prod ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
 done
@@ -1065,9 +1340,16 @@ You will use a Lambda authoriser and IAM.
 
 ### Step 6.1: Make a token
 
+Make a random token, and work out its hash:
+
 ```bash
 TOKEN=$(openssl rand -hex 32)
 TOKEN_HASH=$(printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d ' ' -f 1)
+```
+
+Keep both in `lab.env`, and show the hash:
+
+```bash
 echo "export TOKEN=$TOKEN TOKEN_HASH=$TOKEN_HASH" >> lab.env
 source lab.env
 echo "$TOKEN_HASH"
@@ -1182,22 +1464,46 @@ async fn main() -> Result<(), Error> {
 - Header names can arrive in capitals or small letters, so the code ignores the difference.
 - The policy covers the **whole stage**, not only the path that was called. API Gateway caches it for 5 minutes and uses it for the caller's next request, which may be to another path. A policy for one path would refuse that request by mistake.
 
+Create a role for the authoriser:
+
 ```bash
 aws iam create-role --role-name dva-lab-authorizer-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Let it write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-authorizer-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-authorizer \
   --runtime "$RUNTIME" --architectures arm64 --handler authorizer.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-authorizer-role" \
   --zip-file fileb://dist/dva-lab-authorizer.zip --timeout 5 --memory-size 256 \
   --environment "Variables={TOKEN_HASH=$TOKEN_HASH}" --query FunctionArn
+```
+
+Wait until it is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-authorizer
 ```
 
 ### Step 6.3: Attach it to the routes
+
+Add the authoriser to the API, and keep its ID in `lab.env`:
 
 ```bash
 AUTHORIZER_ID=$(aws apigateway create-authorizer --rest-api-id "$API_ID" \
@@ -1206,6 +1512,11 @@ AUTHORIZER_ID=$(aws apigateway create-authorizer --rest-api-id "$API_ID" \
   --authorizer-uri "arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-authorizer/invocations" \
   --query id --output text)
 echo "export AUTHORIZER_ID=$AUTHORIZER_ID" >> lab.env
+```
+
+Let the API call the authoriser's function:
+
+```bash
 aws lambda add-permission --function-name dva-lab-authorizer \
   --statement-id allow-notes-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
@@ -1223,15 +1534,42 @@ aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$1" \
   op=replace,path=/authorizerId,value="$AUTHORIZER_ID"
 ```
 
+Load the new ID, and allow the script to run:
+
 ```bash
 source lab.env
 chmod +x require-token.sh
+```
+
+Require a token on three routes:
+
+```bash
 ./require-token.sh "$NOTES_ID" POST
 ./require-token.sh "$NOTE_PATH_ID" GET
 ./require-token.sh "$NOTE_PATH_ID" PUT
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
+```
+
+Call it with no token:
+
+```bash
 TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
+```
+
+Call it with a wrong token:
+
+```bash
 TOKEN=wrong ./call.sh GET "/notes/$NOTE_ID"
+```
+
+Call it with the right token:
+
+```bash
 ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1246,6 +1584,11 @@ You should see **401**, **403** and **200**:
 
 ```bash
 ./add-route.sh DELETE '/notes/{id}' AWS_IAM
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
 ```
 
@@ -1260,12 +1603,29 @@ TOKEN="" ./call.sh "$@" \
   ${AWS_SESSION_TOKEN:+-H "x-amz-security-token: $AWS_SESSION_TOKEN"}
 ```
 
+Create a note to delete, and keep its ID:
+
 ```bash
 chmod +x signed-call.sh
 ./call.sh POST /notes -d '{"title": "Delete me"}' | tee old.txt
 OLD_ID=$(sed -nE 's/.*"id": ?"([^"]+)".*/\1/p' old.txt)
+```
+
+Try to delete it without a signature:
+
+```bash
 TOKEN="" ./call.sh DELETE "/notes/$OLD_ID"
+```
+
+Delete it with a signed request:
+
+```bash
 ./signed-call.sh DELETE "/notes/$OLD_ID"
+```
+
+Send the same signed request again:
+
+```bash
 ./signed-call.sh DELETE "/notes/$OLD_ID"
 ```
 
@@ -1277,7 +1637,17 @@ You deployed those changes to `dev` only. `prod` still serves its old snapshot, 
 
 ```bash
 TOKEN="" STAGE=/prod ./call.sh GET "/notes/$NOTE_ID"
+```
+
+Deploy to `prod`:
+
+```bash
 ./deploy-api.sh prod
+```
+
+Make the same call again:
+
+```bash
 TOKEN="" STAGE=/prod ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1298,21 +1668,48 @@ An **API key** says which client is calling. A **usage plan** sets how fast, and
 
 ### Step 7.1: Create a key and a small quota
 
+Require a key for `POST /notes`:
+
 ```bash
 aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$NOTES_ID" \
   --http-method POST --query apiKeyRequired \
   --patch-operations op=replace,path=/apiKeyRequired,value=true
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
+```
+
+Create a key, and read its value:
+
+```bash
 KEY_ID=$(aws apigateway create-api-key --name dva-lab-client --enabled \
   --query id --output text)
 API_KEY=$(aws apigateway get-api-key --api-key "$KEY_ID" --include-value \
   --query value --output text)
+```
+
+Create a plan with a small quota:
+
+```bash
 PLAN_ID=$(aws apigateway create-usage-plan --name dva-lab-free \
   --api-stages "apiId=${API_ID},stage=dev" \
   --throttle burstLimit=5,rateLimit=2 --quota limit=5,period=DAY \
   --query id --output text)
+```
+
+Add the key to the plan:
+
+```bash
 aws apigateway create-usage-plan-key --usage-plan-id "$PLAN_ID" \
   --key-id "$KEY_ID" --key-type API_KEY --query type
+```
+
+Keep the values in `lab.env`, and give the key a minute to become active:
+
+```bash
 echo "export API_KEY=$API_KEY KEY_ID=$KEY_ID PLAN_ID=$PLAN_ID" >> lab.env
 sleep 60
 ```
@@ -1322,8 +1719,15 @@ sleep 60
 
 ### Step 7.2: Use it up
 
+Call it without the key:
+
 ```bash
 ./call.sh POST /notes -d '{"title": "No key"}'
+```
+
+Load the key, then send eight notes:
+
+```bash
 source lab.env
 for i in 1 2 3 4 5 6 7 8; do
   ./call.sh POST /notes -d "{\"title\": \"Note $i\"}" | tail -n 1
@@ -1334,13 +1738,25 @@ Without a key you get 403 and `Forbidden`. With it, about five calls return 201,
 
 Now give the client a bigger plan, and set a limit for the whole stage:
 
+Raise the client's quota to 1,000 a day:
+
 ```bash
 aws apigateway update-usage-plan --usage-plan-id "$PLAN_ID" --query quota \
   --patch-operations op=replace,path=/quota/limit,value=1000
+```
+
+Set the limit for the stage:
+
+```bash
 aws apigateway update-stage --rest-api-id "$API_ID" --stage-name dev \
   --query "methodSettings" --patch-operations \
   'op=replace,path=/*/*/throttling/rateLimit,value=20' \
   'op=replace,path=/*/*/throttling/burstLimit,value=10'
+```
+
+Wait a minute, then try again:
+
+```bash
 sleep 60
 ./call.sh POST /notes -d '{"title": "Back in business"}'
 ```
@@ -1364,14 +1780,26 @@ The **importer** function reads the queue and saves the notes
 
 ### Step 8.1: Create the queues
 
+Create the dead-letter queue first:
+
 ```bash
 aws sqs create-queue --queue-name dva-lab-imports-dlq
+```
+
+Write the settings of the main queue:
+
+```bash
 cat > imports-queue.json <<EOF
 {
   "VisibilityTimeout": "60",
   "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-imports-dlq\",\"maxReceiveCount\":\"3\"}"
 }
 EOF
+```
+
+Create the main queue:
+
+```bash
 aws sqs create-queue --queue-name dva-lab-imports \
   --attributes file://imports-queue.json
 ```
@@ -1395,6 +1823,8 @@ API Gateway needs a role of its own. Save this as `gateway-trust.json`:
 }
 ```
 
+Write a policy that allows sending to this queue only:
+
 ```bash
 cat > send-policy.json <<EOF
 {
@@ -1408,8 +1838,18 @@ cat > send-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Create a role for API Gateway:
+
+```bash
 aws iam create-role --role-name dva-lab-gateway-role \
   --assume-role-policy-document file://gateway-trust.json --query Role.Arn
+```
+
+Attach the policy to it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-gateway-role \
   --policy-name send-imports --policy-document file://send-policy.json
 ```
@@ -1442,15 +1882,32 @@ Save this as `import-model.json`:
 }
 ```
 
+Create the path `/imports`:
+
 ```bash
 IMPORTS_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part imports --query id --output text)
+```
+
+Create the model:
+
+```bash
 aws apigateway create-model --rest-api-id "$API_ID" --name Import \
   --content-type application/json --schema file://import-model.json --query name
+```
+
+Add the `POST` method, with the authoriser and the validator:
+
+```bash
 aws apigateway put-method --rest-api-id "$API_ID" --resource-id "$IMPORTS_ID" \
   --http-method POST --authorization-type CUSTOM --authorizer-id "$AUTHORIZER_ID" \
   --request-validator-id "$VALIDATOR_ID" \
   --request-models application/json=Import --query httpMethod
+```
+
+Write the settings of the integration:
+
+```bash
 cat > import-integration.json <<EOF
 {
   "restApiId": "$API_ID",
@@ -1469,6 +1926,11 @@ cat > import-integration.json <<EOF
   }
 }
 EOF
+```
+
+Create the integration:
+
+```bash
 aws apigateway put-integration --cli-input-json file://import-integration.json \
   --query type
 ```
@@ -1487,9 +1949,16 @@ You also decide what comes back. Save this as `accepted.json`:
 }
 ```
 
+Allow the status code 202:
+
 ```bash
 aws apigateway put-method-response --rest-api-id "$API_ID" \
   --resource-id "$IMPORTS_ID" --http-method POST --status-code 202
+```
+
+Send your answer when SQS accepts the message:
+
+```bash
 aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --resource-id "$IMPORTS_ID" --http-method POST --status-code 202 \
   --selection-pattern '2\d{2}' --response-templates file://accepted.json
@@ -1583,11 +2052,23 @@ async fn main() -> Result<(), Error> {
 
 SQS can deliver a message more than once. Each note's ID comes from the message ID and its position, so a repeat writes the same notes again and creates no duplicates.
 
+Create a role for the importer:
+
 ```bash
 aws iam create-role --role-name dva-lab-importer-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Let it read from a queue and write logs:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-importer-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
+```
+
+Write a policy that allows saving notes:
+
+```bash
 cat > import-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1600,16 +2081,41 @@ cat > import-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-importer-role \
   --policy-name save-notes --policy-document file://import-policy.json
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the function, once the new role is ready:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-importer \
   --runtime "$RUNTIME" --architectures arm64 --handler worker.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-importer-role" \
   --zip-file fileb://dist/dva-lab-importer.zip --timeout 10 --memory-size 256 \
   --environment "Variables={TABLE_NAME=dva-lab-notes}" --query FunctionArn
+```
+
+Wait until it is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-importer
+```
+
+Connect the queue to the function:
+
+```bash
 aws lambda create-event-source-mapping --function-name dva-lab-importer \
   --event-source-arn "arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-imports" \
   --batch-size 1 --query State
@@ -1619,12 +2125,34 @@ aws lambda create-event-source-mapping --function-name dva-lab-importer \
 
 ### Step 8.5: Send an import
 
+Deploy the API:
+
 ```bash
 ./deploy-api.sh
+```
+
+Send an import with two notes:
+
+```bash
 ./call.sh POST /imports \
   -d '{"notes": [{"title": "Imported one"}, {"title": "Imported two"}]}'
+```
+
+Send an empty import:
+
+```bash
 ./call.sh POST /imports -d '{"notes": []}'
+```
+
+Send plain text instead of JSON:
+
+```bash
 ./call.sh POST /imports -H "Content-Type: text/plain" -d 'hello'
+```
+
+Wait half a minute, then look in the table:
+
+```bash
 sleep 30
 aws dynamodb scan --table-name dva-lab-notes --output text \
   --filter-expression "begins_with(title, :start)" \
@@ -1746,10 +2274,17 @@ Save this as `cors-headers.json`:
 
 The preflight must have **no authorisation**, because a browser never sends a token with it. The single quotes inside the values mark fixed text.
 
+Add it to both paths:
+
 ```bash
 chmod +x add-cors.sh
 ./add-cors.sh "$NOTES_ID"
 ./add-cors.sh "$NOTE_PATH_ID"
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
 ```
 
@@ -1763,6 +2298,11 @@ With a proxy integration, the header on the real answer is the function's job. T
 aws lambda update-function-configuration --function-name dva-lab-notes \
   --environment "Variables={TABLE_NAME=dva-lab-notes,ALLOWED_ORIGIN=http://localhost:8000}" \
   --query Environment
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-notes
 ```
 
@@ -1774,13 +2314,38 @@ for type in DEFAULT_4XX DEFAULT_5XX; do
     --response-type "$type" --query responseType --response-parameters \
     "{\"gatewayresponse.header.Access-Control-Allow-Origin\": \"'http://localhost:8000'\"}"
 done
+```
+
+Add it to the answer for a bad body too:
+
+```bash
 aws apigateway put-gateway-response --rest-api-id "$API_ID" \
   --response-type BAD_REQUEST_BODY --status-code 400 --query responseType \
   --response-templates file://bad-body.json --response-parameters \
   "{\"gatewayresponse.header.Access-Control-Allow-Origin\": \"'http://localhost:8000'\"}"
+```
+
+Deploy the API:
+
+```bash
 ./deploy-api.sh
+```
+
+Send a good note:
+
+```bash
 ./call.sh POST /notes -i -d '{"title": "From the terminal"}' | grep -iE '^(access-control|HTTP)'
+```
+
+Send one without a token:
+
+```bash
 TOKEN="" ./call.sh POST /notes -i -d '{"title": "x"}' | grep -iE '^(access-control|HTTP)'
+```
+
+Send one without a title:
+
+```bash
 ./call.sh POST /notes -i -d '{}' | grep -iE '^(access-control|HTTP)'
 ```
 
@@ -1823,9 +2388,21 @@ fi
 
 An **access log** has one line for each request, with the fields you choose. An **execution log** describes every step inside API Gateway, which is useful for finding faults. This turns on access logs, execution logs for errors only, and X-Ray tracing:
 
+Create a log group:
+
 ```bash
 aws logs create-log-group --log-group-name dva-lab-api-access
+```
+
+Keep its logs for 7 days:
+
+```bash
 aws logs put-retention-policy --log-group-name dva-lab-api-access --retention-in-days 7
+```
+
+Write the stage's log settings:
+
+```bash
 cat > logging.json <<EOF
 [
   {
@@ -1842,6 +2419,11 @@ cat > logging.json <<EOF
   { "op": "replace", "path": "/tracingEnabled", "value": "true" }
 ]
 EOF
+```
+
+Apply them to `dev`, and wait a minute:
+
+```bash
 aws apigateway update-stage --rest-api-id "$API_ID" --stage-name dev \
   --patch-operations file://logging.json --query accessLogSettings.destinationArn
 sleep 60
@@ -1851,9 +2433,21 @@ Never log the `Authorization` header or whole request bodies, which can contain 
 
 ### Step 10.3: Ask the logs a question
 
+Read your note three times:
+
 ```bash
 for i in 1 2 3; do ./call.sh GET "/notes/$NOTE_ID" | tail -n 1; done
+```
+
+Ask for a note that doesn't exist:
+
+```bash
 ./call.sh GET /notes/no-such-note
+```
+
+Call without a token:
+
+```bash
 TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1866,11 +2460,18 @@ filter ispresent(route)
 
 `total` is a reserved word in this query language, so it needs backticks. Without them, the average is empty.
 
+Wait a minute for the logs, then start the query:
+
 ```bash
 sleep 60
 QUERY_ID=$(aws logs start-query --log-group-name dva-lab-api-access \
   --start-time $(($(date +%s) - 1800)) --end-time $(date +%s) \
   --query-string file://query.txt --query queryId --output text)
+```
+
+Give the query a few seconds, then read the results:
+
+```bash
 sleep 5
 aws logs get-query-results --query-id "$QUERY_ID" --query results --output text
 ```
@@ -1883,6 +2484,8 @@ You should see three groups for `GET /notes/{id}`: 200, 404 and 401. The 401 has
 
 ### Step 10.4: Raise an alarm
 
+Create the alarm:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-api-errors \
   --namespace AWS/ApiGateway --metric-name 5XXError \
@@ -1890,6 +2493,11 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-api-errors \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching
+```
+
+Check that it exists:
+
+```bash
 aws cloudwatch describe-alarms --alarm-names dva-lab-api-errors \
   --query "MetricAlarms[0].MetricName" --output text
 ```
@@ -1919,20 +2527,42 @@ It suits data that many callers read and that rarely changes. If the answer depe
 
 ### Step 11.1: Create it
 
+Create the API, and keep its ID in `lab.env`:
+
 ```bash
 HTTP_API_ID=$(aws apigatewayv2 create-api --name dva-lab-http \
   --protocol-type HTTP --query ApiId --output text \
   --cors-configuration AllowOrigins=http://localhost:8000,AllowMethods=GET,AllowHeaders=authorization)
 echo "export HTTP_API_ID=$HTTP_API_ID" >> lab.env
+```
+
+Create an integration with the function's `dev` alias:
+
+```bash
 FUNCTION_ARN="arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:dev"
 INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id "$HTTP_API_ID" \
   --integration-type AWS_PROXY --integration-uri "$FUNCTION_ARN" \
   --payload-format-version 1.0 --query IntegrationId --output text)
+```
+
+Add a route that only AWS identities may call:
+
+```bash
 aws apigatewayv2 create-route --api-id "$HTTP_API_ID" \
   --route-key 'GET /notes/{id}' --authorization-type AWS_IAM \
   --target "integrations/$INTEGRATION_ID" --query RouteKey
+```
+
+Create a stage that deploys every change by itself:
+
+```bash
 aws apigatewayv2 create-stage --api-id "$HTTP_API_ID" \
   --stage-name '$default' --auto-deploy --query StageName
+```
+
+Let this API call the function:
+
+```bash
 aws lambda add-permission --function-name dva-lab-notes --qualifier dev \
   --statement-id allow-http-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
@@ -1948,9 +2578,16 @@ sleep 5
 
 ### Step 11.2: Call it
 
+Call it without a signature:
+
 ```bash
 HTTP_URL="https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com"
 API_URL="$HTTP_URL" STAGE="" TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
+```
+
+Call it with a signature:
+
+```bash
 API_URL="$HTTP_URL" STAGE="" ./signed-call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -2153,16 +2790,38 @@ The `/imports` route isn't here, because SAM events cover Lambda functions only.
 
 ### Step 12.2: Check and deploy
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Check the template for mistakes:
+
+```bash
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack, for your address only:
+
+```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
 sam deploy --stack-name dva-lab-api --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" "AllowedIp=${MY_IP}/32" "TokenHash=$TOKEN_HASH" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
+```
+
+Find the new address, and save a note:
+
+```bash
 SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
   --query "Stacks[0].Outputs[0].OutputValue" --output text)
 API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{"title": "From SAM"}'
+```
+
+Send a note without a title:
+
+```bash
 API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{}'
 ```
 

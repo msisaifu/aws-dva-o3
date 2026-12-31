@@ -217,9 +217,11 @@ export RUNTIME=nodejs24.x</code></pre></div>
 export AWS_PAGER=&quot;&quot;
 export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 export RUNTIME=provided.al2023</code></pre></div>
+<p>Protect the file, then load it:</p>
 <pre><code>chmod 600 lab.env
-source lab.env
-aws sts get-caller-identity</code></pre>
+source lab.env</code></pre>
+<p>Check who you are:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p><code>chmod 600</code> makes the file readable only by you, because it will later hold a token. The last command shows which account and identity you are using. If the ARN ends in <code>:root</code>, stop and switch to another identity.</p>
 <blockquote><strong>Each time you open a new terminal</strong>, run <code>cd ~/dva-api-lab</code> and then <code>source lab.env</code>.</blockquote>
 <ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: An API with no code</h2><p><strong>Goal:</strong> see every part of a REST API before you add a function.</p>
@@ -246,8 +248,9 @@ cat &gt; api-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-API_ID=$(aws apigateway create-rest-api --name dva-lab-notes \
+EOF</code></pre>
+<p>Create the API with that policy, and keep its ID and address in <code>lab.env</code>:</p>
+<pre><code>API_ID=$(aws apigateway create-rest-api --name dva-lab-notes \
   --endpoint-configuration types=REGIONAL \
   --policy file://api-policy.json --query id --output text)
 echo &quot;export API_ID=$API_ID&quot; &gt;&gt; lab.env
@@ -256,19 +259,25 @@ source lab.env
 echo &quot;$API_URL&quot;</code></pre>
 <ul><li>Why a <code>Deny</code>, and not just an <code>Allow</code> for your address? Later you will add other ways to be allowed in. An explicit <code>Deny</code> beats every <code>Allow</code>, so the address check always holds.</li><li><code>REGIONAL</code> serves the API from your Region. The default for a REST API is edge-optimised, which sends requests through CloudFront for clients around the world.</li></ul>
 <h3>Step 1.2: Add GET /health</h3>
+<p>Find the ID of the root path, <code>/</code>:</p>
 <pre><code>ROOT_ID=$(aws apigateway get-resources --rest-api-id &quot;$API_ID&quot; \
-  --query &quot;items[?path==&#x27;/&#x27;].id&quot; --output text)
-HEALTH_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
-  --parent-id &quot;$ROOT_ID&quot; --path-part health --query id --output text)
-aws apigateway put-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$HEALTH_ID&quot; \
+  --query &quot;items[?path==&#x27;/&#x27;].id&quot; --output text)</code></pre>
+<p>Create the path <code>/health</code> below it:</p>
+<pre><code>HEALTH_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
+  --parent-id &quot;$ROOT_ID&quot; --path-part health --query id --output text)</code></pre>
+<p>Add the <code>GET</code> method to it:</p>
+<pre><code>aws apigateway put-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$HEALTH_ID&quot; \
   --http-method GET --authorization-type NONE</code></pre>
 <p>The method exists, but nothing answers it yet. A <strong>mock integration</strong> lets API Gateway answer by itself. Every request passes through four stages: method request, integration request, integration response and method response. You have made the first, and these commands make the other three:</p>
+<p>The integration request, which tells API Gateway to answer by itself:</p>
 <pre><code>aws apigateway put-integration --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$HEALTH_ID&quot; \
   --http-method GET --type MOCK \
-  --request-templates &#x27;{&quot;application/json&quot;: &quot;{\&quot;statusCode\&quot;: 200}&quot;}&#x27;
-aws apigateway put-method-response --rest-api-id &quot;$API_ID&quot; \
-  --resource-id &quot;$HEALTH_ID&quot; --http-method GET --status-code 200
-aws apigateway put-integration-response --rest-api-id &quot;$API_ID&quot; \
+  --request-templates &#x27;{&quot;application/json&quot;: &quot;{\&quot;statusCode\&quot;: 200}&quot;}&#x27;</code></pre>
+<p>The method response, which lists the status codes you can return:</p>
+<pre><code>aws apigateway put-method-response --rest-api-id &quot;$API_ID&quot; \
+  --resource-id &quot;$HEALTH_ID&quot; --http-method GET --status-code 200</code></pre>
+<p>The integration response, which holds the answer:</p>
+<pre><code>aws apigateway put-integration-response --rest-api-id &quot;$API_ID&quot; \
   --resource-id &quot;$HEALTH_ID&quot; --http-method GET --status-code 200 \
   --response-templates &#x27;{&quot;application/json&quot;: &quot;{\&quot;status\&quot;: \&quot;ok\&quot;}&quot;}&#x27;</code></pre>
 <h3>Step 1.3: Call it, then deploy it</h3>
@@ -288,11 +297,15 @@ set -e
 aws apigateway create-deployment --rest-api-id &quot;$API_ID&quot; \
   --stage-name &quot;${1:-dev}&quot; --query id --output text
 sleep 5</code></pre>
+<p>Call the API before you deploy it:</p>
 <pre><code>chmod +x call.sh deploy-api.sh
-./call.sh GET /health
-./deploy-api.sh
-./call.sh GET /health
-./call.sh GET /nothing</code></pre>
+./call.sh GET /health</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Make the same call again:</p>
+<pre><code>./call.sh GET /health</code></pre>
+<p>Call a path that doesn&#x27;t exist:</p>
+<pre><code>./call.sh GET /nothing</code></pre>
 <p>You should see:</p>
 <pre class=output><code>{&quot;message&quot;:&quot;Forbidden&quot;}
 HTTP 403
@@ -305,11 +318,13 @@ HTTP 403</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span><code>/health</code> returns 200</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain both 403 responses</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> changes to a REST API aren&#x27;t live until you <strong>deploy</strong> them to a stage. &quot;It works in the console test but not on the URL&quot; is the usual clue.</blockquote></section><section id="s3" class="part"><h2>Level 2: Add Lambda and DynamoDB</h2><p><strong>Goal:</strong> save and read notes, and meet the two most common setup mistakes.</p>
 <h3>Step 2.1: Create the table and the role</h3>
+<p>Create the table:</p>
 <pre><code>aws dynamodb create-table --table-name dva-lab-notes \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-notes</code></pre>
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is ready:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-notes</code></pre>
 <p>Save this as <code>trust.json</code>:</p>
 <pre><code>{
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -321,6 +336,7 @@ aws dynamodb wait table-exists --table-name dva-lab-notes</code></pre>
     }
   ]
 }</code></pre>
+<p>Write a policy for this one table:</p>
 <pre><code>cat &gt; notes-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -332,12 +348,15 @@ aws dynamodb wait table-exists --table-name dva-lab-notes</code></pre>
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-notes-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-notes-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam put-role-policy --role-name dva-lab-notes-role \
+EOF</code></pre>
+<p>Create the role:</p>
+<pre><code>aws iam create-role --role-name dva-lab-notes-role \
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Let it write logs:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-notes-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>Attach your own policy:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-notes-role \
   --policy-name use-notes --policy-document file://notes-policy.json</code></pre>
 <p>The function may write logs, and use three actions on this one table.</p>
 <h3>Step 2.2: Write the code</h3>
@@ -604,15 +623,18 @@ for name in &quot;$@&quot;; do
     --zip-file &quot;fileb://dist/$name.zip&quot; --query LastModified --output text
   aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
 done</code></pre>
+<p>Package the code:</p>
 <pre><code>chmod +x build.sh deploy.sh
-./build.sh
-sleep 10
+./build.sh</code></pre>
+<p>Create the function. The 10-second wait gives the new role time to become ready:</p>
+<pre><code>sleep 10
 aws lambda create-function --function-name dva-lab-notes \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler app.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-notes-role&quot; \
   --zip-file fileb://dist/dva-lab-notes.zip --timeout 10 --memory-size 256 \
-  --environment &quot;Variables={TABLE_NAME=dva-lab-notes}&quot; --query FunctionArn
-aws lambda wait function-active-v2 --function-name dva-lab-notes</code></pre>
+  --environment &quot;Variables={TABLE_NAME=dva-lab-notes}&quot; --query FunctionArn</code></pre>
+<p>Wait until the function is active:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-notes</code></pre>
 <h3>Step 2.4: Connect it to the API</h3>
 <p>Save this as <code>add-route.sh</code>:</p>
 <pre><code>#!/bin/bash
@@ -629,19 +651,28 @@ aws apigateway put-integration --rest-api-id &quot;$API_ID&quot; --resource-id &
   --uri &quot;arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/${function_arn}/invocations&quot; \
   --query type</code></pre>
 <p><code>--integration-http-method</code> is always <code>POST</code>, even for a <code>GET</code> route. It is how API Gateway calls <strong>Lambda</strong>, not how clients call you.</p>
-<pre><code>chmod +x add-route.sh
-NOTES_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
-  --parent-id &quot;$ROOT_ID&quot; --path-part notes --query id --output text)
-NOTE_PATH_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
-  --parent-id &quot;$NOTES_ID&quot; --path-part &#x27;{id}&#x27; --query id --output text)
-echo &quot;export NOTES_ID=$NOTES_ID NOTE_PATH_ID=$NOTE_PATH_ID ROOT_ID=$ROOT_ID&quot; &gt;&gt; lab.env
-./add-route.sh POST /notes
-./add-route.sh GET &#x27;/notes/{id}&#x27;</code></pre>
+<p>Allow the script to run:</p>
+<pre><code>chmod +x add-route.sh</code></pre>
+<p>Create the path <code>/notes</code>:</p>
+<pre><code>NOTES_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
+  --parent-id &quot;$ROOT_ID&quot; --path-part notes --query id --output text)</code></pre>
+<p>Create <code>/notes/{id}</code> below it:</p>
+<pre><code>NOTE_PATH_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
+  --parent-id &quot;$NOTES_ID&quot; --path-part &#x27;{id}&#x27; --query id --output text)</code></pre>
+<p>Keep the three IDs in <code>lab.env</code>:</p>
+<pre><code>echo &quot;export NOTES_ID=$NOTES_ID NOTE_PATH_ID=$NOTE_PATH_ID ROOT_ID=$ROOT_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>Connect <code>POST /notes</code> to the function:</p>
+<pre><code>./add-route.sh POST /notes</code></pre>
+<p>Connect <code>GET /notes/{id}</code> too:</p>
+<pre><code>./add-route.sh GET &#x27;/notes/{id}&#x27;</code></pre>
 <p><code>{id}</code> is a <strong>path parameter</strong>. Whatever the client puts there arrives as <code>pathParameters.id</code>.</p>
 <h3>Step 2.5: Fix two mistakes</h3>
-<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27;
-./deploy-api.sh
-./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27;</code></pre>
+<p>Try to save a note:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27;</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Try again:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27;</code></pre>
 <p>The first call returns 403, <code>Missing Authentication Token</code>. You know that one: the route wasn&#x27;t deployed. After the deployment you get something new:</p>
 <pre class=output><code>{&quot;message&quot;: &quot;Internal server error&quot;}
 HTTP 500</code></pre>
@@ -655,8 +686,9 @@ HTTP 500</code></pre>
   --principal apigateway.amazonaws.com \
   --source-arn &quot;arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*/*/notes*&quot; \
   --query Statement
-sleep 5
-./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27; | tee note.txt</code></pre>
+sleep 5</code></pre>
+<p>Save the note again, and keep the answer in <code>note.txt</code>:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27; | tee note.txt</code></pre>
 <p><code>--source-arn</code> limits the permission to this API&#x27;s <code>/notes</code> routes. Its parts are the API, the stage, the method and the path. Now read the note back:</p>
 <pre><code>NOTE_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; note.txt)
 echo &quot;export NOTE_ID=$NOTE_ID&quot; &gt;&gt; lab.env
@@ -664,9 +696,12 @@ echo &quot;export NOTE_ID=$NOTE_ID&quot; &gt;&gt; lab.env
 <ul><li class="task"><label><input type="checkbox"><span>You saved a note and read it back</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why the 403 and the 500 happened</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> the <strong>execution role</strong> says what the function can do. The function&#x27;s <strong>resource-based policy</strong> says who can call it. The console adds the second one for you, while the CLI and most templates need it written down.</blockquote></section><section id="s4" class="part"><h2>Level 3: Proper errors</h2><p><strong>Goal:</strong> return errors that help the caller, without showing them your internals.</p>
 <h3>Step 3.1: Break it</h3>
-<pre><code>./call.sh POST /notes -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;
-./call.sh GET /notes/no-such-note
-aws logs tail /aws/lambda/dva-lab-notes --since 5m --format short</code></pre>
+<p>Send a note without a title:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;</code></pre>
+<p>Ask for a note that doesn&#x27;t exist:</p>
+<pre><code>./call.sh GET /notes/no-such-note</code></pre>
+<p>Read the function&#x27;s logs:</p>
+<pre><code>aws logs tail /aws/lambda/dva-lab-notes --since 5m --format short</code></pre>
 <ul><li>The first call returns <strong>502</strong> and <code>Internal server error</code>. The caller can&#x27;t tell what to fix, but the log says <code>title is required</code>. An error that your code doesn&#x27;t catch becomes a 502.</li><li>The second returns 200 and <code>null</code>. That&#x27;s wrong too: a missing note should be a 404.</li></ul>
 <h3>Step 3.2: Handle every case</h3>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>Save this as <code>app.py</code>:</p>
@@ -802,13 +837,20 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre></div>
 <ul><li>A mistake by the caller gives a <strong>4xx</strong> status and a clear message.</li><li>A fault on your side gives a <strong>500</strong>. The detail goes to the log, and the caller gets only a request ID to quote when they ask for help.</li><li><code>X-Version</code> and <code>ALLOWED_ORIGIN</code> are for Levels 5 and 9.</li></ul>
-<pre><code>./deploy.sh dva-lab-notes
-./add-route.sh PUT &#x27;/notes/{id}&#x27;
-./deploy-api.sh
-./call.sh POST /notes -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;
-./call.sh GET /notes/no-such-note
-./call.sh PUT &quot;/notes/$NOTE_ID&quot; -d &#x27;{&quot;title&quot;: &quot;First note&quot;, &quot;content&quot;: &quot;Now with text&quot;}&#x27;
-./call.sh PUT /notes/no-such-note -d &#x27;{&quot;title&quot;: &quot;Nobody&quot;}&#x27;</code></pre>
+<p>Deploy the new code:</p>
+<pre><code>./deploy.sh dva-lab-notes</code></pre>
+<p>Add the <code>PUT</code> route:</p>
+<pre><code>./add-route.sh PUT &#x27;/notes/{id}&#x27;</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Send a note without a title:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;</code></pre>
+<p>Ask for a note that doesn&#x27;t exist:</p>
+<pre><code>./call.sh GET /notes/no-such-note</code></pre>
+<p>Change your note:</p>
+<pre><code>./call.sh PUT &quot;/notes/$NOTE_ID&quot; -d &#x27;{&quot;title&quot;: &quot;First note&quot;, &quot;content&quot;: &quot;Now with text&quot;}&#x27;</code></pre>
+<p>Try to change a note that doesn&#x27;t exist:</p>
+<pre><code>./call.sh PUT /notes/no-such-note -d &#x27;{&quot;title&quot;: &quot;Nobody&quot;}&#x27;</code></pre>
 <p>You should see 400, 404, 200 and 404. New function code is live as soon as Lambda updates. Only the new <code>PUT</code> route needed an API deployment.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Every error now has a sensible status and message</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> with a Lambda proxy integration, a <strong>502</strong> means the function failed or returned the wrong format. A <strong>504</strong> means it didn&#x27;t answer in time. The integration timeout is 29 seconds by default, whatever the function&#x27;s own timeout is.</blockquote></section><section id="s5" class="part"><h2>Level 4: Reject bad requests at the door</h2><p><strong>Goal:</strong> stop invalid requests before they cost you a function call.</p>
@@ -825,16 +867,20 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
   }
 }</code></pre>
 <p>A <strong>model</strong> is a JSON schema that API Gateway knows by name. A <strong>request validator</strong> says what to check: the body, the parameters, or both.</p>
+<p>Create the model:</p>
 <pre><code>aws apigateway create-model --rest-api-id &quot;$API_ID&quot; --name Note \
-  --content-type application/json --schema file://note-model.json --query name
-VALIDATOR_ID=$(aws apigateway create-request-validator --rest-api-id &quot;$API_ID&quot; \
+  --content-type application/json --schema file://note-model.json --query name</code></pre>
+<p>Create the validator, and keep its ID in <code>lab.env</code>:</p>
+<pre><code>VALIDATOR_ID=$(aws apigateway create-request-validator --rest-api-id &quot;$API_ID&quot; \
   --name check-body --validate-request-body --query id --output text)
-echo &quot;export VALIDATOR_ID=$VALIDATOR_ID&quot; &gt;&gt; lab.env
-aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTES_ID&quot; \
+echo &quot;export VALIDATOR_ID=$VALIDATOR_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>Use both for <code>POST /notes</code>:</p>
+<pre><code>aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTES_ID&quot; \
   --http-method POST --query requestModels --patch-operations \
   op=replace,path=/requestValidatorId,value=&quot;$VALIDATOR_ID&quot; \
-  op=add,path=/requestModels/application~1json,value=Note
-aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTE_PATH_ID&quot; \
+  op=add,path=/requestModels/application~1json,value=Note</code></pre>
+<p>Use both for <code>PUT /notes/{id}</code>:</p>
+<pre><code>aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTE_PATH_ID&quot; \
   --http-method PUT --query requestModels --patch-operations \
   op=replace,path=/requestValidatorId,value=&quot;$VALIDATOR_ID&quot; \
   op=add,path=/requestModels/application~1json,value=Note</code></pre>
@@ -844,25 +890,34 @@ aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &qu
 <pre><code>{
   &quot;application/json&quot;: &quot;{\&quot;message\&quot;: $context.error.messageString, \&quot;hint\&quot;: \&quot;Send JSON. Every note needs a title of 1 to 100 characters\&quot;}&quot;
 }</code></pre>
+<p>Use it as the answer to every bad body:</p>
 <pre><code>aws apigateway put-gateway-response --rest-api-id &quot;$API_ID&quot; \
   --response-type BAD_REQUEST_BODY --status-code 400 \
-  --response-templates file://bad-body.json --query responseType
-./deploy-api.sh
-./call.sh POST /notes -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;
-./call.sh POST /notes -d &#x27;{&quot;title&quot;: 42}&#x27;
-./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Second note&quot;}&#x27;</code></pre>
+  --response-templates file://bad-body.json --query responseType</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Send a note without a title:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;</code></pre>
+<p>Send a title that is a number:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: 42}&#x27;</code></pre>
+<p>Send a good note:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Second note&quot;}&#x27;</code></pre>
 <p>The first two return 400 with <code>Invalid request body</code> and your hint. In Level 3 the message was <code>title is required</code>, which came from the function. This time the function never ran.</p>
 <p>Keep the check in your code as well. If a client sends a different <code>Content-Type</code>, no model matches it and API Gateway skips the body check.</p>
 <ul><li class="task"><label><input type="checkbox"><span>An invalid note is refused without running the function</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;reject invalid requests <strong>before</strong> they reach the backend&quot; means request validation, which only REST APIs have.</blockquote></section><section id="s6" class="part"><h2>Level 5: Separate test from live</h2><p><strong>Goal:</strong> give <code>dev</code> and <code>prod</code> different versions of the code, then try a change on some of the live traffic.</p>
 <div class="flow"><div class="flow-row"><div>Stage <code>dev</code> sets <code>alias=dev</code></div><div>Stage <code>prod</code> sets <code>alias=prod</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Alias <code>dev</code> points to <code>$LATEST</code></div><div>Alias <code>prod</code> points to version 1</div></div></div>
 <h3>Step 5.1: Publish a version and make two aliases</h3>
-<pre><code>aws lambda publish-version --function-name dva-lab-notes --query Version
-aws lambda create-alias --function-name dva-lab-notes --name dev \
-  --function-version &#x27;$LATEST&#x27; --query AliasArn
-aws lambda create-alias --function-name dva-lab-notes --name prod \
-  --function-version 1 --query AliasArn
-for alias in dev prod; do
+<p>Publish version 1:</p>
+<pre><code>aws lambda publish-version --function-name dva-lab-notes --query Version</code></pre>
+<p>Create the alias <code>dev</code>, which follows the newest code:</p>
+<pre><code>aws lambda create-alias --function-name dva-lab-notes --name dev \
+  --function-version &#x27;$LATEST&#x27; --query AliasArn</code></pre>
+<p>Create the alias <code>prod</code>, which stays on version 1:</p>
+<pre><code>aws lambda create-alias --function-name dva-lab-notes --name prod \
+  --function-version 1 --query AliasArn</code></pre>
+<p>Let the API call both aliases:</p>
+<pre><code>for alias in dev prod; do
   aws lambda add-permission --function-name dva-lab-notes --qualifier &quot;$alias&quot; \
     --statement-id allow-notes-api --action lambda:InvokeFunction \
     --principal apigateway.amazonaws.com \
@@ -873,33 +928,42 @@ done</code></pre>
 <h3>Step 5.2: Let the stage choose the alias</h3>
 <p>A <strong>stage variable</strong> is a setting that belongs to one stage. Put one in the function&#x27;s ARN:</p>
 <pre><code>URI=&quot;arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:\${stageVariables.alias}/invocations&quot;
-echo &quot;[{\&quot;op\&quot;: \&quot;replace\&quot;, \&quot;path\&quot;: \&quot;/uri\&quot;, \&quot;value\&quot;: \&quot;$URI\&quot;}]&quot; &gt; use-alias.json
-aws apigateway update-integration --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTES_ID&quot; \
-  --http-method POST --patch-operations file://use-alias.json --query uri
-for method in GET PUT; do
+echo &quot;[{\&quot;op\&quot;: \&quot;replace\&quot;, \&quot;path\&quot;: \&quot;/uri\&quot;, \&quot;value\&quot;: \&quot;$URI\&quot;}]&quot; &gt; use-alias.json</code></pre>
+<p>Apply it to <code>POST /notes</code>:</p>
+<pre><code>aws apigateway update-integration --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTES_ID&quot; \
+  --http-method POST --patch-operations file://use-alias.json --query uri</code></pre>
+<p>Apply it to <code>GET</code> and <code>PUT</code> on <code>/notes/{id}</code>:</p>
+<pre><code>for method in GET PUT; do
   aws apigateway update-integration --rest-api-id &quot;$API_ID&quot; \
     --resource-id &quot;$NOTE_PATH_ID&quot; --http-method &quot;$method&quot; \
     --patch-operations file://use-alias.json --query uri
-done
-perl -pi -e &#x27;s/dva-lab-notes&quot;/dva-lab-notes:\\\${stageVariables.alias}&quot;/&#x27; add-route.sh
-grep function_arn= add-route.sh
-aws apigateway update-stage --rest-api-id &quot;$API_ID&quot; --stage-name dev \
-  --patch-operations op=replace,path=/variables/alias,value=dev --query variables
-./deploy-api.sh
-aws apigateway create-deployment --rest-api-id &quot;$API_ID&quot; --stage-name prod \
+done</code></pre>
+<p>Make <code>add-route.sh</code> do the same for new routes:</p>
+<pre><code>perl -pi -e &#x27;s/dva-lab-notes&quot;/dva-lab-notes:\\\${stageVariables.alias}&quot;/&#x27; add-route.sh
+grep function_arn= add-route.sh</code></pre>
+<p>Set the variable for the <code>dev</code> stage:</p>
+<pre><code>aws apigateway update-stage --rest-api-id &quot;$API_ID&quot; --stage-name dev \
+  --patch-operations op=replace,path=/variables/alias,value=dev --query variables</code></pre>
+<p>Deploy to <code>dev</code>:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Create the <code>prod</code> stage, with its own value:</p>
+<pre><code>aws apigateway create-deployment --rest-api-id &quot;$API_ID&quot; --stage-name prod \
   --variables alias=prod --query id
 sleep 5</code></pre>
 <p>This patch is in a file, because the short <code>op=…,value=…</code> form can&#x27;t contain <code>{</code> and <code>}</code>. The <code>perl</code> command makes the same change in <code>add-route.sh</code>, for the routes you add later. Now compare the stages:</p>
-<pre><code>./call.sh GET &quot;/notes/$NOTE_ID&quot; -i | grep -i x-version
-STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot; -i | grep -i x-version</code></pre>
+<p>Ask <code>dev</code> which version answers:</p>
+<pre><code>./call.sh GET &quot;/notes/$NOTE_ID&quot; -i | grep -i x-version</code></pre>
+<p>Ask <code>prod</code> the same:</p>
+<pre><code>STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot; -i | grep -i x-version</code></pre>
 <p><code>dev</code> answers with <code>$LATEST</code> and <code>prod</code> with <code>1</code>. From now on, new code reaches <code>dev</code> first. <code>prod</code> changes only when you move its alias.</p>
 <p>Both stages use the same table here, to keep the lab small. Real systems keep test data and live data apart, usually in separate accounts.</p>
 <h3>Step 5.3: Try a canary release</h3>
 <p>A <strong>canary</strong> sends part of a stage&#x27;s traffic to a new deployment. This one sends half of <code>prod</code> to the <code>dev</code> alias:</p>
 <pre><code>aws apigateway create-deployment --rest-api-id &quot;$API_ID&quot; --stage-name prod --query id \
   --canary-settings &#x27;{&quot;percentTraffic&quot;: 50, &quot;stageVariableOverrides&quot;: {&quot;alias&quot;: &quot;dev&quot;}}&#x27;
-sleep 5
-for i in 1 2 3 4 5 6 7 8 9 10; do
+sleep 5</code></pre>
+<p>Call <code>prod</code> ten times:</p>
+<pre><code>for i in 1 2 3 4 5 6 7 8 9 10; do
   STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot; -i | grep -i x-version
 done</code></pre>
 <p>You should see a mixture of <code>1</code> and <code>$LATEST</code>. If the new version looked bad, you would remove the canary, which is a rollback:</p>
@@ -912,9 +976,11 @@ done</code></pre>
 <p>You will use a Lambda authoriser and IAM.</p>
 <blockquote><strong>Older material differs:</strong> REST APIs have supported JWT authorisers since November 2026. Older courses and questions say that only HTTP APIs have them.</blockquote>
 <h3>Step 6.1: Make a token</h3>
+<p>Make a random token, and work out its hash:</p>
 <pre><code>TOKEN=$(openssl rand -hex 32)
-TOKEN_HASH=$(printf %s &quot;$TOKEN&quot; | openssl dgst -sha256 -r | cut -d &#x27; &#x27; -f 1)
-echo &quot;export TOKEN=$TOKEN TOKEN_HASH=$TOKEN_HASH&quot; &gt;&gt; lab.env
+TOKEN_HASH=$(printf %s &quot;$TOKEN&quot; | openssl dgst -sha256 -r | cut -d &#x27; &#x27; -f 1)</code></pre>
+<p>Keep both in <code>lab.env</code>, and show the hash:</p>
+<pre><code>echo &quot;export TOKEN=$TOKEN TOKEN_HASH=$TOKEN_HASH&quot; &gt;&gt; lab.env
 source lab.env
 echo &quot;$TOKEN_HASH&quot;</code></pre>
 <p>The function gets only the <strong>hash</strong>. Anyone who reads its settings learns nothing they can use, because a hash can&#x27;t be turned back into the token.</p>
@@ -1003,26 +1069,33 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(handler)).await
 }</code></pre></div>
 <ul><li>Header names can arrive in capitals or small letters, so the code ignores the difference.</li><li>The policy covers the <strong>whole stage</strong>, not only the path that was called. API Gateway caches it for 5 minutes and uses it for the caller&#x27;s next request, which may be to another path. A policy for one path would refuse that request by mistake.</li></ul>
+<p>Create a role for the authoriser:</p>
 <pre><code>aws iam create-role --role-name dva-lab-authorizer-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-authorizer-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-./build.sh
-sleep 10
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Let it write logs:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-authorizer-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the function, once the new role is ready:</p>
+<pre><code>sleep 10
 aws lambda create-function --function-name dva-lab-authorizer \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler authorizer.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-authorizer-role&quot; \
   --zip-file fileb://dist/dva-lab-authorizer.zip --timeout 5 --memory-size 256 \
-  --environment &quot;Variables={TOKEN_HASH=$TOKEN_HASH}&quot; --query FunctionArn
-aws lambda wait function-active-v2 --function-name dva-lab-authorizer</code></pre>
+  --environment &quot;Variables={TOKEN_HASH=$TOKEN_HASH}&quot; --query FunctionArn</code></pre>
+<p>Wait until it is active:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-authorizer</code></pre>
 <h3>Step 6.3: Attach it to the routes</h3>
+<p>Add the authoriser to the API, and keep its ID in <code>lab.env</code>:</p>
 <pre><code>AUTHORIZER_ID=$(aws apigateway create-authorizer --rest-api-id &quot;$API_ID&quot; \
   --name check-token --type REQUEST \
   --identity-source method.request.header.Authorization \
   --authorizer-uri &quot;arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-authorizer/invocations&quot; \
   --query id --output text)
-echo &quot;export AUTHORIZER_ID=$AUTHORIZER_ID&quot; &gt;&gt; lab.env
-aws lambda add-permission --function-name dva-lab-authorizer \
+echo &quot;export AUTHORIZER_ID=$AUTHORIZER_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>Let the API call the authoriser&#x27;s function:</p>
+<pre><code>aws lambda add-permission --function-name dva-lab-authorizer \
   --statement-id allow-notes-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
   --source-arn &quot;arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/authorizers/${AUTHORIZER_ID}&quot; \
@@ -1033,21 +1106,28 @@ aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &qu
   --http-method &quot;$2&quot; --query authorizationType --patch-operations \
   op=replace,path=/authorizationType,value=CUSTOM \
   op=replace,path=/authorizerId,value=&quot;$AUTHORIZER_ID&quot;</code></pre>
+<p>Load the new ID, and allow the script to run:</p>
 <pre><code>source lab.env
-chmod +x require-token.sh
-./require-token.sh &quot;$NOTES_ID&quot; POST
+chmod +x require-token.sh</code></pre>
+<p>Require a token on three routes:</p>
+<pre><code>./require-token.sh &quot;$NOTES_ID&quot; POST
 ./require-token.sh &quot;$NOTE_PATH_ID&quot; GET
-./require-token.sh &quot;$NOTE_PATH_ID&quot; PUT
-./deploy-api.sh
-TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;
-TOKEN=wrong ./call.sh GET &quot;/notes/$NOTE_ID&quot;
-./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+./require-token.sh &quot;$NOTE_PATH_ID&quot; PUT</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Call it with no token:</p>
+<pre><code>TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<p>Call it with a wrong token:</p>
+<pre><code>TOKEN=wrong ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<p>Call it with the right token:</p>
+<pre><code>./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>You should see <strong>401</strong>, <strong>403</strong> and <strong>200</strong>:</p>
 <ul><li><strong>401:</strong> the header named as the identity source was missing. API Gateway answered without running the authoriser.</li><li><strong>403:</strong> the authoriser ran and returned <code>Deny</code>.</li></ul>
 <h3>Step 6.4: Let only AWS identities delete</h3>
 <p><code>add-route.sh</code> takes the authorisation type as a third value, so this route is protected from the start:</p>
-<pre><code>./add-route.sh DELETE &#x27;/notes/{id}&#x27; AWS_IAM
-./deploy-api.sh</code></pre>
+<pre><code>./add-route.sh DELETE &#x27;/notes/{id}&#x27; AWS_IAM</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
 <p>A caller now has to <strong>sign</strong> the request with AWS credentials. Save this as <code>signed-call.sh</code>:</p>
 <pre><code>#!/bin/bash
 eval &quot;$(aws configure export-credentials --format env)&quot;
@@ -1055,70 +1135,90 @@ TOKEN=&quot;&quot; ./call.sh &quot;$@&quot; \
   --aws-sigv4 &quot;aws:amz:${AWS_REGION}:execute-api&quot; \
   --user &quot;${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}&quot; \
   ${AWS_SESSION_TOKEN:+-H &quot;x-amz-security-token: $AWS_SESSION_TOKEN&quot;}</code></pre>
+<p>Create a note to delete, and keep its ID:</p>
 <pre><code>chmod +x signed-call.sh
 ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Delete me&quot;}&#x27; | tee old.txt
-OLD_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; old.txt)
-TOKEN=&quot;&quot; ./call.sh DELETE &quot;/notes/$OLD_ID&quot;
-./signed-call.sh DELETE &quot;/notes/$OLD_ID&quot;
-./signed-call.sh DELETE &quot;/notes/$OLD_ID&quot;</code></pre>
+OLD_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; old.txt)</code></pre>
+<p>Try to delete it without a signature:</p>
+<pre><code>TOKEN=&quot;&quot; ./call.sh DELETE &quot;/notes/$OLD_ID&quot;</code></pre>
+<p>Delete it with a signed request:</p>
+<pre><code>./signed-call.sh DELETE &quot;/notes/$OLD_ID&quot;</code></pre>
+<p>Send the same signed request again:</p>
+<pre><code>./signed-call.sh DELETE &quot;/notes/$OLD_ID&quot;</code></pre>
 <p>The unsigned call gets 403 and <code>Missing Authentication Token</code>, and this time the message is accurate. The signed call returns the deleted note, and the second signed call returns 404.</p>
 <h3>Step 6.5: Don&#x27;t forget the live stage</h3>
 <p>You deployed those changes to <code>dev</code> only. <code>prod</code> still serves its old snapshot, which needs no token:</p>
-<pre><code>TOKEN=&quot;&quot; STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot;
-./deploy-api.sh prod
-TOKEN=&quot;&quot; STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<pre><code>TOKEN=&quot;&quot; STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<p>Deploy to <code>prod</code>:</p>
+<pre><code>./deploy-api.sh prod</code></pre>
+<p>Make the same call again:</p>
+<pre><code>TOKEN=&quot;&quot; STAGE=/prod ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>The first call returns 200, and the second returns 401. A security change protects a stage only after you deploy it there.</p>
 <ul><li class="task"><label><input type="checkbox"><span>You saw 401 and 403, and can explain the difference</span></label></li><li class="task"><label><input type="checkbox"><span>Only a signed request can delete a note</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> in the same account, an IAM caller needs an <code>Allow</code> from <strong>either</strong> their own policy or the API&#x27;s resource policy. From another account, they need it from <strong>both</strong>.</blockquote></section><section id="s8" class="part"><h2>Level 7: Limit how often they call</h2><p><strong>Goal:</strong> give a client a key with a quota, and see a 429.</p>
 <p>An <strong>API key</strong> says which client is calling. A <strong>usage plan</strong> sets how fast, and how often, that client may call.</p>
 <blockquote>An API key is <strong>not</strong> a security control. It identifies a client for limits and billing. That is why this route still needs the token.</blockquote>
 <h3>Step 7.1: Create a key and a small quota</h3>
+<p>Require a key for <code>POST /notes</code>:</p>
 <pre><code>aws apigateway update-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$NOTES_ID&quot; \
   --http-method POST --query apiKeyRequired \
-  --patch-operations op=replace,path=/apiKeyRequired,value=true
-./deploy-api.sh
-KEY_ID=$(aws apigateway create-api-key --name dva-lab-client --enabled \
+  --patch-operations op=replace,path=/apiKeyRequired,value=true</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Create a key, and read its value:</p>
+<pre><code>KEY_ID=$(aws apigateway create-api-key --name dva-lab-client --enabled \
   --query id --output text)
 API_KEY=$(aws apigateway get-api-key --api-key &quot;$KEY_ID&quot; --include-value \
-  --query value --output text)
-PLAN_ID=$(aws apigateway create-usage-plan --name dva-lab-free \
+  --query value --output text)</code></pre>
+<p>Create a plan with a small quota:</p>
+<pre><code>PLAN_ID=$(aws apigateway create-usage-plan --name dva-lab-free \
   --api-stages &quot;apiId=${API_ID},stage=dev&quot; \
   --throttle burstLimit=5,rateLimit=2 --quota limit=5,period=DAY \
-  --query id --output text)
-aws apigateway create-usage-plan-key --usage-plan-id &quot;$PLAN_ID&quot; \
-  --key-id &quot;$KEY_ID&quot; --key-type API_KEY --query type
-echo &quot;export API_KEY=$API_KEY KEY_ID=$KEY_ID PLAN_ID=$PLAN_ID&quot; &gt;&gt; lab.env
+  --query id --output text)</code></pre>
+<p>Add the key to the plan:</p>
+<pre><code>aws apigateway create-usage-plan-key --usage-plan-id &quot;$PLAN_ID&quot; \
+  --key-id &quot;$KEY_ID&quot; --key-type API_KEY --query type</code></pre>
+<p>Keep the values in <code>lab.env</code>, and give the key a minute to become active:</p>
+<pre><code>echo &quot;export API_KEY=$API_KEY KEY_ID=$KEY_ID PLAN_ID=$PLAN_ID&quot; &gt;&gt; lab.env
 sleep 60</code></pre>
 <ul><li><code>rateLimit</code> is the steady number of requests per second. <code>burstLimit</code> is how many can arrive at once.</li><li><code>quota</code> is the total for each day, week or month.</li></ul>
 <h3>Step 7.2: Use it up</h3>
-<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;No key&quot;}&#x27;
-source lab.env
+<p>Call it without the key:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;No key&quot;}&#x27;</code></pre>
+<p>Load the key, then send eight notes:</p>
+<pre><code>source lab.env
 for i in 1 2 3 4 5 6 7 8; do
   ./call.sh POST /notes -d &quot;{\&quot;title\&quot;: \&quot;Note $i\&quot;}&quot; | tail -n 1
 done</code></pre>
 <p>Without a key you get 403 and <code>Forbidden</code>. With it, about five calls return 201, and then you see <strong>429</strong>. If a new key returns 403, wait another minute. Limits are applied on a best-effort basis, so a few extra calls may get through.</p>
 <p>Now give the client a bigger plan, and set a limit for the whole stage:</p>
+<p>Raise the client&#x27;s quota to 1,000 a day:</p>
 <pre><code>aws apigateway update-usage-plan --usage-plan-id &quot;$PLAN_ID&quot; --query quota \
-  --patch-operations op=replace,path=/quota/limit,value=1000
-aws apigateway update-stage --rest-api-id &quot;$API_ID&quot; --stage-name dev \
+  --patch-operations op=replace,path=/quota/limit,value=1000</code></pre>
+<p>Set the limit for the stage:</p>
+<pre><code>aws apigateway update-stage --rest-api-id &quot;$API_ID&quot; --stage-name dev \
   --query &quot;methodSettings&quot; --patch-operations \
   &#x27;op=replace,path=/*/*/throttling/rateLimit,value=20&#x27; \
-  &#x27;op=replace,path=/*/*/throttling/burstLimit,value=10&#x27;
-sleep 60
+  &#x27;op=replace,path=/*/*/throttling/burstLimit,value=10&#x27;</code></pre>
+<p>Wait a minute, then try again:</p>
+<pre><code>sleep 60
 ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Back in business&quot;}&#x27;</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>You used up the quota, saw a 429, and raised the limit</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> a client that gets a 429 should wait and retry with <strong>exponential backoff and jitter</strong>. &quot;Different limits for each customer&quot; means API keys and usage plans, which only REST APIs have.</blockquote></section><section id="s9" class="part"><h2>Level 8: Accept slow work without a function</h2><p><strong>Goal:</strong> put a request straight onto a queue, and answer at once.</p>
 <p>Importing many notes could take longer than the 29-second integration timeout. So accept the job, reply <strong>202 Accepted</strong>, and do the work later. API Gateway can call SQS itself, with no function in between.</p>
 <div class="flow"><div class="flow-row"><div>Client sends <code>POST /imports</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>API Gateway checks it and puts it on the <strong>queue</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The client gets 202 straight away</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The <strong>importer</strong> function reads the queue and saves the notes</div></div></div>
 <h3>Step 8.1: Create the queues</h3>
-<pre><code>aws sqs create-queue --queue-name dva-lab-imports-dlq
-cat &gt; imports-queue.json &lt;&lt;EOF
+<p>Create the dead-letter queue first:</p>
+<pre><code>aws sqs create-queue --queue-name dva-lab-imports-dlq</code></pre>
+<p>Write the settings of the main queue:</p>
+<pre><code>cat &gt; imports-queue.json &lt;&lt;EOF
 {
   &quot;VisibilityTimeout&quot;: &quot;60&quot;,
   &quot;RedrivePolicy&quot;: &quot;{\&quot;deadLetterTargetArn\&quot;:\&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-imports-dlq\&quot;,\&quot;maxReceiveCount\&quot;:\&quot;3\&quot;}&quot;
 }
-EOF
-aws sqs create-queue --queue-name dva-lab-imports \
+EOF</code></pre>
+<p>Create the main queue:</p>
+<pre><code>aws sqs create-queue --queue-name dva-lab-imports \
   --attributes file://imports-queue.json</code></pre>
 <p>A message that fails three times moves to the dead-letter queue, <code>dva-lab-imports-dlq</code>.</p>
 <h3>Step 8.2: Let API Gateway send messages</h3>
@@ -1133,6 +1233,7 @@ aws sqs create-queue --queue-name dva-lab-imports \
     }
   ]
 }</code></pre>
+<p>Write a policy that allows sending to this queue only:</p>
 <pre><code>cat &gt; send-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -1144,10 +1245,12 @@ aws sqs create-queue --queue-name dva-lab-imports \
     }
   ]
 }
-EOF
-aws iam create-role --role-name dva-lab-gateway-role \
-  --assume-role-policy-document file://gateway-trust.json --query Role.Arn
-aws iam put-role-policy --role-name dva-lab-gateway-role \
+EOF</code></pre>
+<p>Create a role for API Gateway:</p>
+<pre><code>aws iam create-role --role-name dva-lab-gateway-role \
+  --assume-role-policy-document file://gateway-trust.json --query Role.Arn</code></pre>
+<p>Attach the policy to it:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-gateway-role \
   --policy-name send-imports --policy-document file://send-policy.json</code></pre>
 <h3>Step 8.3: Add the route</h3>
 <p>Save this as <code>import-model.json</code>:</p>
@@ -1172,15 +1275,19 @@ aws iam put-role-policy --role-name dva-lab-gateway-role \
     }
   }
 }</code></pre>
+<p>Create the path <code>/imports</code>:</p>
 <pre><code>IMPORTS_ID=$(aws apigateway create-resource --rest-api-id &quot;$API_ID&quot; \
-  --parent-id &quot;$ROOT_ID&quot; --path-part imports --query id --output text)
-aws apigateway create-model --rest-api-id &quot;$API_ID&quot; --name Import \
-  --content-type application/json --schema file://import-model.json --query name
-aws apigateway put-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$IMPORTS_ID&quot; \
+  --parent-id &quot;$ROOT_ID&quot; --path-part imports --query id --output text)</code></pre>
+<p>Create the model:</p>
+<pre><code>aws apigateway create-model --rest-api-id &quot;$API_ID&quot; --name Import \
+  --content-type application/json --schema file://import-model.json --query name</code></pre>
+<p>Add the <code>POST</code> method, with the authoriser and the validator:</p>
+<pre><code>aws apigateway put-method --rest-api-id &quot;$API_ID&quot; --resource-id &quot;$IMPORTS_ID&quot; \
   --http-method POST --authorization-type CUSTOM --authorizer-id &quot;$AUTHORIZER_ID&quot; \
   --request-validator-id &quot;$VALIDATOR_ID&quot; \
-  --request-models application/json=Import --query httpMethod
-cat &gt; import-integration.json &lt;&lt;EOF
+  --request-models application/json=Import --query httpMethod</code></pre>
+<p>Write the settings of the integration:</p>
+<pre><code>cat &gt; import-integration.json &lt;&lt;EOF
 {
   &quot;restApiId&quot;: &quot;$API_ID&quot;,
   &quot;resourceId&quot;: &quot;$IMPORTS_ID&quot;,
@@ -1197,8 +1304,9 @@ cat &gt; import-integration.json &lt;&lt;EOF
     &quot;application/json&quot;: &quot;Action=SendMessage&amp;MessageBody=\$util.urlEncode(\$input.body)&quot;
   }
 }
-EOF
-aws apigateway put-integration --cli-input-json file://import-integration.json \
+EOF</code></pre>
+<p>Create the integration:</p>
+<pre><code>aws apigateway put-integration --cli-input-json file://import-integration.json \
   --query type</code></pre>
 <p>This is a <strong>non-proxy</strong> integration (<code>AWS</code>, not <code>AWS_PROXY</code>), so you decide what is sent on:</p>
 <ul><li>The <strong>mapping template</strong> turns the client&#x27;s JSON into the form that SQS expects. <code>$input.body</code> is the body, and <code>$util.urlEncode</code> makes it safe to put in a form.</li><li><code>NEVER</code> refuses any content type without a template, with a 415.</li><li><code>credentials</code> is the role that API Gateway uses to call SQS.</li></ul>
@@ -1206,9 +1314,11 @@ aws apigateway put-integration --cli-input-json file://import-integration.json \
 <pre><code>{
   &quot;application/json&quot;: &quot;{\&quot;status\&quot;: \&quot;accepted\&quot;, \&quot;importId\&quot;: \&quot;$context.requestId\&quot;}&quot;
 }</code></pre>
+<p>Allow the status code 202:</p>
 <pre><code>aws apigateway put-method-response --rest-api-id &quot;$API_ID&quot; \
-  --resource-id &quot;$IMPORTS_ID&quot; --http-method POST --status-code 202
-aws apigateway put-integration-response --rest-api-id &quot;$API_ID&quot; \
+  --resource-id &quot;$IMPORTS_ID&quot; --http-method POST --status-code 202</code></pre>
+<p>Send your answer when SQS accepts the message:</p>
+<pre><code>aws apigateway put-integration-response --rest-api-id &quot;$API_ID&quot; \
   --resource-id &quot;$IMPORTS_ID&quot; --http-method POST --status-code 202 \
   --selection-pattern &#x27;2\d{2}&#x27; --response-templates file://accepted.json</code></pre>
 <p>The pattern matters. Only a 2xx answer from SQS becomes a 202. Without it, a failed <code>SendMessage</code> would also look like a success.</p>
@@ -1278,11 +1388,14 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre></div>
 <p>SQS can deliver a message more than once. Each note&#x27;s ID comes from the message ID and its position, so a repeat writes the same notes again and creates no duplicates.</p>
+<p>Create a role for the importer:</p>
 <pre><code>aws iam create-role --role-name dva-lab-importer-role \
-  --assume-role-policy-document file://trust.json --query Role.Arn
-aws iam attach-role-policy --role-name dva-lab-importer-role \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
-cat &gt; import-policy.json &lt;&lt;EOF
+  --assume-role-policy-document file://trust.json --query Role.Arn</code></pre>
+<p>Let it read from a queue and write logs:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-importer-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole</code></pre>
+<p>Write a policy that allows saving notes:</p>
+<pre><code>cat &gt; import-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -1293,28 +1406,38 @@ cat &gt; import-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-importer-role \
-  --policy-name save-notes --policy-document file://import-policy.json
-./build.sh
-sleep 10
+EOF</code></pre>
+<p>Attach it to the role:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-importer-role \
+  --policy-name save-notes --policy-document file://import-policy.json</code></pre>
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Create the function, once the new role is ready:</p>
+<pre><code>sleep 10
 aws lambda create-function --function-name dva-lab-importer \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler worker.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-importer-role&quot; \
   --zip-file fileb://dist/dva-lab-importer.zip --timeout 10 --memory-size 256 \
-  --environment &quot;Variables={TABLE_NAME=dva-lab-notes}&quot; --query FunctionArn
-aws lambda wait function-active-v2 --function-name dva-lab-importer
-aws lambda create-event-source-mapping --function-name dva-lab-importer \
+  --environment &quot;Variables={TABLE_NAME=dva-lab-notes}&quot; --query FunctionArn</code></pre>
+<p>Wait until it is active:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-importer</code></pre>
+<p>Connect the queue to the function:</p>
+<pre><code>aws lambda create-event-source-mapping --function-name dva-lab-importer \
   --event-source-arn &quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-imports&quot; \
   --batch-size 1 --query State</code></pre>
 <p><code>--batch-size 1</code> gives the function one import at a time, so one bad import can&#x27;t hold up another.</p>
 <h3>Step 8.5: Send an import</h3>
-<pre><code>./deploy-api.sh
-./call.sh POST /imports \
-  -d &#x27;{&quot;notes&quot;: [{&quot;title&quot;: &quot;Imported one&quot;}, {&quot;title&quot;: &quot;Imported two&quot;}]}&#x27;
-./call.sh POST /imports -d &#x27;{&quot;notes&quot;: []}&#x27;
-./call.sh POST /imports -H &quot;Content-Type: text/plain&quot; -d &#x27;hello&#x27;
-sleep 30
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Send an import with two notes:</p>
+<pre><code>./call.sh POST /imports \
+  -d &#x27;{&quot;notes&quot;: [{&quot;title&quot;: &quot;Imported one&quot;}, {&quot;title&quot;: &quot;Imported two&quot;}]}&#x27;</code></pre>
+<p>Send an empty import:</p>
+<pre><code>./call.sh POST /imports -d &#x27;{&quot;notes&quot;: []}&#x27;</code></pre>
+<p>Send plain text instead of JSON:</p>
+<pre><code>./call.sh POST /imports -H &quot;Content-Type: text/plain&quot; -d &#x27;hello&#x27;</code></pre>
+<p>Wait half a minute, then look in the table:</p>
+<pre><code>sleep 30
 aws dynamodb scan --table-name dva-lab-notes --output text \
   --filter-expression &quot;begins_with(title, :start)&quot; \
   --expression-attribute-values &#x27;{&quot;:start&quot;: {&quot;S&quot;: &quot;Imported&quot;}}&#x27; \
@@ -1397,31 +1520,39 @@ aws apigateway put-integration-response --rest-api-id &quot;$API_ID&quot; --reso
   &quot;method.response.header.Access-Control-Allow-Headers&quot;: &quot;&#x27;Content-Type,Authorization,X-Api-Key&#x27;&quot;
 }</code></pre>
 <p>The preflight must have <strong>no authorisation</strong>, because a browser never sends a token with it. The single quotes inside the values mark fixed text.</p>
+<p>Add it to both paths:</p>
 <pre><code>chmod +x add-cors.sh
 ./add-cors.sh &quot;$NOTES_ID&quot;
-./add-cors.sh &quot;$NOTE_PATH_ID&quot;
-./deploy-api.sh</code></pre>
+./add-cors.sh &quot;$NOTE_PATH_ID&quot;</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
 <p>Press <strong>Save</strong> again. It is still blocked, but look at the table: the note <strong>was</strong> saved. The preflight passed and the call ran, but the answer had no CORS header, so the browser hid it from the page.</p>
 <h3>Step 9.4: Add the header to every answer</h3>
 <p>With a proxy integration, the header on the real answer is the function&#x27;s job. The code from Level 3 adds it when <code>ALLOWED_ORIGIN</code> is set:</p>
 <pre><code>aws lambda update-function-configuration --function-name dva-lab-notes \
   --environment &quot;Variables={TABLE_NAME=dva-lab-notes,ALLOWED_ORIGIN=http://localhost:8000}&quot; \
-  --query Environment
-aws lambda wait function-updated-v2 --function-name dva-lab-notes</code></pre>
+  --query Environment</code></pre>
+<p>Wait for the update to finish:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-notes</code></pre>
 <p>Errors from API Gateway itself never reach the function, so they need the header too. Otherwise the page would see a CORS error where the real problem is a 401 or a 429:</p>
 <pre><code>for type in DEFAULT_4XX DEFAULT_5XX; do
   aws apigateway put-gateway-response --rest-api-id &quot;$API_ID&quot; \
     --response-type &quot;$type&quot; --query responseType --response-parameters \
     &quot;{\&quot;gatewayresponse.header.Access-Control-Allow-Origin\&quot;: \&quot;&#x27;http://localhost:8000&#x27;\&quot;}&quot;
-done
-aws apigateway put-gateway-response --rest-api-id &quot;$API_ID&quot; \
+done</code></pre>
+<p>Add it to the answer for a bad body too:</p>
+<pre><code>aws apigateway put-gateway-response --rest-api-id &quot;$API_ID&quot; \
   --response-type BAD_REQUEST_BODY --status-code 400 --query responseType \
   --response-templates file://bad-body.json --response-parameters \
-  &quot;{\&quot;gatewayresponse.header.Access-Control-Allow-Origin\&quot;: \&quot;&#x27;http://localhost:8000&#x27;\&quot;}&quot;
-./deploy-api.sh
-./call.sh POST /notes -i -d &#x27;{&quot;title&quot;: &quot;From the terminal&quot;}&#x27; | grep -iE &#x27;^(access-control|HTTP)&#x27;
-TOKEN=&quot;&quot; ./call.sh POST /notes -i -d &#x27;{&quot;title&quot;: &quot;x&quot;}&#x27; | grep -iE &#x27;^(access-control|HTTP)&#x27;
-./call.sh POST /notes -i -d &#x27;{}&#x27; | grep -iE &#x27;^(access-control|HTTP)&#x27;</code></pre>
+  &quot;{\&quot;gatewayresponse.header.Access-Control-Allow-Origin\&quot;: \&quot;&#x27;http://localhost:8000&#x27;\&quot;}&quot;</code></pre>
+<p>Deploy the API:</p>
+<pre><code>./deploy-api.sh</code></pre>
+<p>Send a good note:</p>
+<pre><code>./call.sh POST /notes -i -d &#x27;{&quot;title&quot;: &quot;From the terminal&quot;}&#x27; | grep -iE &#x27;^(access-control|HTTP)&#x27;</code></pre>
+<p>Send one without a token:</p>
+<pre><code>TOKEN=&quot;&quot; ./call.sh POST /notes -i -d &#x27;{&quot;title&quot;: &quot;x&quot;}&#x27; | grep -iE &#x27;^(access-control|HTTP)&#x27;</code></pre>
+<p>Send one without a title:</p>
+<pre><code>./call.sh POST /notes -i -d &#x27;{}&#x27; | grep -iE &#x27;^(access-control|HTTP)&#x27;</code></pre>
 <p><code>BAD_REQUEST_BODY</code> has its own response from Level 4, and it doesn&#x27;t take anything from <code>DEFAULT_4XX</code>. All three calls should now show the header. Press <strong>Save</strong> in the page once more, then try it with an empty title. You see 201, then a readable 400. Stop the web server with Ctrl+C.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The page can save a note</span></label></li><li class="task"><label><input type="checkbox"><span>The page can also read an error message</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;works in curl, fails in the browser&quot; means CORS. With a REST API and a proxy integration, the <strong>function</strong> returns the header on real answers. With an HTTP API, API Gateway adds it from one setting.</blockquote></section><section id="s11" class="part"><h2>Level 10: Watch it work</h2><p><strong>Goal:</strong> find out which requests fail, and whether the API or the backend is slow.</p>
@@ -1442,9 +1573,12 @@ echo &quot;$LOG_ROLE&quot;</code></pre>
 fi</code></pre>
 <h3>Step 10.2: Turn on access logs</h3>
 <p>An <strong>access log</strong> has one line for each request, with the fields you choose. An <strong>execution log</strong> describes every step inside API Gateway, which is useful for finding faults. This turns on access logs, execution logs for errors only, and X-Ray tracing:</p>
-<pre><code>aws logs create-log-group --log-group-name dva-lab-api-access
-aws logs put-retention-policy --log-group-name dva-lab-api-access --retention-in-days 7
-cat &gt; logging.json &lt;&lt;EOF
+<p>Create a log group:</p>
+<pre><code>aws logs create-log-group --log-group-name dva-lab-api-access</code></pre>
+<p>Keep its logs for 7 days:</p>
+<pre><code>aws logs put-retention-policy --log-group-name dva-lab-api-access --retention-in-days 7</code></pre>
+<p>Write the stage&#x27;s log settings:</p>
+<pre><code>cat &gt; logging.json &lt;&lt;EOF
 [
   {
     &quot;op&quot;: &quot;replace&quot;,
@@ -1459,35 +1593,43 @@ cat &gt; logging.json &lt;&lt;EOF
   { &quot;op&quot;: &quot;replace&quot;, &quot;path&quot;: &quot;/*/*/logging/loglevel&quot;, &quot;value&quot;: &quot;ERROR&quot; },
   { &quot;op&quot;: &quot;replace&quot;, &quot;path&quot;: &quot;/tracingEnabled&quot;, &quot;value&quot;: &quot;true&quot; }
 ]
-EOF
-aws apigateway update-stage --rest-api-id &quot;$API_ID&quot; --stage-name dev \
+EOF</code></pre>
+<p>Apply them to <code>dev</code>, and wait a minute:</p>
+<pre><code>aws apigateway update-stage --rest-api-id &quot;$API_ID&quot; --stage-name dev \
   --patch-operations file://logging.json --query accessLogSettings.destinationArn
 sleep 60</code></pre>
 <p>Never log the <code>Authorization</code> header or whole request bodies, which can contain secrets and personal data.</p>
 <h3>Step 10.3: Ask the logs a question</h3>
-<pre><code>for i in 1 2 3; do ./call.sh GET &quot;/notes/$NOTE_ID&quot; | tail -n 1; done
-./call.sh GET /notes/no-such-note
-TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<p>Read your note three times:</p>
+<pre><code>for i in 1 2 3; do ./call.sh GET &quot;/notes/$NOTE_ID&quot; | tail -n 1; done</code></pre>
+<p>Ask for a note that doesn&#x27;t exist:</p>
+<pre><code>./call.sh GET /notes/no-such-note</code></pre>
+<p>Call without a token:</p>
+<pre><code>TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>Save this as <code>query.txt</code>:</p>
 <pre><code>filter ispresent(route)
 | stats count() as requests, avg(`total`) as totalMs, avg(backend) as backendMs by route, status</code></pre>
 <p><code>total</code> is a reserved word in this query language, so it needs backticks. Without them, the average is empty.</p>
+<p>Wait a minute for the logs, then start the query:</p>
 <pre><code>sleep 60
 QUERY_ID=$(aws logs start-query --log-group-name dva-lab-api-access \
   --start-time $(($(date +%s) - 1800)) --end-time $(date +%s) \
-  --query-string file://query.txt --query queryId --output text)
-sleep 5
+  --query-string file://query.txt --query queryId --output text)</code></pre>
+<p>Give the query a few seconds, then read the results:</p>
+<pre><code>sleep 5
 aws logs get-query-results --query-id &quot;$QUERY_ID&quot; --query results --output text</code></pre>
 <p>You should see three groups for <code>GET /notes/{id}</code>: 200, 404 and 401. The 401 has no backend time, because API Gateway answered it alone.</p>
 <ul><li><strong>total</strong> is the time from receiving the request to answering it (<code>responseLatency</code>).</li><li><strong>backend</strong> is the part spent waiting for the integration (<code>integrationLatency</code>).</li><li>If both are high, look at the function. If only the total is high, look at API Gateway, such as a slow authoriser.</li></ul>
 <h3>Step 10.4: Raise an alarm</h3>
+<p>Create the alarm:</p>
 <pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-api-errors \
   --namespace AWS/ApiGateway --metric-name 5XXError \
   --dimensions Name=ApiName,Value=dva-lab-notes Name=Stage,Value=dev \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
-  --treat-missing-data notBreaching
-aws cloudwatch describe-alarms --alarm-names dva-lab-api-errors \
+  --treat-missing-data notBreaching</code></pre>
+<p>Check that it exists:</p>
+<pre><code>aws cloudwatch describe-alarms --alarm-names dva-lab-api-errors \
   --query &quot;MetricAlarms[0].MetricName&quot; --output text</code></pre>
 <p>It watches for faults on your side. Alarms on 4xx errors are noisy, because callers cause them. A real alarm would also notify someone through an SNS topic.</p>
 <h3>Should you turn on caching?</h3>
@@ -1497,20 +1639,25 @@ aws cloudwatch describe-alarms --alarm-names dva-lab-api-errors \
 <ul><li class="task"><label><input type="checkbox"><span>Your query separated successful calls, missing notes and missing tokens</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> compare the <code>Latency</code> and <code>IntegrationLatency</code> metrics to decide whether API Gateway or the backend is slow.</blockquote></section><section id="s12" class="part"><h2>Level 11: The same function behind an HTTP API</h2><p><strong>Goal:</strong> build the simpler, cheaper kind of API, and know when to choose it.</p>
 <h3>Step 11.1: Create it</h3>
+<p>Create the API, and keep its ID in <code>lab.env</code>:</p>
 <pre><code>HTTP_API_ID=$(aws apigatewayv2 create-api --name dva-lab-http \
   --protocol-type HTTP --query ApiId --output text \
   --cors-configuration AllowOrigins=http://localhost:8000,AllowMethods=GET,AllowHeaders=authorization)
-echo &quot;export HTTP_API_ID=$HTTP_API_ID&quot; &gt;&gt; lab.env
-FUNCTION_ARN=&quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:dev&quot;
+echo &quot;export HTTP_API_ID=$HTTP_API_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>Create an integration with the function&#x27;s <code>dev</code> alias:</p>
+<pre><code>FUNCTION_ARN=&quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:dev&quot;
 INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id &quot;$HTTP_API_ID&quot; \
   --integration-type AWS_PROXY --integration-uri &quot;$FUNCTION_ARN&quot; \
-  --payload-format-version 1.0 --query IntegrationId --output text)
-aws apigatewayv2 create-route --api-id &quot;$HTTP_API_ID&quot; \
+  --payload-format-version 1.0 --query IntegrationId --output text)</code></pre>
+<p>Add a route that only AWS identities may call:</p>
+<pre><code>aws apigatewayv2 create-route --api-id &quot;$HTTP_API_ID&quot; \
   --route-key &#x27;GET /notes/{id}&#x27; --authorization-type AWS_IAM \
-  --target &quot;integrations/$INTEGRATION_ID&quot; --query RouteKey
-aws apigatewayv2 create-stage --api-id &quot;$HTTP_API_ID&quot; \
-  --stage-name &#x27;$default&#x27; --auto-deploy --query StageName
-aws lambda add-permission --function-name dva-lab-notes --qualifier dev \
+  --target &quot;integrations/$INTEGRATION_ID&quot; --query RouteKey</code></pre>
+<p>Create a stage that deploys every change by itself:</p>
+<pre><code>aws apigatewayv2 create-stage --api-id &quot;$HTTP_API_ID&quot; \
+  --stage-name &#x27;$default&#x27; --auto-deploy --query StageName</code></pre>
+<p>Let this API call the function:</p>
+<pre><code>aws lambda add-permission --function-name dva-lab-notes --qualifier dev \
   --statement-id allow-http-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
   --source-arn &quot;arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${HTTP_API_ID}/*/*/notes*&quot; \
@@ -1518,9 +1665,11 @@ aws lambda add-permission --function-name dva-lab-notes --qualifier dev \
 sleep 5</code></pre>
 <ul><li>A <strong>route</strong> joins the method and path in one step. CORS is one setting.</li><li><code>--auto-deploy</code> makes changes live by themselves. The <code>$default</code> stage has no name in the address.</li><li>HTTP APIs have <strong>no resource policy</strong>, so your address check doesn&#x27;t exist here. The route requires IAM from the moment it is created.</li><li>The event has two formats. <code>1.0</code> has the same shape as a REST API&#x27;s, so your function works unchanged. New projects usually choose <code>2.0</code>, which is simpler but names things differently, such as <code>requestContext.http.method</code>.</li></ul>
 <h3>Step 11.2: Call it</h3>
+<p>Call it without a signature:</p>
 <pre><code>HTTP_URL=&quot;https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot;
-API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;
-API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; ./signed-call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<p>Call it with a signature:</p>
+<pre><code>API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; ./signed-call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>You should see 403, then 200 with the same note.</p>
 <h3>Which one should you choose?</h3>
 <div class="scroll"><table><thead><tr><th>You need</th><th>REST API</th><th>HTTP API</th></tr></thead><tbody><tr><td>The lowest price for a simple proxy</td><td>No</td><td>Yes</td></tr><tr><td>Automatic deployment</td><td>No</td><td>Yes</td></tr><tr><td>Lambda, IAM and JWT authorisers</td><td>Yes</td><td>Yes</td></tr><tr><td>API keys, usage plans and per-client limits</td><td>Yes</td><td>No</td></tr><tr><td>Request validation and body mapping templates</td><td>Yes</td><td>No</td></tr><tr><td>Caching, canary releases and custom gateway responses</td><td>Yes</td><td>No</td></tr><tr><td>Resource policies, AWS WAF and private endpoints</td><td>Yes</td><td>No</td></tr></tbody></table></div>
@@ -1683,16 +1832,21 @@ Outputs:
 <ul><li>Each <code>Events</code> entry creates a resource, a method, an integration <strong>and</strong> the Lambda permission.</li><li><code>DefaultAuthorizer</code> protects every route, unless a route says otherwise. <code>Delete</code> uses IAM. <code>InvokeRole: NONE</code> keeps the function&#x27;s own permission in charge, so callers don&#x27;t need permission to call Lambda.</li><li><code>Cors</code> creates the <code>OPTIONS</code> methods. The function still adds the header to real answers.</li><li>SAM deploys the API each time its definition changes, so you can&#x27;t forget to.</li></ul>
 <p>The <code>/imports</code> route isn&#x27;t here, because SAM events cover Lambda functions only. To include it, you would write the API as an OpenAPI document in <code>DefinitionBody</code>.</p>
 <h3>Step 12.2: Check and deploy</h3>
-<pre><code>./build.sh
-sam validate --lint --region &quot;$AWS_REGION&quot;
-MY_IP=$(curl -s https://checkip.amazonaws.com)
+<p>Package the code:</p>
+<pre><code>./build.sh</code></pre>
+<p>Check the template for mistakes:</p>
+<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Deploy the stack, for your address only:</p>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
 sam deploy --stack-name dva-lab-api --region &quot;$AWS_REGION&quot; \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;AllowedIp=${MY_IP}/32&quot; &quot;TokenHash=$TOKEN_HASH&quot; \
-  --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
-SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
+  --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset</code></pre>
+<p>Find the new address, and save a note:</p>
+<pre><code>SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
   --query &quot;Stacks[0].Outputs[0].OutputValue&quot; --output text)
-API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;From SAM&quot;}&#x27;
-API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{}&#x27;</code></pre>
+API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;From SAM&quot;}&#x27;</code></pre>
+<p>Send a note without a title:</p>
+<pre><code>API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{}&#x27;</code></pre>
 <p>You should see 201, then 400 from the validator. One file now describes what took you eleven levels, and you can create the same API in another account in minutes.</p>
 <ul><li class="task"><label><input type="checkbox"><span>One command created the API, its functions and its table</span></label></li><li class="task"><label><input type="checkbox"><span>You can find the validator, the authoriser and the resource policy in the template</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> <code>AWS::Serverless::Api</code> is a REST API, and <code>AWS::Serverless::HttpApi</code> is an HTTP API. In a function&#x27;s events, the matching types are <code>Api</code> and <code>HttpApi</code>.</blockquote></section><section id="s14" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td>403 <code>Missing Authentication Token</code></td><td>The path or method isn&#x27;t on that stage, or an IAM route got an unsigned request</td><td>Check the address, then deploy the API</td></tr><tr><td>403 <code>Forbidden</code></td><td>No such stage, or a missing or wrong API key</td><td>Check the stage name. A new key can take a few minutes</td></tr><tr><td>403 with <code>explicit deny</code></td><td>Your internet address changed, or the authoriser refused the token</td><td>See the note below this table</td></tr><tr><td>401 <code>Unauthorized</code></td><td>The <code>Authorization</code> header is missing</td><td>Run <code>source lab.env</code>, so that <code>TOKEN</code> is set</td></tr><tr><td>400 <code>Invalid request body</code></td><td>The body doesn&#x27;t match the model</td><td>Compare it with <code>note-model.json</code></td></tr><tr><td>429</td><td>Over the rate limit or the quota</td><td>Slow down, or raise the usage plan&#x27;s limit</td></tr><tr><td>500 before the function runs</td><td>API Gateway may not invoke the function or alias</td><td>Run <code>test-invoke-method</code>, then add the permission</td></tr><tr><td>502</td><td>The function failed or returned the wrong format</td><td>Read the function&#x27;s log. <code>body</code> must be text</td></tr><tr><td>504</td><td>The backend took longer than the integration timeout</td><td>Make it faster, or return 202 and use a queue</td></tr><tr><td>A change has no effect</td><td>The REST API wasn&#x27;t deployed</td><td>Run <code>./deploy-api.sh</code></td></tr><tr><td><code>CloudWatch Logs role ARN must be set</code></td><td>The account has no logging role</td><td>Do Step 10.1, wait, then try again</td></tr></tbody></table></div>

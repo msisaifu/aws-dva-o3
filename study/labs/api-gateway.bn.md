@@ -89,9 +89,16 @@ export RUNTIME=provided.al2023
 ```
 :::
 
+File-টি সুরক্ষিত করুন, তারপর load করুন:
+
 ```bash
 chmod 600 lab.env
 source lab.env
+```
+
+আপনি কোন identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -139,6 +146,11 @@ cat > api-policy.json <<EOF
   ]
 }
 EOF
+```
+
+সেই policy দিয়ে API তৈরি করুন, আর এর ID ও address `lab.env`-এ রাখুন:
+
+```bash
 API_ID=$(aws apigateway create-rest-api --name dva-lab-notes \
   --endpoint-configuration types=REGIONAL \
   --policy file://api-policy.json --query id --output text)
@@ -153,23 +165,47 @@ echo "$API_URL"
 
 ### ধাপ 1.2: GET /health যোগ করুন
 
+Root path `/`-এর ID বের করুন:
+
 ```bash
 ROOT_ID=$(aws apigateway get-resources --rest-api-id "$API_ID" \
   --query "items[?path=='/'].id" --output text)
+```
+
+এর নিচে `/health` path তৈরি করুন:
+
+```bash
 HEALTH_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part health --query id --output text)
+```
+
+সেখানে `GET` method যোগ করুন:
+
+```bash
 aws apigateway put-method --rest-api-id "$API_ID" --resource-id "$HEALTH_ID" \
   --http-method GET --authorization-type NONE
 ```
 
 Method আছে, কিন্তু উত্তর দেওয়ার কেউ নেই। **Mock integration** থাকলে API Gateway নিজেই উত্তর দেয়। প্রতিটি request চারটি পর্যায় পার হয়: method request, integration request, integration response ও method response। প্রথমটি বানিয়েছেন, এই command-গুলো বাকি তিনটি বানায়:
 
+Integration request, যা API Gateway-কে নিজেই answer দিতে বলে:
+
 ```bash
 aws apigateway put-integration --rest-api-id "$API_ID" --resource-id "$HEALTH_ID" \
   --http-method GET --type MOCK \
   --request-templates '{"application/json": "{\"statusCode\": 200}"}'
+```
+
+Method response, যেখানে থাকে কোন কোন status code ফেরত দেওয়া যায়:
+
+```bash
 aws apigateway put-method-response --rest-api-id "$API_ID" \
   --resource-id "$HEALTH_ID" --http-method GET --status-code 200
+```
+
+Integration response, যেখানে answer-টি থাকে:
+
+```bash
 aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --resource-id "$HEALTH_ID" --http-method GET --status-code 200 \
   --response-templates '{"application/json": "{\"status\": \"ok\"}"}'
@@ -201,11 +237,28 @@ aws apigateway create-deployment --rest-api-id "$API_ID" \
 sleep 5
 ```
 
+Deploy করার আগেই API call করুন:
+
 ```bash
 chmod +x call.sh deploy-api.sh
 ./call.sh GET /health
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+একই call আবার করুন:
+
+```bash
 ./call.sh GET /health
+```
+
+এমন একটি path call করুন যা নেই:
+
+```bash
 ./call.sh GET /nothing
 ```
 
@@ -235,11 +288,18 @@ HTTP 403
 
 ### ধাপ 2.1: Table ও role তৈরি করুন
 
+Table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-notes \
   --attribute-definitions AttributeName=id,AttributeType=S \
   --key-schema AttributeName=id,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Table ready হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-notes
 ```
 
@@ -258,6 +318,8 @@ aws dynamodb wait table-exists --table-name dva-lab-notes
 }
 ```
 
+শুধু এই table-এর জন্য একটি policy লিখুন:
+
 ```bash
 cat > notes-policy.json <<EOF
 {
@@ -271,10 +333,25 @@ cat > notes-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-notes-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Role-কে log লেখার permission দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-notes-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+আপনার নিজের policy যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-notes-role \
   --policy-name use-notes --policy-document file://notes-policy.json
 ```
@@ -607,15 +684,27 @@ for name in "$@"; do
 done
 ```
 
+Code package করুন:
+
 ```bash
 chmod +x build.sh deploy.sh
 ./build.sh
+```
+
+Function তৈরি করুন। নতুন role ready হতে একটু সময় লাগে, তাই আগে 10 সেকেন্ড অপেক্ষা:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-notes \
   --runtime "$RUNTIME" --architectures arm64 --handler app.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-notes-role" \
   --zip-file fileb://dist/dva-lab-notes.zip --timeout 10 --memory-size 256 \
   --environment "Variables={TABLE_NAME=dva-lab-notes}" --query FunctionArn
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-notes
 ```
 
@@ -641,14 +730,41 @@ aws apigateway put-integration --rest-api-id "$API_ID" --resource-id "$resource_
 
 `--integration-http-method` সব সময় `POST`, `GET` route হলেও। এটি API Gateway কীভাবে **Lambda**-কে call করে তা বোঝায়, client কীভাবে আপনাকে call করে তা নয়।
 
+Script-টি চালানোর permission দিন:
+
 ```bash
 chmod +x add-route.sh
+```
+
+`/notes` path তৈরি করুন:
+
+```bash
 NOTES_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part notes --query id --output text)
+```
+
+এর নিচে `/notes/{id}` তৈরি করুন:
+
+```bash
 NOTE_PATH_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$NOTES_ID" --path-part '{id}' --query id --output text)
+```
+
+ID তিনটি `lab.env`-এ রাখুন:
+
+```bash
 echo "export NOTES_ID=$NOTES_ID NOTE_PATH_ID=$NOTE_PATH_ID ROOT_ID=$ROOT_ID" >> lab.env
+```
+
+`POST /notes`-কে function-এর সঙ্গে যুক্ত করুন:
+
+```bash
 ./add-route.sh POST /notes
+```
+
+`GET /notes/{id}`-কেও যুক্ত করুন:
+
+```bash
 ./add-route.sh GET '/notes/{id}'
 ```
 
@@ -656,9 +772,21 @@ echo "export NOTES_ID=$NOTES_ID NOTE_PATH_ID=$NOTE_PATH_ID ROOT_ID=$ROOT_ID" >> 
 
 ### ধাপ 2.5: দুটি ভুল ঠিক করুন
 
+একটি note save করার চেষ্টা করুন:
+
 ```bash
 ./call.sh POST /notes -d '{"title": "First note"}'
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+আবার চেষ্টা করুন:
+
+```bash
 ./call.sh POST /notes -d '{"title": "First note"}'
 ```
 
@@ -686,6 +814,11 @@ aws lambda add-permission --function-name dva-lab-notes \
   --source-arn "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*/*/notes*" \
   --query Statement
 sleep 5
+```
+
+Note-টি আবার save করুন, আর answer-টি `note.txt`-এ রাখুন:
+
+```bash
 ./call.sh POST /notes -d '{"title": "First note"}' | tee note.txt
 ```
 
@@ -708,9 +841,21 @@ echo "export NOTE_ID=$NOTE_ID" >> lab.env
 
 ### ধাপ 3.1: ভেঙে দেখুন
 
+Title ছাড়া একটি note পাঠান:
+
 ```bash
 ./call.sh POST /notes -d '{"content": "I forgot the title"}'
+```
+
+এমন একটি note চান যা নেই:
+
+```bash
 ./call.sh GET /notes/no-such-note
+```
+
+Function-এর log পড়ুন:
+
+```bash
 aws logs tail /aws/lambda/dva-lab-notes --since 5m --format short
 ```
 
@@ -873,13 +1018,45 @@ async fn main() -> Result<(), Error> {
 - আপনার দিকের সমস্যা হলে **500** যায়। বিস্তারিত থাকে log-এ, আর caller পায় শুধু একটি request ID, যা সাহায্য চাওয়ার সময় জানাতে পারে।
 - `X-Version` ও `ALLOWED_ORIGIN` লেভেল 5 ও 9-এর জন্য।
 
+নতুন code deploy করুন:
+
 ```bash
 ./deploy.sh dva-lab-notes
+```
+
+`PUT` route যোগ করুন:
+
+```bash
 ./add-route.sh PUT '/notes/{id}'
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+Title ছাড়া একটি note পাঠান:
+
+```bash
 ./call.sh POST /notes -d '{"content": "I forgot the title"}'
+```
+
+এমন একটি note চান যা নেই:
+
+```bash
 ./call.sh GET /notes/no-such-note
+```
+
+আপনার note-টি বদলান:
+
+```bash
 ./call.sh PUT "/notes/$NOTE_ID" -d '{"title": "First note", "content": "Now with text"}'
+```
+
+যে note নেই, সেটি বদলানোর চেষ্টা করুন:
+
+```bash
 ./call.sh PUT /notes/no-such-note -d '{"title": "Nobody"}'
 ```
 
@@ -912,16 +1089,33 @@ async fn main() -> Result<(), Error> {
 
 **Model** হলো একটি JSON schema, যাকে API Gateway নাম দিয়ে চেনে। **Request validator** বলে কী যাচাই হবে: body, parameter, নাকি দুটিই।
 
+Model তৈরি করুন:
+
 ```bash
 aws apigateway create-model --rest-api-id "$API_ID" --name Note \
   --content-type application/json --schema file://note-model.json --query name
+```
+
+Validator তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
+```bash
 VALIDATOR_ID=$(aws apigateway create-request-validator --rest-api-id "$API_ID" \
   --name check-body --validate-request-body --query id --output text)
 echo "export VALIDATOR_ID=$VALIDATOR_ID" >> lab.env
+```
+
+`POST /notes`-এ দুটিই ব্যবহার করুন:
+
+```bash
 aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$NOTES_ID" \
   --http-method POST --query requestModels --patch-operations \
   op=replace,path=/requestValidatorId,value="$VALIDATOR_ID" \
   op=add,path=/requestModels/application~1json,value=Note
+```
+
+`PUT /notes/{id}`-এও দুটি ব্যবহার করুন:
+
+```bash
 aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$NOTE_PATH_ID" \
   --http-method PUT --query requestModels --patch-operations \
   op=replace,path=/requestValidatorId,value="$VALIDATOR_ID" \
@@ -940,13 +1134,35 @@ Default-এ API Gateway শুধু `Invalid request body` বলে। API Gat
 }
 ```
 
+Body ভুল হলে এটিই answer হিসেবে দিতে বলুন:
+
 ```bash
 aws apigateway put-gateway-response --rest-api-id "$API_ID" \
   --response-type BAD_REQUEST_BODY --status-code 400 \
   --response-templates file://bad-body.json --query responseType
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+Title ছাড়া একটি note পাঠান:
+
+```bash
 ./call.sh POST /notes -d '{"content": "I forgot the title"}'
+```
+
+Title হিসেবে একটি number পাঠান:
+
+```bash
 ./call.sh POST /notes -d '{"title": 42}'
+```
+
+একটি সঠিক note পাঠান:
+
+```bash
 ./call.sh POST /notes -d '{"title": "Second note"}'
 ```
 
@@ -969,12 +1185,29 @@ Alias `dev` দেখায় `$LATEST` | Alias `prod` দেখায় versi
 
 ### ধাপ 5.1: একটি version publish করে দুটি alias বানান
 
+Version 1 publish করুন:
+
 ```bash
 aws lambda publish-version --function-name dva-lab-notes --query Version
+```
+
+`dev` alias তৈরি করুন, যা সবসময় সবচেয়ে নতুন code-এ থাকে:
+
+```bash
 aws lambda create-alias --function-name dva-lab-notes --name dev \
   --function-version '$LATEST' --query AliasArn
+```
+
+`prod` alias তৈরি করুন, যা version 1-এ থাকে:
+
+```bash
 aws lambda create-alias --function-name dva-lab-notes --name prod \
   --function-version 1 --query AliasArn
+```
+
+API-কে দুটি alias-ই call করার permission দিন:
+
+```bash
 for alias in dev prod; do
   aws lambda add-permission --function-name dva-lab-notes --qualifier "$alias" \
     --statement-id allow-notes-api --action lambda:InvokeFunction \
@@ -993,18 +1226,48 @@ done
 ```bash
 URI="arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:\${stageVariables.alias}/invocations"
 echo "[{\"op\": \"replace\", \"path\": \"/uri\", \"value\": \"$URI\"}]" > use-alias.json
+```
+
+এটি `POST /notes`-এ বসান:
+
+```bash
 aws apigateway update-integration --rest-api-id "$API_ID" --resource-id "$NOTES_ID" \
   --http-method POST --patch-operations file://use-alias.json --query uri
+```
+
+এটি `/notes/{id}`-এর `GET` ও `PUT`-এ বসান:
+
+```bash
 for method in GET PUT; do
   aws apigateway update-integration --rest-api-id "$API_ID" \
     --resource-id "$NOTE_PATH_ID" --http-method "$method" \
     --patch-operations file://use-alias.json --query uri
 done
+```
+
+নতুন route-এর জন্য `add-route.sh`-এও একই পরিবর্তন করুন:
+
+```bash
 perl -pi -e 's/dva-lab-notes"/dva-lab-notes:\\\${stageVariables.alias}"/' add-route.sh
 grep function_arn= add-route.sh
+```
+
+`dev` stage-এর variable ঠিক করুন:
+
+```bash
 aws apigateway update-stage --rest-api-id "$API_ID" --stage-name dev \
   --patch-operations op=replace,path=/variables/alias,value=dev --query variables
+```
+
+`dev`-এ deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+`prod` stage তৈরি করুন, এর নিজের value দিয়ে:
+
+```bash
 aws apigateway create-deployment --rest-api-id "$API_ID" --stage-name prod \
   --variables alias=prod --query id
 sleep 5
@@ -1012,8 +1275,15 @@ sleep 5
 
 Patch-টি file-এ রাখা হয়েছে, কারণ ছোট `op=…,value=…` রূপে `{` ও `}` রাখা যায় না। `perl` command একই পরিবর্তন `add-route.sh`-এ করে, পরে যোগ করা route-গুলোর জন্য। এবার stage দুটি তুলনা করুন:
 
+`dev`-এ কোন version answer দেয়, দেখুন:
+
 ```bash
 ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
+```
+
+`prod`-এও একই জিনিস দেখুন:
+
+```bash
 STAGE=/prod ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
 ```
 
@@ -1029,6 +1299,11 @@ STAGE=/prod ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
 aws apigateway create-deployment --rest-api-id "$API_ID" --stage-name prod --query id \
   --canary-settings '{"percentTraffic": 50, "stageVariableOverrides": {"alias": "dev"}}'
 sleep 5
+```
+
+`prod` 10 বার call করুন:
+
+```bash
 for i in 1 2 3 4 5 6 7 8 9 10; do
   STAGE=/prod ./call.sh GET "/notes/$NOTE_ID" -i | grep -i x-version
 done
@@ -1065,9 +1340,16 @@ aws apigateway update-stage --rest-api-id "$API_ID" --stage-name prod \
 
 ### ধাপ 6.1: একটি token বানান
 
+একটি random token তৈরি করুন, আর এর hash বের করুন:
+
 ```bash
 TOKEN=$(openssl rand -hex 32)
 TOKEN_HASH=$(printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d ' ' -f 1)
+```
+
+দুটিই `lab.env`-এ রাখুন, আর hash-টি দেখুন:
+
+```bash
 echo "export TOKEN=$TOKEN TOKEN_HASH=$TOKEN_HASH" >> lab.env
 source lab.env
 echo "$TOKEN_HASH"
@@ -1182,22 +1464,46 @@ async fn main() -> Result<(), Error> {
 - Header-এর নাম বড় বা ছোট হাতের অক্ষরে আসতে পারে, তাই code সেই পার্থক্য উপেক্ষা করে।
 - Policy-টি **পুরো stage**-এর জন্য, শুধু যে path call হয়েছে তার জন্য নয়। API Gateway এটি 5 মিনিট cache করে এবং caller-এর পরের request-এও ব্যবহার করে, যা অন্য path-এ হতে পারে। একটি path-এর policy দিলে সেই request ভুল করে ফিরিয়ে দেওয়া হতো।
 
+Authoriser-এর জন্য একটি role তৈরি করুন:
+
 ```bash
 aws iam create-role --role-name dva-lab-authorizer-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Role-কে log লেখার permission দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-authorizer-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-authorizer \
   --runtime "$RUNTIME" --architectures arm64 --handler authorizer.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-authorizer-role" \
   --zip-file fileb://dist/dva-lab-authorizer.zip --timeout 5 --memory-size 256 \
   --environment "Variables={TOKEN_HASH=$TOKEN_HASH}" --query FunctionArn
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-authorizer
 ```
 
 ### ধাপ 6.3: Route-গুলোতে যুক্ত করুন
+
+API-তে authoriser যোগ করুন, আর এর ID `lab.env`-এ রাখুন:
 
 ```bash
 AUTHORIZER_ID=$(aws apigateway create-authorizer --rest-api-id "$API_ID" \
@@ -1206,6 +1512,11 @@ AUTHORIZER_ID=$(aws apigateway create-authorizer --rest-api-id "$API_ID" \
   --authorizer-uri "arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-authorizer/invocations" \
   --query id --output text)
 echo "export AUTHORIZER_ID=$AUTHORIZER_ID" >> lab.env
+```
+
+API-কে authoriser-এর function call করার permission দিন:
+
+```bash
 aws lambda add-permission --function-name dva-lab-authorizer \
   --statement-id allow-notes-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
@@ -1223,15 +1534,42 @@ aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$1" \
   op=replace,path=/authorizerId,value="$AUTHORIZER_ID"
 ```
 
+নতুন ID load করুন, আর script-টি চালানোর permission দিন:
+
 ```bash
 source lab.env
 chmod +x require-token.sh
+```
+
+তিনটি route-এ token বাধ্যতামূলক করুন:
+
+```bash
 ./require-token.sh "$NOTES_ID" POST
 ./require-token.sh "$NOTE_PATH_ID" GET
 ./require-token.sh "$NOTE_PATH_ID" PUT
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+Token ছাড়া call করুন:
+
+```bash
 TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
+```
+
+ভুল token দিয়ে call করুন:
+
+```bash
 TOKEN=wrong ./call.sh GET "/notes/$NOTE_ID"
+```
+
+সঠিক token দিয়ে call করুন:
+
+```bash
 ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1246,6 +1584,11 @@ TOKEN=wrong ./call.sh GET "/notes/$NOTE_ID"
 
 ```bash
 ./add-route.sh DELETE '/notes/{id}' AWS_IAM
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
 ```
 
@@ -1260,12 +1603,29 @@ TOKEN="" ./call.sh "$@" \
   ${AWS_SESSION_TOKEN:+-H "x-amz-security-token: $AWS_SESSION_TOKEN"}
 ```
 
+Delete করার জন্য একটি note তৈরি করুন, আর এর ID রাখুন:
+
 ```bash
 chmod +x signed-call.sh
 ./call.sh POST /notes -d '{"title": "Delete me"}' | tee old.txt
 OLD_ID=$(sed -nE 's/.*"id": ?"([^"]+)".*/\1/p' old.txt)
+```
+
+Signature ছাড়া এটি delete করার চেষ্টা করুন:
+
+```bash
 TOKEN="" ./call.sh DELETE "/notes/$OLD_ID"
+```
+
+Signed request দিয়ে delete করুন:
+
+```bash
 ./signed-call.sh DELETE "/notes/$OLD_ID"
+```
+
+একই signed request আবার পাঠান:
+
+```bash
 ./signed-call.sh DELETE "/notes/$OLD_ID"
 ```
 
@@ -1277,7 +1637,17 @@ Sign না করা call 403 ও `Missing Authentication Token` পায়, 
 
 ```bash
 TOKEN="" STAGE=/prod ./call.sh GET "/notes/$NOTE_ID"
+```
+
+`prod`-এ deploy করুন:
+
+```bash
 ./deploy-api.sh prod
+```
+
+একই call আবার করুন:
+
+```bash
 TOKEN="" STAGE=/prod ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1298,21 +1668,48 @@ TOKEN="" STAGE=/prod ./call.sh GET "/notes/$NOTE_ID"
 
 ### ধাপ 7.1: একটি key ও ছোট quota তৈরি করুন
 
+`POST /notes`-এ key বাধ্যতামূলক করুন:
+
 ```bash
 aws apigateway update-method --rest-api-id "$API_ID" --resource-id "$NOTES_ID" \
   --http-method POST --query apiKeyRequired \
   --patch-operations op=replace,path=/apiKeyRequired,value=true
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+একটি key তৈরি করুন, আর এর value পড়ুন:
+
+```bash
 KEY_ID=$(aws apigateway create-api-key --name dva-lab-client --enabled \
   --query id --output text)
 API_KEY=$(aws apigateway get-api-key --api-key "$KEY_ID" --include-value \
   --query value --output text)
+```
+
+ছোট quota দিয়ে একটি plan তৈরি করুন:
+
+```bash
 PLAN_ID=$(aws apigateway create-usage-plan --name dva-lab-free \
   --api-stages "apiId=${API_ID},stage=dev" \
   --throttle burstLimit=5,rateLimit=2 --quota limit=5,period=DAY \
   --query id --output text)
+```
+
+Key-টি plan-এ যোগ করুন:
+
+```bash
 aws apigateway create-usage-plan-key --usage-plan-id "$PLAN_ID" \
   --key-id "$KEY_ID" --key-type API_KEY --query type
+```
+
+Value-গুলো `lab.env`-এ রাখুন, আর key active হতে 1 মিনিট সময় দিন:
+
+```bash
 echo "export API_KEY=$API_KEY KEY_ID=$KEY_ID PLAN_ID=$PLAN_ID" >> lab.env
 sleep 60
 ```
@@ -1322,8 +1719,15 @@ sleep 60
 
 ### ধাপ 7.2: Quota শেষ করুন
 
+Key ছাড়া call করুন:
+
 ```bash
 ./call.sh POST /notes -d '{"title": "No key"}'
+```
+
+Key load করুন, তারপর 8টি note পাঠান:
+
+```bash
 source lab.env
 for i in 1 2 3 4 5 6 7 8; do
   ./call.sh POST /notes -d "{\"title\": \"Note $i\"}" | tail -n 1
@@ -1334,13 +1738,25 @@ Key ছাড়া 403 ও `Forbidden` পাবেন। Key দিলে প�
 
 এবার client-কে বড় plan দিন এবং পুরো stage-এর জন্য একটি সীমা ঠিক করুন:
 
+Client-এর quota বাড়িয়ে দিনে 1,000 করুন:
+
 ```bash
 aws apigateway update-usage-plan --usage-plan-id "$PLAN_ID" --query quota \
   --patch-operations op=replace,path=/quota/limit,value=1000
+```
+
+Stage-এর limit ঠিক করুন:
+
+```bash
 aws apigateway update-stage --rest-api-id "$API_ID" --stage-name dev \
   --query "methodSettings" --patch-operations \
   'op=replace,path=/*/*/throttling/rateLimit,value=20' \
   'op=replace,path=/*/*/throttling/burstLimit,value=10'
+```
+
+1 মিনিট অপেক্ষা করুন, তারপর আবার চেষ্টা করুন:
+
+```bash
 sleep 60
 ./call.sh POST /notes -d '{"title": "Back in business"}'
 ```
@@ -1364,14 +1780,26 @@ Client সঙ্গে সঙ্গে 202 পায়
 
 ### ধাপ 8.1: Queue তৈরি করুন
 
+আগে dead-letter queue তৈরি করুন:
+
 ```bash
 aws sqs create-queue --queue-name dva-lab-imports-dlq
+```
+
+মূল queue-এর settings লিখুন:
+
+```bash
 cat > imports-queue.json <<EOF
 {
   "VisibilityTimeout": "60",
   "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-imports-dlq\",\"maxReceiveCount\":\"3\"}"
 }
 EOF
+```
+
+মূল queue তৈরি করুন:
+
+```bash
 aws sqs create-queue --queue-name dva-lab-imports \
   --attributes file://imports-queue.json
 ```
@@ -1395,6 +1823,8 @@ API Gateway-র নিজের একটি role লাগবে। এটি `
 }
 ```
 
+শুধু এই queue-তে message পাঠানোর permission দিয়ে একটি policy লিখুন:
+
 ```bash
 cat > send-policy.json <<EOF
 {
@@ -1408,8 +1838,18 @@ cat > send-policy.json <<EOF
   ]
 }
 EOF
+```
+
+API Gateway-র জন্য একটি role তৈরি করুন:
+
+```bash
 aws iam create-role --role-name dva-lab-gateway-role \
   --assume-role-policy-document file://gateway-trust.json --query Role.Arn
+```
+
+Policy-টি এতে যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-gateway-role \
   --policy-name send-imports --policy-document file://send-policy.json
 ```
@@ -1442,15 +1882,32 @@ aws iam put-role-policy --role-name dva-lab-gateway-role \
 }
 ```
 
+`/imports` path তৈরি করুন:
+
 ```bash
 IMPORTS_ID=$(aws apigateway create-resource --rest-api-id "$API_ID" \
   --parent-id "$ROOT_ID" --path-part imports --query id --output text)
+```
+
+Model তৈরি করুন:
+
+```bash
 aws apigateway create-model --rest-api-id "$API_ID" --name Import \
   --content-type application/json --schema file://import-model.json --query name
+```
+
+Authoriser ও validator সহ `POST` method যোগ করুন:
+
+```bash
 aws apigateway put-method --rest-api-id "$API_ID" --resource-id "$IMPORTS_ID" \
   --http-method POST --authorization-type CUSTOM --authorizer-id "$AUTHORIZER_ID" \
   --request-validator-id "$VALIDATOR_ID" \
   --request-models application/json=Import --query httpMethod
+```
+
+Integration-এর settings লিখুন:
+
+```bash
 cat > import-integration.json <<EOF
 {
   "restApiId": "$API_ID",
@@ -1469,6 +1926,11 @@ cat > import-integration.json <<EOF
   }
 }
 EOF
+```
+
+Integration তৈরি করুন:
+
+```bash
 aws apigateway put-integration --cli-input-json file://import-integration.json \
   --query type
 ```
@@ -1487,9 +1949,16 @@ aws apigateway put-integration --cli-input-json file://import-integration.json \
 }
 ```
 
+Status code 202 ফেরত দিতে দিন:
+
 ```bash
 aws apigateway put-method-response --rest-api-id "$API_ID" \
   --resource-id "$IMPORTS_ID" --http-method POST --status-code 202
+```
+
+SQS message গ্রহণ করলে আপনার answer পাঠাতে বলুন:
+
+```bash
 aws apigateway put-integration-response --rest-api-id "$API_ID" \
   --resource-id "$IMPORTS_ID" --http-method POST --status-code 202 \
   --selection-pattern '2\d{2}' --response-templates file://accepted.json
@@ -1583,11 +2052,23 @@ async fn main() -> Result<(), Error> {
 
 SQS একই message একাধিকবার দিতে পারে। প্রতিটি note-এর ID তৈরি হয় message ID ও তার অবস্থান থেকে, তাই আবার এলে একই note-গুলোই আবার লেখা হয়, duplicate তৈরি হয় না।
 
+Importer-এর জন্য একটি role তৈরি করুন:
+
 ```bash
 aws iam create-role --role-name dva-lab-importer-role \
   --assume-role-policy-document file://trust.json --query Role.Arn
+```
+
+Role-কে queue থেকে পড়া ও log লেখার permission দিন:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-importer-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
+```
+
+Note save করার permission দিয়ে একটি policy লিখুন:
+
+```bash
 cat > import-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1600,16 +2081,41 @@ cat > import-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-importer-role \
   --policy-name save-notes --policy-document file://import-policy.json
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+নতুন role ready হওয়ার জন্য একটু অপেক্ষা করে function তৈরি করুন:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-importer \
   --runtime "$RUNTIME" --architectures arm64 --handler worker.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-importer-role" \
   --zip-file fileb://dist/dva-lab-importer.zip --timeout 10 --memory-size 256 \
   --environment "Variables={TABLE_NAME=dva-lab-notes}" --query FunctionArn
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-importer
+```
+
+Queue-টিকে function-এর সঙ্গে যুক্ত করুন:
+
+```bash
 aws lambda create-event-source-mapping --function-name dva-lab-importer \
   --event-source-arn "arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-imports" \
   --batch-size 1 --query State
@@ -1619,12 +2125,34 @@ aws lambda create-event-source-mapping --function-name dva-lab-importer \
 
 ### ধাপ 8.5: একটি import পাঠান
 
+API deploy করুন:
+
 ```bash
 ./deploy-api.sh
+```
+
+দুটি note সহ একটি import পাঠান:
+
+```bash
 ./call.sh POST /imports \
   -d '{"notes": [{"title": "Imported one"}, {"title": "Imported two"}]}'
+```
+
+একটি খালি import পাঠান:
+
+```bash
 ./call.sh POST /imports -d '{"notes": []}'
+```
+
+JSON-এর বদলে plain text পাঠান:
+
+```bash
 ./call.sh POST /imports -H "Content-Type: text/plain" -d 'hello'
+```
+
+30 সেকেন্ড অপেক্ষা করুন, তারপর table-এ দেখুন:
+
+```bash
 sleep 30
 aws dynamodb scan --table-name dva-lab-notes --output text \
   --filter-expression "begins_with(title, :start)" \
@@ -1746,10 +2274,17 @@ aws apigateway put-integration-response --rest-api-id "$API_ID" --resource-id "$
 
 Preflight-এ **কোনো authorisation রাখা যাবে না**, কারণ browser এর সঙ্গে কখনো token পাঠায় না। মানের ভেতরের single quote মানে সেটি নির্দিষ্ট text।
 
+এটি দুটি path-এই যোগ করুন:
+
 ```bash
 chmod +x add-cors.sh
 ./add-cors.sh "$NOTES_ID"
 ./add-cors.sh "$NOTE_PATH_ID"
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
 ```
 
@@ -1763,6 +2298,11 @@ Proxy integration-এ আসল উত্তরে header দেওয়া fun
 aws lambda update-function-configuration --function-name dva-lab-notes \
   --environment "Variables={TABLE_NAME=dva-lab-notes,ALLOWED_ORIGIN=http://localhost:8000}" \
   --query Environment
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-notes
 ```
 
@@ -1774,13 +2314,38 @@ for type in DEFAULT_4XX DEFAULT_5XX; do
     --response-type "$type" --query responseType --response-parameters \
     "{\"gatewayresponse.header.Access-Control-Allow-Origin\": \"'http://localhost:8000'\"}"
 done
+```
+
+Body ভুল হলে যে answer যায়, তাতেও এটি যোগ করুন:
+
+```bash
 aws apigateway put-gateway-response --rest-api-id "$API_ID" \
   --response-type BAD_REQUEST_BODY --status-code 400 --query responseType \
   --response-templates file://bad-body.json --response-parameters \
   "{\"gatewayresponse.header.Access-Control-Allow-Origin\": \"'http://localhost:8000'\"}"
+```
+
+API deploy করুন:
+
+```bash
 ./deploy-api.sh
+```
+
+একটি সঠিক note পাঠান:
+
+```bash
 ./call.sh POST /notes -i -d '{"title": "From the terminal"}' | grep -iE '^(access-control|HTTP)'
+```
+
+Token ছাড়া একটি পাঠান:
+
+```bash
 TOKEN="" ./call.sh POST /notes -i -d '{"title": "x"}' | grep -iE '^(access-control|HTTP)'
+```
+
+Title ছাড়া একটি পাঠান:
+
+```bash
 ./call.sh POST /notes -i -d '{}' | grep -iE '^(access-control|HTTP)'
 ```
 
@@ -1823,9 +2388,21 @@ fi
 
 **Access log**-এ প্রতিটি request-এর জন্য একটি লাইন থাকে, আপনার বেছে নেওয়া field-সহ। **Execution log** API Gateway-র ভেতরের প্রতিটি ধাপ বর্ণনা করে, যা error খুঁজতে কাজে লাগে। এটি access log, শুধু error-এর জন্য execution log এবং X-Ray tracing চালু করে:
 
+একটি log group তৈরি করুন:
+
 ```bash
 aws logs create-log-group --log-group-name dva-lab-api-access
+```
+
+Log 7 দিন রাখতে বলুন:
+
+```bash
 aws logs put-retention-policy --log-group-name dva-lab-api-access --retention-in-days 7
+```
+
+Stage-এর log settings লিখুন:
+
+```bash
 cat > logging.json <<EOF
 [
   {
@@ -1842,6 +2419,11 @@ cat > logging.json <<EOF
   { "op": "replace", "path": "/tracingEnabled", "value": "true" }
 ]
 EOF
+```
+
+Settings-গুলো `dev`-এ বসান, আর 1 মিনিট অপেক্ষা করুন:
+
+```bash
 aws apigateway update-stage --rest-api-id "$API_ID" --stage-name dev \
   --patch-operations file://logging.json --query accessLogSettings.destinationArn
 sleep 60
@@ -1851,9 +2433,21 @@ sleep 60
 
 ### ধাপ 10.3: Log-কে প্রশ্ন করুন
 
+আপনার note-টি 3 বার পড়ুন:
+
 ```bash
 for i in 1 2 3; do ./call.sh GET "/notes/$NOTE_ID" | tail -n 1; done
+```
+
+এমন একটি note চান যা নেই:
+
+```bash
 ./call.sh GET /notes/no-such-note
+```
+
+Token ছাড়া call করুন:
+
+```bash
 TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1866,11 +2460,18 @@ filter ispresent(route)
 
 এই query-র ভাষায় `total` একটি সংরক্ষিত শব্দ, তাই এতে backtick লাগে। না দিলে গড়টি খালি আসে।
 
+Log আসার জন্য 1 মিনিট অপেক্ষা করুন, তারপর query শুরু করুন:
+
 ```bash
 sleep 60
 QUERY_ID=$(aws logs start-query --log-group-name dva-lab-api-access \
   --start-time $(($(date +%s) - 1800)) --end-time $(date +%s) \
   --query-string file://query.txt --query queryId --output text)
+```
+
+Query-কে কয়েক সেকেন্ড সময় দিন, তারপর result পড়ুন:
+
+```bash
 sleep 5
 aws logs get-query-results --query-id "$QUERY_ID" --query results --output text
 ```
@@ -1883,6 +2484,8 @@ aws logs get-query-results --query-id "$QUERY_ID" --query results --output text
 
 ### ধাপ 10.4: Alarm দিন
 
+Alarm তৈরি করুন:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-api-errors \
   --namespace AWS/ApiGateway --metric-name 5XXError \
@@ -1890,6 +2493,11 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-api-errors \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching
+```
+
+Alarm-টি তৈরি হয়েছে কি না দেখুন:
+
+```bash
 aws cloudwatch describe-alarms --alarm-names dva-lab-api-errors \
   --query "MetricAlarms[0].MetricName" --output text
 ```
@@ -1919,20 +2527,42 @@ REST API-র stage উত্তর জমা রেখে backend call না �
 
 ### ধাপ 11.1: তৈরি করুন
 
+API তৈরি করুন, আর এর ID `lab.env`-এ রাখুন:
+
 ```bash
 HTTP_API_ID=$(aws apigatewayv2 create-api --name dva-lab-http \
   --protocol-type HTTP --query ApiId --output text \
   --cors-configuration AllowOrigins=http://localhost:8000,AllowMethods=GET,AllowHeaders=authorization)
 echo "export HTTP_API_ID=$HTTP_API_ID" >> lab.env
+```
+
+Function-এর `dev` alias-এর সঙ্গে একটি integration তৈরি করুন:
+
+```bash
 FUNCTION_ARN="arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-notes:dev"
 INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id "$HTTP_API_ID" \
   --integration-type AWS_PROXY --integration-uri "$FUNCTION_ARN" \
   --payload-format-version 1.0 --query IntegrationId --output text)
+```
+
+এমন একটি route যোগ করুন যা শুধু AWS identity call করতে পারে:
+
+```bash
 aws apigatewayv2 create-route --api-id "$HTTP_API_ID" \
   --route-key 'GET /notes/{id}' --authorization-type AWS_IAM \
   --target "integrations/$INTEGRATION_ID" --query RouteKey
+```
+
+এমন একটি stage তৈরি করুন যা প্রতিটি পরিবর্তন নিজেই deploy করে:
+
+```bash
 aws apigatewayv2 create-stage --api-id "$HTTP_API_ID" \
   --stage-name '$default' --auto-deploy --query StageName
+```
+
+এই API-কে function call করার permission দিন:
+
+```bash
 aws lambda add-permission --function-name dva-lab-notes --qualifier dev \
   --statement-id allow-http-api --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
@@ -1948,9 +2578,16 @@ sleep 5
 
 ### ধাপ 11.2: Call করুন
 
+Signature ছাড়া call করুন:
+
 ```bash
 HTTP_URL="https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com"
 API_URL="$HTTP_URL" STAGE="" TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
+```
+
+Signature সহ call করুন:
+
+```bash
 API_URL="$HTTP_URL" STAGE="" ./signed-call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -2153,16 +2790,38 @@ Outputs:
 
 ### ধাপ 12.2: যাচাই করে deploy করুন
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Template-এ ভুল আছে কি না দেখুন:
+
+```bash
 sam validate --lint --region "$AWS_REGION"
+```
+
+শুধু আপনার address-এর জন্য stack deploy করুন:
+
+```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
 sam deploy --stack-name dva-lab-api --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" "AllowedIp=${MY_IP}/32" "TokenHash=$TOKEN_HASH" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
+```
+
+নতুন address বের করুন, আর একটি note save করুন:
+
+```bash
 SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
   --query "Stacks[0].Outputs[0].OutputValue" --output text)
 API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{"title": "From SAM"}'
+```
+
+Title ছাড়া একটি note পাঠান:
+
+```bash
 API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{}'
 ```
 

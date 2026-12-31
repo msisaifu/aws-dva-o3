@@ -172,6 +172,11 @@ curl -i "$API/dev/health"
 
 ```bash
 curl -i "$API/dev/health"
+```
+
+এবার যে path নেই, সেটি:
+
+```bash
 curl -i "$API/dev/nothing"
 ```
 
@@ -371,8 +376,15 @@ Function-এর নিজের timeout যাই হোক, integration timeout
 
 ### ধাপ 3.1: ভেঙে দেখুন
 
+এমন text পাঠান যা JSON নয়:
+
 ```bash
 call "$API/dev/notes" -d 'hello'
+```
+
+এমন একটি note চান যা নেই:
+
+```bash
 call "$API/dev/notes/no-such-note"
 ```
 
@@ -534,8 +546,23 @@ export const handler = async (event, context) => {
 
 ```bash
 call "$API/dev/notes" -d 'hello'
+```
+
+Title ছাড়া একটি note পাঠান:
+
+```bash
 call "$API/dev/notes" -d '{"content": "I forgot the title"}'
+```
+
+এমন একটি note চান যা নেই:
+
+```bash
 call "$API/dev/notes/no-such-note"
+```
+
+আপনার note-টি বদলান:
+
+```bash
 call "$API/dev/notes/$ID" -X PUT -d '{"title": "Buy oat milk"}'
 ```
 
@@ -604,8 +631,23 @@ Default হিসেবে API Gateway শুধু বলে `Invalid request b
 
 ```bash
 call "$API/dev/notes" -d '{"content": "I forgot the title"}'
+```
+
+Title হিসেবে একটি number পাঠান:
+
+```bash
 call "$API/dev/notes" -d '{"title": 42}'
+```
+
+একটি সঠিক note পাঠান:
+
+```bash
 call "$API/dev/notes" -d '{"title": "Second note"}'
+```
+
+Title ছাড়া note আবার পাঠান, তবে plain text হিসেবে:
+
+```bash
 curl -i -H "Content-Type: text/plain" "$API/dev/notes" -d '{"content": "No title"}'
 ```
 
@@ -684,6 +726,11 @@ dva-lab-notes:${stageVariables.alias}
 
 ```bash
 call "$API/dev/notes/$ID"
+```
+
+এবার `prod`:
+
+```bash
 call "$API/prod/notes/$ID"
 ```
 
@@ -741,6 +788,11 @@ Terminal-এ একটি random token বানিয়ে তার hash দ�
 
 ```bash
 TOKEN=$(openssl rand -hex 32)
+```
+
+এর hash দেখুন:
+
+```bash
 printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d ' ' -f 1
 ```
 
@@ -829,7 +881,17 @@ Header-এর নাম বড় বা ছোট হাতের অক্ষ�
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" "$@"; echo; }
 curl -i "$API/dev/notes/$ID"
+```
+
+ভুল token:
+
+```bash
 curl -i -H "Authorization: Bearer wrong" "$API/dev/notes/$ID"
+```
+
+সঠিক token:
+
+```bash
 call "$API/dev/notes/$ID"
 ```
 
@@ -915,8 +977,15 @@ curl -i "$API/prod/notes/$ID"
 read -rs KEY
 ```
 
+Key ছাড়া call করুন:
+
 ```bash
 call "$API/dev/notes" -d '{"title": "No key"}'
+```
+
+এবার প্রতিটি call-এ key পাঠান, আর 8টি note save করুন:
+
+```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "x-api-key: $KEY" "$@"; echo; }
 for i in 1 2 3 4 5 6 7 8; do
   call -s "$API/dev/notes" -d "{\"title\": \"Note $i\"}" | grep HTTP
@@ -1131,9 +1200,21 @@ SQS একটি message একাধিকবার দিতে পারে�
 
 ### ধাপ 8.6: একটি import পাঠান
 
+দুটি note সহ একটি import পাঠান:
+
 ```bash
 call "$API/dev/imports" -d '{"notes": [{"title": "Imported one"}, {"title": "Imported two"}]}'
+```
+
+একটি খালি import পাঠান:
+
+```bash
 call "$API/dev/imports" -d '{"notes": []}'
+```
+
+JSON-এর বদলে plain text পাঠান:
+
+```bash
 curl -i -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" "$API/dev/imports" -d 'hello'
 ```
 
@@ -1313,8 +1394,23 @@ arn:aws:logs:ap-southeast-1:111122223333:log-group:dva-lab-api-access
 
 ```bash
 for i in 1 2 3; do call "$API/dev/notes/$ID"; done
+```
+
+একটি note save করুন:
+
+```bash
 call "$API/dev/notes" -d '{"title": "For the log"}'
+```
+
+এমন একটি note চান যা নেই:
+
+```bash
 call "$API/dev/notes/no-such-note"
+```
+
+Token ছাড়া call করুন:
+
+```bash
 curl -i "$API/dev/notes/$ID"
 ```
 
@@ -1409,6 +1505,11 @@ arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-notes:dev
 ```bash
 HTTP=https://YOUR-HTTP-API-ID.execute-api.ap-southeast-1.amazonaws.com
 curl -i "$HTTP/notes/$ID"
+```
+
+এমন একটি route call করুন যা নেই:
+
+```bash
 curl -i "$HTTP/nothing"
 ```
 
@@ -1753,7 +1854,17 @@ Stack-এর **Outputs** tab থেকে address copy করুন:
 ```bash
 SAM=PASTE-THE-URL-HERE
 call "$SAM/notes" -d '{"title": "From a template"}'
+```
+
+Title ছাড়া একটি note পাঠান:
+
+```bash
 call "$SAM/notes" -d '{}'
+```
+
+Token ছাড়া call করুন:
+
+```bash
 curl -i "$SAM/notes/no-such-note"
 ```
 

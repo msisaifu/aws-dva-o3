@@ -260,8 +260,9 @@ curl -i &quot;$API/dev/health&quot;</code></pre>
 <ol start="2"><li>The console opens <strong>Stages</strong>. The <strong>Invoke URL</strong> is the address of this stage.</li></ol>
 <figure><a href="images/api-gateway/stage-url.webp"><img src="images/api-gateway/stage-url.webp" alt="The dev stage, with its address and the deployment that it serves." width="1492" height="657" loading="lazy"></a><figcaption>The dev stage, with its address and the deployment that it serves.</figcaption></figure>
 <ol start="3"><li>Call it again, then call a path that doesn&#x27;t exist:</li></ol>
-<pre><code>curl -i &quot;$API/dev/health&quot;
-curl -i &quot;$API/dev/nothing&quot;</code></pre>
+<pre><code>curl -i &quot;$API/dev/health&quot;</code></pre>
+<p>Now the path that doesn&#x27;t exist:</p>
+<pre><code>curl -i &quot;$API/dev/nothing&quot;</code></pre>
 <p>The first call returns 200 and <code>{&quot;status&quot;: &quot;ok&quot;}</code>. The second returns 403 and <code>Missing Authentication Token</code>. That message is misleading: it often means that the <strong>path or method isn&#x27;t there</strong>, not that you forgot a token.</p>
 <p>Keep this terminal open. The lab uses <code>API</code>, and later a token, in the same window.</p>
 <ul><li class="task"><label><input type="checkbox"><span><code>/health</code> returns 200</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain both 403 responses</span></label></li></ul>
@@ -361,8 +362,10 @@ call &quot;$API/dev/notes/$ID&quot;</code></pre>
 <p>A good API returns a <strong>4xx</strong> with a clear message when the caller can fix the problem. For a fault on your side it returns a <strong>5xx</strong> with a request ID, and keeps the detail in the log.</p>
 <p>The integration timeout is 29 seconds by default, whatever the function&#x27;s own timeout is.</p>
 <h3>Step 3.1: Break it</h3>
-<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;hello&#x27;
-call &quot;$API/dev/notes/no-such-note&quot;</code></pre>
+<p>Send text that isn&#x27;t JSON:</p>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;hello&#x27;</code></pre>
+<p>Ask for a note that doesn&#x27;t exist:</p>
+<pre><code>call &quot;$API/dev/notes/no-such-note&quot;</code></pre>
 <ul><li>The first call returns <strong>502</strong> and <code>Internal server error</code>. The caller can&#x27;t tell what to fix. An error that your code doesn&#x27;t catch becomes a 502.</li><li>The second returns 200 and <code>null</code>. That&#x27;s wrong too: a missing note should be a 404.</li></ul>
 <p>To see the real reason for the 502, open the function&#x27;s <strong>Monitor</strong> tab, and choose <strong>View CloudWatch logs</strong>.</p>
 <h3>Step 3.2: Handle every case</h3>
@@ -496,10 +499,13 @@ export const handler = async (event, context) =&gt; {
 <ul><li>A mistake by the caller gives a <strong>4xx</strong> status and a clear message.</li><li>A fault on your side gives a <strong>500</strong>. The detail goes to the log, and the caller gets only a request ID to quote when they ask for help.</li><li><code>X-Version</code> and <code>ALLOWED_ORIGIN</code> are for Levels 5 and 9.</li></ul>
 <h3>Step 3.3: Add PUT, and try again</h3>
 <ol><li>In the API&#x27;s <strong>Resources</strong>, select <code>/{id}</code>, and create a <strong>PUT</strong> method with the same Lambda proxy integration.</li><li>Deploy the API to <code>dev</code>, then run:</li></ol>
-<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;hello&#x27;
-call &quot;$API/dev/notes&quot; -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;
-call &quot;$API/dev/notes/no-such-note&quot;
-call &quot;$API/dev/notes/$ID&quot; -X PUT -d &#x27;{&quot;title&quot;: &quot;Buy oat milk&quot;}&#x27;</code></pre>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;hello&#x27;</code></pre>
+<p>Send a note without a title:</p>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;</code></pre>
+<p>Ask for a note that doesn&#x27;t exist:</p>
+<pre><code>call &quot;$API/dev/notes/no-such-note&quot;</code></pre>
+<p>Change your note:</p>
+<pre><code>call &quot;$API/dev/notes/$ID&quot; -X PUT -d &#x27;{&quot;title&quot;: &quot;Buy oat milk&quot;}&#x27;</code></pre>
 <p>You should see 400, 400, 404 and 200. New function code is live as soon as Lambda updates. Only the new <code>PUT</code> route needed an API deployment.</p>
 <ul><li class="task"><label><input type="checkbox"><span>Every error now has a sensible status and message</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> with a Lambda proxy integration, a <strong>502</strong> means the function failed or returned the wrong format. A <strong>504</strong> means it didn&#x27;t answer in time.</blockquote></section><section id="s5" class="part"><h2>Level 4: Reject bad requests at the door</h2><p><strong>Goal:</strong> stop invalid requests before they cost you a function call.</p>
@@ -529,10 +535,13 @@ call &quot;$API/dev/notes/$ID&quot; -X PUT -d &#x27;{&quot;title&quot;: &quot;Bu
 <pre><code>{&quot;message&quot;: $context.error.messageString, &quot;hint&quot;: &quot;Send JSON. Every note needs a title of 1 to 100 characters&quot;}</code></pre>
 <figure><a href="images/api-gateway/bad-body.webp"><img src="images/api-gateway/bad-body.webp" alt="The message that callers get when the body doesn&#x27;t match the model." width="1492" height="657" loading="lazy"></a><figcaption>The message that callers get when the body doesn&#x27;t match the model.</figcaption></figure>
 <ol start="3"><li>Deploy the API to <code>dev</code>, then run:</li></ol>
-<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;
-call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: 42}&#x27;
-call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;Second note&quot;}&#x27;
-curl -i -H &quot;Content-Type: text/plain&quot; &quot;$API/dev/notes&quot; -d &#x27;{&quot;content&quot;: &quot;No title&quot;}&#x27;</code></pre>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;content&quot;: &quot;I forgot the title&quot;}&#x27;</code></pre>
+<p>Send a title that is a number:</p>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: 42}&#x27;</code></pre>
+<p>Send a good note:</p>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;Second note&quot;}&#x27;</code></pre>
+<p>Send a note without a title again, but as plain text:</p>
+<pre><code>curl -i -H &quot;Content-Type: text/plain&quot; &quot;$API/dev/notes&quot; -d &#x27;{&quot;content&quot;: &quot;No title&quot;}&#x27;</code></pre>
 <p>The first two return 400 with your hint, and the function never ran. The third returns 201. The last one returns 400 with <code>title is required</code>: the content type had no model, so the function had to refuse it.</p>
 <ul><li class="task"><label><input type="checkbox"><span>An invalid note is refused without running the function</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;reject invalid requests <strong>before</strong> they reach the backend&quot; means request validation, which only REST APIs have.</blockquote></section><section id="s6" class="part"><h2>Level 5: Separate test from live</h2><p><strong>Goal:</strong> give <code>dev</code> and <code>prod</code> different versions of the code, then try a change on some of the live traffic.</p>
@@ -560,8 +569,9 @@ curl -i -H &quot;Content-Type: text/plain&quot; &quot;$API/dev/notes&quot; -d &#
 <ol><li>In <strong>Stages</strong>, choose <strong>Create stage</strong>. Name it <code>prod</code>, and select the newest deployment.</li></ol>
 <figure><a href="images/api-gateway/stage-prod.webp"><img src="images/api-gateway/stage-prod.webp" alt="The new stage serves the deployment that you choose here. Leave the cache off, because it is charged by the hour." width="1492" height="657" loading="lazy"></a><figcaption>The new stage serves the deployment that you choose here. Leave the cache off, because it is charged by the hour.</figcaption></figure>
 <ol start="2"><li>Give <code>prod</code> the stage variable <code>alias</code> with the value <code>prod</code>.</li><li>Compare the two stages:</li></ol>
-<pre><code>call &quot;$API/dev/notes/$ID&quot;
-call &quot;$API/prod/notes/$ID&quot;</code></pre>
+<pre><code>call &quot;$API/dev/notes/$ID&quot;</code></pre>
+<p>Now <code>prod</code>:</p>
+<pre><code>call &quot;$API/prod/notes/$ID&quot;</code></pre>
 <p>Look at the <code>x-version</code> header. <code>dev</code> answers with <code>$LATEST</code>, and <code>prod</code> with <code>1</code>. From now on, new code reaches <code>dev</code> first. <code>prod</code> changes only when you move its alias.</p>
 <p>Both stages use the same table here, to keep the lab small. Real systems keep test data and live data apart, usually in separate accounts.</p>
 <h3>Step 5.5: Try a canary release</h3>
@@ -583,8 +593,9 @@ done</code></pre>
 <blockquote><strong>Older material differs:</strong> REST APIs have supported JWT authorisers since November 2026. Older courses and questions say that only HTTP APIs have them.</blockquote>
 <h3>Step 6.1: Make a token</h3>
 <p>In your terminal, make a random token and print its hash:</p>
-<pre><code>TOKEN=$(openssl rand -hex 32)
-printf %s &quot;$TOKEN&quot; | openssl dgst -sha256 -r | cut -d &#x27; &#x27; -f 1</code></pre>
+<pre><code>TOKEN=$(openssl rand -hex 32)</code></pre>
+<p>Print its hash:</p>
+<pre><code>printf %s &quot;$TOKEN&quot; | openssl dgst -sha256 -r | cut -d &#x27; &#x27; -f 1</code></pre>
 <p>Copy the hash. The function gets only the <strong>hash</strong>. Anyone who reads its settings learns nothing they can use, because a hash can&#x27;t be turned back into the token. The token exists only in this terminal. If you close it, make a new one, and update the hash in the next step.</p>
 <h3>Step 6.2: Create the authoriser function</h3>
 <ol><li>In IAM, create another role for Lambda with only <code>AWSLambdaBasicExecutionRole</code>. Name it <code>dva-lab-authorizer-role</code>.</li><li>In Lambda, create the function <code>dva-lab-authorizer</code> with the same runtime and ARM64. Turn on <strong>Custom execution role</strong>, and choose <code>dva-lab-authorizer-role</code>.</li><li>Replace its code with this, and choose <strong>Deploy</strong>:</li></ol>
@@ -640,9 +651,11 @@ export const handler = async (event) =&gt; {
 <figure><a href="images/api-gateway/method-authorizer.webp"><img src="images/api-gateway/method-authorizer.webp" alt="The method now needs a token as well as a valid body." width="1492" height="657" loading="lazy"></a><figcaption>The method now needs a token as well as a valid body.</figcaption></figure>
 <ol start="4"><li>Do the same for <strong>GET</strong> and <strong>PUT</strong> under <code>/{id}</code>. Deploy the API to <code>dev</code>.</li><li>Try no token, a wrong token and the right one:</li></ol>
 <pre><code>call() { curl -i -H &quot;Content-Type: application/json&quot; -H &quot;Authorization: Bearer $TOKEN&quot; &quot;$@&quot;; echo; }
-curl -i &quot;$API/dev/notes/$ID&quot;
-curl -i -H &quot;Authorization: Bearer wrong&quot; &quot;$API/dev/notes/$ID&quot;
-call &quot;$API/dev/notes/$ID&quot;</code></pre>
+curl -i &quot;$API/dev/notes/$ID&quot;</code></pre>
+<p>A wrong token:</p>
+<pre><code>curl -i -H &quot;Authorization: Bearer wrong&quot; &quot;$API/dev/notes/$ID&quot;</code></pre>
+<p>The right token:</p>
+<pre><code>call &quot;$API/dev/notes/$ID&quot;</code></pre>
 <p>You should see <strong>401</strong>, <strong>403</strong> and <strong>200</strong>:</p>
 <ul><li><strong>401:</strong> the header named as the identity source was missing. API Gateway answered without running the authoriser.</li><li><strong>403:</strong> the authoriser ran and returned <code>Deny</code>.</li></ul>
 <p>If all three still return 200, wait a minute. A security change can take a short time to reach the stage after you deploy.</p>
@@ -675,8 +688,10 @@ call &quot;$API/dev/notes/$ID&quot;</code></pre>
 <h3>Step 7.2: Use it up</h3>
 <p>Copy the key&#x27;s value from the <strong>API keys</strong> page. Run the first line, paste the key, and press Enter. Nothing appears while you paste, and the key stays out of your command history.</p>
 <pre><code>read -rs KEY</code></pre>
-<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;No key&quot;}&#x27;
-call() { curl -i -H &quot;Content-Type: application/json&quot; -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;x-api-key: $KEY&quot; &quot;$@&quot;; echo; }
+<p>Call it without the key:</p>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;No key&quot;}&#x27;</code></pre>
+<p>Now send the key with every call, and save eight notes:</p>
+<pre><code>call() { curl -i -H &quot;Content-Type: application/json&quot; -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;x-api-key: $KEY&quot; &quot;$@&quot;; echo; }
 for i in 1 2 3 4 5 6 7 8; do
   call -s &quot;$API/dev/notes&quot; -d &quot;{\&quot;title\&quot;: \&quot;Note $i\&quot;}&quot; | grep HTTP
   sleep 1
@@ -795,9 +810,12 @@ export const handler = async (event) =&gt; {
 <ol start="4"><li>Add the environment variable <code>TABLE_NAME</code> with the value <code>dva-lab-notes</code>, and set the timeout to 10 seconds.</li><li>Choose <strong>Add trigger</strong>, then <strong>SQS</strong>. Select <code>dva-lab-imports</code>, set the batch size to 1, and add it. The function gets one import at a time, so one bad import can&#x27;t hold up another.</li></ol>
 <p>SQS can deliver a message more than once. Each note&#x27;s ID comes from the message ID and its position, so a repeat writes the same notes again and creates no duplicates.</p>
 <h3>Step 8.6: Send an import</h3>
-<pre><code>call &quot;$API/dev/imports&quot; -d &#x27;{&quot;notes&quot;: [{&quot;title&quot;: &quot;Imported one&quot;}, {&quot;title&quot;: &quot;Imported two&quot;}]}&#x27;
-call &quot;$API/dev/imports&quot; -d &#x27;{&quot;notes&quot;: []}&#x27;
-curl -i -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;Content-Type: text/plain&quot; &quot;$API/dev/imports&quot; -d &#x27;hello&#x27;</code></pre>
+<p>Send an import with two notes:</p>
+<pre><code>call &quot;$API/dev/imports&quot; -d &#x27;{&quot;notes&quot;: [{&quot;title&quot;: &quot;Imported one&quot;}, {&quot;title&quot;: &quot;Imported two&quot;}]}&#x27;</code></pre>
+<p>Send an empty import:</p>
+<pre><code>call &quot;$API/dev/imports&quot; -d &#x27;{&quot;notes&quot;: []}&#x27;</code></pre>
+<p>Send plain text instead of JSON:</p>
+<pre><code>curl -i -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;Content-Type: text/plain&quot; &quot;$API/dev/imports&quot; -d &#x27;hello&#x27;</code></pre>
 <p>You should see <strong>202</strong> at once, then <strong>400</strong> for the empty import, then <strong>415</strong>. In DynamoDB, open <strong>Explore items</strong>, and choose <code>dva-lab-notes</code>. Both notes arrive a few seconds later.</p>
 <figure><a href="images/api-gateway/imported-notes.webp"><img src="images/api-gateway/imported-notes.webp" alt="Imported one and Imported two are in the table. No function took part in accepting them." width="1492" height="657" loading="lazy"></a><figcaption>Imported one and Imported two are in the table. No function took part in accepting them.</figcaption></figure>
 <ul><li class="task"><label><input type="checkbox"><span>The client got 202, and the notes arrived afterwards</span></label></li><li class="task"><label><input type="checkbox"><span>You can explain why this route has no function</span></label></li></ul>
@@ -883,10 +901,13 @@ curl -i -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;Content-Type: text/
 <p>Leave <strong>X-Ray tracing</strong> off here, because the console would create another IAM role for it. Never log the <code>Authorization</code> header or whole request bodies, which can contain secrets and personal data.</p>
 <h3>Step 10.3: Ask the logs a question</h3>
 <p>Wait a minute, then make some traffic:</p>
-<pre><code>for i in 1 2 3; do call &quot;$API/dev/notes/$ID&quot;; done
-call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;For the log&quot;}&#x27;
-call &quot;$API/dev/notes/no-such-note&quot;
-curl -i &quot;$API/dev/notes/$ID&quot;</code></pre>
+<pre><code>for i in 1 2 3; do call &quot;$API/dev/notes/$ID&quot;; done</code></pre>
+<p>Save a note:</p>
+<pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;For the log&quot;}&#x27;</code></pre>
+<p>Ask for a note that doesn&#x27;t exist:</p>
+<pre><code>call &quot;$API/dev/notes/no-such-note&quot;</code></pre>
+<p>Call without a token:</p>
+<pre><code>curl -i &quot;$API/dev/notes/$ID&quot;</code></pre>
 <p>In CloudWatch, open <strong>Logs Insights</strong>, select <code>dva-lab-api-access</code>, and run this:</p>
 <pre><code>filter ispresent(route)
 | stats count() as requests, avg(`total`) as totalMs, avg(backend) as backendMs by route, status</code></pre>
@@ -920,8 +941,9 @@ curl -i &quot;$API/dev/notes/$ID&quot;</code></pre>
 <figure><a href="images/api-gateway/http-route.webp"><img src="images/api-gateway/http-route.webp" alt="The route now has both an authoriser and an integration." width="1492" height="657" loading="lazy"></a><figcaption>The route now has both an authoriser and an integration.</figcaption></figure>
 <ol start="3"><li>Copy the API&#x27;s address from its main page, and call it. There is no stage name in the address, and you didn&#x27;t have to deploy.</li></ol>
 <pre><code>HTTP=https://YOUR-HTTP-API-ID.execute-api.ap-southeast-1.amazonaws.com
-curl -i &quot;$HTTP/notes/$ID&quot;
-curl -i &quot;$HTTP/nothing&quot;</code></pre>
+curl -i &quot;$HTTP/notes/$ID&quot;</code></pre>
+<p>Call a route that doesn&#x27;t exist:</p>
+<pre><code>curl -i &quot;$HTTP/nothing&quot;</code></pre>
 <p>You should see <strong>403</strong> and <code>Forbidden</code>, then <strong>404</strong> and <code>Not Found</code>. An HTTP API says 404 for an unknown route, which is clearer than a REST API&#x27;s 403. To get the note itself, send a signed request, as in Step 11.2 of the <a href="api-gateway.html">CLI version</a>. That signed call wasn&#x27;t run for this console lab.</p>
 <ul><li class="task"><label><input type="checkbox"><span>The route refuses a request with no signature</span></label></li><li class="task"><label><input type="checkbox"><span>You can name three features that only a REST API has</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> &quot;lowest cost, simple proxy to Lambda&quot; points to an HTTP API. If the question names a feature that only the REST column has, choose a REST API.</blockquote></section><section id="s13" class="part"><h2>Level 12: Rebuild it from a template</h2><p><strong>Goal:</strong> describe the API in one file, and let AWS create it.</p>
@@ -1172,9 +1194,11 @@ Outputs:
 <h3>Step 12.5: Call the new API</h3>
 <p>Copy the address from the stack&#x27;s <strong>Outputs</strong> tab:</p>
 <pre><code>SAM=PASTE-THE-URL-HERE
-call &quot;$SAM/notes&quot; -d &#x27;{&quot;title&quot;: &quot;From a template&quot;}&#x27;
-call &quot;$SAM/notes&quot; -d &#x27;{}&#x27;
-curl -i &quot;$SAM/notes/no-such-note&quot;</code></pre>
+call &quot;$SAM/notes&quot; -d &#x27;{&quot;title&quot;: &quot;From a template&quot;}&#x27;</code></pre>
+<p>Send a note without a title:</p>
+<pre><code>call &quot;$SAM/notes&quot; -d &#x27;{}&#x27;</code></pre>
+<p>Call without a token:</p>
+<pre><code>curl -i &quot;$SAM/notes/no-such-note&quot;</code></pre>
 <p>You should see 201, then 400 from the validator, then 401. One file now describes what took you eleven levels, and you can create the same API in another account in minutes.</p>
 <ul><li class="task"><label><input type="checkbox"><span>One stack created the API, its functions and its table</span></label></li><li class="task"><label><input type="checkbox"><span>You can find the validator, the authoriser and the resource policy in the template</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> <code>AWS::Serverless::Api</code> is a REST API, and <code>AWS::Serverless::HttpApi</code> is an HTTP API. In a function&#x27;s events, the matching types are <code>Api</code> and <code>HttpApi</code>.</blockquote></section><section id="s14" class="part"><h2>When something goes wrong</h2><div class="scroll"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What to do</th></tr></thead><tbody><tr><td>The API or function has disappeared</td><td>You are in another Region</td><td>Choose Singapore in the Region menu</td></tr><tr><td>403 <code>Missing Authentication Token</code></td><td>The path or method isn&#x27;t on that stage, or an IAM route got an unsigned request</td><td>Check the address, then deploy the API</td></tr><tr><td>403 <code>Forbidden</code></td><td>No such stage, or a missing or wrong API key</td><td>Check the stage name. A new key can take a few minutes</td></tr><tr><td>403 with <code>explicit deny</code></td><td>Your internet address changed, or the authoriser refused the token</td><td>See the note below this table</td></tr><tr><td>401 <code>Unauthorized</code></td><td>The <code>Authorization</code> header is missing</td><td>Use <code>call</code>, and check that <code>TOKEN</code> isn&#x27;t empty</td></tr><tr><td>400 <code>Invalid request body</code></td><td>The body doesn&#x27;t match the model</td><td>Compare it with the model from Step 4.1</td></tr><tr><td>400 that mentions the function&#x27;s ARN</td><td>The stage has no <code>alias</code> variable</td><td>Add the stage variable from Step 5.3</td></tr><tr><td><code>Invalid stage variable value</code> on the Test tab</td><td>The Test tab doesn&#x27;t use a stage</td><td>Type <code>dev</code> for the stage variable <code>alias</code></td></tr><tr><td>429 long after you raised the quota</td><td>The new quota takes time</td><td>Wait ten minutes</td></tr><tr><td>500 before the function runs</td><td>API Gateway may not invoke the alias, or the function is throttled</td><td>Check Step 5.2, and undo the throttle from Step 10.4</td></tr><tr><td>502</td><td>The function failed or returned the wrong format</td><td>Read the function&#x27;s log. <code>body</code> must be text</td></tr><tr><td>A change has no effect</td><td>The REST API wasn&#x27;t deployed, or was deployed to the other stage</td><td>Deploy it, and wait a minute</td></tr><tr><td><code>CloudWatch Logs role ARN must be set</code></td><td>The account has no logging role</td><td>Do Step 10.1, wait, then try again</td></tr><tr><td><code>A role must be selected</code> in CloudFormation</td><td>The box for the role is empty</td><td>Select <code>dva-lab-cfn-role</code></td></tr></tbody></table></div>

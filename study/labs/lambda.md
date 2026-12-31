@@ -98,8 +98,15 @@ export SOURCE=src/bin/dva-lab-orders.rs
 
 ### Step 0.2: Load it and check who you are
 
+Load the settings:
+
 ```bash
 source lab.env
+```
+
+Check which account and identity you are using:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -132,14 +139,19 @@ The trust policy says who may use the role. Here, that is the Lambda service. Sa
 }
 ```
 
+Create the role:
+
 ```bash
 aws iam create-role --role-name dva-lab-role \
   --assume-role-policy-document file://trust.json
+```
+
+Let the function write logs to CloudWatch, and nothing else:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 ```
-
-The second command lets the function write logs to CloudWatch, and nothing else.
 
 ### Step 1.2: Write the code
 
@@ -254,14 +266,26 @@ Rust compiles to a program, so Lambda needs no language runtime. `main` starts a
 
 ### Step 1.3: Package and create the function
 
+Package the code:
+
 ```bash
 chmod +x build.sh
 ./build.sh
+```
+
+Create the function. The 10-second wait gives the new role time to become ready:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-orders \
   --runtime "$RUNTIME" --architectures arm64 --handler app.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role" \
   --zip-file fileb://dist/dva-lab-orders.zip
+```
+
+Wait until the function is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-orders
 ```
 
@@ -401,10 +425,22 @@ done
 
 It builds your code, uploads it to each function you name, and waits for the update to finish. Calling a function too early could run the old code.
 
+Deploy the new code:
+
 ```bash
 chmod +x deploy.sh
 ./deploy.sh dva-lab-orders
+```
+
+Call the function:
+
+```bash
 ./invoke.sh dva-lab-orders '{}'
+```
+
+Call it again straight away:
+
+```bash
 ./invoke.sh dva-lab-orders '{}'
 ```
 
@@ -414,8 +450,6 @@ chmod +x deploy.sh
 
 ```bash
 aws logs tail /aws/lambda/dva-lab-orders --since 5m
-aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-orders \
-  --retention-in-days 7
 ```
 
 Logs can take a few seconds to arrive. Look for these lines:
@@ -428,7 +462,14 @@ INVOKE: call 2, request 8a1d...
 REPORT RequestId: 8a1d... Duration: 1.2 ms ...
 ```
 
-Your numbers will differ. Only the first `REPORT` line has an `Init Duration`: that was the **cold start**. The second command deletes logs after 7 days, because by default they are kept, and charged for, indefinitely.
+Your numbers will differ. Only the first `REPORT` line has an `Init Duration`: that was the **cold start**.
+
+By default, logs are kept, and charged for, indefinitely. Delete them after 7 days instead:
+
+```bash
+aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-orders \
+  --retention-in-days 7
+```
 
 - [ ] You found the `INIT` line once and the `INVOKE` line twice
 - [ ] Deploy again, call the function, and see `calls` go back to 1
@@ -533,18 +574,37 @@ async fn main() -> Result<(), Error> {
 
 ### Step 3.2: Cause a timeout, then fix it
 
+Deploy the new code:
+
 ```bash
 ./deploy.sh dva-lab-orders
+```
+
+Ask the function to take 5 seconds:
+
+```bash
 ./invoke.sh dva-lab-orders '{"sleep": 5}'
 ```
 
 You should see `"FunctionError": "Unhandled"` and a message that ends with `Task timed out after 3.00 seconds`. Three seconds is the default. Notice that `StatusCode` is still 200: Lambda accepted the call, but your function failed. Always check `FunctionError` too.
 
+Raise the timeout to 10 seconds, and change the greeting:
+
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --timeout 10 --environment "Variables={GREETING=Welcome}" \
   --query "[Timeout, Environment]"
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+Make the same slow call again:
+
+```bash
 ./invoke.sh dva-lab-orders '{"sleep": 5, "name": "Ayesha"}'
 ```
 
@@ -552,11 +612,28 @@ Now it succeeds, and the greeting has changed. `--environment` replaces **all** 
 
 ### Step 3.3: Buy more CPU with memory
 
+Give the function some heavy work, and note `workMs`:
+
 ```bash
 ./invoke.sh dva-lab-orders '{"work": 300000}'
+```
+
+Raise the memory to 1,024 MB:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --memory-size 1024 --query MemorySize
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+Give it the same work again:
+
+```bash
 ./invoke.sh dva-lab-orders '{"work": 300000}'
 ```
 
@@ -567,6 +644,11 @@ Put it back to a modest size:
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --memory-size 256 --query MemorySize
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
 ```
 
@@ -581,11 +663,18 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 
 ### Step 4.1: Create a table
 
+Create the table:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=orderId,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Wait until it is ready:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-orders
 ```
 
@@ -766,11 +855,28 @@ async fn main() -> Result<(), Error> {
 
 ### Step 4.3: Run it without permission
 
+Tell the function which table to use:
+
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --environment "Variables={TABLE_NAME=dva-lab-orders}" --query Environment
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+Deploy the order code:
+
+```bash
 ./deploy.sh dva-lab-orders
+```
+
+Try to save an order:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A1", "items": [{"priceCents": 1250, "quantity": 2}]}'
 ```
@@ -778,6 +884,8 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 You should see an `AccessDeniedException`. Read it closely. It names the **role**, the **action** (`dynamodb:PutItem`) and the **resource**. Those are the three things your policy needs.
 
 ### Step 4.4: Allow exactly that
+
+Write the policy. This way of writing a file fills in your Region and account number for you:
 
 ```bash
 cat > table-policy.json <<EOF
@@ -792,18 +900,33 @@ cat > table-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-role \
   --policy-name save-orders --policy-document file://table-policy.json
 sleep 15
 ```
 
-This way of writing a file fills in your Region and account number for you.
+Save the order again:
 
 ```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A1", "items": [{"priceCents": 1250, "quantity": 2}]}'
+```
+
+Send the same order a second time:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A1", "items": [{"priceCents": 1250, "quantity": 2}]}'
+```
+
+Look at the item in the table:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-orders \
   --key '{"orderId": {"S": "A1"}}'
 ```
@@ -907,8 +1030,15 @@ pub fn total_cents(items: &[Item]) -> Result<i64, String> {
 `LazyLock` reads the file once for each environment, the first time it's needed.
 :::
 
+Make the layer's zip file:
+
 ```bash
 (cd layer && zip -qr ../layer.zip .)
+```
+
+Publish the layer, and keep its ARN in `lab.env`:
+
+```bash
 LAYER_ARN=$(aws lambda publish-layer-version --layer-name dva-lab-pricing \
   --zip-file fileb://layer.zip --compatible-runtimes "$RUNTIME" \
   --query LayerVersionArn --output text)
@@ -925,6 +1055,11 @@ Attach the layer first, so that the new code never runs without it.
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --layers "$LAYER_ARN" --query "Layers[].Arn"
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
 ```
 
@@ -958,10 +1093,22 @@ cat src/orders.rs
 This adds the new file to your library, and calls `total_cents` to calculate the total.
 :::
 
+Deploy the new code:
+
 ```bash
 ./deploy.sh dva-lab-orders
+```
+
+Save a normal order:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A2", "items": [{"priceCents": 500, "quantity": 3}]}'
+```
+
+Now ask for 500 of one item, which is over the limit:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A3", "items": [{"priceCents": 500, "quantity": 500}]}'
 ```
@@ -1053,8 +1200,15 @@ async fn main() -> Result<(), Error> {
 
 `release` and `version` will be useful in Level 9.
 
+Deploy the new code:
+
 ```bash
 ./deploy.sh dva-lab-orders
+```
+
+Make the function fail:
+
+```bash
 ./invoke.sh dva-lab-orders '{"fail": true}'
 ```
 
@@ -1062,11 +1216,23 @@ This call is **synchronous**: you waited, and you got the error. Lambda doesn't 
 
 ### Step 6.2: Add a place for failed events
 
+Create a queue for the failed events:
+
 ```bash
 aws sqs create-queue --queue-name dva-lab-failures
+```
+
+Keep the queue's address in `lab.env`:
+
+```bash
 FAILURES_URL=$(aws sqs get-queue-url --queue-name dva-lab-failures \
   --query QueueUrl --output text)
 echo "export FAILURES_URL=$FAILURES_URL" >> lab.env
+```
+
+Write a policy that allows sending to this queue only:
+
+```bash
 cat > failures-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1079,9 +1245,19 @@ cat > failures-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Attach it to the role, and give IAM a few seconds to apply it:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-role \
   --policy-name send-failures --policy-document file://failures-policy.json
 sleep 15
+```
+
+Allow one retry, then send the failed event to the queue:
+
+```bash
 aws lambda put-function-event-invoke-config --function-name dva-lab-orders \
   --maximum-retry-attempts 1 \
   --destination-config "OnFailure={Destination=arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-failures}"
@@ -1100,6 +1276,11 @@ You get `"StatusCode": 202` straight away, and no result. Lambda has put the eve
 ```bash
 sleep 90
 aws logs tail /aws/lambda/dva-lab-orders --since 5m --filter-pattern '"payment service is down"'
+```
+
+Read the record in the queue:
+
+```bash
 aws sqs receive-message --queue-url "$FAILURES_URL" --wait-time-seconds 20 \
   --query "Messages[0].Body" --output text
 ```
@@ -1124,15 +1305,32 @@ After two failed attempts, a bad message moves to **dva-lab-jobs-dlq**
 
 ### Step 7.1: Create the queues
 
+Create the dead-letter queue first:
+
 ```bash
 aws sqs create-queue --queue-name dva-lab-jobs-dlq
+```
+
+Write the settings of the main queue:
+
+```bash
 cat > jobs-queue.json <<EOF
 {
   "VisibilityTimeout": "30",
   "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-jobs-dlq\",\"maxReceiveCount\":\"2\"}"
 }
 EOF
+```
+
+Create the main queue:
+
+```bash
 aws sqs create-queue --queue-name dva-lab-jobs --attributes file://jobs-queue.json
+```
+
+Keep both addresses in `lab.env`:
+
+```bash
 JOBS_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs \
   --query QueueUrl --output text)
 JOBS_DLQ_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs-dlq \
@@ -1242,17 +1440,34 @@ async fn main() -> Result<(), Error> {
 
 It returns only the messages that failed. Lambda deletes the others from the queue.
 
+Let the role read from a queue, and give IAM a few seconds to apply it:
+
 ```bash
 aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
 sleep 15
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Create the worker function:
+
+```bash
 aws lambda create-function --function-name dva-lab-worker \
   --runtime "$RUNTIME" --architectures arm64 --handler worker.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role" \
   --zip-file fileb://dist/dva-lab-worker.zip --timeout 5 --memory-size 256 \
   --layers "$LAYER_ARN" \
   --environment "Variables={TABLE_NAME=dva-lab-orders}"
+```
+
+Wait until it is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-worker
 ```
 
@@ -1289,11 +1504,28 @@ Save this as `jobs.json`:
 ]
 ```
 
+Send the three messages:
+
 ```bash
 aws sqs send-message-batch --queue-url "$JOBS_URL" --entries file://jobs.json
+```
+
+Wait for the retries, then read the worker's logs:
+
+```bash
 sleep 100
 aws logs tail /aws/lambda/dva-lab-worker --since 5m
+```
+
+See which orders were saved:
+
+```bash
 aws dynamodb scan --table-name dva-lab-orders --query "Items[].orderId.S"
+```
+
+Look in the dead-letter queue:
+
+```bash
 aws sqs receive-message --queue-url "$JOBS_DLQ_URL" --wait-time-seconds 20 \
   --query "Messages[0].Body" --output text
 ```
@@ -1425,14 +1657,26 @@ A bad request returns 400, so the caller knows it is their mistake. An unexpecte
 
 ### Step 8.2: Create the function and its URL
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Create the function:
+
+```bash
 aws lambda create-function --function-name dva-lab-api \
   --runtime "$RUNTIME" --architectures arm64 --handler api.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role" \
   --zip-file fileb://dist/dva-lab-api.zip --timeout 10 --memory-size 256 \
   --layers "$LAYER_ARN" \
   --environment "Variables={TABLE_NAME=dva-lab-orders}"
+```
+
+Wait until it is active:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-api
 ```
 
@@ -1441,6 +1685,11 @@ Before you give it an address, test it with a request like the ones it will rece
 ```bash
 ./invoke.sh dva-lab-api \
   '{"body": "{\"orderId\": \"T1\", \"items\": [{\"priceCents\": 700, \"quantity\": 1}]}"}'
+```
+
+Now send something that isn't JSON:
+
+```bash
 ./invoke.sh dva-lab-api '{"body": "not JSON"}'
 ```
 
@@ -1474,10 +1723,22 @@ curl -s -w "\nHTTP %{http_code}\n" "$API_URL" \
   -H "Content-Type: application/json" -d "$1"
 ```
 
+Send an order:
+
 ```bash
 chmod +x call-api.sh
 ./call-api.sh '{"orderId": "W1", "items": [{"priceCents": 700, "quantity": 1}]}'
+```
+
+Send the same order again:
+
+```bash
 ./call-api.sh '{"orderId": "W1", "items": [{"priceCents": 700, "quantity": 1}]}'
+```
+
+Send an order with no items:
+
+```bash
 ./call-api.sh '{"orderId": "W2"}'
 ```
 
@@ -1494,11 +1755,23 @@ You should see 201, then 200 for the duplicate, then 400 with a clear message. T
 
 ### Step 9.1: Publish version 1 and point an alias at it
 
+Publish a version, and remember its number:
+
 ```bash
 V1=$(aws lambda publish-version --function-name dva-lab-orders \
   --query Version --output text)
+```
+
+Create the alias `prod`, and point it at that version:
+
+```bash
 aws lambda create-alias --function-name dva-lab-orders --name prod \
   --function-version "$V1"
+```
+
+Call the function through the alias:
+
+```bash
 ./invoke.sh dva-lab-orders '{"orderId": "R1", "items": [{"priceCents": 100, "quantity": 1}]}' \
   --qualifier prod
 ```
@@ -1509,11 +1782,21 @@ aws lambda create-alias --function-name dva-lab-orders --name prod \
 
 ### Step 9.2: Publish version 2
 
-The first command changes the release name in your code from `"one"` to `"two"`:
+Change the release name in your code from `"one"` to `"two"`:
 
 ```bash
 perl -pi -e 's/"one"/"two"/' "$SOURCE"
+```
+
+Deploy it:
+
+```bash
 ./deploy.sh dva-lab-orders
+```
+
+Publish version 2, and keep both numbers in `lab.env`:
+
+```bash
 V2=$(aws lambda publish-version --function-name dva-lab-orders \
   --query Version --output text)
 echo "export V1=$V1 V2=$V2" >> lab.env
@@ -1524,10 +1807,17 @@ Callers of `prod` still get release one. Publishing moves nobody.
 
 ### Step 9.3: Send 30% to the new version
 
+Give the new version 30% of the calls:
+
 ```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V1" \
   --routing-config "{\"AdditionalVersionWeights\": {\"$V2\": 0.3}}"
+```
+
+Call `prod` 20 times:
+
+```bash
 for i in $(seq 1 20); do
   ./invoke.sh dva-lab-orders "{\"orderId\": \"C$i\", \"items\": [{\"priceCents\": 100, \"quantity\": 1}]}" \
     --qualifier prod | grep release
@@ -1538,16 +1828,26 @@ About six of the 20 calls should say `"release": "two"`. It is random, so your c
 
 ### Step 9.4: Finish, then practise a rollback
 
+Move everyone to version 2:
+
 ```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V2" --routing-config '{"AdditionalVersionWeights": {}}'
+```
+
+Now roll back. It is one command, with nothing to upload:
+
+```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V1"
+```
+
+Go forward again, ready for the next level:
+
+```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V2"
 ```
-
-The first command moves everyone to version 2. The second is the rollback: one command, with nothing to upload. The third goes forward again, ready for the next level.
 
 - [ ] You saw both releases while the traffic was split
 - [ ] You rolled back without deploying any code
@@ -1570,11 +1870,23 @@ aws lambda get-account-settings --query AccountLimit
 
 ### Step 10.2: Use reserved concurrency as an emergency brake
 
+Set the function's limit to 0, which stops every call:
+
 ```bash
 aws lambda put-function-concurrency --function-name dva-lab-orders \
   --reserved-concurrent-executions 0
 sleep 5
+```
+
+Try to call it:
+
+```bash
 ./invoke.sh dva-lab-orders '{"fail": true}'
+```
+
+Remove the limit, so that the function works again:
+
+```bash
 aws lambda delete-function-concurrency --function-name dva-lab-orders
 ```
 
@@ -1778,15 +2090,37 @@ The metric is JSON in the **embedded metric format**. CloudWatch turns it into a
 
 ### Step 11.2: Turn on JSON logs and tracing
 
+Let the role send traces to X-Ray, and give IAM a few seconds to apply it:
+
 ```bash
 aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess
 sleep 15
+```
+
+Turn on JSON logs and tracing:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --logging-config LogFormat=JSON,ApplicationLogLevel=INFO,SystemLogLevel=INFO \
   --tracing-config Mode=Active --query "[LoggingConfig, TracingConfig]"
+```
+
+Wait for the update to finish:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+Deploy the new code:
+
+```bash
 ./deploy.sh dva-lab-orders
+```
+
+Save three orders:
+
+```bash
 for i in 1 2 3; do
   ./invoke.sh dva-lab-orders "{\"orderId\": \"M$i\", \"items\": [{\"priceCents\": 1000, \"quantity\": $i}]}"
 done
@@ -1847,6 +2181,11 @@ sleep 60
 QUERY_ID=$(aws logs start-query --log-group-name /aws/lambda/dva-lab-orders \
   --start-time $(($(date +%s) - 1800)) --end-time $(date +%s) \
   --query-string file://query.txt --query queryId --output text)
+```
+
+Give the query a few seconds, then read the results:
+
+```bash
 sleep 5
 aws logs get-query-results --query-id "$QUERY_ID" --query results
 ```
@@ -1860,6 +2199,8 @@ Next, open the CloudWatch console in your Region:
 
 ### Step 11.4: Raise an alarm
 
+Create an alarm that fires on one error in a minute:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-errors \
   --namespace AWS/Lambda --metric-name Errors \
@@ -1867,7 +2208,17 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-errors \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching
+```
+
+Cause an error:
+
+```bash
 ./invoke.sh dva-lab-orders '{"fail": true}'
+```
+
+Wait two minutes, then check the alarm:
+
+```bash
 sleep 120
 aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
   --query "MetricAlarms[0].StateValue" --output text
@@ -1879,6 +2230,8 @@ It should say `ALARM`, then return to `OK` a few minutes later. `notBreaching` m
 
 Whoever is on call at night wants one message, not five. A **composite alarm** watches other alarms:
 
+First create a second alarm, for throttles:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
   --namespace AWS/Lambda --metric-name Throttles \
@@ -1886,8 +2239,18 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching
+```
+
+Then create the composite alarm, which watches both:
+
+```bash
 aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
   --alarm-rule 'ALARM("dva-lab-errors") OR ALARM("dva-lab-throttles")'
+```
+
+Check its rule:
+
+```bash
 aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
   --alarm-names dva-lab-unhealthy --query "CompositeAlarms[0].AlarmRule"
 ```
@@ -2015,12 +2378,29 @@ Resources:
 
 ### Step 12.2: Check and deploy
 
+Package the code:
+
 ```bash
 ./build.sh
+```
+
+Check the template for mistakes:
+
+```bash
 sam validate --lint --region "$AWS_REGION"
+```
+
+Deploy the stack:
+
+```bash
 sam deploy --stack-name dva-lab-sam --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
+```
+
+Call the new function:
+
+```bash
 sam remote invoke OrdersFunction --stack-name dva-lab-sam --region "$AWS_REGION" \
   --event '{"orderId": "S1", "items": [{"priceCents": 2000, "quantity": 2}]}'
 ```
@@ -2031,9 +2411,21 @@ sam remote invoke OrdersFunction --stack-name dva-lab-sam --region "$AWS_REGION"
 
 ### Step 12.3: Watch a canary release
 
+Change the release name in your code to `"three"`:
+
 ```bash
 perl -pi -e 's/"two"/"three"/' "$SOURCE"
+```
+
+Package the code:
+
+```bash
 ./build.sh
+```
+
+Deploy the stack again:
+
+```bash
 sam deploy --stack-name dva-lab-sam --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset

@@ -172,6 +172,11 @@ You get **403** and `Forbidden`, because there is no `dev` stage yet. Now deploy
 
 ```bash
 curl -i "$API/dev/health"
+```
+
+Now the path that doesn't exist:
+
+```bash
 curl -i "$API/dev/nothing"
 ```
 
@@ -371,8 +376,15 @@ The integration timeout is 29 seconds by default, whatever the function's own ti
 
 ### Step 3.1: Break it
 
+Send text that isn't JSON:
+
 ```bash
 call "$API/dev/notes" -d 'hello'
+```
+
+Ask for a note that doesn't exist:
+
+```bash
 call "$API/dev/notes/no-such-note"
 ```
 
@@ -534,8 +546,23 @@ export const handler = async (event, context) => {
 
 ```bash
 call "$API/dev/notes" -d 'hello'
+```
+
+Send a note without a title:
+
+```bash
 call "$API/dev/notes" -d '{"content": "I forgot the title"}'
+```
+
+Ask for a note that doesn't exist:
+
+```bash
 call "$API/dev/notes/no-such-note"
+```
+
+Change your note:
+
+```bash
 call "$API/dev/notes/$ID" -X PUT -d '{"title": "Buy oat milk"}'
 ```
 
@@ -604,8 +631,23 @@ By default, API Gateway says only `Invalid request body`.
 
 ```bash
 call "$API/dev/notes" -d '{"content": "I forgot the title"}'
+```
+
+Send a title that is a number:
+
+```bash
 call "$API/dev/notes" -d '{"title": 42}'
+```
+
+Send a good note:
+
+```bash
 call "$API/dev/notes" -d '{"title": "Second note"}'
+```
+
+Send a note without a title again, but as plain text:
+
+```bash
 curl -i -H "Content-Type: text/plain" "$API/dev/notes" -d '{"content": "No title"}'
 ```
 
@@ -684,6 +726,11 @@ dva-lab-notes:${stageVariables.alias}
 
 ```bash
 call "$API/dev/notes/$ID"
+```
+
+Now `prod`:
+
+```bash
 call "$API/prod/notes/$ID"
 ```
 
@@ -741,6 +788,11 @@ In your terminal, make a random token and print its hash:
 
 ```bash
 TOKEN=$(openssl rand -hex 32)
+```
+
+Print its hash:
+
+```bash
 printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d ' ' -f 1
 ```
 
@@ -829,7 +881,17 @@ Header names can arrive in capitals or small letters, so the code ignores the di
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" "$@"; echo; }
 curl -i "$API/dev/notes/$ID"
+```
+
+A wrong token:
+
+```bash
 curl -i -H "Authorization: Bearer wrong" "$API/dev/notes/$ID"
+```
+
+The right token:
+
+```bash
 call "$API/dev/notes/$ID"
 ```
 
@@ -915,8 +977,15 @@ Copy the key's value from the **API keys** page. Run the first line, paste the k
 read -rs KEY
 ```
 
+Call it without the key:
+
 ```bash
 call "$API/dev/notes" -d '{"title": "No key"}'
+```
+
+Now send the key with every call, and save eight notes:
+
+```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "x-api-key: $KEY" "$@"; echo; }
 for i in 1 2 3 4 5 6 7 8; do
   call -s "$API/dev/notes" -d "{\"title\": \"Note $i\"}" | grep HTTP
@@ -1131,9 +1200,21 @@ SQS can deliver a message more than once. Each note's ID comes from the message 
 
 ### Step 8.6: Send an import
 
+Send an import with two notes:
+
 ```bash
 call "$API/dev/imports" -d '{"notes": [{"title": "Imported one"}, {"title": "Imported two"}]}'
+```
+
+Send an empty import:
+
+```bash
 call "$API/dev/imports" -d '{"notes": []}'
+```
+
+Send plain text instead of JSON:
+
+```bash
 curl -i -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" "$API/dev/imports" -d 'hello'
 ```
 
@@ -1313,8 +1394,23 @@ Wait a minute, then make some traffic:
 
 ```bash
 for i in 1 2 3; do call "$API/dev/notes/$ID"; done
+```
+
+Save a note:
+
+```bash
 call "$API/dev/notes" -d '{"title": "For the log"}'
+```
+
+Ask for a note that doesn't exist:
+
+```bash
 call "$API/dev/notes/no-such-note"
+```
+
+Call without a token:
+
+```bash
 curl -i "$API/dev/notes/$ID"
 ```
 
@@ -1409,6 +1505,11 @@ arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-notes:dev
 ```bash
 HTTP=https://YOUR-HTTP-API-ID.execute-api.ap-southeast-1.amazonaws.com
 curl -i "$HTTP/notes/$ID"
+```
+
+Call a route that doesn't exist:
+
+```bash
 curl -i "$HTTP/nothing"
 ```
 
@@ -1753,7 +1854,17 @@ Copy the address from the stack's **Outputs** tab:
 ```bash
 SAM=PASTE-THE-URL-HERE
 call "$SAM/notes" -d '{"title": "From a template"}'
+```
+
+Send a note without a title:
+
+```bash
 call "$SAM/notes" -d '{}'
+```
+
+Call without a token:
+
+```bash
 curl -i "$SAM/notes/no-such-note"
 ```
 

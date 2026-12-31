@@ -223,8 +223,10 @@ export RUNTIME=provided.al2023
 export SOURCE=src/bin/dva-lab-orders.rs</code></pre></div>
 <ul><li><code>AWS_REGION</code> হলো যেখানে সবকিছু তৈরি হবে। এখানে Singapore ব্যবহার করা হয়েছে; যেকোনো Region চলবে, তবে পুরো ল্যাবে একটিই রাখুন।</li><li><code>AWS_PAGER=&quot;&quot;</code> দিলে ফলাফল সরাসরি screen-এ আসে।</li><li><code>ACCOUNT_ID</code> STS-এর কাছে জেনে নেয় আপনি কোন account ব্যবহার করছেন, তাই নিজে টাইপ করতে হয় না।</li><li>শুধু <code>RUNTIME</code> ও <code>SOURCE</code> আপনার ভাষার ওপর নির্ভর করে।</li></ul>
 <h3>ধাপ 0.2: Load করুন এবং নিজের পরিচয় যাচাই করুন</h3>
-<pre><code>source lab.env
-aws sts get-caller-identity</code></pre>
+<p>Settings load করুন:</p>
+<pre><code>source lab.env</code></pre>
+<p>কোন account ও identity ব্যবহার করছেন, দেখে নিন:</p>
+<pre><code>aws sts get-caller-identity</code></pre>
 <p>আপনার account number এবং user বা role-এর ARN দেখতে পাবেন। ARN-এর শেষে <code>:root</code> থাকলে থামুন এবং অন্য identity-তে যান।</p>
 <blockquote><strong>প্রতিবার নতুন terminal খুললে</strong> প্রথমে <code>cd ~/dva-lambda-lab</code>, তারপর <code>source lab.env</code> চালান।</blockquote>
 <ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: আপনার প্রথম function</h2><p><strong>লক্ষ্য:</strong> AWS-এ নিজের code চালানো এবং কোন অংশের কাজ কী তা জানা।</p>
@@ -241,11 +243,12 @@ aws sts get-caller-identity</code></pre>
     }
   ]
 }</code></pre>
+<p>Role তৈরি করুন:</p>
 <pre><code>aws iam create-role --role-name dva-lab-role \
-  --assume-role-policy-document file://trust.json
-aws iam attach-role-policy --role-name dva-lab-role \
+  --assume-role-policy-document file://trust.json</code></pre>
+<p>Function-কে শুধু CloudWatch-এ log লেখার permission দিন, আর কিছু নয়:</p>
+<pre><code>aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</code></pre>
-<p>দ্বিতীয় command-টি function-কে শুধু CloudWatch-এ log লেখার permission দেয়, আর কিছু নয়।</p>
 <h3>ধাপ 1.2: Code লিখুন</h3>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>app.py</code> নামে সেভ করুন:</p>
 <pre><code>def handler(event, context):
@@ -317,14 +320,17 @@ done</code></pre>
 <p>Rust compile হয়ে একটি program হয়, তাই Lambda-র আলাদা কোনো language runtime লাগে না। <code>main</code> একটি loop চালু করে, যা Lambda-র কাছ থেকে event চায় এবং প্রতিটি event <code>handler</code>-কে দেয়। <code>src/bin</code>-এর প্রতিটি file আলাদা একটি function হয়। ল্যাবে যত library লাগবে সবই <code>Cargo.toml</code>-এ আগে থেকে আছে, তাই প্রথম build-এ কয়েক মিনিট লাগে, পরেরগুলো দ্রুত হয়। অব্যবহৃত library নিয়ে warning এলে উপেক্ষা করুন।</p></div>
 <ul><li><strong>Event</strong> হলো input। কে function-টি call করছে, তার ওপর এর গঠন নির্ভর করে।</li><li><strong>Context</strong> এই call সম্পর্কে তথ্য দেয়, যেমন request ID ও হাতে থাকা সময়। লেভেল 2-এ এটি ব্যবহার করবেন।</li><li>আপনি যা return করবেন, সেটিই response হবে।</li></ul>
 <h3>ধাপ 1.3: Package করে function তৈরি করুন</h3>
+<p>Code package করুন:</p>
 <pre><code>chmod +x build.sh
-./build.sh
-sleep 10
+./build.sh</code></pre>
+<p>Function তৈরি করুন। নতুন role ready হতে একটু সময় লাগে, তাই আগে 10 সেকেন্ড অপেক্ষা:</p>
+<pre><code>sleep 10
 aws lambda create-function --function-name dva-lab-orders \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler app.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role&quot; \
-  --zip-file fileb://dist/dva-lab-orders.zip
-aws lambda wait function-active-v2 --function-name dva-lab-orders</code></pre>
+  --zip-file fileb://dist/dva-lab-orders.zip</code></pre>
+<p>Function active হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-orders</code></pre>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p><code>app.handler</code> মানে <code>app.py</code> file-এর <code>handler</code> নামের function।</p></div>
 <div class="code-part" data-code="node"><p class="code-name">Node.js</p><p><code>app.handler</code> মানে <code>app.mjs</code> file থেকে export করা <code>handler</code> নামের function।</p></div>
 <div class="code-part" data-code="rust"><p class="code-name">Rust</p><p>Runtime হলো <code>provided.al2023</code>, এটি একটি <strong>OS-only runtime</strong>: শুধু Amazon Linux, কোনো programming language install করা নেই। Lambda আপনার zip-এর <code>bootstrap</code> নামের file-টি চালায়। Command-এ <code>--handler</code> তবু দিতে হয়, কিন্তু Rust program সেটি উপেক্ষা করে।</p></div>
@@ -402,22 +408,26 @@ for name in &quot;$@&quot;; do
   aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
 done</code></pre>
 <p>এটি আপনার code build করে, আপনার বলা প্রতিটি function-এ upload করে এবং update শেষ হওয়া পর্যন্ত অপেক্ষা করে। বেশি তাড়াতাড়ি call করলে পুরোনো code চলতে পারে।</p>
+<p>নতুন code deploy করুন:</p>
 <pre><code>chmod +x deploy.sh
-./deploy.sh dva-lab-orders
-./invoke.sh dva-lab-orders &#x27;{}&#x27;
-./invoke.sh dva-lab-orders &#x27;{}&#x27;</code></pre>
+./deploy.sh dva-lab-orders</code></pre>
+<p>Function-টি call করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{}&#x27;</code></pre>
+<p>সঙ্গে সঙ্গে আবার call করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{}&#x27;</code></pre>
 <p><code>calls</code> প্রথমে 1, তারপর 2 হওয়ার কথা। দ্বিতীয় call একই environment আবার ব্যবহার করেছে, তাই variable-টি তখনো ছিল।</p>
 <h3>ধাপ 2.3: Log পড়ুন</h3>
-<pre><code>aws logs tail /aws/lambda/dva-lab-orders --since 5m
-aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-orders \
-  --retention-in-days 7</code></pre>
+<pre><code>aws logs tail /aws/lambda/dva-lab-orders --since 5m</code></pre>
 <p>Log আসতে কয়েক সেকেন্ড লাগতে পারে। এই লাইনগুলো খুঁজুন:</p>
 <pre class=output><code>INIT: runs once for each environment
 INVOKE: call 1, request 5f0c...
 REPORT RequestId: 5f0c... Duration: 1.9 ms ... Init Duration: 92.4 ms
 INVOKE: call 2, request 8a1d...
 REPORT RequestId: 8a1d... Duration: 1.2 ms ...</code></pre>
-<p>আপনার সংখ্যাগুলো আলাদা হবে। শুধু প্রথম <code>REPORT</code> লাইনে <code>Init Duration</code> আছে: সেটিই ছিল <strong>cold start</strong>। দ্বিতীয় command-টি 7 দিন পরে log delete করে দেয়, কারণ default হিসেবে log অনির্দিষ্টকাল থেকে যায় এবং তার চার্জও হতে থাকে।</p>
+<p>আপনার সংখ্যাগুলো আলাদা হবে। শুধু প্রথম <code>REPORT</code> লাইনে <code>Init Duration</code> আছে: সেটিই ছিল <strong>cold start</strong>।</p>
+<p>Default হিসেবে log অনির্দিষ্টকাল থেকে যায় এবং তার চার্জও হতে থাকে। তার বদলে 7 দিন পরে delete হতে দিন:</p>
+<pre><code>aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-orders \
+  --retention-in-days 7</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="You found the INIT line once and the INVOKE line twice"><span><code>INIT</code> লাইনটি একবার এবং <code>INVOKE</code> লাইনটি দুবার পেয়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="Deploy again, call the function, and see calls go back to 1"><span>আবার deploy করে function-টি call করুন এবং দেখুন <code>calls</code> আবার 1 হয়েছে</span></label></li></ul>
 <blockquote><strong>কেন এটি গুরুত্বপূর্ণ:</strong> SDK client ও connection handler-এর বাইরে তৈরি করুন, যাতে warm call-গুলো সেগুলো আবার ব্যবহার করতে পারে। সেখানে কখনো একজন user-এর data রাখবেন না, কারণ পরের request সেটি পড়ে ফেলতে পারে।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: Memory, timeout ও environment variable</h2><p><strong>লক্ষ্য:</strong> code না বদলে function কীভাবে চলে তা বদলানো।</p>
 <h3>ধাপ 3.1: মাপার মতো কিছু যোগ করুন</h3>
@@ -492,34 +502,46 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 <p>যে কাজের ফলাফল কোথাও ব্যবহার হয় না, compiler যেন সেটি বাদ না দেয়, <code>black_box</code> তা নিশ্চিত করে।</p></div>
 <p><code>sleep</code> একটি ধীর service-এর জন্য অপেক্ষার অভিনয় করে। <code>work</code> বারবার hash হিসাব করে CPU-কে ব্যস্ত রাখে।</p>
 <h3>ধাপ 3.2: ইচ্ছা করে timeout ঘটান, তারপর ঠিক করুন</h3>
-<pre><code>./deploy.sh dva-lab-orders
-./invoke.sh dva-lab-orders &#x27;{&quot;sleep&quot;: 5}&#x27;</code></pre>
+<p>নতুন code deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-orders</code></pre>
+<p>Function-কে 5 সেকেন্ড সময় নিতে বলুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;sleep&quot;: 5}&#x27;</code></pre>
 <p><code>&quot;FunctionError&quot;: &quot;Unhandled&quot;</code> এবং এমন একটি message দেখবেন, যার শেষে আছে <code>Task timed out after 3.00 seconds</code>। Default হলো তিন সেকেন্ড। লক্ষ করুন, <code>StatusCode</code> তবু 200: Lambda call-টি গ্রহণ করেছে, কিন্তু আপনার function fail করেছে। তাই সব সময় <code>FunctionError</code>-ও দেখুন।</p>
+<p>Timeout বাড়িয়ে 10 সেকেন্ড করুন, আর greeting বদলান:</p>
 <pre><code>aws lambda update-function-configuration --function-name dva-lab-orders \
   --timeout 10 --environment &quot;Variables={GREETING=Welcome}&quot; \
-  --query &quot;[Timeout, Environment]&quot;
-aws lambda wait function-updated-v2 --function-name dva-lab-orders
-./invoke.sh dva-lab-orders &#x27;{&quot;sleep&quot;: 5, &quot;name&quot;: &quot;Ayesha&quot;}&#x27;</code></pre>
+  --query &quot;[Timeout, Environment]&quot;</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
+<p>সেই ধীর call-টি আবার করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;sleep&quot;: 5, &quot;name&quot;: &quot;Ayesha&quot;}&#x27;</code></pre>
 <p>এবার এটি সফল হবে, আর সম্ভাষণটিও বদলে গেছে। <code>--environment</code> <strong>সব</strong> variable বদলে দেয়, তাই যেগুলো রাখতে চান সেগুলোও প্রতিবার লিখুন।</p>
 <h3>ধাপ 3.3: Memory বাড়িয়ে বেশি CPU নিন</h3>
-<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;work&quot;: 300000}&#x27;
-aws lambda update-function-configuration --function-name dva-lab-orders \
-  --memory-size 1024 --query MemorySize
-aws lambda wait function-updated-v2 --function-name dva-lab-orders
-./invoke.sh dva-lab-orders &#x27;{&quot;work&quot;: 300000}&#x27;</code></pre>
+<p>Function-কে কিছু ভারী কাজ দিন, আর <code>workMs</code> খেয়াল করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;work&quot;: 300000}&#x27;</code></pre>
+<p>Memory বাড়িয়ে 1,024 MB করুন:</p>
+<pre><code>aws lambda update-function-configuration --function-name dva-lab-orders \
+  --memory-size 1024 --query MemorySize</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
+<p>একই কাজ আবার দিন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;work&quot;: 300000}&#x27;</code></pre>
 <p><code>workMs</code> তুলনা করুন। 1,024 MB-তে একই কাজ কয়েক গুণ তাড়াতাড়ি শেষ হওয়ার কথা, যদিও কাজটিতে memory প্রায় লাগেই না। Lambda-তে CPU-র আলাদা কোনো setting নেই: <strong>memory বাড়লে CPU বাড়ে</strong>, আর 1,769 MB-তে পুরো একটি vCPU পাওয়া যায়।</p>
 <p>আবার মাঝারি মানে ফিরিয়ে আনুন:</p>
 <pre><code>aws lambda update-function-configuration --function-name dva-lab-orders \
-  --memory-size 256 --query MemorySize
-aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
+  --memory-size 256 --query MemorySize</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="You saw the timeout, and fixed it with configuration only"><span>Timeout দেখেছেন এবং শুধু configuration বদলে ঠিক করেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You wrote down both workMs values and can explain the difference"><span>দুটি <code>workMs</code> মানই লিখে রেখেছেন এবং পার্থক্যের কারণ বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> &quot;CPU-bound&quot; বা &quot;compute-heavy&quot; দেখলে memory বাড়ানোর কথা ভাবুন। Function যদি অন্য কিছুর জন্য অপেক্ষা করে, তাহলে memory বাড়িয়ে তেমন লাভ হয় না।</blockquote></section><section id="s5" class="part"><h2>লেভেল 4: Least privilege মেনে data সেভ করুন</h2><p><strong>লক্ষ্য:</strong> DynamoDB-তে লেখা, <code>AccessDenied</code> দেখা এবং ঠিকভাবে সমাধান করা।</p>
 <h3>ধাপ 4.1: একটি table তৈরি করুন</h3>
+<p>Table তৈরি করুন:</p>
 <pre><code>aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=orderId,KeyType=HASH \
-  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
-aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Table ready হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-orders</code></pre>
 <h3>ধাপ 4.2: Order-এর code লিখুন</h3>
 <p>মূল কাজের code আলাদা file-এ রাখুন, যাতে পরে অন্য function-ও ব্যবহার করতে পারে।</p>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><p>এটি <code>orders.py</code> নামে সেভ করুন:</p>
@@ -655,14 +677,19 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 <p><code>DisplayErrorContext</code> গুরুত্বপূর্ণ। এটি ছাড়া SDK error শুধু <code>service error</code> দেখায়, আসল কারণ আড়ালে থাকে। Rust ফলাফলের field-গুলো ভিন্ন ক্রমেও দেখাতে পারে, JSON-এ তাতে কিছু যায় আসে না।</p></div>
 <ul><li>Database client তৈরি হয় handler-এর <strong>বাইরে</strong>, তাই warm call-গুলো একই connection আবার ব্যবহার করে।</li><li>টাকার হিসাব পূর্ণ সংখ্যার cent-এ রাখা হয়েছে, এতে rounding-এর ভুল হয় না।</li><li>Condition-টির কারণে order ID নতুন হলেই কেবল order সেভ হয়। একই order দুবার পাঠালেও ক্ষতি নেই। একে <strong>idempotent</strong> বলে, এবং লেভেল 6 ও 7-এ এটি কাজে লাগবে।</li></ul>
 <h3>ধাপ 4.3: Permission ছাড়াই চালান</h3>
+<p>Function-কে জানান কোন table ব্যবহার করবে:</p>
 <pre><code>aws lambda update-function-configuration --function-name dva-lab-orders \
-  --environment &quot;Variables={TABLE_NAME=dva-lab-orders}&quot; --query Environment
-aws lambda wait function-updated-v2 --function-name dva-lab-orders
-./deploy.sh dva-lab-orders
-./invoke.sh dva-lab-orders \
+  --environment &quot;Variables={TABLE_NAME=dva-lab-orders}&quot; --query Environment</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
+<p>Order-এর code deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-orders</code></pre>
+<p>একটি order save করার চেষ্টা করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders \
   &#x27;{&quot;orderId&quot;: &quot;A1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}&#x27;</code></pre>
 <p>একটি <code>AccessDeniedException</code> দেখতে পাবেন। ভালো করে পড়ুন। এতে <strong>role</strong>, <strong>action</strong> (<code>dynamodb:PutItem</code>) ও <strong>resource</strong>-এর নাম আছে। আপনার policy-তে ঠিক এই তিনটিই লাগবে।</p>
 <h3>ধাপ 4.4: ঠিক ততটুকুই permission দিন</h3>
+<p>Policy লিখুন। এভাবে file লিখলে আপনার Region ও account number নিজে থেকেই বসে যায়:</p>
 <pre><code>cat &gt; table-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
@@ -674,16 +701,19 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-role \
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-role \
   --policy-name save-orders --policy-document file://table-policy.json
 sleep 15</code></pre>
-<p>এভাবে file লিখলে আপনার Region ও account number নিজে থেকেই বসে যায়।</p>
+<p>Order-টি আবার save করুন:</p>
 <pre><code>./invoke.sh dva-lab-orders \
-  &#x27;{&quot;orderId&quot;: &quot;A1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}&#x27;
-./invoke.sh dva-lab-orders \
-  &#x27;{&quot;orderId&quot;: &quot;A1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}&#x27;
-aws dynamodb get-item --table-name dva-lab-orders \
+  &#x27;{&quot;orderId&quot;: &quot;A1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}&#x27;</code></pre>
+<p>একই order দ্বিতীয়বার পাঠান:</p>
+<pre><code>./invoke.sh dva-lab-orders \
+  &#x27;{&quot;orderId&quot;: &quot;A1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 1250, &quot;quantity&quot;: 2}]}&#x27;</code></pre>
+<p>Table-এ item-টি দেখুন:</p>
+<pre><code>aws dynamodb get-item --table-name dva-lab-orders \
   --key &#x27;{&quot;orderId&quot;: {&quot;S&quot;: &quot;A1&quot;}}&#x27;</code></pre>
 <p>প্রথম call-এ <code>&quot;totalCents&quot;: 2500</code> ও <code>&quot;duplicate&quot;: false</code> আসে। দ্বিতীয়টিতে আসে <code>&quot;duplicate&quot;: true</code>, আর table-এ তখনো একটিই item থাকে। এখনো <code>AccessDeniedException</code> পেলে IAM-এর জন্য আরেকটু অপেক্ষা করে আবার চেষ্টা করুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You can point to the action and the resource in the error message"><span>Error message-এ action ও resource কোনটি তা দেখাতে পারেন</span></label></li><li class="task"><label><input type="checkbox" data-key="The repeated order didn&#x27;t change the table"><span>একই order আবার পাঠালেও table বদলায়নি</span></label></li></ul>
@@ -741,8 +771,10 @@ pub fn total_cents(items: &amp;[Item]) -&gt; Result&lt;i64, String&gt; {
     Ok(items.iter().map(|item| item.price_cents * item.quantity).sum())
 }</code></pre>
 <p><code>LazyLock</code> প্রতিটি environment-এ file-টি মাত্র একবার পড়ে, যখন প্রথম দরকার হয়।</p></div>
-<pre><code>(cd layer &amp;&amp; zip -qr ../layer.zip .)
-LAYER_ARN=$(aws lambda publish-layer-version --layer-name dva-lab-pricing \
+<p>Layer-এর zip file তৈরি করুন:</p>
+<pre><code>(cd layer &amp;&amp; zip -qr ../layer.zip .)</code></pre>
+<p>Layer publish করুন, আর এর ARN <code>lab.env</code>-এ রাখুন:</p>
+<pre><code>LAYER_ARN=$(aws lambda publish-layer-version --layer-name dva-lab-pricing \
   --zip-file fileb://layer.zip --compatible-runtimes &quot;$RUNTIME&quot; \
   --query LayerVersionArn --output text)
 echo &quot;export LAYER_ARN=$LAYER_ARN&quot; &gt;&gt; lab.env
@@ -751,8 +783,9 @@ echo &quot;$LAYER_ARN&quot;</code></pre>
 <h3>ধাপ 5.2: আগে attach করুন, তারপর ব্যবহার করুন</h3>
 <p>আগে layer attach করুন, যাতে নতুন code কখনো সেটি ছাড়া না চলে।</p>
 <pre><code>aws lambda update-function-configuration --function-name dva-lab-orders \
-  --layers &quot;$LAYER_ARN&quot; --query &quot;Layers[].Arn&quot;
-aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
+  --layers &quot;$LAYER_ARN&quot; --query &quot;Layers[].Arn&quot;</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
 <p>এবার order-এর code বদলে এটি ব্যবহার করুন। আপনার ভাষার command-টি একবারই চালান।</p>
 <div class="code-part" data-code="python"><p class="code-name">Python</p><pre><code>perl -pi -e &#x27;s/^from botocore.*$/$&amp;\nfrom pricing import total_cents/; s/total = sum.*$/total = total_cents(order[&quot;items&quot;])/&#x27; orders.py
 cat orders.py</code></pre>
@@ -764,10 +797,13 @@ cat orders.mjs</code></pre>
 perl -pi -e &#x27;s/= input\.items\.iter\(\)\.map.*$/= crate::pricing::total_cents(&amp;input.items)?;/&#x27; src/orders.rs
 cat src/orders.rs</code></pre>
 <p>এটি নতুন file-টি আপনার library-তে যোগ করে এবং মোট দাম হিসাব করতে <code>total_cents</code> call করে।</p></div>
-<pre><code>./deploy.sh dva-lab-orders
-./invoke.sh dva-lab-orders \
-  &#x27;{&quot;orderId&quot;: &quot;A2&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 500, &quot;quantity&quot;: 3}]}&#x27;
-./invoke.sh dva-lab-orders \
+<p>নতুন code deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-orders</code></pre>
+<p>একটি সাধারণ order save করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders \
+  &#x27;{&quot;orderId&quot;: &quot;A2&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 500, &quot;quantity&quot;: 3}]}&#x27;</code></pre>
+<p>এবার একটি item 500টি চান, যা limit-এর বেশি:</p>
+<pre><code>./invoke.sh dva-lab-orders \
   &#x27;{&quot;orderId&quot;: &quot;A3&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 500, &quot;quantity&quot;: 500}]}&#x27;</code></pre>
 <p>প্রথম call <code>&quot;totalCents&quot;: 1500</code> ফেরত দেয়। দ্বিতীয়টি <code>quantity must be 100 or less</code> দেখিয়ে fail করে। Function দামের file-টি খুঁজে না পেলে <code>unzip -l layer.zip</code> দিয়ে folder-এর নাম মিলিয়ে দেখুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="The function works with the layer"><span>Function-টি layer-সহ কাজ করছে</span></label></li><li class="task"><label><input type="checkbox" data-key="An order for 500 items is refused"><span>500টি item-এর order ফিরিয়ে দেওয়া হয়েছে</span></label></li></ul>
@@ -827,15 +863,20 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 }</code></pre>
 <p><code>init_default_subscriber</code> structured logging চালু করে, যা লেভেল 11-এ ব্যবহার করবেন।</p></div>
 <p><code>release</code> ও <code>version</code> লেভেল 9-এ কাজে লাগবে।</p>
-<pre><code>./deploy.sh dva-lab-orders
-./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27;</code></pre>
+<p>নতুন code deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-orders</code></pre>
+<p>Function-টিকে fail করান:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27;</code></pre>
 <p>এই call-টি <strong>synchronous</strong>: আপনি অপেক্ষা করেছেন এবং error-টি পেয়েছেন। Lambda এটি retry করে না। সে দায়িত্ব caller-এর।</p>
 <h3>ধাপ 6.2: Failed event রাখার জায়গা দিন</h3>
-<pre><code>aws sqs create-queue --queue-name dva-lab-failures
-FAILURES_URL=$(aws sqs get-queue-url --queue-name dva-lab-failures \
+<p>Failed event রাখার জন্য একটি queue তৈরি করুন:</p>
+<pre><code>aws sqs create-queue --queue-name dva-lab-failures</code></pre>
+<p>Queue-এর address <code>lab.env</code>-এ রাখুন:</p>
+<pre><code>FAILURES_URL=$(aws sqs get-queue-url --queue-name dva-lab-failures \
   --query QueueUrl --output text)
-echo &quot;export FAILURES_URL=$FAILURES_URL&quot; &gt;&gt; lab.env
-cat &gt; failures-policy.json &lt;&lt;EOF
+echo &quot;export FAILURES_URL=$FAILURES_URL&quot; &gt;&gt; lab.env</code></pre>
+<p>শুধু এই queue-তে message পাঠানোর permission দিয়ে একটি policy লিখুন:</p>
+<pre><code>cat &gt; failures-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -846,11 +887,13 @@ cat &gt; failures-policy.json &lt;&lt;EOF
     }
   ]
 }
-EOF
-aws iam put-role-policy --role-name dva-lab-role \
+EOF</code></pre>
+<p>Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
+<pre><code>aws iam put-role-policy --role-name dva-lab-role \
   --policy-name send-failures --policy-document file://failures-policy.json
-sleep 15
-aws lambda put-function-event-invoke-config --function-name dva-lab-orders \
+sleep 15</code></pre>
+<p>একবার retry করতে দিন, তারপর failed event queue-তে পাঠাতে বলুন:</p>
+<pre><code>aws lambda put-function-event-invoke-config --function-name dva-lab-orders \
   --maximum-retry-attempts 1 \
   --destination-config &quot;OnFailure={Destination=arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-failures}&quot;</code></pre>
 <p>Lambda সাধারণত দুবার retry করে, প্রথমে 1 মিনিট ও পরে 2 মিনিট অপেক্ষা করে। সময় বাঁচাতে ল্যাবে একবার retry রাখা হয়েছে।</p>
@@ -858,23 +901,28 @@ aws lambda put-function-event-invoke-config --function-name dva-lab-orders \
 <pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27; --invocation-type Event</code></pre>
 <p>সঙ্গে সঙ্গে <code>&quot;StatusCode&quot;: 202</code> পাবেন, কিন্তু কোনো ফলাফল নয়। Lambda event-টি নিজের queue-এ রেখেছে। প্রায় 90 সেকেন্ড অপেক্ষা করে দেখুন:</p>
 <pre><code>sleep 90
-aws logs tail /aws/lambda/dva-lab-orders --since 5m --filter-pattern &#x27;&quot;payment service is down&quot;&#x27;
-aws sqs receive-message --queue-url &quot;$FAILURES_URL&quot; --wait-time-seconds 20 \
+aws logs tail /aws/lambda/dva-lab-orders --since 5m --filter-pattern &#x27;&quot;payment service is down&quot;&#x27;</code></pre>
+<p>Queue-তে থাকা record-টি পড়ুন:</p>
+<pre><code>aws sqs receive-message --queue-url &quot;$FAILURES_URL&quot; --wait-time-seconds 20 \
   --query &quot;Messages[0].Body&quot; --output text</code></pre>
 <p>Error-টি দুবার দেখা যাবে, প্রায় এক মিনিটের ব্যবধানে। Queue-এর record-এ <code>requestPayload</code>-এর নিচে আপনার মূল event এবং <code>responsePayload</code>-এর নিচে error-টি থাকে। Queue খালি থাকলে আরও এক মিনিট অপেক্ষা করে শেষ command-টি আবার চালান।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You saw status 202, then the retry in the logs"><span>Status 202 এবং তারপর log-এ retry দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You found your original event inside the failure record"><span>Failure-এর record-এর ভেতরে মূল event-টি পেয়েছেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> S3, SNS ও EventBridge Lambda-কে asynchronous ভাবে call করে। <strong>Destination</strong> event-এর সঙ্গে ফলাফলও রাখে, আর dead-letter queue শুধু event-টি রাখে। Retry হয় বলে code দুবার চললেও যেন সমস্যা না হয়।</blockquote></section><section id="s8" class="part"><h2>লেভেল 7: Queue থেকে কাজ করুন</h2><p><strong>লক্ষ্য:</strong> SQS থেকে batch পড়া, যাতে একটি খারাপ message বাকিগুলোর ক্ষতি না করে।</p>
 <div class="flow"><div class="flow-row"><div>Order-গুলো <strong>dva-lab-jobs</strong>-এ অপেক্ষা করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Lambda একটি batch পড়ে <strong>dva-lab-worker</strong>-কে call করে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>ভালো message delete হয়ে যায়</div><div>খারাপ message queue-এ ফিরে যায়</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>দুবার fail করলে খারাপ message <strong>dva-lab-jobs-dlq</strong>-এ চলে যায়</div></div></div>
 <h3>ধাপ 7.1: Queue-গুলো তৈরি করুন</h3>
-<pre><code>aws sqs create-queue --queue-name dva-lab-jobs-dlq
-cat &gt; jobs-queue.json &lt;&lt;EOF
+<p>আগে dead-letter queue তৈরি করুন:</p>
+<pre><code>aws sqs create-queue --queue-name dva-lab-jobs-dlq</code></pre>
+<p>মূল queue-এর settings লিখুন:</p>
+<pre><code>cat &gt; jobs-queue.json &lt;&lt;EOF
 {
   &quot;VisibilityTimeout&quot;: &quot;30&quot;,
   &quot;RedrivePolicy&quot;: &quot;{\&quot;deadLetterTargetArn\&quot;:\&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-jobs-dlq\&quot;,\&quot;maxReceiveCount\&quot;:\&quot;2\&quot;}&quot;
 }
-EOF
-aws sqs create-queue --queue-name dva-lab-jobs --attributes file://jobs-queue.json
-JOBS_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs \
+EOF</code></pre>
+<p>মূল queue তৈরি করুন:</p>
+<pre><code>aws sqs create-queue --queue-name dva-lab-jobs --attributes file://jobs-queue.json</code></pre>
+<p>দুটি address-ই <code>lab.env</code>-এ রাখুন:</p>
+<pre><code>JOBS_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs \
   --query QueueUrl --output text)
 JOBS_DLQ_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs-dlq \
   --query QueueUrl --output text)
@@ -959,17 +1007,21 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
     run(service_fn(|event| handler(&amp;client, event))).await
 }</code></pre></div>
 <p>এটি শুধু failed message-গুলো ফেরত দেয়। বাকিগুলো Lambda queue থেকে delete করে ফেলে।</p>
+<p>Role-কে queue থেকে পড়ার permission দিন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
 <pre><code>aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
-sleep 15
-./build.sh
-aws lambda create-function --function-name dva-lab-worker \
+sleep 15</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Worker function তৈরি করুন:</p>
+<pre><code>aws lambda create-function --function-name dva-lab-worker \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler worker.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role&quot; \
   --zip-file fileb://dist/dva-lab-worker.zip --timeout 5 --memory-size 256 \
   --layers &quot;$LAYER_ARN&quot; \
-  --environment &quot;Variables={TABLE_NAME=dva-lab-orders}&quot;
-aws lambda wait function-active-v2 --function-name dva-lab-worker</code></pre>
+  --environment &quot;Variables={TABLE_NAME=dva-lab-orders}&quot;</code></pre>
+<p>Function active হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-worker</code></pre>
 <p>দুটি function একই order-এর code ব্যবহার করে, তবে প্রতিটির handler আলাদা। ল্যাব ছোট রাখতে দুটিকেই একই role দেওয়া হয়েছে। আসল কাজে প্রতিটি function-কে আলাদা role দিন, শুধু প্রয়োজনীয় permission-সহ।</p>
 <h3>ধাপ 7.3: Queue-টি যুক্ত করুন</h3>
 <pre><code>aws lambda create-event-source-mapping --function-name dva-lab-worker \
@@ -992,11 +1044,15 @@ aws lambda wait function-active-v2 --function-name dva-lab-worker</code></pre>
     &quot;MessageBody&quot;: &quot;{\&quot;orderId\&quot;: \&quot;Q3\&quot;, \&quot;items\&quot;: [{\&quot;priceCents\&quot;: 450, \&quot;quantity\&quot;: 2}]}&quot;
   }
 ]</code></pre>
-<pre><code>aws sqs send-message-batch --queue-url &quot;$JOBS_URL&quot; --entries file://jobs.json
-sleep 100
-aws logs tail /aws/lambda/dva-lab-worker --since 5m
-aws dynamodb scan --table-name dva-lab-orders --query &quot;Items[].orderId.S&quot;
-aws sqs receive-message --queue-url &quot;$JOBS_DLQ_URL&quot; --wait-time-seconds 20 \
+<p>Message তিনটি পাঠান:</p>
+<pre><code>aws sqs send-message-batch --queue-url &quot;$JOBS_URL&quot; --entries file://jobs.json</code></pre>
+<p>Retry শেষ হওয়া পর্যন্ত অপেক্ষা করুন, তারপর worker-এর log পড়ুন:</p>
+<pre><code>sleep 100
+aws logs tail /aws/lambda/dva-lab-worker --since 5m</code></pre>
+<p>কোন কোন order save হয়েছে, দেখুন:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-orders --query &quot;Items[].orderId.S&quot;</code></pre>
+<p>Dead-letter queue-তে কী আছে, দেখুন:</p>
+<pre><code>aws sqs receive-message --queue-url &quot;$JOBS_DLQ_URL&quot; --wait-time-seconds 20 \
   --query &quot;Messages[0].Body&quot; --output text</code></pre>
 <p>Q1 ও Q3 table-এ আছে। Q2-তে কোনো item নেই, তাই সেটি প্রায় 30 সেকেন্ডের ব্যবধানে দুবার fail করে dead-letter queue-এ গেছে। Mapping চালু হতে এক মিনিট লাগতে পারে, তাই এখনো কিছু না ঘটলে একটু অপেক্ষা করে আবার দেখুন।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Only the bad message was retried"><span>শুধু খারাপ message-টিরই retry হয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The bad message is in the dead-letter queue"><span>খারাপ message-টি dead-letter queue-এ আছে</span></label></li></ul>
@@ -1093,18 +1149,22 @@ async fn main() -&gt; Result&lt;(), Error&gt; {
 <p>বড় web API-র জন্য <code>lambda_http</code> library দেখুন, এটি সাধারণ HTTP request ও response type দেয়।</p></div>
 <p>ভুল request হলে 400 ফেরত যায়, তাই caller বোঝে ভুলটি তার। অপ্রত্যাশিত error ধরা হয় না, তাই caller একটি 5xx status পায় এবং Lambda সেটিকে failed run হিসেবে গোনে।</p>
 <h3>ধাপ 8.2: Function ও তার URL তৈরি করুন</h3>
-<pre><code>./build.sh
-aws lambda create-function --function-name dva-lab-api \
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Function তৈরি করুন:</p>
+<pre><code>aws lambda create-function --function-name dva-lab-api \
   --runtime &quot;$RUNTIME&quot; --architectures arm64 --handler api.handler \
   --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role&quot; \
   --zip-file fileb://dist/dva-lab-api.zip --timeout 10 --memory-size 256 \
   --layers &quot;$LAYER_ARN&quot; \
-  --environment &quot;Variables={TABLE_NAME=dva-lab-orders}&quot;
-aws lambda wait function-active-v2 --function-name dva-lab-api</code></pre>
+  --environment &quot;Variables={TABLE_NAME=dva-lab-orders}&quot;</code></pre>
+<p>Function active হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-active-v2 --function-name dva-lab-api</code></pre>
 <p>Address দেওয়ার আগে, যেমন request এটি পাবে তেমন একটি দিয়ে test করুন:</p>
 <pre><code>./invoke.sh dva-lab-api \
-  &#x27;{&quot;body&quot;: &quot;{\&quot;orderId\&quot;: \&quot;T1\&quot;, \&quot;items\&quot;: [{\&quot;priceCents\&quot;: 700, \&quot;quantity\&quot;: 1}]}&quot;}&#x27;
-./invoke.sh dva-lab-api &#x27;{&quot;body&quot;: &quot;not JSON&quot;}&#x27;</code></pre>
+  &#x27;{&quot;body&quot;: &quot;{\&quot;orderId\&quot;: \&quot;T1\&quot;, \&quot;items\&quot;: [{\&quot;priceCents\&quot;: 700, \&quot;quantity\&quot;: 1}]}&quot;}&#x27;</code></pre>
+<p>এবার এমন কিছু পাঠান যা JSON নয়:</p>
+<pre><code>./invoke.sh dva-lab-api &#x27;{&quot;body&quot;: &quot;not JSON&quot;}&#x27;</code></pre>
 <p>প্রথমটি <code>&quot;statusCode&quot;: 201</code> এবং দ্বিতীয়টি <code>&quot;statusCode&quot;: 400</code> ফেরত দেয়। এবার URL তৈরি করুন:</p>
 <pre><code>API_URL=$(aws lambda create-function-url-config --function-name dva-lab-api \
   --auth-type AWS_IAM --query FunctionUrl --output text)
@@ -1122,47 +1182,59 @@ curl -s -w &quot;\nHTTP %{http_code}\n&quot; &quot;$API_URL&quot; \
   --user &quot;${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}&quot; \
   ${AWS_SESSION_TOKEN:+-H &quot;x-amz-security-token: $AWS_SESSION_TOKEN&quot;} \
   -H &quot;Content-Type: application/json&quot; -d &quot;$1&quot;</code></pre>
+<p>একটি order পাঠান:</p>
 <pre><code>chmod +x call-api.sh
-./call-api.sh &#x27;{&quot;orderId&quot;: &quot;W1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 700, &quot;quantity&quot;: 1}]}&#x27;
-./call-api.sh &#x27;{&quot;orderId&quot;: &quot;W1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 700, &quot;quantity&quot;: 1}]}&#x27;
-./call-api.sh &#x27;{&quot;orderId&quot;: &quot;W2&quot;}&#x27;</code></pre>
+./call-api.sh &#x27;{&quot;orderId&quot;: &quot;W1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 700, &quot;quantity&quot;: 1}]}&#x27;</code></pre>
+<p>একই order আবার পাঠান:</p>
+<pre><code>./call-api.sh &#x27;{&quot;orderId&quot;: &quot;W1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 700, &quot;quantity&quot;: 1}]}&#x27;</code></pre>
+<p>কোনো item ছাড়া একটি order পাঠান:</p>
+<pre><code>./call-api.sh &#x27;{&quot;orderId&quot;: &quot;W2&quot;}&#x27;</code></pre>
 <p>প্রথমে 201, তারপর একই order-এর জন্য 200, তারপর স্পষ্ট message-সহ 400 দেখতে পাবেন। Request sign করতে script-টি আপনার বর্তমান credentials পড়ে। সেগুলো print বা সেভ করে না।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="An unsigned request gets 403"><span>Sign না করা request 403 পেয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="You saw 201, 200 and 400"><span>201, 200 ও 400 তিনটিই দেখেছেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> function URL call করতে <code>lambda:InvokeFunctionUrl</code> ও <code>lambda:InvokeFunction</code> দুটিই লাগে। একই account-এ caller-এর IAM policy-তে এগুলোর permission দিলেই যথেষ্ট।</blockquote></section><section id="s10" class="part"><h2>লেভেল 9: নিরাপদে release করুন</h2><p><strong>লক্ষ্য:</strong> প্রথমে অল্প traffic নতুন code-এ পাঠানো এবং কয়েক সেকেন্ডে rollback করা।</p>
 <h3>ধাপ 9.1: Version 1 publish করে একটি alias দিন</h3>
+<p>একটি version publish করুন, আর এর number মনে রাখুন:</p>
 <pre><code>V1=$(aws lambda publish-version --function-name dva-lab-orders \
-  --query Version --output text)
-aws lambda create-alias --function-name dva-lab-orders --name prod \
-  --function-version &quot;$V1&quot;
-./invoke.sh dva-lab-orders &#x27;{&quot;orderId&quot;: &quot;R1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 100, &quot;quantity&quot;: 1}]}&#x27; \
+  --query Version --output text)</code></pre>
+<p><code>prod</code> নামে একটি alias তৈরি করে সেই version-এর দিকে point করুন:</p>
+<pre><code>aws lambda create-alias --function-name dva-lab-orders --name prod \
+  --function-version &quot;$V1&quot;</code></pre>
+<p>Alias দিয়ে function-টি call করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;orderId&quot;: &quot;R1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 100, &quot;quantity&quot;: 1}]}&#x27; \
   --qualifier prod</code></pre>
 <ul><li><code>$LATEST</code> হলো আপনার কাজের copy, এটি বদলাতে পারে।</li><li><strong>Version</strong> হলো code ও setting-এর এমন একটি snapshot, যা আর বদলানো যায় না।</li><li><strong>Alias</strong> হলো একটি নাম, যা কোনো version-কে নির্দেশ করে। Caller-রা <code>prod</code> ব্যবহার করে, নম্বর জানার দরকার হয় না।</li></ul>
 <h3>ধাপ 9.2: Version 2 publish করুন</h3>
-<p>প্রথম command আপনার code-এ release-এর নাম <code>&quot;one&quot;</code> থেকে <code>&quot;two&quot;</code> করে দেয়:</p>
-<pre><code>perl -pi -e &#x27;s/&quot;one&quot;/&quot;two&quot;/&#x27; &quot;$SOURCE&quot;
-./deploy.sh dva-lab-orders
-V2=$(aws lambda publish-version --function-name dva-lab-orders \
+<p>আপনার code-এ release-এর নাম <code>&quot;one&quot;</code> থেকে <code>&quot;two&quot;</code> করুন:</p>
+<pre><code>perl -pi -e &#x27;s/&quot;one&quot;/&quot;two&quot;/&#x27; &quot;$SOURCE&quot;</code></pre>
+<p>এটি deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-orders</code></pre>
+<p>Version 2 publish করুন, আর দুটি number-ই <code>lab.env</code>-এ রাখুন:</p>
+<pre><code>V2=$(aws lambda publish-version --function-name dva-lab-orders \
   --query Version --output text)
 echo &quot;export V1=$V1 V2=$V2&quot; &gt;&gt; lab.env
 echo &quot;old: $V1, new: $V2&quot;</code></pre>
 <p><code>prod</code>-এর caller-রা এখনো প্রথম release পাচ্ছে। শুধু publish করলে কারও traffic সরে না।</p>
 <h3>ধাপ 9.3: নতুন version-এ 30% traffic পাঠান</h3>
+<p>নতুন version-কে 30% call দিন:</p>
 <pre><code>aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version &quot;$V1&quot; \
-  --routing-config &quot;{\&quot;AdditionalVersionWeights\&quot;: {\&quot;$V2\&quot;: 0.3}}&quot;
-for i in $(seq 1 20); do
+  --routing-config &quot;{\&quot;AdditionalVersionWeights\&quot;: {\&quot;$V2\&quot;: 0.3}}&quot;</code></pre>
+<p><code>prod</code> 20 বার call করুন:</p>
+<pre><code>for i in $(seq 1 20); do
   ./invoke.sh dva-lab-orders &quot;{\&quot;orderId\&quot;: \&quot;C$i\&quot;, \&quot;items\&quot;: [{\&quot;priceCents\&quot;: 100, \&quot;quantity\&quot;: 1}]}&quot; \
     --qualifier prod | grep release
 done</code></pre>
 <p>20টি call-এর মধ্যে প্রায় ছয়টিতে <code>&quot;release&quot;: &quot;two&quot;</code> আসার কথা। এটি random, তাই আপনার সংখ্যা কমবেশি হবে। আসল কাজে প্রথম ধাপে সাধারণত 5% বা 10% দেওয়া হয় এবং error-এর দিকে নজর রাখা হয়।</p>
 <h3>ধাপ 9.4: Release শেষ করুন, তারপর rollback অনুশীলন করুন</h3>
+<p>সবাইকে version 2-এ নিন:</p>
 <pre><code>aws lambda update-alias --function-name dva-lab-orders --name prod \
-  --function-version &quot;$V2&quot; --routing-config &#x27;{&quot;AdditionalVersionWeights&quot;: {}}&#x27;
-aws lambda update-alias --function-name dva-lab-orders --name prod \
-  --function-version &quot;$V1&quot;
-aws lambda update-alias --function-name dva-lab-orders --name prod \
+  --function-version &quot;$V2&quot; --routing-config &#x27;{&quot;AdditionalVersionWeights&quot;: {}}&#x27;</code></pre>
+<p>এবার rollback করুন। একটিই command, কিছু upload করতে হয় না:</p>
+<pre><code>aws lambda update-alias --function-name dva-lab-orders --name prod \
+  --function-version &quot;$V1&quot;</code></pre>
+<p>পরের লেভেলের জন্য আবার version 2-এ ফিরে যান:</p>
+<pre><code>aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version &quot;$V2&quot;</code></pre>
-<p>প্রথম command সবাইকে version 2-এ নেয়। দ্বিতীয়টি rollback: একটিমাত্র command, কিছু upload করতে হয় না। তৃতীয়টি আবার সামনে নিয়ে যায়, পরের লেভেলের জন্য।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="You saw both releases while the traffic was split"><span>Traffic ভাগ থাকা অবস্থায় দুটি release-ই দেখেছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You rolled back without deploying any code"><span>কোনো code deploy না করে rollback করেছেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> একটি alias দুটি <strong>published</strong> version-এর মধ্যে traffic ভাগ করতে পারে, <code>$LATEST</code>-এ কখনো নয়। CodeDeploy এই কাজটি automatic করে, যা লেভেল 12-এ দেখবেন।</blockquote></section><section id="s11" class="part"><h2>লেভেল 10: Concurrency ও scaling</h2><p><strong>লক্ষ্য:</strong> function-এর সীমা বেঁধে দেওয়া, আর খরচ করা যুক্তিযুক্ত হলে cold start দূর করা।</p>
 <p><strong>Concurrency</strong> হলো একই মুহূর্তে কতগুলো request চলছে: প্রতি সেকেন্ডের request সংখ্যা গুণ সেকেন্ডে গড় duration। যেমন, প্রতি সেকেন্ডে 100টি request এবং প্রতিটি 0.5 সেকেন্ড হলে লাগে 50।</p>
@@ -1170,11 +1242,14 @@ aws lambda update-alias --function-name dva-lab-orders --name prod \
 <pre><code>aws lambda get-account-settings --query AccountLimit</code></pre>
 <p><code>ConcurrentExecutions</code> ওই Region-এর সব function ভাগাভাগি করে ব্যবহার করে। Default 1,000, তবে নতুন account-এ অনেক কম থাকতে পারে।</p>
 <h3>ধাপ 10.2: Reserved concurrency-কে জরুরি brake হিসেবে ব্যবহার করুন</h3>
+<p>Function-এর limit 0 করুন, এতে সব call বন্ধ হয়ে যায়:</p>
 <pre><code>aws lambda put-function-concurrency --function-name dva-lab-orders \
   --reserved-concurrent-executions 0
-sleep 5
-./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27;
-aws lambda delete-function-concurrency --function-name dva-lab-orders</code></pre>
+sleep 5</code></pre>
+<p>Call করার চেষ্টা করুন:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27;</code></pre>
+<p>Limit সরিয়ে দিন, যাতে function আবার কাজ করে:</p>
+<pre><code>aws lambda delete-function-concurrency --function-name dva-lab-orders</code></pre>
 <p><code>TooManyRequestsException</code> দেখতে পাবেন, এটি throttle (429)। CLI আগে নিজে কয়েকবার retry করে, তাই একটু সময় লাগে। Function-এর code একবারও চলেনি।</p>
 <p>0-এর বেশি সংখ্যা দিলে reserved concurrency দুটি কাজ করে: এই function-এর জন্য capacity আলাদা করে রাখে, <strong>এবং</strong> তার বেশি উঠতে দেয় না। এতে database অতিরিক্ত connection থেকে রক্ষা পায়। এর বাড়তি চার্জ নেই, আর এটি cold start ঠেকায় না।</p>
 <h3>ধাপ 10.3: ঐচ্ছিক: একটি environment তৈরি রাখুন</h3>
@@ -1317,15 +1392,20 @@ tail -n 28 src/orders.rs</code></pre>
 <p>Command-টি প্রতিটি ফলাফলের আগে একটি <code>tracing::info!</code> লাইন যোগ করে এবং নতুন order-এর metric record করে। <code>tracing</code> হলো structured log-এর জন্য Rust-এর প্রচলিত library।</p></div>
 <p>Metric-টি <strong>embedded metric format</strong>-এর JSON। CloudWatch নিজেই সেটিকে metric বানিয়ে নেয়, তাই function-কে বাড়তি API call করতে হয় না এবং বাড়তি permission-ও লাগে না।</p>
 <h3>ধাপ 11.2: JSON log ও tracing চালু করুন</h3>
+<p>Role-কে X-Ray-তে trace পাঠানোর permission দিন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:</p>
 <pre><code>aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess
-sleep 15
-aws lambda update-function-configuration --function-name dva-lab-orders \
+sleep 15</code></pre>
+<p>JSON log ও tracing চালু করুন:</p>
+<pre><code>aws lambda update-function-configuration --function-name dva-lab-orders \
   --logging-config LogFormat=JSON,ApplicationLogLevel=INFO,SystemLogLevel=INFO \
-  --tracing-config Mode=Active --query &quot;[LoggingConfig, TracingConfig]&quot;
-aws lambda wait function-updated-v2 --function-name dva-lab-orders
-./deploy.sh dva-lab-orders
-for i in 1 2 3; do
+  --tracing-config Mode=Active --query &quot;[LoggingConfig, TracingConfig]&quot;</code></pre>
+<p>Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws lambda wait function-updated-v2 --function-name dva-lab-orders</code></pre>
+<p>নতুন code deploy করুন:</p>
+<pre><code>./deploy.sh dva-lab-orders</code></pre>
+<p>তিনটি order save করুন:</p>
+<pre><code>for i in 1 2 3; do
   ./invoke.sh dva-lab-orders &quot;{\&quot;orderId\&quot;: \&quot;M$i\&quot;, \&quot;items\&quot;: [{\&quot;priceCents\&quot;: 1000, \&quot;quantity\&quot;: $i}]}&quot;
 done</code></pre>
 <ul><li><code>LogFormat=JSON</code> Lambda-র নিজের log line-গুলোকে JSON বানায় এবং আপনার ভাষার logging tool-কেও তা-ই করতে বলে।</li><li><code>ApplicationLogLevel=INFO</code> code না বদলেই debug message লুকিয়ে রাখে।</li><li><code>Mode=Active</code> AWS X-Ray-তে trace পাঠায়, এজন্যই role-এ আরেকটি policy লেগেছে।</li></ul>
@@ -1349,35 +1429,42 @@ done</code></pre>
 <pre><code>sleep 60
 QUERY_ID=$(aws logs start-query --log-group-name /aws/lambda/dva-lab-orders \
   --start-time $(($(date +%s) - 1800)) --end-time $(date +%s) \
-  --query-string file://query.txt --query queryId --output text)
-sleep 5
+  --query-string file://query.txt --query queryId --output text)</code></pre>
+<p>Query-কে কয়েক সেকেন্ড সময় দিন, তারপর result পড়ুন:</p>
+<pre><code>sleep 5
 aws logs get-query-results --query-id &quot;$QUERY_ID&quot; --query results</code></pre>
 <p>3টি order এবং মোট 6000 cent দেখতে পাবেন। সাধারণ text log হলে এই সংখ্যাগুলো আপনাকেই বের করে নিতে হতো।</p>
 <p>এবার আপনার Region-এ CloudWatch console খুলুন:</p>
 <ul><li><strong>Metrics</strong>-এ <code>DvaLab</code> namespace খুলে <code>OrderValueCents</code> দেখুন।</li><li><strong>Traces</strong>-এ সাম্প্রতিক একটি trace খুলে Init-এর সময় ও আপনার code-এর সময় তুলনা করুন। DynamoDB call-টিকে আলাদা ধাপ হিসেবে দেখতে হলে code-এ OpenTelemetry-র মতো একটি tracing library-ও লাগবে।</li></ul>
 <h3>ধাপ 11.4: একটি alarm দিন</h3>
+<p>এক মিনিটে একটি error হলেই বাজবে, এমন একটি alarm তৈরি করুন:</p>
 <pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-errors \
   --namespace AWS/Lambda --metric-name Errors \
   --dimensions Name=FunctionName,Value=dva-lab-orders \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
-  --treat-missing-data notBreaching
-./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27;
-sleep 120
+  --treat-missing-data notBreaching</code></pre>
+<p>একটি error ঘটান:</p>
+<pre><code>./invoke.sh dva-lab-orders &#x27;{&quot;fail&quot;: true}&#x27;</code></pre>
+<p>2 মিনিট অপেক্ষা করুন, তারপর alarm-টি দেখুন:</p>
+<pre><code>sleep 120
 aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
   --query &quot;MetricAlarms[0].StateValue&quot; --output text</code></pre>
 <p>এটি <code>ALARM</code> দেখানোর কথা, আর কয়েক মিনিট পরে আবার <code>OK</code> হবে। <code>notBreaching</code> মানে যখন কোনো কার্যকলাপ নেই, সেই সময়কে স্বাভাবিক ধরা হবে। আসল alarm একটি SNS topic দিয়ে কাউকে জানাতও।</p>
 <h3>ধাপ 11.5: দুটি থেকে একটি alarm</h3>
 <p>রাতে যিনি দায়িত্বে থাকেন, তিনি পাঁচটি নয়, একটি message চান। <strong>Composite alarm</strong> অন্য alarm-গুলোর ওপর নজর রাখে:</p>
+<p>প্রথমে throttle-এর জন্য দ্বিতীয় একটি alarm তৈরি করুন:</p>
 <pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
   --namespace AWS/Lambda --metric-name Throttles \
   --dimensions Name=FunctionName,Value=dva-lab-orders \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
-  --treat-missing-data notBreaching
-aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
-  --alarm-rule &#x27;ALARM(&quot;dva-lab-errors&quot;) OR ALARM(&quot;dva-lab-throttles&quot;)&#x27;
-aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
+  --treat-missing-data notBreaching</code></pre>
+<p>তারপর composite alarm তৈরি করুন, যা দুটির ওপরই নজর রাখে:</p>
+<pre><code>aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
+  --alarm-rule &#x27;ALARM(&quot;dva-lab-errors&quot;) OR ALARM(&quot;dva-lab-throttles&quot;)&#x27;</code></pre>
+<p>এর rule দেখে নিন:</p>
+<pre><code>aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
   --alarm-names dva-lab-unhealthy --query &quot;CompositeAlarms[0].AlarmRule&quot;</code></pre>
 <p>শুধু <code>dva-lab-unhealthy</code> কাউকে জানাত। <code>AND</code> দিলে দুটিই না বাজা পর্যন্ত এটি চুপ থাকত। যে metric দিনের সময়ের সঙ্গে ওঠানামা করে, তার জন্য ভালো কোনো স্থির সীমা নেই। সেখানে alarm <strong>anomaly detection</strong> ব্যবহার করতে পারে, যা স্বাভাবিক সীমা শিখে নেয়।</p>
 <ul><li class="task"><label><input type="checkbox" data-key="Your query found three orders"><span>আপনার query তিনটি order পেয়েছে</span></label></li><li class="task"><label><input type="checkbox" data-key="The alarm went off"><span>Alarm-টি বেজেছে</span></label></li></ul>
@@ -1482,18 +1569,25 @@ Resources:
               - ReportBatchItemFailures</code></pre>
 <ul><li><code>Globals</code>-এ দুটি function-এর সাধারণ setting থাকে। <code>Runtime</code> একটি parameter, তাই একই template যেকোনো ভাষায় চলে।</li><li>SAM প্রতিটি function-এর জন্য <strong>আলাদা role</strong> তৈরি করে, আর <code>DynamoDBWritePolicy</code> সেটিকে শুধু এই একটি table-এ সীমাবদ্ধ রাখে।</li><li><code>Events</code> event source mapping তৈরি করে, সঙ্গে queue পড়ার permission-ও দেয়।</li><li><code>AutoPublishAlias</code> প্রতিবার code বদলালে একটি version publish করে এবং <code>live</code> alias সরিয়ে নেয়।</li><li><code>DeploymentPreference</code> CodeDeploy-কে বলে নতুন version-এ 5 মিনিট 10% traffic পাঠাতে, তারপর বাকিটা। Alarm বাজলে সেটি rollback করে।</li></ul>
 <h3>ধাপ 12.2: যাচাই করে deploy করুন</h3>
-<pre><code>./build.sh
-sam validate --lint --region &quot;$AWS_REGION&quot;
-sam deploy --stack-name dva-lab-sam --region &quot;$AWS_REGION&quot; \
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Template-এ ভুল আছে কি না দেখুন:</p>
+<pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Stack deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-sam --region &quot;$AWS_REGION&quot; \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; \
-  --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
-sam remote invoke OrdersFunction --stack-name dva-lab-sam --region &quot;$AWS_REGION&quot; \
+  --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset</code></pre>
+<p>নতুন function-টি call করুন:</p>
+<pre><code>sam remote invoke OrdersFunction --stack-name dva-lab-sam --region &quot;$AWS_REGION&quot; \
   --event &#x27;{&quot;orderId&quot;: &quot;S1&quot;, &quot;items&quot;: [{&quot;priceCents&quot;: 2000, &quot;quantity&quot;: 2}]}&#x27;</code></pre>
 <ul><li><code>--resolve-s3</code> আপনার code রাখার জন্য একটি bucket তৈরি করে।</li><li><code>--capabilities CAPABILITY_IAM</code> নিশ্চিত করে যে template-টি role তৈরি করবে, তা আপনি জানেন।</li><li>বেশির ভাগ SAM project-এ <code>CodeUri</code> একটি source folder দেখায়, আর <code>sam build</code> library install করে code package করে। এই ল্যাবে আগে থেকেই build script আছে, তাই সেটি লাগছে না।</li></ul>
 <h3>ধাপ 12.3: একটি canary release দেখুন</h3>
-<pre><code>perl -pi -e &#x27;s/&quot;two&quot;/&quot;three&quot;/&#x27; &quot;$SOURCE&quot;
-./build.sh
-sam deploy --stack-name dva-lab-sam --region &quot;$AWS_REGION&quot; \
+<p>Code-এ release-এর নাম বদলে <code>&quot;three&quot;</code> করুন:</p>
+<pre><code>perl -pi -e &#x27;s/&quot;two&quot;/&quot;three&quot;/&#x27; &quot;$SOURCE&quot;</code></pre>
+<p>Code package করুন:</p>
+<pre><code>./build.sh</code></pre>
+<p>Stack আবার deploy করুন:</p>
+<pre><code>sam deploy --stack-name dva-lab-sam --region &quot;$AWS_REGION&quot; \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset</code></pre>
 <p>এতে 5 মিনিটের বেশি লাগে, কারণ CodeDeploy অপেক্ষা করে। চলার সময় console-এ CodeDeploy খুলে traffic সরতে দেখুন। এটি লেভেল 9-এরই কাজ, তবে এবার automatic, আর rollback হবে কি না তা alarm ঠিক করে।</p>

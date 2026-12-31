@@ -98,8 +98,15 @@ export SOURCE=src/bin/dva-lab-orders.rs
 
 ### ধাপ 0.2: Load করুন এবং নিজের পরিচয় যাচাই করুন
 
+Settings load করুন:
+
 ```bash
 source lab.env
+```
+
+কোন account ও identity ব্যবহার করছেন, দেখে নিন:
+
+```bash
 aws sts get-caller-identity
 ```
 
@@ -132,14 +139,19 @@ Trust policy বলে দেয় কে role-টি ব্যবহার ক
 }
 ```
 
+Role তৈরি করুন:
+
 ```bash
 aws iam create-role --role-name dva-lab-role \
   --assume-role-policy-document file://trust.json
+```
+
+Function-কে শুধু CloudWatch-এ log লেখার permission দিন, আর কিছু নয়:
+
+```bash
 aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 ```
-
-দ্বিতীয় command-টি function-কে শুধু CloudWatch-এ log লেখার permission দেয়, আর কিছু নয়।
 
 ### ধাপ 1.2: Code লিখুন
 
@@ -254,14 +266,26 @@ Rust compile হয়ে একটি program হয়, তাই Lambda-র �
 
 ### ধাপ 1.3: Package করে function তৈরি করুন
 
+Code package করুন:
+
 ```bash
 chmod +x build.sh
 ./build.sh
+```
+
+Function তৈরি করুন। নতুন role ready হতে একটু সময় লাগে, তাই আগে 10 সেকেন্ড অপেক্ষা:
+
+```bash
 sleep 10
 aws lambda create-function --function-name dva-lab-orders \
   --runtime "$RUNTIME" --architectures arm64 --handler app.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role" \
   --zip-file fileb://dist/dva-lab-orders.zip
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-orders
 ```
 
@@ -401,10 +425,22 @@ done
 
 এটি আপনার code build করে, আপনার বলা প্রতিটি function-এ upload করে এবং update শেষ হওয়া পর্যন্ত অপেক্ষা করে। বেশি তাড়াতাড়ি call করলে পুরোনো code চলতে পারে।
 
+নতুন code deploy করুন:
+
 ```bash
 chmod +x deploy.sh
 ./deploy.sh dva-lab-orders
+```
+
+Function-টি call করুন:
+
+```bash
 ./invoke.sh dva-lab-orders '{}'
+```
+
+সঙ্গে সঙ্গে আবার call করুন:
+
+```bash
 ./invoke.sh dva-lab-orders '{}'
 ```
 
@@ -414,8 +450,6 @@ chmod +x deploy.sh
 
 ```bash
 aws logs tail /aws/lambda/dva-lab-orders --since 5m
-aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-orders \
-  --retention-in-days 7
 ```
 
 Log আসতে কয়েক সেকেন্ড লাগতে পারে। এই লাইনগুলো খুঁজুন:
@@ -428,7 +462,14 @@ INVOKE: call 2, request 8a1d...
 REPORT RequestId: 8a1d... Duration: 1.2 ms ...
 ```
 
-আপনার সংখ্যাগুলো আলাদা হবে। শুধু প্রথম `REPORT` লাইনে `Init Duration` আছে: সেটিই ছিল **cold start**। দ্বিতীয় command-টি 7 দিন পরে log delete করে দেয়, কারণ default হিসেবে log অনির্দিষ্টকাল থেকে যায় এবং তার চার্জও হতে থাকে।
+আপনার সংখ্যাগুলো আলাদা হবে। শুধু প্রথম `REPORT` লাইনে `Init Duration` আছে: সেটিই ছিল **cold start**।
+
+Default হিসেবে log অনির্দিষ্টকাল থেকে যায় এবং তার চার্জও হতে থাকে। তার বদলে 7 দিন পরে delete হতে দিন:
+
+```bash
+aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-orders \
+  --retention-in-days 7
+```
 
 - [ ] `INIT` লাইনটি একবার এবং `INVOKE` লাইনটি দুবার পেয়েছেন
 - [ ] আবার deploy করে function-টি call করুন এবং দেখুন `calls` আবার 1 হয়েছে
@@ -533,18 +574,37 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 3.2: ইচ্ছা করে timeout ঘটান, তারপর ঠিক করুন
 
+নতুন code deploy করুন:
+
 ```bash
 ./deploy.sh dva-lab-orders
+```
+
+Function-কে 5 সেকেন্ড সময় নিতে বলুন:
+
+```bash
 ./invoke.sh dva-lab-orders '{"sleep": 5}'
 ```
 
 `"FunctionError": "Unhandled"` এবং এমন একটি message দেখবেন, যার শেষে আছে `Task timed out after 3.00 seconds`। Default হলো তিন সেকেন্ড। লক্ষ করুন, `StatusCode` তবু 200: Lambda call-টি গ্রহণ করেছে, কিন্তু আপনার function fail করেছে। তাই সব সময় `FunctionError`-ও দেখুন।
 
+Timeout বাড়িয়ে 10 সেকেন্ড করুন, আর greeting বদলান:
+
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --timeout 10 --environment "Variables={GREETING=Welcome}" \
   --query "[Timeout, Environment]"
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+সেই ধীর call-টি আবার করুন:
+
+```bash
 ./invoke.sh dva-lab-orders '{"sleep": 5, "name": "Ayesha"}'
 ```
 
@@ -552,11 +612,28 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 
 ### ধাপ 3.3: Memory বাড়িয়ে বেশি CPU নিন
 
+Function-কে কিছু ভারী কাজ দিন, আর `workMs` খেয়াল করুন:
+
 ```bash
 ./invoke.sh dva-lab-orders '{"work": 300000}'
+```
+
+Memory বাড়িয়ে 1,024 MB করুন:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --memory-size 1024 --query MemorySize
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+একই কাজ আবার দিন:
+
+```bash
 ./invoke.sh dva-lab-orders '{"work": 300000}'
 ```
 
@@ -567,6 +644,11 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --memory-size 256 --query MemorySize
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
 ```
 
@@ -581,11 +663,18 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 
 ### ধাপ 4.1: একটি table তৈরি করুন
 
+Table তৈরি করুন:
+
 ```bash
 aws dynamodb create-table --table-name dva-lab-orders \
   --attribute-definitions AttributeName=orderId,AttributeType=S \
   --key-schema AttributeName=orderId,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+```
+
+Table ready হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws dynamodb wait table-exists --table-name dva-lab-orders
 ```
 
@@ -766,11 +855,28 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 4.3: Permission ছাড়াই চালান
 
+Function-কে জানান কোন table ব্যবহার করবে:
+
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --environment "Variables={TABLE_NAME=dva-lab-orders}" --query Environment
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+Order-এর code deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-orders
+```
+
+একটি order save করার চেষ্টা করুন:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A1", "items": [{"priceCents": 1250, "quantity": 2}]}'
 ```
@@ -778,6 +884,8 @@ aws lambda wait function-updated-v2 --function-name dva-lab-orders
 একটি `AccessDeniedException` দেখতে পাবেন। ভালো করে পড়ুন। এতে **role**, **action** (`dynamodb:PutItem`) ও **resource**-এর নাম আছে। আপনার policy-তে ঠিক এই তিনটিই লাগবে।
 
 ### ধাপ 4.4: ঠিক ততটুকুই permission দিন
+
+Policy লিখুন। এভাবে file লিখলে আপনার Region ও account number নিজে থেকেই বসে যায়:
 
 ```bash
 cat > table-policy.json <<EOF
@@ -792,18 +900,33 @@ cat > table-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-role \
   --policy-name save-orders --policy-document file://table-policy.json
 sleep 15
 ```
 
-এভাবে file লিখলে আপনার Region ও account number নিজে থেকেই বসে যায়।
+Order-টি আবার save করুন:
 
 ```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A1", "items": [{"priceCents": 1250, "quantity": 2}]}'
+```
+
+একই order দ্বিতীয়বার পাঠান:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A1", "items": [{"priceCents": 1250, "quantity": 2}]}'
+```
+
+Table-এ item-টি দেখুন:
+
+```bash
 aws dynamodb get-item --table-name dva-lab-orders \
   --key '{"orderId": {"S": "A1"}}'
 ```
@@ -907,8 +1030,15 @@ pub fn total_cents(items: &[Item]) -> Result<i64, String> {
 `LazyLock` প্রতিটি environment-এ file-টি মাত্র একবার পড়ে, যখন প্রথম দরকার হয়।
 :::
 
+Layer-এর zip file তৈরি করুন:
+
 ```bash
 (cd layer && zip -qr ../layer.zip .)
+```
+
+Layer publish করুন, আর এর ARN `lab.env`-এ রাখুন:
+
+```bash
 LAYER_ARN=$(aws lambda publish-layer-version --layer-name dva-lab-pricing \
   --zip-file fileb://layer.zip --compatible-runtimes "$RUNTIME" \
   --query LayerVersionArn --output text)
@@ -925,6 +1055,11 @@ ARN-টির শেষে `:1` থাকে। Layer version বদলানো
 ```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --layers "$LAYER_ARN" --query "Layers[].Arn"
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
 ```
 
@@ -958,10 +1093,22 @@ cat src/orders.rs
 এটি নতুন file-টি আপনার library-তে যোগ করে এবং মোট দাম হিসাব করতে `total_cents` call করে।
 :::
 
+নতুন code deploy করুন:
+
 ```bash
 ./deploy.sh dva-lab-orders
+```
+
+একটি সাধারণ order save করুন:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A2", "items": [{"priceCents": 500, "quantity": 3}]}'
+```
+
+এবার একটি item 500টি চান, যা limit-এর বেশি:
+
+```bash
 ./invoke.sh dva-lab-orders \
   '{"orderId": "A3", "items": [{"priceCents": 500, "quantity": 500}]}'
 ```
@@ -1053,8 +1200,15 @@ async fn main() -> Result<(), Error> {
 
 `release` ও `version` লেভেল 9-এ কাজে লাগবে।
 
+নতুন code deploy করুন:
+
 ```bash
 ./deploy.sh dva-lab-orders
+```
+
+Function-টিকে fail করান:
+
+```bash
 ./invoke.sh dva-lab-orders '{"fail": true}'
 ```
 
@@ -1062,11 +1216,23 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 6.2: Failed event রাখার জায়গা দিন
 
+Failed event রাখার জন্য একটি queue তৈরি করুন:
+
 ```bash
 aws sqs create-queue --queue-name dva-lab-failures
+```
+
+Queue-এর address `lab.env`-এ রাখুন:
+
+```bash
 FAILURES_URL=$(aws sqs get-queue-url --queue-name dva-lab-failures \
   --query QueueUrl --output text)
 echo "export FAILURES_URL=$FAILURES_URL" >> lab.env
+```
+
+শুধু এই queue-তে message পাঠানোর permission দিয়ে একটি policy লিখুন:
+
+```bash
 cat > failures-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -1079,9 +1245,19 @@ cat > failures-policy.json <<EOF
   ]
 }
 EOF
+```
+
+Policy-টি role-এ যোগ করুন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
+```bash
 aws iam put-role-policy --role-name dva-lab-role \
   --policy-name send-failures --policy-document file://failures-policy.json
 sleep 15
+```
+
+একবার retry করতে দিন, তারপর failed event queue-তে পাঠাতে বলুন:
+
+```bash
 aws lambda put-function-event-invoke-config --function-name dva-lab-orders \
   --maximum-retry-attempts 1 \
   --destination-config "OnFailure={Destination=arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-failures}"
@@ -1100,6 +1276,11 @@ Lambda সাধারণত দুবার retry করে, প্রথমে
 ```bash
 sleep 90
 aws logs tail /aws/lambda/dva-lab-orders --since 5m --filter-pattern '"payment service is down"'
+```
+
+Queue-তে থাকা record-টি পড়ুন:
+
+```bash
 aws sqs receive-message --queue-url "$FAILURES_URL" --wait-time-seconds 20 \
   --query "Messages[0].Body" --output text
 ```
@@ -1124,15 +1305,32 @@ Lambda একটি batch পড়ে **dva-lab-worker**-কে call করে
 
 ### ধাপ 7.1: Queue-গুলো তৈরি করুন
 
+আগে dead-letter queue তৈরি করুন:
+
 ```bash
 aws sqs create-queue --queue-name dva-lab-jobs-dlq
+```
+
+মূল queue-এর settings লিখুন:
+
+```bash
 cat > jobs-queue.json <<EOF
 {
   "VisibilityTimeout": "30",
   "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-jobs-dlq\",\"maxReceiveCount\":\"2\"}"
 }
 EOF
+```
+
+মূল queue তৈরি করুন:
+
+```bash
 aws sqs create-queue --queue-name dva-lab-jobs --attributes file://jobs-queue.json
+```
+
+দুটি address-ই `lab.env`-এ রাখুন:
+
+```bash
 JOBS_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs \
   --query QueueUrl --output text)
 JOBS_DLQ_URL=$(aws sqs get-queue-url --queue-name dva-lab-jobs-dlq \
@@ -1242,17 +1440,34 @@ async fn main() -> Result<(), Error> {
 
 এটি শুধু failed message-গুলো ফেরত দেয়। বাকিগুলো Lambda queue থেকে delete করে ফেলে।
 
+Role-কে queue থেকে পড়ার permission দিন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
 ```bash
 aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
 sleep 15
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+Worker function তৈরি করুন:
+
+```bash
 aws lambda create-function --function-name dva-lab-worker \
   --runtime "$RUNTIME" --architectures arm64 --handler worker.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role" \
   --zip-file fileb://dist/dva-lab-worker.zip --timeout 5 --memory-size 256 \
   --layers "$LAYER_ARN" \
   --environment "Variables={TABLE_NAME=dva-lab-orders}"
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-worker
 ```
 
@@ -1289,11 +1504,28 @@ aws lambda create-event-source-mapping --function-name dva-lab-worker \
 ]
 ```
 
+Message তিনটি পাঠান:
+
 ```bash
 aws sqs send-message-batch --queue-url "$JOBS_URL" --entries file://jobs.json
+```
+
+Retry শেষ হওয়া পর্যন্ত অপেক্ষা করুন, তারপর worker-এর log পড়ুন:
+
+```bash
 sleep 100
 aws logs tail /aws/lambda/dva-lab-worker --since 5m
+```
+
+কোন কোন order save হয়েছে, দেখুন:
+
+```bash
 aws dynamodb scan --table-name dva-lab-orders --query "Items[].orderId.S"
+```
+
+Dead-letter queue-তে কী আছে, দেখুন:
+
+```bash
 aws sqs receive-message --queue-url "$JOBS_DLQ_URL" --wait-time-seconds 20 \
   --query "Messages[0].Body" --output text
 ```
@@ -1425,14 +1657,26 @@ async fn main() -> Result<(), Error> {
 
 ### ধাপ 8.2: Function ও তার URL তৈরি করুন
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Function তৈরি করুন:
+
+```bash
 aws lambda create-function --function-name dva-lab-api \
   --runtime "$RUNTIME" --architectures arm64 --handler api.handler \
   --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-role" \
   --zip-file fileb://dist/dva-lab-api.zip --timeout 10 --memory-size 256 \
   --layers "$LAYER_ARN" \
   --environment "Variables={TABLE_NAME=dva-lab-orders}"
+```
+
+Function active হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-active-v2 --function-name dva-lab-api
 ```
 
@@ -1441,6 +1685,11 @@ Address দেওয়ার আগে, যেমন request এটি পা�
 ```bash
 ./invoke.sh dva-lab-api \
   '{"body": "{\"orderId\": \"T1\", \"items\": [{\"priceCents\": 700, \"quantity\": 1}]}"}'
+```
+
+এবার এমন কিছু পাঠান যা JSON নয়:
+
+```bash
 ./invoke.sh dva-lab-api '{"body": "not JSON"}'
 ```
 
@@ -1474,10 +1723,22 @@ curl -s -w "\nHTTP %{http_code}\n" "$API_URL" \
   -H "Content-Type: application/json" -d "$1"
 ```
 
+একটি order পাঠান:
+
 ```bash
 chmod +x call-api.sh
 ./call-api.sh '{"orderId": "W1", "items": [{"priceCents": 700, "quantity": 1}]}'
+```
+
+একই order আবার পাঠান:
+
+```bash
 ./call-api.sh '{"orderId": "W1", "items": [{"priceCents": 700, "quantity": 1}]}'
+```
+
+কোনো item ছাড়া একটি order পাঠান:
+
+```bash
 ./call-api.sh '{"orderId": "W2"}'
 ```
 
@@ -1494,11 +1755,23 @@ chmod +x call-api.sh
 
 ### ধাপ 9.1: Version 1 publish করে একটি alias দিন
 
+একটি version publish করুন, আর এর number মনে রাখুন:
+
 ```bash
 V1=$(aws lambda publish-version --function-name dva-lab-orders \
   --query Version --output text)
+```
+
+`prod` নামে একটি alias তৈরি করে সেই version-এর দিকে point করুন:
+
+```bash
 aws lambda create-alias --function-name dva-lab-orders --name prod \
   --function-version "$V1"
+```
+
+Alias দিয়ে function-টি call করুন:
+
+```bash
 ./invoke.sh dva-lab-orders '{"orderId": "R1", "items": [{"priceCents": 100, "quantity": 1}]}' \
   --qualifier prod
 ```
@@ -1509,11 +1782,21 @@ aws lambda create-alias --function-name dva-lab-orders --name prod \
 
 ### ধাপ 9.2: Version 2 publish করুন
 
-প্রথম command আপনার code-এ release-এর নাম `"one"` থেকে `"two"` করে দেয়:
+আপনার code-এ release-এর নাম `"one"` থেকে `"two"` করুন:
 
 ```bash
 perl -pi -e 's/"one"/"two"/' "$SOURCE"
+```
+
+এটি deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-orders
+```
+
+Version 2 publish করুন, আর দুটি number-ই `lab.env`-এ রাখুন:
+
+```bash
 V2=$(aws lambda publish-version --function-name dva-lab-orders \
   --query Version --output text)
 echo "export V1=$V1 V2=$V2" >> lab.env
@@ -1524,10 +1807,17 @@ echo "old: $V1, new: $V2"
 
 ### ধাপ 9.3: নতুন version-এ 30% traffic পাঠান
 
+নতুন version-কে 30% call দিন:
+
 ```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V1" \
   --routing-config "{\"AdditionalVersionWeights\": {\"$V2\": 0.3}}"
+```
+
+`prod` 20 বার call করুন:
+
+```bash
 for i in $(seq 1 20); do
   ./invoke.sh dva-lab-orders "{\"orderId\": \"C$i\", \"items\": [{\"priceCents\": 100, \"quantity\": 1}]}" \
     --qualifier prod | grep release
@@ -1538,16 +1828,26 @@ done
 
 ### ধাপ 9.4: Release শেষ করুন, তারপর rollback অনুশীলন করুন
 
+সবাইকে version 2-এ নিন:
+
 ```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V2" --routing-config '{"AdditionalVersionWeights": {}}'
+```
+
+এবার rollback করুন। একটিই command, কিছু upload করতে হয় না:
+
+```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V1"
+```
+
+পরের লেভেলের জন্য আবার version 2-এ ফিরে যান:
+
+```bash
 aws lambda update-alias --function-name dva-lab-orders --name prod \
   --function-version "$V2"
 ```
-
-প্রথম command সবাইকে version 2-এ নেয়। দ্বিতীয়টি rollback: একটিমাত্র command, কিছু upload করতে হয় না। তৃতীয়টি আবার সামনে নিয়ে যায়, পরের লেভেলের জন্য।
 
 - [ ] Traffic ভাগ থাকা অবস্থায় দুটি release-ই দেখেছেন
 - [ ] কোনো code deploy না করে rollback করেছেন
@@ -1570,11 +1870,23 @@ aws lambda get-account-settings --query AccountLimit
 
 ### ধাপ 10.2: Reserved concurrency-কে জরুরি brake হিসেবে ব্যবহার করুন
 
+Function-এর limit 0 করুন, এতে সব call বন্ধ হয়ে যায়:
+
 ```bash
 aws lambda put-function-concurrency --function-name dva-lab-orders \
   --reserved-concurrent-executions 0
 sleep 5
+```
+
+Call করার চেষ্টা করুন:
+
+```bash
 ./invoke.sh dva-lab-orders '{"fail": true}'
+```
+
+Limit সরিয়ে দিন, যাতে function আবার কাজ করে:
+
+```bash
 aws lambda delete-function-concurrency --function-name dva-lab-orders
 ```
 
@@ -1778,15 +2090,37 @@ Metric-টি **embedded metric format**-এর JSON। CloudWatch নিজে�
 
 ### ধাপ 11.2: JSON log ও tracing চালু করুন
 
+Role-কে X-Ray-তে trace পাঠানোর permission দিন, আর IAM-এ কার্যকর হতে কয়েক সেকেন্ড সময় দিন:
+
 ```bash
 aws iam attach-role-policy --role-name dva-lab-role \
   --policy-arn arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess
 sleep 15
+```
+
+JSON log ও tracing চালু করুন:
+
+```bash
 aws lambda update-function-configuration --function-name dva-lab-orders \
   --logging-config LogFormat=JSON,ApplicationLogLevel=INFO,SystemLogLevel=INFO \
   --tracing-config Mode=Active --query "[LoggingConfig, TracingConfig]"
+```
+
+Update শেষ হওয়া পর্যন্ত অপেক্ষা করুন:
+
+```bash
 aws lambda wait function-updated-v2 --function-name dva-lab-orders
+```
+
+নতুন code deploy করুন:
+
+```bash
 ./deploy.sh dva-lab-orders
+```
+
+তিনটি order save করুন:
+
+```bash
 for i in 1 2 3; do
   ./invoke.sh dva-lab-orders "{\"orderId\": \"M$i\", \"items\": [{\"priceCents\": 1000, \"quantity\": $i}]}"
 done
@@ -1847,6 +2181,11 @@ sleep 60
 QUERY_ID=$(aws logs start-query --log-group-name /aws/lambda/dva-lab-orders \
   --start-time $(($(date +%s) - 1800)) --end-time $(date +%s) \
   --query-string file://query.txt --query queryId --output text)
+```
+
+Query-কে কয়েক সেকেন্ড সময় দিন, তারপর result পড়ুন:
+
+```bash
 sleep 5
 aws logs get-query-results --query-id "$QUERY_ID" --query results
 ```
@@ -1860,6 +2199,8 @@ aws logs get-query-results --query-id "$QUERY_ID" --query results
 
 ### ধাপ 11.4: একটি alarm দিন
 
+এক মিনিটে একটি error হলেই বাজবে, এমন একটি alarm তৈরি করুন:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-errors \
   --namespace AWS/Lambda --metric-name Errors \
@@ -1867,7 +2208,17 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-errors \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching
+```
+
+একটি error ঘটান:
+
+```bash
 ./invoke.sh dva-lab-orders '{"fail": true}'
+```
+
+2 মিনিট অপেক্ষা করুন, তারপর alarm-টি দেখুন:
+
+```bash
 sleep 120
 aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
   --query "MetricAlarms[0].StateValue" --output text
@@ -1879,6 +2230,8 @@ aws cloudwatch describe-alarms --alarm-names dva-lab-errors \
 
 রাতে যিনি দায়িত্বে থাকেন, তিনি পাঁচটি নয়, একটি message চান। **Composite alarm** অন্য alarm-গুলোর ওপর নজর রাখে:
 
+প্রথমে throttle-এর জন্য দ্বিতীয় একটি alarm তৈরি করুন:
+
 ```bash
 aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
   --namespace AWS/Lambda --metric-name Throttles \
@@ -1886,8 +2239,18 @@ aws cloudwatch put-metric-alarm --alarm-name dva-lab-throttles \
   --statistic Sum --period 60 --evaluation-periods 1 \
   --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
   --treat-missing-data notBreaching
+```
+
+তারপর composite alarm তৈরি করুন, যা দুটির ওপরই নজর রাখে:
+
+```bash
 aws cloudwatch put-composite-alarm --alarm-name dva-lab-unhealthy \
   --alarm-rule 'ALARM("dva-lab-errors") OR ALARM("dva-lab-throttles")'
+```
+
+এর rule দেখে নিন:
+
+```bash
 aws cloudwatch describe-alarms --alarm-types CompositeAlarm \
   --alarm-names dva-lab-unhealthy --query "CompositeAlarms[0].AlarmRule"
 ```
@@ -2015,12 +2378,29 @@ Resources:
 
 ### ধাপ 12.2: যাচাই করে deploy করুন
 
+Code package করুন:
+
 ```bash
 ./build.sh
+```
+
+Template-এ ভুল আছে কি না দেখুন:
+
+```bash
 sam validate --lint --region "$AWS_REGION"
+```
+
+Stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-sam --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
+```
+
+নতুন function-টি call করুন:
+
+```bash
 sam remote invoke OrdersFunction --stack-name dva-lab-sam --region "$AWS_REGION" \
   --event '{"orderId": "S1", "items": [{"priceCents": 2000, "quantity": 2}]}'
 ```
@@ -2031,9 +2411,21 @@ sam remote invoke OrdersFunction --stack-name dva-lab-sam --region "$AWS_REGION"
 
 ### ধাপ 12.3: একটি canary release দেখুন
 
+Code-এ release-এর নাম বদলে `"three"` করুন:
+
 ```bash
 perl -pi -e 's/"two"/"three"/' "$SOURCE"
+```
+
+Code package করুন:
+
+```bash
 ./build.sh
+```
+
+Stack আবার deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-sam --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
