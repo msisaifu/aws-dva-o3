@@ -1,6 +1,6 @@
 // Made by study/offline.py. Don't edit.
 self.OFFLINE = {
- "version": "331c350e28d5",
+ "version": "224f600d783c",
  "pages": {
   "index.html": "0b86ff62be4c",
   "offline.js": "31065ff1ad97",
@@ -11,11 +11,13 @@ self.OFFLINE = {
   "study/index.html": "47b26036323e",
   "study/lesson.css": "e0f5b26ffc63",
   "study/player.css": "f45d86feb33f",
+  "study/values.css": "1ec87b8dbce0",
   "study/lab.js": "67f4d63157d0",
   "study/lang.js": "c1bf9f96c3a9",
   "study/lesson.js": "e90eb581eff5",
   "study/player.js": "de23ac6662fb",
   "study/tabs.js": "f2382f3bd405",
+  "study/values.js": "27fd1a2b4099",
   "study/watch.js": "dc68aa432d84",
   "study/aif/day-01.bn.html": "7da352c41cec",
   "study/aif/day-01.html": "238928bed301",
@@ -111,8 +113,8 @@ self.OFFLINE = {
   "study/labs/aif-prompts.html": "b50490f2c55f",
   "study/labs/aif-rag.bn.html": "2d69f8ed5639",
   "study/labs/aif-rag.html": "ebbb86c7c1e9",
-  "study/labs/api-gateway-console.bn.html": "8ea6e042477b",
-  "study/labs/api-gateway-console.html": "7b26c714cfd6",
+  "study/labs/api-gateway-console.bn.html": "204d41296bca",
+  "study/labs/api-gateway-console.html": "f4045076f733",
   "study/labs/api-gateway.bn.html": "ece6099e6a8d",
   "study/labs/api-gateway.html": "73bb9797f390",
   "study/labs/bedrock-console.bn.html": "591576b09191",
@@ -151,8 +153,8 @@ self.OFFLINE = {
   "study/labs/iam-console.html": "4b0ad8224e1c",
   "study/labs/iam.bn.html": "d4109f737709",
   "study/labs/iam.html": "43a535f62684",
-  "study/labs/lambda-console.bn.html": "dafd6d82097d",
-  "study/labs/lambda-console.html": "2be1946a0246",
+  "study/labs/lambda-console.bn.html": "bcd3239c7af5",
+  "study/labs/lambda-console.html": "38956596c140",
   "study/labs/lambda.bn.html": "18f4345ecd85",
   "study/labs/lambda.html": "45cf5987f09c",
   "study/labs/messaging-console.bn.html": "ee4f0cebcf32",
@@ -556,7 +558,7 @@ self.OFFLINE = {
   "mock-exams/style.css": "89e4697ee92e",
   "mock-exams/app.js": "d3cb3333ab9f",
   "mock-exams/questions.js": "3533388bd9bb",
-  "offline-files.js": "331c350e28d5"
+  "offline-files.js": "224f600d783c"
  },
  "media": {
   "study/aif/day-01.bn.pdf": "7df9e474177b",

@@ -373,6 +373,10 @@ def with_videos(main, videos, text):
             f'<div role="tabpanel" id="panel-video" aria-labelledby="tab-video" hidden>{picker}<div id="player">{links}</div></div>')
 
 
+# Console labs whose steps have a copy button beside each name and value (values.js and values.css).
+COPY_VALUES = {"lambda-console", "api-gateway-console"}
+
+
 def render(path, track, lesson, english=None):
     """Render a lesson page. For a Bangla lesson, pass the parsed English one as well."""
     base = path.name.split(".")[0]
@@ -418,6 +422,10 @@ def render(path, track, lesson, english=None):
     lab_link = "".join(f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}{f": {LAB_NAMES[lab]}" if len(labs) > 1 else ""}</a>'
                        for lab in labs)
     lab_script = f'<script>{(STUDY / "lab.js").read_text(encoding="utf-8")}</script>' if track == "labs" else ""
+    styles = (STUDY / "lesson.css").read_text(encoding="utf-8")
+    if track == "labs" and base in COPY_VALUES:
+        styles += (STUDY / "values.css").read_text(encoding="utf-8")
+        lab_script += f'<script>{(STUDY / "values.js").read_text(encoding="utf-8")}</script>'
     main = f"""{markdown(lesson["intro"])}
 {"".join(content)}"""
     if english:  # Ticks are saved under the English wording, so both languages share progress.
@@ -433,7 +441,7 @@ def render(path, track, lesson, english=None):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
-<style>{(STUDY / "lesson.css").read_text(encoding="utf-8")}</style>
+<style>{styles}</style>
 </head>
 <body data-lesson="{track}/{base}">
 <header><a href="../index.html#{back}">{text["all"]}</a><span id="progress"></span>{switch}</header>
