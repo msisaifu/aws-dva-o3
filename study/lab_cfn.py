@@ -100,6 +100,33 @@ class Function:
         return aws("lambda").get_function_configuration(FunctionName=name)
 
 
+class Version:
+    def make(aws, name, p):
+        made = aws("lambda").publish_version(FunctionName=p["FunctionName"])
+        return made["FunctionArn"], {"Version": made["Version"]}
+
+    def change(aws, name, p, old):
+        pass
+
+    def drop(aws, name):   # It goes away with its function.
+        pass
+
+
+class Alias:
+    def settings(p):
+        return {"FunctionName": p["FunctionName"], "Name": p["Name"], "FunctionVersion": str(p["FunctionVersion"])}
+
+    def make(aws, name, p):
+        return aws("lambda").create_alias(**Alias.settings(p))["AliasArn"], {}
+
+    def change(aws, name, p, old):
+        aws("lambda").update_alias(**Alias.settings(p))
+
+    def drop(aws, name):
+        function, alias = name.split(":")[-2:]
+        aws("lambda").delete_alias(FunctionName=function, Name=alias)
+
+
 class Table:
     def make(aws, name, p):
         name = p.get("TableName") or name
@@ -167,7 +194,8 @@ class Nothing:
         pass
 
 
-TYPES = {"AWS::IAM::Role": Role, "AWS::Lambda::Function": Function, "AWS::DynamoDB::Table": Table, "AWS::Logs::LogGroup": LogGroup,
+TYPES = {"AWS::IAM::Role": Role, "AWS::Lambda::Function": Function, "AWS::Lambda::Version": Version,
+         "AWS::Lambda::Alias": Alias, "AWS::DynamoDB::Table": Table, "AWS::Logs::LogGroup": LogGroup,
          "AWS::CloudWatch::Alarm": Alarm, "AWS::S3::Bucket": Bucket, "AWS::S3::BucketPolicy": Nothing, "AWS::CDK::Metadata": Nothing}
 
 

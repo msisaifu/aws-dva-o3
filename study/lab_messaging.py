@@ -1,6 +1,7 @@
 """Fills gaps in moto's messaging services for study/lab.py: SQS batches to Lambda, SNS queue policies,
 EventBridge targets, moving messages out of a dead-letter queue, and JSONata in Step Functions."""
 import json
+import os
 import sys
 import threading
 import time
@@ -10,6 +11,7 @@ import uuid
 import lab_iam
 
 AGAIN = 0.3   # seconds before a failed message is tried again, instead of the queue's visibility timeout
+LATER = float(os.environ.get("LAB_LATER", 0))   # the same, but other messages overtake it in the meantime
 
 
 def poll():
@@ -54,10 +56,15 @@ def deliver(functions, queues, mapping):
     for message in messages:
         if message.id not in failed:
             queues.delete_message(name, message.receipt_handle)
-    time.sleep(AGAIN)
-    for message in messages:
-        if message.id in failed:
-            queues.change_message_visibility(name, message.receipt_handle, 0)
+    def show_again():
+        for message in messages:
+            if message.id in failed:
+                queues.change_message_visibility(name, message.receipt_handle, 0)
+    if LATER:
+        threading.Timer(LATER, show_again).start()
+    else:
+        time.sleep(AGAIN)
+        show_again()
 
 
 def install():

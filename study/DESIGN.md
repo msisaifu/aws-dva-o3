@@ -25,7 +25,7 @@ Never show "Gemini" or "Manus" to the reader, in English or Bangla. Keep the fol
 
 ## The index
 
-Each course has the tabs Lessons, CLI labs, Console labs and Videos. Every list has the day on the left and is in study order. The order comes from the file name of a lesson, `LABS` in `study/study.py` for a lab, and `**Sources:**` for a video. A lab or video without a lesson in that course comes last. Empty tabs are left out.
+Each course has the tabs Lessons, CLI labs, Console labs, Projects and Videos. Every list has the day on the left and is in study order. The order comes from the file name of a lesson, `LABS` in `study/study.py` for a lab, and `**Sources:**` for a video. A lab or video without a lesson in that course comes last. Empty tabs are left out.
 
 ## Styles
 

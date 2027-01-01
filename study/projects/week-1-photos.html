@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 1 project: a photo service for real users</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template: auto 1fr / 210px minmax(0, 760px); column-gap: 40px; justify-content: center; padding: 24px; }
+.layout > .top, .layout > .text { grid-column: 2; }
+.top > p:first-child { margin: 0 0 16px; }
+.text > p:first-child, #panel-lesson > p:first-child { margin-top: 0; }
+.layout.single { grid-template: auto / minmax(0, 760px); }
+nav { font-size: .92rem; }
+nav ol { margin: 0; padding-left: 2.1em; }
+/* The contents scroll on their own. The page stays still when they reach an end. */
+.layout > nav { grid-area: 1 / 1 / 3 / 2; position: sticky; top: calc(var(--header, 50px) + 22px); align-self: start; max-height: calc(100dvh - var(--header, 50px) - 44px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 8px; }
+.layout > nav a[aria-current] { color: var(--text); font-weight: 600; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"], .ways a { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover, .ways a:hover { color: var(--text); }
+[role="tab"][aria-selected="true"], .ways a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] > ul > li { margin: 8px 0; }
+.parts[role="tablist"] { gap: 6px; margin: 0 0 16px; border: 0; }
+li:has(> .day) { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 8px; }
+ul:has(> li > .day) { padding: 0; }
+/* The row under the title: tabs for the versions of the page, and at the end of the line its PDF, labs or lessons. */
+.bar { display: flex; align-items: flex-end; gap: 4px 24px; margin: 0 0 20px; border-bottom: 1px solid var(--line); }
+.bar > [role="tablist"], .bar > nav.ways { flex: none; margin: 0; border: 0; }
+.files { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.files:not(:first-child) { margin-left: auto; justify-content: flex-end; }
+.files a { padding: 10px 0; text-decoration: none; }
+.files a:hover { text-decoration: underline; }
+/* The second choice on a page: a part of a course, or a video. */
+.parts [role="tab"], .videos button { margin: 0; padding: 4px 13px; text-align: left; background: var(--soft);
+  border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: .95rem; }
+:is(.parts, .videos) button:hover { border-color: var(--accent); }
+.parts [aria-selected="true"], .videos [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { .bar { display: none; } }
+/* A lesson with a video: the player gets the whole width. */
+.layout.watching { grid-template: auto / minmax(0, 1160px); }
+.watching > .top, .watching > .text { grid-column: 1; }
+.watching > nav { display: none; }
+#player iframe:not([hidden]) { display: block; width: 100%; min-height: 300px; border: 0; }
+.videos:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+@media print { [role="tablist"], #panel-video { display: none !important; } #panel-lesson { display: block !important; } }
+.day { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .layout, .layout.watching { grid-template: auto / minmax(0, 1fr); padding: 16px; }
+  .layout > .top, .layout > .text { grid-column: 1; }
+  .bar { flex-direction: column; align-items: stretch; border: 0; margin-bottom: 16px; }
+  .bar > [role="tablist"], .bar > nav.ways { border-bottom: 1px solid var(--line); }
+  .files:not(:first-child) { margin-left: 0; justify-content: flex-start; }
+  .files a { padding: 5px 0; }
+  .layout > nav { grid-area: auto; position: static; margin-bottom: 16px; max-height: 40dvh; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+/* The language tabs, on top of the code. lab.js adds them. */
+.code-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.code-tabs button { padding: 8px 14px 6px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font-size: .9rem; }
+.code-tabs button:hover { color: var(--text); }
+.code-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.copy-box > .code-tabs { padding: 0 90px 0 6px; background: var(--soft); border-radius: 6px 6px 0 0; }
+.copy-box > .code-tabs ~ pre { margin-top: 0; padding-top: 14px; border-radius: 0 0 6px 6px; }
+html:has(.code-part) { overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick] .code-name { display: none; }
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-tabs { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; gap: 4px; font-size: 1rem; }
+.ways a { text-decoration: none; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+/* A name or value in a lab that can be copied. values.js adds the button. */
+.value { cursor: pointer; }
+.value.short { white-space: nowrap; } /* The icon stays on the same line as its value. */
+.value code { padding: 1px 4px; background: var(--soft); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.value button { display: inline-flex; padding: 4px; margin: -4px 0; background: none; border: 0; border-radius: 4px; color: var(--muted); vertical-align: middle; }
+.value:hover button { color: var(--accent); }
+.value[data-copied="yes"] button { color: var(--good); }
+.value[data-copied="no"] button { color: var(--bad); }
+.value svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.value-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media print { .value button { display: none; } .value code { padding: 0; background: none; } }
+</style>
+</head>
+<body data-lesson="projects/week-1-photos">
+<header><a href="../index.html#projects">All lessons</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="week-1-photos.html" lang="en" data-lang="en" aria-current="true">English</a><a href="week-1-photos.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<main class="layout">
+<div class="top"><p class="muted">DVA-C03 · Project · Week 1</p><h1>Week 1 project: a photo service for real users</h1>
+<div class="bar"><span class="files"><a href="week-1-photos.pdf">PDF</a><a href="../labs/s3.html">Hands-on lab: S3</a><a href="../labs/messaging.html">Hands-on lab: Messaging</a></span></div></div>
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Stage 0: Get ready</a></li><li><a href="#s2">Stage 1: The photo is too large</a></li><li><a href="#s3">Stage 2: Two people, one <code>holiday.png</code></a></li><li><a href="#s4">Stage 3: The app closed too early</a></li><li><a href="#s5">Stage 4: One broken helper stops everything</a></li><li><a href="#s6">Stage 5: Ben looks at Ana&#x27;s photos</a></li><li><a href="#s7">Stage 6: The bill grows every month</a></li><li><a href="#s8">What you built</a></li><li><a href="#s9">Cleanup</a></li><li><a href="#s10">Flashcards</a></li><li><a href="#s11">Practice questions</a></li><li><a href="#s12">Sources</a></li></ol></nav>
+<div class="text"><p><strong>Domains:</strong> Development with AWS Services, Security, Troubleshooting and Optimization</p>
+<p>A small company wants an app where people upload holiday photos. The first version takes an afternoon to write. Then real users arrive, with large files, equal file names, closed apps and curious neighbours. You meet each problem in turn, and solve it with the feature that AWS made for it.</p>
+<div class="flow"><div class="flow-row"><div>App: asks for an upload link</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>link</code> function: signs a link for one new key</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>S3</strong>: receives the photo directly from the app</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>SNS</strong> topic: &quot;a photo arrived&quot;</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>measure</code> function: size in pixels</div><div><code>label</code> function: what is in the picture</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>DynamoDB</strong>: who owns which photo</div></div></div>
+<blockquote><strong>How to use a project:</strong> every stage has the same four parts. <strong>Build it simply</strong>, <strong>Watch it break</strong>, <strong>Fix it</strong>, <strong>Prove it</strong>. Before you read the fix, say aloud what you would do.</blockquote>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Let apps upload large files directly to S3, with a presigned link</span></label></li><li class="task"><label><input type="checkbox"><span>Choose object keys that can&#x27;t collide</span></label></li><li class="task"><label><input type="checkbox"><span>Start work from an S3 event, not from the app</span></label></li><li class="task"><label><input type="checkbox"><span>Separate independent work with an SNS topic</span></label></li><li class="task"><label><input type="checkbox"><span>Check who owns a file before you sign a download link</span></label></li><li class="task"><label><input type="checkbox"><span>Control storage costs with lifecycle rules</span></label></li></ul></section><section id="s1" class="part"><h2>Stage 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that can manage Lambda, S3, SNS, DynamoDB, IAM and CloudWatch Logs. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>zip</code>, <code>curl</code>, and a terminal running bash or zsh. On Windows, use WSL.</li></ul>
+<p>The code is in <strong>Node.js</strong> and runs on AWS, so you don&#x27;t have to install it, unless a stage says so.</p>
+<h3>Step 0.1: Make a folder</h3>
+<pre><code>mkdir -p ~/dva-photos &amp;&amp; cd ~/dva-photos</code></pre>
+<p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-1
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)</code></pre>
+<p>Load it. Do this again in every new terminal:</p>
+<pre><code>source lab.env</code></pre>
+<h3>Step 0.2: Three small helpers</h3>
+<p>Real teams don&#x27;t type long commands again and again, and you won&#x27;t either. These three scripts do the repeated work.</p>
+<p>Save this as <code>role.sh</code>. It creates a role for a function if there is none, and gives it the permissions in <code>NAME-policy.json</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+role=&quot;dva-lab-$1-role&quot;
+if ! aws iam get-role --role-name &quot;$role&quot; &gt; /dev/null 2&gt;&amp;1; then
+  cat &gt; trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+  aws iam create-role --role-name &quot;$role&quot; \
+    --assume-role-policy-document file://trust.json --query Role.RoleName
+  aws iam attach-role-policy --role-name &quot;$role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+fi
+if [ -f &quot;$1-policy.json&quot; ]; then
+  aws iam put-role-policy --role-name &quot;$role&quot; --policy-name access \
+    --policy-document &quot;file://$1-policy.json&quot;
+fi
+sleep 10</code></pre>
+<p>Save this as <code>deploy.sh</code>. It sends <code>NAME.mjs</code> to Lambda, with environment variables if you give any:</p>
+<pre><code>#!/bin/bash
+set -e
+name=&quot;dva-lab-$1&quot;
+rm -f &quot;$1.zip&quot;
+zip -q &quot;$1.zip&quot; &quot;$1.mjs&quot;
+if aws lambda get-function --function-name &quot;$name&quot; &gt; /dev/null 2&gt;&amp;1; then
+  aws lambda update-function-code --function-name &quot;$name&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --query FunctionName
+  aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  if [ -n &quot;$2&quot; ]; then
+    aws lambda update-function-configuration --function-name &quot;$name&quot; \
+      --environment &quot;Variables={$2}&quot; --query LastUpdateStatus &gt; /dev/null
+    aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  fi
+else
+  aws lambda create-function --function-name &quot;$name&quot; --runtime nodejs24.x \
+    --architectures arm64 --handler &quot;$1.handler&quot; --timeout 10 --memory-size 256 \
+    --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/$name-role&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --environment &quot;Variables={$2}&quot; --query FunctionName
+  aws lambda wait function-active-v2 --function-name &quot;$name&quot;
+fi</code></pre>
+<p>Save this as <code>invoke.sh</code>. It calls a function and shows its answer:</p>
+<pre><code>#!/bin/bash
+rm -f reply.json
+aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null || exit 1
+cat reply.json
+echo</code></pre>
+<p>Allow them to run:</p>
+<pre><code>chmod +x *.sh</code></pre>
+<h3>Step 0.3: A bucket and some photos</h3>
+<p>Keep the bucket&#x27;s name in <code>lab.env</code>. Bucket names are shared by all AWS customers, so yours contains your account number:</p>
+<pre><code>echo &#x27;export BUCKET=dva-lab-photos-${ACCOUNT_ID}&#x27; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>Create the bucket. New buckets are private:</p>
+<pre><code>aws s3api create-bucket --bucket &quot;$BUCKET&quot; --query Location \
+  --create-bucket-configuration &quot;LocationConstraint=$AWS_REGION&quot;</code></pre>
+<p>Save this as <code>photo.sh</code>. It makes a file that begins like a real PNG picture, with a width, a height and a size in MB:</p>
+<pre><code>#!/bin/bash
+perl -e &#x27;print &quot;\x89PNG\r\n\x1a\n&quot;, pack(&quot;N&quot;, 13), &quot;IHDR&quot;, pack(&quot;NN&quot;, @ARGV[0, 1])&#x27; &quot;$2&quot; &quot;$3&quot; &gt; &quot;$1&quot;
+head -c &quot;$(($4 * 1000000))&quot; /dev/urandom &gt;&gt; &quot;$1&quot;</code></pre>
+<p>Make a small photo and a large one:</p>
+<pre><code>chmod +x photo.sh
+./photo.sh small.png 640 480 1
+./photo.sh large.png 6000 4000 8</code></pre>
+<blockquote><strong>Cost:</strong> you store a few dozen megabytes for an hour and make a few hundred requests. Expect less than US$0.02. Finish with the clean-up.</blockquote></section><section id="s2" class="part"><h2>Stage 1: The photo is too large</h2><p><strong>Goal:</strong> get large files into S3 without sending them through your code.</p>
+<h3>Build it simply</h3>
+<p>The app sends the photo to a function, and the function saves it.</p>
+<p>Save this as <code>upload.mjs</code>:</p>
+<pre><code>import { PutObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+
+const s3 = new S3Client({});
+
+export const handler = async ({ name, data }) =&gt; {
+  const Body = Buffer.from(data, &quot;base64&quot;);
+  await s3.send(new PutObjectCommand({ Bucket: process.env.BUCKET, Key: `photos/${name}`, Body }));
+  return { saved: `photos/${name}`, bytes: Body.length };
+};</code></pre>
+<p>It may write photos, and nothing else:</p>
+<pre><code>cat &gt; upload-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:PutObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/photos/*&quot; }
+  ]
+}
+EOF
+./role.sh upload</code></pre>
+<p>Create the function:</p>
+<pre><code>./deploy.sh upload &quot;BUCKET=$BUCKET&quot;</code></pre>
+<p>Save this as <code>send.sh</code>. JSON can&#x27;t hold a picture, so it turns the file into Base64 text first:</p>
+<pre><code>#!/bin/bash
+printf &#x27;{&quot;name&quot;: &quot;%s&quot;, &quot;data&quot;: &quot;%s&quot;}&#x27; &quot;$1&quot; &quot;$(base64 &lt; &quot;$1&quot; | tr -d &#x27;\n&#x27;)&quot; &gt; request.json
+ls -l request.json | awk &#x27;{print &quot;request:&quot;, $5, &quot;bytes&quot;}&#x27;
+./invoke.sh upload file://request.json</code></pre>
+<p>Send the small photo:</p>
+<pre><code>chmod +x send.sh
+./send.sh small.png</code></pre>
+<p>It is saved. Notice the size of the request: Base64 makes the 1 MB file about a third larger.</p>
+<h3>Watch it break</h3>
+<p>Send a photo from a modern phone:</p>
+<pre><code>./send.sh large.png</code></pre>
+<p>AWS refuses it with <strong><code>RequestEntityTooLargeException</code></strong>. A synchronous Lambda call may carry at most <strong>6 MB</strong>, in and out. API Gateway has a limit too: 10 MB. More memory or a longer timeout doesn&#x27;t change that.</p>
+<p>Even below the limit, this design is poor. You pay for a function that only waits for somebody&#x27;s slow mobile connection.</p>
+<h3>Fix it: a presigned link</h3>
+<p>S3 is made for receiving large files. So the function no longer touches the photo. It only <strong>signs a link</strong> that allows one upload to one key for a few minutes, and the app sends the file straight to S3.</p>
+<p>Save this as <code>link.mjs</code>:</p>
+<pre><code>import { PutObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { getSignedUrl } from &quot;@aws-sdk/s3-request-presigner&quot;;
+
+const s3 = new S3Client({ requestChecksumCalculation: &quot;WHEN_REQUIRED&quot; });
+
+export const handler = async ({ user, name }) =&gt; {
+  const Key = `photos/${name}`;
+  const command = new PutObjectCommand({ Bucket: process.env.BUCKET, Key, ContentType: &quot;image/png&quot; });
+  const url = await getSignedUrl(s3, command, { expiresIn: 300, signableHeaders: new Set([&quot;content-type&quot;]) });
+  return { key: Key, url };
+};</code></pre>
+<p><code>WHEN_REQUIRED</code> matters: otherwise, the SDK signs the checksum of a file that it doesn&#x27;t have yet.</p>
+<p>A link can never do more than the role that signed it, so this function needs the same permission:</p>
+<pre><code>cp upload-policy.json link-policy.json
+./role.sh link</code></pre>
+<p>Create it:</p>
+<pre><code>./deploy.sh link &quot;BUCKET=$BUCKET&quot;</code></pre>
+<p>Save this as <code>app.sh</code>. It plays the phone app: it asks for a link, then uploads the file:</p>
+<pre><code>#!/bin/bash
+./invoke.sh link &quot;{\&quot;user\&quot;: \&quot;$1\&quot;, \&quot;name\&quot;: \&quot;$2\&quot;}&quot; &gt; /dev/null
+url=$(sed -E &#x27;s/.*&quot;url&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/&#x27; reply.json)
+curl -s -o /dev/null -w &quot;$1 uploads $2: HTTP %{http_code}\n&quot; -T &quot;$2&quot; -H &quot;Content-Type: image/png&quot; &quot;$url&quot;
+sed -E &#x27;s/.*&quot;key&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/&#x27; reply.json &gt; last-key.txt</code></pre>
+<h3>Prove it</h3>
+<p>Upload the large photo as Ana:</p>
+<pre><code>chmod +x app.sh
+./app.sh ana large.png</code></pre>
+<p>Look into the bucket:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET/photos/&quot;</code></pre>
+<p><code>HTTP 200</code>, and all 8 MB are there. Your function ran for a few milliseconds and never saw the photo.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say who pays for the waiting time in both designs</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> one <code>PUT</code> can send up to 5 GB. Above 100 MB, AWS recommends <strong>multipart upload</strong>. A presigned <code>PUT</code> can&#x27;t limit the file size, but a presigned <strong>POST</strong> can, with <code>content-length-range</code>.</blockquote></section><section id="s3" class="part"><h2>Stage 2: Two people, one <code>holiday.png</code></h2><p><strong>Goal:</strong> choose keys that never collide.</p>
+<h3>Watch it break</h3>
+<p>Ana uploads her holiday photo:</p>
+<pre><code>./photo.sh holiday.png 800 600 1
+./app.sh ana holiday.png</code></pre>
+<p>Ben has one too, with the same name but a different size:</p>
+<pre><code>./photo.sh holiday.png 1024 768 2
+./app.sh ben holiday.png</code></pre>
+<p>List the photos:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET/photos/&quot;</code></pre>
+<p>There is only <strong>one</strong> <code>holiday.png</code>, with Ben&#x27;s 2 MB. Ana&#x27;s photo is gone, and nobody saw an error. In S3, a <code>PUT</code> to an existing key replaces the object.</p>
+<h3>Fix it: your system chooses the key</h3>
+<p>Never build a key from what a user typed alone. Put the user in the prefix, add a random ID, and keep the original name as <strong>data</strong> in a table.</p>
+<p>Create the table. The partition key is the user, so &quot;all photos of Ana&quot; is one Query:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-photos \
+  --attribute-definitions AttributeName=user,AttributeType=S AttributeName=id,AttributeType=S \
+  --key-schema AttributeName=user,KeyType=HASH AttributeName=id,KeyType=RANGE \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is ready:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-photos</code></pre>
+<p>Save this as <code>link.mjs</code>:</p>
+<pre><code>import { randomUUID } from &quot;node:crypto&quot;;
+import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, PutCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+import { PutObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { getSignedUrl } from &quot;@aws-sdk/s3-request-presigner&quot;;
+
+const s3 = new S3Client({ requestChecksumCalculation: &quot;WHEN_REQUIRED&quot; });
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+export const handler = async ({ user, name }) =&gt; {
+  const id = randomUUID();
+  const Key = `photos/${user}/${id}.png`;
+  await db.send(new PutCommand({ TableName: process.env.TABLE, Item: { user, id, name, status: &quot;waiting&quot; } }));
+  const command = new PutObjectCommand({ Bucket: process.env.BUCKET, Key, ContentType: &quot;image/png&quot; });
+  const url = await getSignedUrl(s3, command, { expiresIn: 300, signableHeaders: new Set([&quot;content-type&quot;]) });
+  return { key: Key, url };
+};</code></pre>
+<p>Allow it to write to the table:</p>
+<pre><code>cat &gt; link-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:PutObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/photos/*&quot; },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:PutItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-photos&quot;
+    }
+  ]
+}
+EOF
+./role.sh link</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh link &quot;BUCKET=$BUCKET,TABLE=dva-lab-photos&quot;</code></pre>
+<h3>Prove it</h3>
+<p>Ana uploads again:</p>
+<pre><code>./app.sh ana holiday.png</code></pre>
+<p>So does Ben:</p>
+<pre><code>./app.sh ben holiday.png</code></pre>
+<p>List the photos of both:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET/photos/&quot; --recursive</code></pre>
+<p>Each person has their own folder, and no file can replace another one.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say why the original name belongs in the table and not in the key</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> <strong>versioning</strong> would also have saved Ana&#x27;s photo, as an older version. Use it against accidental overwrites and deletions. It doesn&#x27;t help two users who both want to <strong>see</strong> their own file.</blockquote></section><section id="s4" class="part"><h2>Stage 3: The app closed too early</h2><p><strong>Goal:</strong> react to what really happened, and not to what the app says.</p>
+<h3>Build it simply</h3>
+<p>After an upload, the service reads the picture&#x27;s width and height. In the simple version, the app calls <code>measure</code> when it has finished.</p>
+<p>Save this as <code>measure.mjs</code>. A PNG keeps its size in the first 24 bytes, so it downloads only those:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, UpdateCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+import { GetObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+
+const s3 = new S3Client({});
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+const measure = async (Key) =&gt; {
+  const [, user, file] = Key.split(&quot;/&quot;);
+  const { Body } = await s3.send(new GetObjectCommand({ Bucket: process.env.BUCKET, Key, Range: &quot;bytes=0-23&quot; }));
+  const start = Buffer.from(await Body.transformToByteArray());
+  const pixels = `${start.readUInt32BE(16)}x${start.readUInt32BE(20)}`;
+  await db.send(new UpdateCommand({
+    TableName: process.env.TABLE,
+    Key: { user, id: file.replace(&quot;.png&quot;, &quot;&quot;) },
+    UpdateExpression: &quot;SET #status = :ready, pixels = :pixels&quot;,
+    ExpressionAttributeNames: { &quot;#status&quot;: &quot;status&quot; },
+    ExpressionAttributeValues: { &quot;:ready&quot;: &quot;ready&quot;, &quot;:pixels&quot;: pixels },
+  }));
+  console.log(`measured ${Key}: ${pixels}`);
+  return pixels;
+};
+
+export const handler = async (event) =&gt; {
+  if (event.key) return { pixels: await measure(event.key) };
+  for (const { s3: { object } } of event.Records) {
+    await measure(decodeURIComponent(object.key.replaceAll(&quot;+&quot;, &quot; &quot;)));
+  }
+};</code></pre>
+<p>It may read photos and update the table:</p>
+<pre><code>cat &gt; measure-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:GetObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/photos/*&quot; },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:UpdateItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-photos&quot;
+    }
+  ]
+}
+EOF
+./role.sh measure</code></pre>
+<p>Create it:</p>
+<pre><code>./deploy.sh measure &quot;BUCKET=$BUCKET,TABLE=dva-lab-photos&quot;</code></pre>
+<p>Save this as <code>list.sh</code>. It shows one user&#x27;s photos:</p>
+<pre><code>#!/bin/bash
+aws dynamodb query --table-name dva-lab-photos --consistent-read --output text \
+  --key-condition-expression &quot;#user = :user&quot; --expression-attribute-names &#x27;{&quot;#user&quot;: &quot;user&quot;}&#x27; \
+  --expression-attribute-values &quot;{\&quot;:user\&quot;: {\&quot;S\&quot;: \&quot;$1\&quot;}}&quot; \
+  --query &quot;Items[].[name.S, status.S, pixels.S, labels.S]&quot;</code></pre>
+<p>Upload a photo as Carla:</p>
+<pre><code>chmod +x list.sh
+./app.sh carla small.png</code></pre>
+<p>Her app reports that it is done:</p>
+<pre><code>./invoke.sh measure &quot;{\&quot;key\&quot;: \&quot;$(cat last-key.txt)\&quot;}&quot;</code></pre>
+<p>Look at her photos:</p>
+<pre><code>./list.sh carla</code></pre>
+<p>The photo is <code>ready</code>, and its size is known.</p>
+<h3>Watch it break</h3>
+<p>Dina uploads a photo. Her battery dies one second later, so the app never makes the second call:</p>
+<pre><code>./app.sh dina small.png</code></pre>
+<p>Look at her photos:</p>
+<pre><code>./list.sh dina</code></pre>
+<p>The photo stays <code>waiting</code> for ever, although the file is in S3. Your system depends on a phone that you don&#x27;t control.</p>
+<h3>Fix it: let S3 say it</h3>
+<p>S3 knows best when an object has arrived. It can call the function itself. First allow it to:</p>
+<pre><code>aws lambda add-permission --function-name dva-lab-measure \
+  --statement-id allow-bucket --action lambda:InvokeFunction \
+  --principal s3.amazonaws.com --source-arn &quot;arn:aws:s3:::${BUCKET}&quot; \
+  --source-account &quot;$ACCOUNT_ID&quot; --query Statement &gt; /dev/null</code></pre>
+<p>Say which objects should start it:</p>
+<pre><code>cat &gt; notify.json &lt;&lt;EOF
+{
+  &quot;LambdaFunctionConfigurations&quot;: [
+    {
+      &quot;LambdaFunctionArn&quot;: &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-measure&quot;,
+      &quot;Events&quot;: [&quot;s3:ObjectCreated:*&quot;],
+      &quot;Filter&quot;: { &quot;Key&quot;: { &quot;FilterRules&quot;: [{ &quot;Name&quot;: &quot;prefix&quot;, &quot;Value&quot;: &quot;photos/&quot; }] } }
+    }
+  ]
+}
+EOF
+aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
+  --notification-configuration file://notify.json</code></pre>
+<h3>Prove it</h3>
+<p>Emil uploads a photo, and his app closes at once:</p>
+<pre><code>./app.sh emil small.png</code></pre>
+<p>Look at his photos after a few seconds:</p>
+<pre><code>sleep 5
+./list.sh emil</code></pre>
+<p><code>ready</code>, without a second call. The app may now close at any time.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can name the two things that S3 needs: a notification and a permission</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> S3 delivers each event <strong>at least once</strong>, usually within seconds. The key in the event is URL-encoded: a space arrives as <code>+</code>. A function that writes to the same prefix that starts it creates an endless, expensive loop.</blockquote></section><section id="s5" class="part"><h2>Stage 4: One broken helper stops everything</h2><p><strong>Goal:</strong> let independent tasks fail independently.</p>
+<h3>Build it simply</h3>
+<p>The photos should also get labels, such as &quot;beach&quot;. The quickest way is one more step inside <code>measure</code>, <strong>before</strong> it saves the result.</p>
+<pre><code>cat &gt;&gt; measure.mjs &lt;&lt;&#x27;EOF&#x27;
+
+const findLabels = async () =&gt; {
+  if (process.env.LABELS === &quot;down&quot;) throw new Error(&quot;the label service doesn&#x27;t answer&quot;);
+  return &quot;beach, sea&quot;; // stands in for Amazon Rekognition
+};
+EOF
+perl -pi -e &#x27;s/^(  const pixels = .*)$/$1\n  const labels = await findLabels();/; s/pixels = :pixels&quot;/pixels = :pixels, labels = :labels&quot;/; s/&quot;:pixels&quot;: pixels \}/&quot;:pixels&quot;: pixels, &quot;:labels&quot;: labels }/&#x27; measure.mjs</code></pre>
+<p>Deploy it on a day when the label service has a problem:</p>
+<pre><code>./deploy.sh measure &quot;BUCKET=$BUCKET,TABLE=dva-lab-photos,LABELS=down&quot;</code></pre>
+<h3>Watch it break</h3>
+<p>Farah uploads a photo:</p>
+<pre><code>./app.sh farah small.png</code></pre>
+<p>Look at her photos:</p>
+<pre><code>sleep 5
+./list.sh farah</code></pre>
+<p>It is <code>waiting</code> again. Measuring works perfectly, but the <strong>other</strong> task failed first. And when Lambda tries the event again, it repeats all of it, including the work that had succeeded.</p>
+<h3>Fix it: one event, several listeners</h3>
+<p>Each task gets its own function. But S3 can&#x27;t send the same event type for the same prefix to two functions. So S3 tells an <strong>SNS topic</strong>, and the topic tells everybody who has subscribed. This is the <strong>fan-out</strong> pattern.</p>
+<p>Create the topic:</p>
+<pre><code>TOPIC_ARN=$(aws sns create-topic --name dva-lab-photo-added --query TopicArn --output text)
+echo &quot;export TOPIC_ARN=$TOPIC_ARN&quot; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>Allow your bucket, and no other, to publish to it:</p>
+<pre><code>cat &gt; topic-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;s3.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sns:Publish&quot;,
+      &quot;Resource&quot;: &quot;${TOPIC_ARN}&quot;,
+      &quot;Condition&quot;: {
+        &quot;ArnLike&quot;: { &quot;aws:SourceArn&quot;: &quot;arn:aws:s3:::${BUCKET}&quot; },
+        &quot;StringEquals&quot;: { &quot;aws:SourceAccount&quot;: &quot;${ACCOUNT_ID}&quot; }
+      }
+    }
+  ]
+}
+EOF
+aws sns set-topic-attributes --topic-arn &quot;$TOPIC_ARN&quot; \
+  --attribute-name Policy --attribute-value file://topic-policy.json</code></pre>
+<p>Take the labels out of <code>measure</code>, and let it open the SNS envelope. The S3 event is now text <strong>inside</strong> the SNS message:</p>
+<pre><code>perl -0pi -e &#x27;s/\nconst findLabels = .*//s; s/  const labels = await findLabels\(\);\n//; s/, labels = :labels//; s/, &quot;:labels&quot;: labels//; s/  for \(const \{ s3.*\n.*\n  \}/  for (const { Sns } of event.Records) {\n    for (const { s3: { object } } of JSON.parse(Sns.Message).Records ?? []) {\n      await measure(decodeURIComponent(object.key.replaceAll(&quot;+&quot;, &quot; &quot;)));\n    }\n  }/&#x27; measure.mjs</code></pre>
+<p>Save this as <code>label.mjs</code>:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, UpdateCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+const findLabels = async () =&gt; {
+  if (process.env.LABELS === &quot;down&quot;) throw new Error(&quot;the label service doesn&#x27;t answer&quot;);
+  return &quot;beach, sea&quot;; // stands in for Amazon Rekognition
+};
+
+export const handler = async ({ Records }) =&gt; {
+  for (const { Sns } of Records) {
+    for (const { s3: { object } } of JSON.parse(Sns.Message).Records ?? []) {
+      const [, user, file] = decodeURIComponent(object.key.replaceAll(&quot;+&quot;, &quot; &quot;)).split(&quot;/&quot;);
+      await db.send(new UpdateCommand({
+        TableName: process.env.TABLE,
+        Key: { user, id: file.replace(&quot;.png&quot;, &quot;&quot;) },
+        UpdateExpression: &quot;SET labels = :labels&quot;,
+        ExpressionAttributeValues: { &quot;:labels&quot;: await findLabels() },
+      }));
+      console.log(`labelled ${object.key}`);
+    }
+  }
+};</code></pre>
+<p>S3 also sends a test message without <code>Records</code> to the topic. That is what <code>?? []</code> is for.</p>
+<p>Give <code>label</code> its own, smaller role:</p>
+<pre><code>cat &gt; label-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:UpdateItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-photos&quot;
+    }
+  ]
+}
+EOF
+./role.sh label</code></pre>
+<p>Create it while the label service is still down:</p>
+<pre><code>./deploy.sh label TABLE=dva-lab-photos,LABELS=down</code></pre>
+<p>Deploy the smaller <code>measure</code>:</p>
+<pre><code>./deploy.sh measure &quot;BUCKET=$BUCKET,TABLE=dva-lab-photos&quot;</code></pre>
+<p>Subscribe both functions, and allow the topic to call them:</p>
+<pre><code>for name in measure label; do
+  arn=&quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-$name&quot;
+  aws lambda add-permission --function-name &quot;$arn&quot; --statement-id allow-topic \
+    --action lambda:InvokeFunction --principal sns.amazonaws.com \
+    --source-arn &quot;$TOPIC_ARN&quot; --query Statement &gt; /dev/null
+  aws sns subscribe --topic-arn &quot;$TOPIC_ARN&quot; --protocol lambda \
+    --notification-endpoint &quot;$arn&quot; --query SubscriptionArn
+done</code></pre>
+<p>Let the bucket tell the topic, and no longer the function:</p>
+<pre><code>cat &gt; notify.json &lt;&lt;EOF
+{
+  &quot;TopicConfigurations&quot;: [
+    {
+      &quot;TopicArn&quot;: &quot;${TOPIC_ARN}&quot;,
+      &quot;Events&quot;: [&quot;s3:ObjectCreated:*&quot;],
+      &quot;Filter&quot;: { &quot;Key&quot;: { &quot;FilterRules&quot;: [{ &quot;Name&quot;: &quot;prefix&quot;, &quot;Value&quot;: &quot;photos/&quot; }] } }
+    }
+  ]
+}
+EOF
+aws s3api put-bucket-notification-configuration --bucket &quot;$BUCKET&quot; \
+  --notification-configuration file://notify.json</code></pre>
+<h3>Prove it</h3>
+<p>Gita uploads a photo:</p>
+<pre><code>./app.sh gita small.png</code></pre>
+<p>Look at her photos:</p>
+<pre><code>sleep 5
+./list.sh gita</code></pre>
+<p>The photo is <code>ready</code>, with its size. Only the labels are missing. The label service recovers:</p>
+<pre><code>./deploy.sh label TABLE=dva-lab-photos,LABELS=up</code></pre>
+<p>Hugo uploads a photo:</p>
+<pre><code>./app.sh hugo small.png</code></pre>
+<p>Look at his photos:</p>
+<pre><code>sleep 5
+./list.sh hugo</code></pre>
+<p>Now both tasks have done their part. On AWS, Gita&#x27;s labels appear too: Lambda tries a failed asynchronous event <strong>twice more</strong>, after one minute and after two more minutes.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can add a third task without changing the first two</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> SNS to Lambda is fine for short outages. If a listener may be down for hours, put an <strong>SQS queue</strong> between the topic and the function. &quot;Several systems need the same event&quot; means SNS or EventBridge, never one queue for all.</blockquote></section><section id="s6" class="part"><h2>Stage 5: Ben looks at Ana&#x27;s photos</h2><p><strong>Goal:</strong> sign a link only after you have checked who is asking.</p>
+<h3>Build it simply</h3>
+<p>Users want to see their photos. <code>show</code> signs a download link for the key that the app asks for.</p>
+<p>Save this as <code>show.mjs</code>:</p>
+<pre><code>import { GetObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { getSignedUrl } from &quot;@aws-sdk/s3-request-presigner&quot;;
+
+const s3 = new S3Client({});
+
+export const handler = async ({ user, key }) =&gt; {
+  const command = new GetObjectCommand({ Bucket: process.env.BUCKET, Key: key });
+  return { url: await getSignedUrl(s3, command, { expiresIn: 86400 }) };
+};</code></pre>
+<p>It may read photos:</p>
+<pre><code>cat &gt; show-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:GetObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/photos/*&quot; }
+  ]
+}
+EOF
+./role.sh show</code></pre>
+<p>Create it:</p>
+<pre><code>./deploy.sh show &quot;BUCKET=$BUCKET&quot;</code></pre>
+<h3>Watch it break</h3>
+<p>Ana&#x27;s newest photo has a key. Anybody who ever saw a link knows it, because the key is part of the address:</p>
+<pre><code>./app.sh ana small.png
+KEY=$(cat last-key.txt)</code></pre>
+<p>Ben asks for that key:</p>
+<pre><code>./invoke.sh show &quot;{\&quot;user\&quot;: \&quot;ben\&quot;, \&quot;key\&quot;: \&quot;$KEY\&quot;}&quot; &gt; /dev/null</code></pre>
+<p>He opens the link:</p>
+<pre><code>curl -s -o stolen.png -w &#x27;HTTP %{http_code}, %{size_download} bytes\n&#x27; \
+  &quot;$(sed -E &#x27;s/.*&quot;url&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/&#x27; reply.json)&quot;</code></pre>
+<p>Ben has Ana&#x27;s photo. The bucket is private and the link is signed, but your <strong>function</strong> vouched for him without asking who he is.</p>
+<p>There is a second problem. The link claims to work for 24 hours. But it is signed with the function&#x27;s temporary credentials, so it dies when they do, whatever <code>expiresIn</code> says.</p>
+<h3>Fix it: look up the owner</h3>
+<p>The app sends only a photo ID. The function looks it up <strong>under the signed-in user</strong>, and builds the key itself.</p>
+<p>Save this as <code>show.mjs</code>:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, GetCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+import { GetObjectCommand, S3Client } from &quot;@aws-sdk/client-s3&quot;;
+import { getSignedUrl } from &quot;@aws-sdk/s3-request-presigner&quot;;
+
+const s3 = new S3Client({});
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+export const handler = async ({ user, id }) =&gt; {
+  const { Item } = await db.send(new GetCommand({ TableName: process.env.TABLE, Key: { user, id } }));
+  if (!Item) return { problem: &quot;photo not found&quot; };
+  const command = new GetObjectCommand({ Bucket: process.env.BUCKET, Key: `photos/${user}/${id}.png` });
+  return { url: await getSignedUrl(s3, command, { expiresIn: 60 }) };
+};</code></pre>
+<p>Allow it to read the table:</p>
+<pre><code>cat &gt; show-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    { &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;s3:GetObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::${BUCKET}/photos/*&quot; },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:GetItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-photos&quot;
+    }
+  ]
+}
+EOF
+./role.sh show</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh show &quot;BUCKET=$BUCKET,TABLE=dva-lab-photos&quot;</code></pre>
+<h3>Prove it</h3>
+<p>Take the ID out of Ana&#x27;s key:</p>
+<pre><code>PHOTO_ID=$(basename &quot;$KEY&quot; .png)</code></pre>
+<p>Ben tries again:</p>
+<pre><code>./invoke.sh show &quot;{\&quot;user\&quot;: \&quot;ben\&quot;, \&quot;id\&quot;: \&quot;$PHOTO_ID\&quot;}&quot;</code></pre>
+<p>Ana asks for her own photo:</p>
+<pre><code>./invoke.sh show &quot;{\&quot;user\&quot;: \&quot;ana\&quot;, \&quot;id\&quot;: \&quot;$PHOTO_ID\&quot;}&quot; &gt; /dev/null
+curl -s -o mine.png -w &#x27;HTTP %{http_code}, %{size_download} bytes\n&#x27; \
+  &quot;$(sed -E &#x27;s/.*&quot;url&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/&#x27; reply.json)&quot;</code></pre>
+<p>Ben gets <code>photo not found</code>, and Ana gets her photo. The answer doesn&#x27;t even tell Ben that the photo exists.</p>
+<blockquote><strong>Still a limit:</strong> here, the caller simply says who they are. In a real system the user must come from a <strong>verified token</strong>. That is the first stage of the Week 2 project.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain why a signed link proves nothing about the person who opens it</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> a presigned link lasts up to 7 days if an IAM user&#x27;s keys signed it. Signed with a role, it ends at the latest when the role&#x27;s temporary credentials expire.</blockquote></section><section id="s7" class="part"><h2>Stage 6: The bill grows every month</h2><p><strong>Goal:</strong> let the bucket clean up after itself.</p>
+<h3>Watch it break</h3>
+<p>Look at what you store:</p>
+<pre><code>aws s3 ls &quot;s3://$BUCKET&quot; --recursive --summarize | tail -n 2</code></pre>
+<p>Nothing ever leaves this bucket. Photos in the old place, <code>photos/large.png</code> and <code>photos/holiday.png</code>, belong to nobody. Most photos are viewed in their first weeks and hardly ever again, but they always cost the same.</p>
+<p>If 10,000 users store 1 GB each, that is 10 TB. At about US$0.025 per GB and month, you pay some US$250 <strong>every</strong> month, and more each month. Nobody will delete files by hand.</p>
+<h3>Fix it: lifecycle rules</h3>
+<p>Move the old, ownerless files to their own prefix first:</p>
+<pre><code>aws s3 mv &quot;s3://$BUCKET/photos/&quot; &quot;s3://$BUCKET/old/&quot; --recursive \
+  --exclude &quot;*/*&quot; --quiet</code></pre>
+<p>Then say what should happen to objects as they get older:</p>
+<p>Save this as <code>lifecycle.json</code>:</p>
+<pre><code>{
+  &quot;Rules&quot;: [
+    {
+      &quot;ID&quot;: &quot;delete-old-uploads&quot;,
+      &quot;Status&quot;: &quot;Enabled&quot;,
+      &quot;Filter&quot;: { &quot;Prefix&quot;: &quot;old/&quot; },
+      &quot;Expiration&quot;: { &quot;Days&quot;: 1 }
+    },
+    {
+      &quot;ID&quot;: &quot;cheaper-after-90-days&quot;,
+      &quot;Status&quot;: &quot;Enabled&quot;,
+      &quot;Filter&quot;: { &quot;Prefix&quot;: &quot;photos/&quot; },
+      &quot;Transitions&quot;: [{ &quot;Days&quot;: 90, &quot;StorageClass&quot;: &quot;GLACIER_IR&quot; }]
+    },
+    {
+      &quot;ID&quot;: &quot;forget-broken-uploads&quot;,
+      &quot;Status&quot;: &quot;Enabled&quot;,
+      &quot;Filter&quot;: { &quot;Prefix&quot;: &quot;&quot; },
+      &quot;AbortIncompleteMultipartUpload&quot;: { &quot;DaysAfterInitiation&quot;: 1 }
+    }
+  ]
+}</code></pre>
+<p>Give the rules to the bucket:</p>
+<pre><code>aws s3api put-bucket-lifecycle-configuration --bucket &quot;$BUCKET&quot; \
+  --lifecycle-configuration file://lifecycle.json</code></pre>
+<h3>Prove it</h3>
+<p>You can&#x27;t wait 90 days, but you can read the rules back:</p>
+<pre><code>aws s3api get-bucket-lifecycle-configuration --bucket &quot;$BUCKET&quot; \
+  --query &quot;Rules[].[ID, Status]&quot; --output text</code></pre>
+<ul><li><strong>Glacier Instant Retrieval</strong> still answers in milliseconds, so the app doesn&#x27;t change. Storing costs much less, and reading costs more. That fits photos that are rarely opened.</li><li><strong>Incomplete multipart uploads</strong> are parts of files that never finished. You pay for them, but <code>aws s3 ls</code> doesn&#x27;t show them.</li></ul>
+<ul><li class="task"><label><input type="checkbox"><span>You can say why Glacier <strong>Deep Archive</strong> would be wrong for an app that shows photos</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> lifecycle rules run about once a day, and cost nothing to have. &quot;Access patterns are unknown&quot; points to <strong>S3 Intelligent-Tiering</strong> instead.</blockquote></section><section id="s8" class="part"><h2>What you built</h2><div class="scroll"><table><thead><tr><th>It broke because</th><th>You added</th><th>Remember</th></tr></thead><tbody><tr><td>Files went through the function</td><td>A presigned upload link</td><td>6 MB is the limit for a synchronous call</td></tr><tr><td>Users chose the keys</td><td>A prefix per user and a random ID</td><td>S3 overwrites without a warning</td></tr><tr><td>The app had to report the upload</td><td>An S3 event</td><td>Trust what happened, not what you are told</td></tr><tr><td>One function did every task</td><td>SNS fan-out</td><td>Independent tasks fail independently</td></tr><tr><td>Any key was signed</td><td>A check of the owner</td><td>A signature is your promise</td></tr><tr><td>Nothing was ever removed</td><td>Lifecycle rules</td><td>Storage costs come back every month</td></tr></tbody></table></div>
+<h3>Go further</h3>
+<ul><li class="task"><label><input type="checkbox"><span>Limit uploads to 10 MB with a presigned <strong>POST</strong>.</span></label></li><li class="task"><label><input type="checkbox"><span>Show the photos through CloudFront, and explain when a signed cookie is better than a signed URL.</span></label></li><li class="task"><label><input type="checkbox"><span>Replace the stand-in with a real call to Amazon Rekognition <code>DetectLabels</code>, with a real picture.</span></label></li></ul></section><section id="s9" class="part"><h2>Cleanup</h2><p>Empty and delete the bucket:</p>
+<pre><code>source lab.env
+aws s3 rm &quot;s3://$BUCKET&quot; --recursive --quiet
+aws s3api delete-bucket --bucket &quot;$BUCKET&quot;</code></pre>
+<p>Delete the topic&#x27;s subscriptions, the topic and the table:</p>
+<pre><code>for arn in $(aws sns list-subscriptions-by-topic --topic-arn &quot;$TOPIC_ARN&quot; \
+  --query &quot;Subscriptions[].SubscriptionArn&quot; --output text); do
+  aws sns unsubscribe --subscription-arn &quot;$arn&quot;
+done
+aws sns delete-topic --topic-arn &quot;$TOPIC_ARN&quot;
+aws dynamodb delete-table --table-name dva-lab-photos --query TableDescription.TableStatus</code></pre>
+<p>Delete the functions and their roles:</p>
+<pre><code>for name in upload link measure label show; do
+  aws lambda delete-function --function-name &quot;dva-lab-$name&quot;
+  aws logs delete-log-group --log-group-name &quot;/aws/lambda/dva-lab-$name&quot;
+  aws iam delete-role-policy --role-name &quot;dva-lab-$name-role&quot; --policy-name access
+  aws iam detach-role-policy --role-name &quot;dva-lab-$name-role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam delete-role --role-name &quot;dva-lab-$name-role&quot;
+done</code></pre>
+<p>Check that nothing is left. All three lists should be empty:</p>
+<pre><code>aws lambda list-functions --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;
+aws s3api list-buckets --query &quot;Buckets[?starts_with(Name, &#x27;dva-lab&#x27;)].Name&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>All three lists are empty</span></label></li></ul></section><section id="s10" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Largest request for a synchronous Lambda call?</span><span class="back">6 MB, and the same for the answer.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do apps send large files to S3 safely?</span><span class="back">With a presigned link, directly to S3.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What happens if you <code>PUT</code> to an existing S3 key?</span><span class="back">The object is replaced without an error. With versioning, the old one stays as an older version.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which two settings let S3 start a function?</span><span class="back">A bucket notification, and a resource-based permission on the function.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Two functions need the same S3 event. What do you use?</span><span class="back">SNS or EventBridge between the bucket and the functions.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why can a link with <code>expiresIn: 86400</code> stop working earlier?</span><span class="back">It was signed with temporary credentials, and ends with them.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which storage class is cheap and still answers in milliseconds?</span><span class="back">S3 Glacier Instant Retrieval.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which rule removes parts of uploads that never finished?</span><span class="back"><code>AbortIncompleteMultipartUpload</code>.</span></button></div></section><section id="s11" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>Users upload videos of up to 200 MB through API Gateway and a Lambda function that writes them to S3. Uploads of small files work, and large ones fail.</p>
+<p>Which solution needs the LEAST operational overhead?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Raise the function&#x27;s memory to 10,240 MB</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Compress the videos in the app before the upload</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Return a presigned URL from the function, and upload from the app to S3</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Run an upload server on Amazon ECS</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The request passes API Gateway (10 MB) and Lambda (6 MB), and these limits don&#x27;t depend on memory (A). With a presigned URL, the file goes directly to S3. Videos are already compressed (B). A server (D) works, but you have to run it.</p></div></section><section class="question" data-answer="A"><h3>Question 2</h3><p>After each upload to a bucket, one function must create a preview and another must update a search index. Saving the notification for the second function fails with a message about overlapping configurations.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Send the event to an SNS topic, and subscribe both functions</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Call the second function at the end of the first one</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Copy each object to a second bucket</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Let the app call the second function</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>S3 doesn&#x27;t allow two notifications for the same event type and an overlapping prefix. A topic delivers one event to many listeners, and each can fail without the other. Calling one from the other (B) couples them, copies (C) double the storage, and the app (D) may close too early.</p></div></section><section class="question" data-answer="B"><h3>Question 3</h3><p>An application returns presigned URLs for any object key in the request. A security review finds that customers can download other customers&#x27; invoices. The bucket blocks all public access.</p>
+<p>What is the cause?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Block Public Access must also be turned on for the account</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. The function signs without checking that the object belongs to the caller</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. The bucket needs a CORS configuration</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Presigned URLs can&#x27;t be used with private buckets</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A presigned URL carries the rights of whoever signed it. So the function has to check the owner first. The bucket isn&#x27;t public (A), CORS (C) only affects browsers, and private buckets are exactly what presigned URLs are for (D).</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s12" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html">Download and upload objects with presigned URLs</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html">Amazon S3 Event Notifications</a></li><li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-lambda-as-subscriber.html">Fanout to Lambda functions</a></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html">Managing the lifecycle of objects</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>The request passes API Gateway (10 MB) and Lambda (6 MB), and these limits don&#x27;t depend on memory (A). With a presigned URL, the file goes directly to S3. Videos are already compressed (B). A server (D) works, but you have to run it.</p></div><div class="key"><h3>Question 2: A</h3><p>S3 doesn&#x27;t allow two notifications for the same event type and an overlapping prefix. A topic delivers one event to many listeners, and each can fail without the other. Calling one from the other (B) couples them, copies (C) double the storage, and the app (D) may close too early.</p></div><div class="key"><h3>Question 3: B</h3><p>A presigned URL carries the rights of whoever signed it. So the function has to check the owner first. The bucket isn&#x27;t public (A), CORS (C) only affects browsers, and private buckets are exactly what presigned URLs are for (D).</p></div></section></div>
+</main>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
+  }
+
+  // Mark the current part in the contents, and keep it in view there.
+  const contents = document.querySelector(".layout > nav");
+  if (contents) {
+    const links = [...contents.querySelectorAll('a[href^="#"]')];
+    const parts = links.map((link) => document.getElementById(link.hash.slice(1)));
+    let current = null;
+    const mark = () => {
+      const limit = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 40;
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      const link = links[atEnd ? links.length - 1 : parts.findLastIndex((part) => part.getBoundingClientRect().top <= limit)] || null;
+      if (link === current) return;
+      current?.removeAttribute("aria-current");
+      current = link;
+      if (!link) return;
+      link.setAttribute("aria-current", "true");
+      const box = contents.getBoundingClientRect();
+      const place = link.getBoundingClientRect();
+      if (place.top < box.top + 30 || place.bottom > box.bottom - 30) contents.scrollTop += place.top - box.top - box.height / 2;
+    };
+    let waiting = false;
+    addEventListener("scroll", () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; mark(); });
+    }, { passive: true });
+    mark();
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language on top of any code block, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the contents stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+
+  // Language tabs on every code block that has other languages, and above a part with text only.
+  // One choice applies to the whole page and to every lab. Without JavaScript, and in the PDF, all languages show.
+  const KEY = "dva-code";
+  const NAMES = { python: "Python", node: "Node.js", rust: "Rust" };
+  const parts = [...document.querySelectorAll(".code-part")];
+  const known = Object.keys(NAMES).filter((code) => parts.some((part) => part.dataset.code === code));
+  if (!known.length) return;
+
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of document.querySelectorAll("[data-pick] button[data-code]")) button.setAttribute("aria-pressed", String(button.dataset.code === code));
+  }
+
+  // The same part in another language: they follow each other in the page.
+  function other(part, code) {
+    let first = part;
+    while (first.previousElementSibling?.matches(".code-part")) first = first.previousElementSibling;
+    for (let next = first; next?.matches(".code-part"); next = next.nextElementSibling) if (next.dataset.code === code) return next;
+    return part;
+  }
+
+  function choose(button) {
+    const part = button.closest(".code-part");
+    const place = [...part.querySelectorAll(".code-tabs")].indexOf(button.parentElement);
+    const before = button.getBoundingClientRect().top;
+    pick(button.dataset.code);
+    try { localStorage.setItem(KEY, button.dataset.code); } catch { /* It still works on this page. */ }
+    // Keep the tabs under the pointer: parts in other languages have different heights.
+    const tabs = [...other(part, button.dataset.code).querySelectorAll(".code-tabs")];
+    const same = tabs[Math.min(place, tabs.length - 1)].querySelector(`[data-code="${button.dataset.code}"]`);
+    window.scrollBy({ top: same.getBoundingClientRect().top - before, behavior: "instant" });
+    same.focus({ preventScroll: true });
+  }
+
+  function tabs() {
+    const row = document.createElement("div");
+    row.className = "code-tabs";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", document.documentElement.lang === "bn" ? "Code-এর ভাষা" : "Code language");
+    for (const code of known) {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: NAMES[code] });
+      button.dataset.code = code;
+      button.addEventListener("click", () => choose(button));
+      row.append(button);
+    }
+    return row;
+  }
+  for (const part of parts) {
+    const boxes = part.querySelectorAll(".copy-box");
+    if (boxes.length) boxes.forEach((box) => box.prepend(tabs()));
+    else part.prepend(tabs());
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* As above. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+})();
+</script><script>// Labs: copy a name or a value from a step with one click.
+(() => {
+  const bangla = document.documentElement.lang === "bn";
+  const words = bangla ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
+  const COPY = icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.3c0-.7-.5-1.2-1.2-1.2H3.7C3 2 2.5 2.5 2.5 3.2v5.6c0 .7.5 1.2 1.2 1.2H4"/>');
+  const DONE = icon('<path d="m3 8.5 3.3 3.3L13 5"/>');
+  const FAILED = icon('<path d="m4 4 8 8M12 4l-8 8"/>');
+
+  const said = Object.assign(document.createElement("span"), { className: "value-said" });
+  said.setAttribute("role", "status");
+  document.body.append(said);
+
+  function add(code) {
+    const text = code.textContent;
+    const value = Object.assign(document.createElement("span"), { className: text.length > 26 ? "value" : "value short" });
+    const button = Object.assign(document.createElement("button"), { type: "button", title: words[0], innerHTML: COPY });
+    button.setAttribute("aria-label", `${words[0]}: ${text}`);
+    code.before(value);
+    value.append(code, button);
+    let timer;
+    // The value itself can be clicked too, but selecting part of it by hand still works.
+    value.addEventListener("click", async (event) => {
+      if (!button.contains(event.target) && !getSelection().isCollapsed) return;
+      let copied = true;
+      try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+      value.dataset.copied = copied ? "yes" : "no";
+      button.innerHTML = copied ? DONE : FAILED;
+      button.title = said.textContent = copied ? words[1] : words[2];
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete value.dataset.copied;
+        button.innerHTML = COPY;
+        button.title = words[0];
+        said.textContent = "";
+      }, 1500);
+    });
+  }
+
+  // Numbered steps, and the text under a "Step 1.2" heading. Explanations, tables and questions stay plain.
+  for (const section of document.querySelectorAll(".text .part")) {
+    let step = false;
+    for (const node of section.querySelectorAll("h3, p code, ol code")) {
+      if (node.matches("h3")) step = /^(Step|ধাপ)\s/.test(node.textContent);
+      else if ((step || node.closest("ol")) && !node.closest("a") && node.textContent.length > 1) add(node);
+    }
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

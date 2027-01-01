@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 2 project: a payment service that keeps its secrets</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template: auto 1fr / 210px minmax(0, 760px); column-gap: 40px; justify-content: center; padding: 24px; }
+.layout > .top, .layout > .text { grid-column: 2; }
+.top > p:first-child { margin: 0 0 16px; }
+.text > p:first-child, #panel-lesson > p:first-child { margin-top: 0; }
+.layout.single { grid-template: auto / minmax(0, 760px); }
+nav { font-size: .92rem; }
+nav ol { margin: 0; padding-left: 2.1em; }
+/* The contents scroll on their own. The page stays still when they reach an end. */
+.layout > nav { grid-area: 1 / 1 / 3 / 2; position: sticky; top: calc(var(--header, 50px) + 22px); align-self: start; max-height: calc(100dvh - var(--header, 50px) - 44px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 8px; }
+.layout > nav a[aria-current] { color: var(--text); font-weight: 600; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"], .ways a { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover, .ways a:hover { color: var(--text); }
+[role="tab"][aria-selected="true"], .ways a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] > ul > li { margin: 8px 0; }
+.parts[role="tablist"] { gap: 6px; margin: 0 0 16px; border: 0; }
+li:has(> .day) { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 8px; }
+ul:has(> li > .day) { padding: 0; }
+/* The row under the title: tabs for the versions of the page, and at the end of the line its PDF, labs or lessons. */
+.bar { display: flex; align-items: flex-end; gap: 4px 24px; margin: 0 0 20px; border-bottom: 1px solid var(--line); }
+.bar > [role="tablist"], .bar > nav.ways { flex: none; margin: 0; border: 0; }
+.files { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.files:not(:first-child) { margin-left: auto; justify-content: flex-end; }
+.files a { padding: 10px 0; text-decoration: none; }
+.files a:hover { text-decoration: underline; }
+/* The second choice on a page: a part of a course, or a video. */
+.parts [role="tab"], .videos button { margin: 0; padding: 4px 13px; text-align: left; background: var(--soft);
+  border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: .95rem; }
+:is(.parts, .videos) button:hover { border-color: var(--accent); }
+.parts [aria-selected="true"], .videos [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { .bar { display: none; } }
+/* A lesson with a video: the player gets the whole width. */
+.layout.watching { grid-template: auto / minmax(0, 1160px); }
+.watching > .top, .watching > .text { grid-column: 1; }
+.watching > nav { display: none; }
+#player iframe:not([hidden]) { display: block; width: 100%; min-height: 300px; border: 0; }
+.videos:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+@media print { [role="tablist"], #panel-video { display: none !important; } #panel-lesson { display: block !important; } }
+.day { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .layout, .layout.watching { grid-template: auto / minmax(0, 1fr); padding: 16px; }
+  .layout > .top, .layout > .text { grid-column: 1; }
+  .bar { flex-direction: column; align-items: stretch; border: 0; margin-bottom: 16px; }
+  .bar > [role="tablist"], .bar > nav.ways { border-bottom: 1px solid var(--line); }
+  .files:not(:first-child) { margin-left: 0; justify-content: flex-start; }
+  .files a { padding: 5px 0; }
+  .layout > nav { grid-area: auto; position: static; margin-bottom: 16px; max-height: 40dvh; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+/* The language tabs, on top of the code. lab.js adds them. */
+.code-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.code-tabs button { padding: 8px 14px 6px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font-size: .9rem; }
+.code-tabs button:hover { color: var(--text); }
+.code-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.copy-box > .code-tabs { padding: 0 90px 0 6px; background: var(--soft); border-radius: 6px 6px 0 0; }
+.copy-box > .code-tabs ~ pre { margin-top: 0; padding-top: 14px; border-radius: 0 0 6px 6px; }
+html:has(.code-part) { overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick] .code-name { display: none; }
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-tabs { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; gap: 4px; font-size: 1rem; }
+.ways a { text-decoration: none; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+/* A name or value in a lab that can be copied. values.js adds the button. */
+.value { cursor: pointer; }
+.value.short { white-space: nowrap; } /* The icon stays on the same line as its value. */
+.value code { padding: 1px 4px; background: var(--soft); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.value button { display: inline-flex; padding: 4px; margin: -4px 0; background: none; border: 0; border-radius: 4px; color: var(--muted); vertical-align: middle; }
+.value:hover button { color: var(--accent); }
+.value[data-copied="yes"] button { color: var(--good); }
+.value[data-copied="no"] button { color: var(--bad); }
+.value svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.value-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media print { .value button { display: none; } .value code { padding: 0; background: none; } }
+</style>
+</head>
+<body data-lesson="projects/week-2-payments">
+<header><a href="../index.html#projects">All lessons</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="week-2-payments.html" lang="en" data-lang="en" aria-current="true">English</a><a href="week-2-payments.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<main class="layout">
+<div class="top"><p class="muted">DVA-C03 · Project · Week 2</p><h1>Week 2 project: a payment service that keeps its secrets</h1>
+<div class="bar"><span class="files"><a href="week-2-payments.pdf">PDF</a><a href="../labs/secrets.html">Hands-on lab: Secrets</a><a href="../labs/encryption.html">Hands-on lab: Encryption</a></span></div></div>
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Stage 0: Get ready</a></li><li><a href="#s2">Stage 1: The key that everybody can read</a></li><li><a href="#s3">Stage 2: A thousand invoices, a thousand questions</a></li><li><a href="#s4">Stage 3: The bank changes the key at night</a></li><li><a href="#s5">Stage 4: The card numbers in the log</a></li><li><a href="#s6">Stage 5: A copy of the table is enough</a></li><li><a href="#s7">Stage 6: &quot;This invoice is paid&quot;, says a stranger</a></li><li><a href="#s8">What you built</a></li><li><a href="#s9">Cleanup</a></li><li><a href="#s10">Flashcards</a></li><li><a href="#s11">Practice questions</a></li><li><a href="#s12">Sources</a></li></ol></nav>
+<div class="text"><p><strong>Domains:</strong> Security, Development with AWS Services, Troubleshooting and Optimization</p>
+<p>Your company sends invoices, and a bank collects the money from the customers&#x27; cards. You write the service in between. It holds the things that thieves want most: a bank key, card numbers, and the power to say &quot;this invoice is paid&quot;. The first version works, and gives away all three.</p>
+<div class="flow"><div class="flow-row"><div>Night job: &quot;collect these invoices&quot;</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>pay</code> function</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Secrets Manager</strong>: the bank key</div><div><strong>KMS</strong>: encrypts card numbers</div><div><strong>DynamoDB</strong>: invoices</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The bank: accepts or refuses the payment</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>callback</code> function: the bank says &quot;paid&quot;, and must prove that it is the bank</div></div></div>
+<blockquote><strong>How to use a project:</strong> every stage has the same four parts. <strong>Build it simply</strong>, <strong>Watch it break</strong>, <strong>Fix it</strong>, <strong>Prove it</strong>. All card numbers here are test numbers. Never use a real one.</blockquote>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Move a secret out of code and settings, into AWS Secrets Manager</span></label></li><li class="task"><label><input type="checkbox"><span>Cache a secret without breaking when it changes</span></label></li><li class="task"><label><input type="checkbox"><span>Keep personal data out of logs</span></label></li><li class="task"><label><input type="checkbox"><span>Encrypt one field, so that read access to a table isn&#x27;t enough</span></label></li><li class="task"><label><input type="checkbox"><span>Check the signature of a callback</span></label></li></ul></section><section id="s1" class="part"><h2>Stage 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that can manage Lambda, Secrets Manager, Systems Manager, KMS, DynamoDB, IAM and CloudWatch Logs. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>zip</code>, <code>curl</code>, and a terminal running bash or zsh. On Windows, use WSL.</li></ul>
+<p>The code is in <strong>Node.js</strong> and runs on AWS, so you don&#x27;t have to install it, unless a stage says so.</p>
+<h3>Step 0.1: Make a folder</h3>
+<pre><code>mkdir -p ~/dva-payments &amp;&amp; cd ~/dva-payments</code></pre>
+<p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-1
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)</code></pre>
+<p>Load it. Do this again in every new terminal:</p>
+<pre><code>source lab.env</code></pre>
+<h3>Step 0.2: Three small helpers</h3>
+<p>Real teams don&#x27;t type long commands again and again, and you won&#x27;t either. These three scripts do the repeated work.</p>
+<p>Save this as <code>role.sh</code>. It creates a role for a function if there is none, and gives it the permissions in <code>NAME-policy.json</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+role=&quot;dva-lab-$1-role&quot;
+if ! aws iam get-role --role-name &quot;$role&quot; &gt; /dev/null 2&gt;&amp;1; then
+  cat &gt; trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+  aws iam create-role --role-name &quot;$role&quot; \
+    --assume-role-policy-document file://trust.json --query Role.RoleName
+  aws iam attach-role-policy --role-name &quot;$role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+fi
+if [ -f &quot;$1-policy.json&quot; ]; then
+  aws iam put-role-policy --role-name &quot;$role&quot; --policy-name access \
+    --policy-document &quot;file://$1-policy.json&quot;
+fi
+sleep 10</code></pre>
+<p>Save this as <code>deploy.sh</code>. It sends <code>NAME.mjs</code> to Lambda, with environment variables if you give any:</p>
+<pre><code>#!/bin/bash
+set -e
+name=&quot;dva-lab-$1&quot;
+rm -f &quot;$1.zip&quot;
+zip -q &quot;$1.zip&quot; &quot;$1.mjs&quot;
+if aws lambda get-function --function-name &quot;$name&quot; &gt; /dev/null 2&gt;&amp;1; then
+  aws lambda update-function-code --function-name &quot;$name&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --query FunctionName
+  aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  if [ -n &quot;$2&quot; ]; then
+    aws lambda update-function-configuration --function-name &quot;$name&quot; \
+      --environment &quot;Variables={$2}&quot; --query LastUpdateStatus &gt; /dev/null
+    aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  fi
+else
+  aws lambda create-function --function-name &quot;$name&quot; --runtime nodejs24.x \
+    --architectures arm64 --handler &quot;$1.handler&quot; --timeout 10 --memory-size 256 \
+    --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/$name-role&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --environment &quot;Variables={$2}&quot; --query FunctionName
+  aws lambda wait function-active-v2 --function-name &quot;$name&quot;
+fi</code></pre>
+<p>Save this as <code>invoke.sh</code>. It calls a function and shows its answer:</p>
+<pre><code>#!/bin/bash
+rm -f reply.json
+aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null || exit 1
+cat reply.json
+echo</code></pre>
+<p>Allow them to run:</p>
+<pre><code>chmod +x *.sh</code></pre>
+<h3>Step 0.3: A bank to test with</h3>
+<p>No real bank wants your test payments, so this function plays one. It accepts a payment only with the right key, and looks up that key in Parameter Store.</p>
+<p>Save this as <code>bank.mjs</code>:</p>
+<pre><code>import { GetParameterCommand, SSMClient } from &quot;@aws-sdk/client-ssm&quot;;
+
+const ssm = new SSMClient({});
+
+export const handler = async ({ key, invoice }) =&gt; {
+  const { Parameter } = await ssm.send(new GetParameterCommand({ Name: &quot;/dva-lab/bank-accepts&quot; }));
+  return key === Parameter.Value ? { paid: invoice } : { refused: &quot;wrong key&quot; };
+};</code></pre>
+<p>Tell the bank which key it accepts:</p>
+<pre><code>aws ssm put-parameter --name /dva-lab/bank-accepts --type String --value key-2026 --query Version</code></pre>
+<p>Let the function read it:</p>
+<pre><code>cat &gt; bank-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;ssm:GetParameter&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:ssm:${AWS_REGION}:${ACCOUNT_ID}:parameter/dva-lab/bank-accepts&quot;
+    }
+  ]
+}
+EOF
+./role.sh bank</code></pre>
+<p>Create it:</p>
+<pre><code>./deploy.sh bank</code></pre>
+<blockquote><strong>Cost:</strong> a secret costs US$0.40 a month and a KMS key US$1 a month, both charged by the hour. For one afternoon, the project costs a few cents. The clean-up matters here: a forgotten key and secret cost money every month.</blockquote></section><section id="s2" class="part"><h2>Stage 1: The key that everybody can read</h2><p><strong>Goal:</strong> store a secret where only your function can read it.</p>
+<h3>Build it simply</h3>
+<p>You have heard that secrets don&#x27;t belong in code. So the bank key goes into an <strong>environment variable</strong>.</p>
+<p>Save this as <code>pay.mjs</code>:</p>
+<pre><code>import { InvokeCommand, LambdaClient } from &quot;@aws-sdk/client-lambda&quot;;
+
+const lambda = new LambdaClient({});
+
+// In real life, this is an HTTPS request to the bank.
+const askBank = async (key, invoice) =&gt; {
+  const { Payload } = await lambda.send(new InvokeCommand({
+    FunctionName: &quot;dva-lab-bank&quot;,
+    Payload: JSON.stringify({ key, invoice }),
+  }));
+  return JSON.parse(Buffer.from(Payload).toString());
+};
+
+export const handler = async ({ invoice }) =&gt; askBank(process.env.BANK_KEY, invoice);</code></pre>
+<p>It may call the bank:</p>
+<pre><code>cat &gt; pay-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;lambda:InvokeFunction&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-bank&quot;
+    }
+  ]
+}
+EOF
+./role.sh pay</code></pre>
+<p>Create it with the key:</p>
+<pre><code>./deploy.sh pay BANK_KEY=key-2026</code></pre>
+<p>Collect an invoice:</p>
+<pre><code>./invoke.sh pay &#x27;{&quot;invoice&quot;: &quot;INV-1&quot;}&#x27;</code></pre>
+<h3>Watch it break</h3>
+<p>Play a colleague who may <strong>look at</strong> functions, to help with support. That is an ordinary read-only permission:</p>
+<pre><code>aws lambda get-function-configuration --function-name dva-lab-pay --query Environment</code></pre>
+<p>There is the bank key, in plain text. Lambda encrypts environment variables where they are stored, but shows them to everybody with <code>lambda:GetFunctionConfiguration</code>. They also end up in deployment scripts, screenshots and support tickets. And nobody would ever know who read them.</p>
+<h3>Fix it: AWS Secrets Manager</h3>
+<p>Store the key as a secret:</p>
+<pre><code>aws secretsmanager create-secret --name dva-lab/bank \
+  --secret-string &#x27;{&quot;key&quot;: &quot;key-2026&quot;}&#x27; --query Name</code></pre>
+<p>Keep its full ARN:</p>
+<pre><code>SECRET_ARN=$(aws secretsmanager describe-secret --secret-id dva-lab/bank --query ARN --output text)
+echo &quot;export SECRET_ARN=$SECRET_ARN&quot; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>The function gets only the <strong>name</strong> of the secret, and asks for the value when it runs.</p>
+<p>Save this as <code>pay.mjs</code>. It can also collect many invoices in one run, and counts how often it reads the secret:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+import { InvokeCommand, LambdaClient } from &quot;@aws-sdk/client-lambda&quot;;
+import { GetSecretValueCommand, SecretsManagerClient } from &quot;@aws-sdk/client-secrets-manager&quot;;
+
+const lambda = new LambdaClient({});
+const secrets = new SecretsManagerClient({});
+let secretReads = 0;
+
+const askBank = async (key, invoice) =&gt; {
+  const { Payload } = await lambda.send(new InvokeCommand({
+    FunctionName: &quot;dva-lab-bank&quot;,
+    Payload: JSON.stringify({ key, invoice }),
+  }));
+  return JSON.parse(Buffer.from(Payload).toString());
+};
+
+const bankKey = async () =&gt; {
+  secretReads += 1;
+  const { SecretString } = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.SECRET }));
+  return JSON.parse(SecretString).key;
+};
+
+const collect = async (invoice) =&gt; askBank(await bankKey(), invoice);
+
+export const handler = async ({ count = 1, pause = 0 }) =&gt; {
+  secretReads = 0;
+  const result = { paid: 0, refused: 0 };
+  for (let i = 1; i &lt;= count; i += 1) {
+    const answer = await collect(`INV-${i}`);
+    result[answer.paid ? &quot;paid&quot; : &quot;refused&quot;] += 1;
+    await wait(pause);
+  }
+  return { ...result, secretReads };
+};</code></pre>
+<p>Allow it to read this one secret:</p>
+<pre><code>cat &gt; pay-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;lambda:InvokeFunction&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-bank&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;secretsmanager:GetSecretValue&quot;,
+      &quot;Resource&quot;: &quot;${SECRET_ARN}&quot;
+    }
+  ]
+}
+EOF
+./role.sh pay</code></pre>
+<p>Deploy it. This also replaces the old variable:</p>
+<pre><code>./deploy.sh pay SECRET=dva-lab/bank</code></pre>
+<h3>Prove it</h3>
+<p>Look at the settings again:</p>
+<pre><code>aws lambda get-function-configuration --function-name dva-lab-pay --query Environment</code></pre>
+<p>Collect an invoice:</p>
+<pre><code>./invoke.sh pay &#x27;{&quot;count&quot;: 1}&#x27;</code></pre>
+<p>Your colleague now sees only a name. Reading the value needs its own permission, and CloudTrail records each read. The old key has been seen, so in real life you would also <strong>change</strong> it at the bank.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say why encrypted environment variables aren&#x27;t enough</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> Secrets Manager can <strong>rotate</strong> secrets by itself and costs US$0.40 a month for each. A Parameter Store <code>SecureString</code> is free in the standard tier, but has no rotation of its own.</blockquote></section><section id="s3" class="part"><h2>Stage 2: A thousand invoices, a thousand questions</h2><p><strong>Goal:</strong> read a secret rarely, without storing it unsafely.</p>
+<h3>Watch it break</h3>
+<p>The night job collects 25 invoices:</p>
+<pre><code>./invoke.sh pay &#x27;{&quot;count&quot;: 25}&#x27;</code></pre>
+<p><code>secretReads</code> is 25 as well. Every payment waits for one more network call, and each 10,000 calls cost US$0.05. The secret changes perhaps once a month, so nearly all of these questions are wasted. On a busy day, they can even reach the service&#x27;s request limit.</p>
+<h3>Fix it: keep it in memory for a few minutes</h3>
+<p>Memory is a bad place for <strong>data</strong>, but a good one for a <strong>cache</strong>: if it is lost, you simply ask again.</p>
+<pre><code>perl -0pi -e &#x27;s/const bankKey = async \(\) =&gt; \{\n/let cached = { until: 0 };\n\nconst bankKey = async () =&gt; {\n  if (cached.until &gt; Date.now()) return cached.key;\n/; s/  return JSON.parse\(SecretString\).key;/  cached = { key: JSON.parse(SecretString).key, until: Date.now() + 5 * 60_000 };\n  return cached.key;/&#x27; pay.mjs
+grep -A 9 &quot;let cached&quot; pay.mjs</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh pay</code></pre>
+<h3>Prove it</h3>
+<p>Collect 25 invoices again:</p>
+<pre><code>./invoke.sh pay &#x27;{&quot;count&quot;: 25}&#x27;</code></pre>
+<p>One read instead of 25. <code>cached</code> is outside the handler, so the next calls in the same environment use it too.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say why this cache may live in memory, although seats in the Week 1 project may not</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> AWS offers the same idea ready-made: the <strong>AWS Parameters and Secrets Lambda Extension</strong> keeps secrets in a local cache, and your code asks it over <code>localhost</code>.</blockquote></section><section id="s4" class="part"><h2>Stage 3: The bank changes the key at night</h2><p><strong>Goal:</strong> survive a rotation without a failed payment.</p>
+<h3>Watch it break</h3>
+<p>Rotation is healthy: a stolen key soon becomes useless. But look at what your cache does with it. First give the function more time, because this job runs for some seconds:</p>
+<pre><code>aws lambda update-function-configuration --function-name dva-lab-pay --timeout 60 --query Timeout
+aws lambda wait function-updated-v2 --function-name dva-lab-pay</code></pre>
+<p>Save this as <code>rotate.sh</code>. It starts a job with 15 invoices. While the job runs, the bank gets a new key, and so does your secret:</p>
+<pre><code>#!/bin/bash
+./invoke.sh pay &#x27;{&quot;count&quot;: 15, &quot;pause&quot;: 1000}&#x27; &amp;
+sleep 5
+aws secretsmanager put-secret-value --secret-id dva-lab/bank \
+  --secret-string &quot;{\&quot;key\&quot;: \&quot;$1\&quot;}&quot; --query VersionStages --output text
+aws ssm put-parameter --name /dva-lab/bank-accepts --overwrite --value &quot;$1&quot; --query Version &gt; /dev/null
+wait</code></pre>
+<p>Run it:</p>
+<pre><code>chmod +x rotate.sh
+./rotate.sh key-2027</code></pre>
+<p>The first payments work, and all later ones are <code>refused</code>, although the right key has been in Secrets Manager the whole time. Your function still believes its cache, for up to 5 minutes.</p>
+<h3>Fix it: when the bank refuses, look again</h3>
+<p>The refusal itself is the sign that the key is old. So read the secret once more, then try once more:</p>
+<pre><code>perl -0pi -e &#x27;s/const collect = .*?;\n/const collect = async (invoice) =&gt; {\n  const answer = await askBank(await bankKey(), invoice);\n  if (!answer.refused) return answer;\n  cached.until = 0; \/\/ the key may have changed: read it again, but only once\n  return askBank(await bankKey(), invoice);\n};\n/s&#x27; pay.mjs
+grep -A 6 &quot;const collect&quot; pay.mjs</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh pay</code></pre>
+<h3>Prove it</h3>
+<p>Rotate again, during a job:</p>
+<pre><code>./rotate.sh key-2028</code></pre>
+<p>All 15 are paid, with only 2 or 3 reads of the secret. &quot;Only once&quot; matters: with a really wrong key, an endless loop would call the bank for ever, and many banks then lock the account.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say what would happen without the limit of one retry</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> each secret has version labels: <code>AWSCURRENT</code>, <code>AWSPREVIOUS</code> and, during a rotation, <code>AWSPENDING</code>. For databases, the <strong>alternating users</strong> strategy keeps the old password valid while the new one spreads.</blockquote></section><section id="s5" class="part"><h2>Stage 4: The card numbers in the log</h2><p><strong>Goal:</strong> write logs that help you, and not a thief.</p>
+<h3>Build it simply</h3>
+<p>Some payments fail, and the team wants to know why. The quickest help is to log the whole request.</p>
+<p>Save this as <code>card.mjs</code>. It registers a customer&#x27;s card:</p>
+<pre><code>export const handler = async (event) =&gt; {
+  console.log(&quot;new card:&quot;, JSON.stringify(event));
+  if (!/^\d{16}$/.test(event.card)) return { problem: &quot;a card number has 16 digits&quot; };
+  return { customer: event.customer, ending: event.card.slice(-4) };
+};</code></pre>
+<p>Create it:</p>
+<pre><code>./role.sh card
+./deploy.sh card</code></pre>
+<p>Ana registers her card:</p>
+<pre><code>./invoke.sh card &#x27;{&quot;customer&quot;: &quot;ana&quot;, &quot;email&quot;: &quot;ana@example.com&quot;, &quot;card&quot;: &quot;4242424242424242&quot;}&#x27;</code></pre>
+<h3>Watch it break</h3>
+<p>Everybody who helps with errors may read the logs. Search them:</p>
+<pre><code>sleep 5
+aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-card \
+  --filter-pattern &#x27;&quot;new card&quot;&#x27; --query &quot;events[].message&quot; --output text</code></pre>
+<p>Ana&#x27;s card number and email address are there, in plain text, and stay for ever: a Lambda log group has no end date by default. With that, the log falls under the strict rules for card data.</p>
+<h3>Fix it: log a list of allowed fields</h3>
+<p>Don&#x27;t remove what is secret. Somebody will add a new field and forget it. Write down only what you have <strong>chosen</strong>:</p>
+<p>Save this as <code>card.mjs</code>:</p>
+<pre><code>export const handler = async (event) =&gt; {
+  const ok = /^\d{16}$/.test(event.card);
+  console.log(JSON.stringify({ action: &quot;new card&quot;, customer: event.customer, ending: event.card?.slice(-4), ok }));
+  if (!ok) return { problem: &quot;a card number has 16 digits&quot; };
+  return { customer: event.customer, ending: event.card.slice(-4) };
+};</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh card</code></pre>
+<p>The old lines are still there, so delete the log group and create it again. Keep logs for 30 days:</p>
+<pre><code>aws logs delete-log-group --log-group-name /aws/lambda/dva-lab-card
+aws logs create-log-group --log-group-name /aws/lambda/dva-lab-card
+aws logs put-retention-policy --log-group-name /aws/lambda/dva-lab-card --retention-in-days 30</code></pre>
+<p>Add a safety net for the day when somebody logs the whole event again. A <strong>data protection policy</strong> hides card numbers and email addresses as the lines arrive:</p>
+<pre><code>cat &gt; protect.json &lt;&lt;EOF
+{
+  &quot;Name&quot;: &quot;hide-personal-data&quot;,
+  &quot;Version&quot;: &quot;2021-06-01&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;audit&quot;,
+      &quot;DataIdentifier&quot;: [
+        &quot;arn:aws:dataprotection::aws:data-identifier/CreditCardNumber&quot;,
+        &quot;arn:aws:dataprotection::aws:data-identifier/EmailAddress&quot;
+      ],
+      &quot;Operation&quot;: { &quot;Audit&quot;: { &quot;FindingsDestination&quot;: {} } }
+    },
+    {
+      &quot;Sid&quot;: &quot;hide&quot;,
+      &quot;DataIdentifier&quot;: [
+        &quot;arn:aws:dataprotection::aws:data-identifier/CreditCardNumber&quot;,
+        &quot;arn:aws:dataprotection::aws:data-identifier/EmailAddress&quot;
+      ],
+      &quot;Operation&quot;: { &quot;Deidentify&quot;: { &quot;MaskConfig&quot;: {} } }
+    }
+  ]
+}
+EOF
+aws logs put-data-protection-policy --log-group-identifier /aws/lambda/dva-lab-card \
+  --policy-document file://protect.json --query logGroupIdentifier</code></pre>
+<h3>Prove it</h3>
+<p>Ben registers his card:</p>
+<pre><code>./invoke.sh card &#x27;{&quot;customer&quot;: &quot;ben&quot;, &quot;email&quot;: &quot;ben@example.com&quot;, &quot;card&quot;: &quot;5555555555554444&quot;}&#x27;</code></pre>
+<p>A careless line gets into the log as well. Here you write it yourself:</p>
+<pre><code>aws logs create-log-stream --log-group-name /aws/lambda/dva-lab-card --log-stream-name careless
+aws logs put-log-events --log-group-name /aws/lambda/dva-lab-card --log-stream-name careless \
+  --log-events &quot;timestamp=$(date +%s)000,message=debug: ben@example.com paid with credit card 5555555555554444&quot; \
+  --query rejectedLogEventsInfo</code></pre>
+<p>Read everything:</p>
+<pre><code>sleep 5
+aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-card \
+  --query &quot;events[].message&quot; --output text | grep -E &quot;card&quot;</code></pre>
+<p>Your own line shows only the last four digits, which is enough to help Ben. In the careless line, the email address and the number are replaced by stars.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain why a list of allowed fields is safer than a list of forbidden ones</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> masking works only for lines that arrive <strong>after</strong> the policy. With the permission <code>logs:Unmask</code>, a person can still see the original.</blockquote></section><section id="s6" class="part"><h2>Stage 5: A copy of the table is enough</h2><p><strong>Goal:</strong> make stolen data useless.</p>
+<h3>Build it simply</h3>
+<p>The night job needs the full card number, so <code>card</code> has to store it. Create the table:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-cards \
+  --attribute-definitions AttributeName=customer,AttributeType=S \
+  --key-schema AttributeName=customer,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+aws dynamodb wait table-exists --table-name dva-lab-cards</code></pre>
+<p>Ana&#x27;s card is saved as it is:</p>
+<pre><code>aws dynamodb put-item --table-name dva-lab-cards \
+  --item &#x27;{&quot;customer&quot;: {&quot;S&quot;: &quot;ana&quot;}, &quot;card&quot;: {&quot;S&quot;: &quot;4242424242424242&quot;}}&#x27;</code></pre>
+<h3>Watch it break</h3>
+<p>An analyst may read tables for reports. That is an ordinary permission too:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-cards --query &quot;Items[].[customer.S, card.S]&quot; --output text</code></pre>
+<p>&quot;But DynamoDB encrypts everything!&quot; It does, <strong>at rest</strong>: it protects you from somebody who steals a disk. For everybody with read permission, DynamoDB decrypts the data without a question. An export or a backup in the wrong hands has the same problem.</p>
+<h3>Fix it: encrypt the field before you save it</h3>
+<p>Your function encrypts the number with a key in <strong>AWS KMS</strong>. Then a reader needs <strong>two</strong> permissions: the table&#x27;s and the key&#x27;s.</p>
+<p>Create a key, and give it a name:</p>
+<pre><code>KMS_KEY_ID=$(aws kms create-key --description &quot;DVA lab cards&quot; --query KeyMetadata.KeyId --output text)
+echo &quot;export KMS_KEY_ID=$KMS_KEY_ID&quot; &gt;&gt; lab.env
+source lab.env
+aws kms create-alias --alias-name alias/dva-lab-cards --target-key-id &quot;$KMS_KEY_ID&quot;</code></pre>
+<p>Save this as <code>card.mjs</code>:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, PutCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+import { EncryptCommand, KMSClient } from &quot;@aws-sdk/client-kms&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const kms = new KMSClient({});
+
+export const handler = async ({ customer, card }) =&gt; {
+  if (!/^\d{16}$/.test(card)) return { problem: &quot;a card number has 16 digits&quot; };
+  const { CiphertextBlob } = await kms.send(new EncryptCommand({
+    KeyId: &quot;alias/dva-lab-cards&quot;,
+    Plaintext: Buffer.from(card),
+    EncryptionContext: { customer },
+  }));
+  const ending = card.slice(-4);
+  await db.send(new PutCommand({
+    TableName: &quot;dva-lab-cards&quot;,
+    Item: { customer, ending, card: Buffer.from(CiphertextBlob).toString(&quot;base64&quot;) },
+  }));
+  console.log(JSON.stringify({ action: &quot;new card&quot;, customer, ending }));
+  return { customer, ending };
+};</code></pre>
+<p><strong><code>EncryptionContext</code></strong> is like a label that is sealed in. Whoever decrypts must name the same customer. So nobody can copy Ana&#x27;s encrypted number into Ben&#x27;s item and let Ben&#x27;s invoices be paid by Ana.</p>
+<p><code>card</code> may <strong>encrypt</strong>, but not decrypt. It never needs to read a number again:</p>
+<pre><code>cat &gt; card-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:PutItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-cards&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;kms:Encrypt&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:kms:${AWS_REGION}:${ACCOUNT_ID}:key/${KMS_KEY_ID}&quot;
+    }
+  ]
+}
+EOF
+./role.sh card</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh card</code></pre>
+<h3>Prove it</h3>
+<p>Ana registers her card again:</p>
+<pre><code>./invoke.sh card &#x27;{&quot;customer&quot;: &quot;ana&quot;, &quot;card&quot;: &quot;4242424242424242&quot;}&#x27;</code></pre>
+<p>The analyst looks at the table:</p>
+<pre><code>aws dynamodb scan --table-name dva-lab-cards --query &quot;Items[].[customer.S, ending.S, card.S]&quot; --output text</code></pre>
+<p>Save this as <code>open.sh</code>. It decrypts a card, in the name of one customer. You may do that as the administrator of the key:</p>
+<pre><code>#!/bin/bash
+aws dynamodb get-item --table-name dva-lab-cards --key &#x27;{&quot;customer&quot;: {&quot;S&quot;: &quot;ana&quot;}}&#x27; \
+  --query Item.card.S --output text | openssl base64 -d -A &gt; card.bin
+aws kms decrypt --ciphertext-blob fileb://card.bin --encryption-context &quot;customer=$1&quot; \
+  --query Plaintext --output text | openssl base64 -d -A
+echo</code></pre>
+<p>Open it as Ana&#x27;s:</p>
+<pre><code>chmod +x open.sh
+./open.sh ana</code></pre>
+<p>Try to use it as Ben&#x27;s:</p>
+<pre><code>./open.sh ben</code></pre>
+<p>The analyst sees only the last four digits and unreadable text. With the wrong customer, KMS answers <code>InvalidCiphertextException</code>.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can name what encryption at rest protects from, and what it doesn&#x27;t</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> <code>kms:Encrypt</code> takes at most <strong>4 KB</strong>. For more, use <strong>envelope encryption</strong>: <code>GenerateDataKey</code> gives you a data key, you encrypt the data with it yourself, and you store the encrypted data key beside it.</blockquote></section><section id="s7" class="part"><h2>Stage 6: &quot;This invoice is paid&quot;, says a stranger</h2><p><strong>Goal:</strong> check who is really calling.</p>
+<h3>Build it simply</h3>
+<p>Some payments take days, so the bank calls <strong>you</strong> when the money arrives. Such a callback is called a <strong>webhook</strong>, and its address is public.</p>
+<p>Save this as <code>callback.mjs</code>. The event looks like the one from API Gateway:</p>
+<pre><code>export const handler = async ({ body }) =&gt; {
+  const { invoice, status } = JSON.parse(body);
+  console.log(JSON.stringify({ invoice, status }));
+  return { statusCode: 200, body: `${invoice} is ${status}` };
+};</code></pre>
+<p>Create it:</p>
+<pre><code>./role.sh callback
+./deploy.sh callback</code></pre>
+<h3>Watch it break</h3>
+<p>A customer doesn&#x27;t want to pay an invoice of 9,000 dollars. They find the address and send this:</p>
+<pre><code>./invoke.sh callback &#x27;{&quot;headers&quot;: {}, &quot;body&quot;: &quot;{\&quot;invoice\&quot;: \&quot;INV-9000\&quot;, \&quot;status\&quot;: \&quot;paid\&quot;}&quot;}&#x27;</code></pre>
+<p>Your system thanks them for the payment. The address of a webhook is no secret: it is in the documentation, in logs and in the browser of somebody at the bank.</p>
+<h3>Fix it: a signature that only the bank can make</h3>
+<p>You and the bank share a second secret. The bank calculates an <strong>HMAC</strong> of the time and the body with it, and sends the result in a header. You calculate the same and compare.</p>
+<p>Create that secret, with a random value:</p>
+<pre><code>aws secretsmanager create-secret --name dva-lab/webhook \
+  --secret-string &quot;$(openssl rand -hex 32)&quot; --query Name</code></pre>
+<p>Save this as <code>callback.mjs</code>:</p>
+<pre><code>import { createHmac, timingSafeEqual } from &quot;node:crypto&quot;;
+import { GetSecretValueCommand, SecretsManagerClient } from &quot;@aws-sdk/client-secrets-manager&quot;;
+
+const secrets = new SecretsManagerClient({});
+let secret;
+
+const isFromBank = async ({ &quot;x-time&quot;: time = &quot;&quot;, &quot;x-signature&quot;: signature = &quot;&quot; }, body) =&gt; {
+  if (Math.abs(Date.now() / 1000 - Number(time)) &gt; 300) return false; // old messages may be copies
+  secret ??= (await secrets.send(new GetSecretValueCommand({ SecretId: &quot;dva-lab/webhook&quot; }))).SecretString;
+  const expected = createHmac(&quot;sha256&quot;, secret).update(`${time}.${body}`).digest();
+  const given = Buffer.from(signature, &quot;hex&quot;);
+  return given.length === expected.length &amp;&amp; timingSafeEqual(given, expected);
+};
+
+export const handler = async ({ headers, body }) =&gt; {
+  if (!(await isFromBank(headers, body))) return { statusCode: 401, body: &quot;unknown sender&quot; };
+  const { invoice, status } = JSON.parse(body);
+  console.log(JSON.stringify({ invoice, status }));
+  return { statusCode: 200, body: `${invoice} is ${status}` };
+};</code></pre>
+<ul><li><strong>The time</strong> is part of the signature. Otherwise, somebody could record a real message and send it again next month.</li><li><strong><code>timingSafeEqual</code></strong> always takes equally long. With <code>===</code>, the answer&#x27;s speed would tell how many characters were right.</li><li><strong>The body</strong> must be checked exactly as it arrived, before <code>JSON.parse</code>. One changed space gives another HMAC.</li></ul>
+<p>Allow it to read its secret:</p>
+<pre><code>cat &gt; callback-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;secretsmanager:GetSecretValue&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:secretsmanager:${AWS_REGION}:${ACCOUNT_ID}:secret:dva-lab/webhook-*&quot;
+    }
+  ]
+}
+EOF
+./role.sh callback</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh callback</code></pre>
+<h3>Prove it</h3>
+<p>The customer tries again:</p>
+<pre><code>./invoke.sh callback &#x27;{&quot;headers&quot;: {}, &quot;body&quot;: &quot;{\&quot;invoice\&quot;: \&quot;INV-9000\&quot;, \&quot;status\&quot;: \&quot;paid\&quot;}&quot;}&#x27;</code></pre>
+<p>Save this as <code>bank-calls.sh</code>. It plays the bank. The first value is how many seconds ago the message was signed:</p>
+<pre><code>#!/bin/bash
+secret=$(aws secretsmanager get-secret-value --secret-id dva-lab/webhook --query SecretString --output text)
+time=$(($(date +%s) - $1))
+body=&#x27;{&quot;invoice&quot;: &quot;INV-1&quot;, &quot;status&quot;: &quot;paid&quot;}&#x27;
+signature=$(printf &#x27;%s.%s&#x27; &quot;$time&quot; &quot;$body&quot; | openssl dgst -sha256 -hmac &quot;$secret&quot; | sed &#x27;s/^.* //&#x27;)
+./invoke.sh callback &quot;{\&quot;headers\&quot;: {\&quot;x-time\&quot;: \&quot;$time\&quot;, \&quot;x-signature\&quot;: \&quot;$signature\&quot;},
+  \&quot;body\&quot;: \&quot;$(echo &quot;$body&quot; | sed &#x27;s/&quot;/\\&quot;/g&#x27;)\&quot;}&quot;</code></pre>
+<p>The bank reports a payment:</p>
+<pre><code>chmod +x bank-calls.sh
+./bank-calls.sh 0</code></pre>
+<p>Somebody sends a recorded message from an hour ago:</p>
+<pre><code>./bank-calls.sh 3600</code></pre>
+<p>Only the bank&#x27;s fresh message gets <code>200</code>. The other two get <code>401</code>.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say what an attacker could do if the time weren&#x27;t signed</span></label></li></ul>
+<blockquote><strong>Still a limit:</strong> within 5 minutes, a copy would be accepted. So saving the payment must also be <strong>idempotent</strong>, as in the Week 1 project.</blockquote></section><section id="s8" class="part"><h2>What you built</h2><div class="scroll"><table><thead><tr><th>It broke because</th><th>You added</th><th>Remember</th></tr></thead><tbody><tr><td>Settings show their values</td><td>Secrets Manager</td><td>The function knows the name, not the value</td></tr><tr><td>Each payment read the secret</td><td>A cache with an end</td><td>Cache what you can ask for again</td></tr><tr><td>The cached key became old</td><td>One more read after a refusal</td><td>Rotation must not hurt</td></tr><tr><td>The log held whole requests</td><td>Allowed fields and a masking policy</td><td>Log what you chose</td></tr><tr><td>Reading the table was enough</td><td>KMS with an encryption context</td><td>Two permissions instead of one</td></tr><tr><td>Anybody could call back</td><td>An HMAC with a time</td><td>An address isn&#x27;t a proof</td></tr></tbody></table></div>
+<h3>Go further</h3>
+<ul><li class="task"><label><input type="checkbox"><span>Write a <strong>rotation function</strong> for <code>dva-lab/bank</code> with its four steps, and turn on automatic rotation.</span></label></li><li class="task"><label><input type="checkbox"><span>Write <code>charge.mjs</code>, which may decrypt a card, but only through its own role. Show that <code>card</code> can&#x27;t.</span></label></li><li class="task"><label><input type="checkbox"><span>Put <code>callback</code> behind an HTTP API, and answer the bank from there.</span></label></li></ul></section><section id="s9" class="part"><h2>Cleanup</h2><p>Delete the secrets at once, without the usual waiting time:</p>
+<pre><code>source lab.env
+for name in bank webhook; do
+  aws secretsmanager delete-secret --secret-id &quot;dva-lab/$name&quot; \
+    --force-delete-without-recovery --query Name
+done
+aws ssm delete-parameter --name /dva-lab/bank-accepts</code></pre>
+<p>Schedule the key for deletion. 7 days is the shortest time, and a key that is waiting costs nothing:</p>
+<pre><code>aws kms delete-alias --alias-name alias/dva-lab-cards
+aws kms schedule-key-deletion --key-id &quot;$KMS_KEY_ID&quot; --pending-window-in-days 7 --query KeyState</code></pre>
+<p>Delete the table, the functions and the roles:</p>
+<pre><code>aws dynamodb delete-table --table-name dva-lab-cards --query TableDescription.TableStatus
+for name in bank pay card callback; do
+  aws lambda delete-function --function-name &quot;dva-lab-$name&quot;
+  aws logs delete-log-group --log-group-name &quot;/aws/lambda/dva-lab-$name&quot;
+  aws iam delete-role-policy --role-name &quot;dva-lab-$name-role&quot; --policy-name access
+  aws iam detach-role-policy --role-name &quot;dva-lab-$name-role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam delete-role --role-name &quot;dva-lab-$name-role&quot;
+done
+rm -f card.bin</code></pre>
+<p>Check that nothing is left. All three lists should be empty:</p>
+<pre><code>aws lambda list-functions --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws secretsmanager list-secrets --query &quot;SecretList[?starts_with(Name, &#x27;dva-lab&#x27;)].Name&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>All three lists are empty</span></label></li></ul></section><section id="s10" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who can read a Lambda environment variable?</span><span class="back">Everybody with <code>lambda:GetFunctionConfiguration</code>, unless you encrypt the value yourself.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why may a secret be cached in memory, but not an order?</span><span class="back">A lost cache only costs another read. A lost order is gone.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What should code do when a cached key is refused?</span><span class="back">Read the secret again, and try once more.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which labels can a secret&#x27;s versions have during a rotation?</span><span class="back"><code>AWSCURRENT</code>, <code>AWSPREVIOUS</code> and <code>AWSPENDING</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does a CloudWatch Logs data protection policy mask?</span><span class="back">Matching data in lines that arrive after you created it.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What does encryption at rest not protect from?</span><span class="back">From people and programs that are allowed to read the data.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is an encryption context?</span><span class="back">Extra, non-secret data that must be the same for encrypting and decrypting.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you check that a webhook is genuine?</span><span class="back">Calculate an HMAC of the time and the raw body with a shared secret, and compare it with the header.</span></button></div></section><section id="s11" class="part"><h2>Practice questions</h2><section class="question" data-answer="C"><h3>Question 1</h3><p>A Lambda function reads a database password from Secrets Manager at start-up and keeps it in memory. After each automatic rotation, some requests fail until the function is deployed again.</p>
+<p>Which change fixes this with the LEAST effort?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Turn off the rotation</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Store the password in an environment variable</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. When the login fails, read the secret again and retry once</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Read the secret for every request</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A failed login is the sign that the cached password is old. Turning off rotation (A) and environment variables (B) make the system less secure. Reading it each time (D) works, but adds time and cost to every request.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A table contains tax numbers. Analysts must be able to query the table, but never see the numbers. The table already uses encryption at rest.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Change the table&#x27;s key to a customer-managed KMS key</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Encrypt the attribute in the application with a KMS key that analysts can&#x27;t use</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Use a VPC endpoint for DynamoDB</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Turn on point-in-time recovery</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>With client-side encryption, DynamoDB itself has only unreadable text. Another key for the table (A) would block the analysts from the <strong>whole</strong> table, or not at all. Network (C) and backups (D) don&#x27;t change who may read.</p></div></section><section class="question" data-answer="C"><h3>Question 3</h3><p>A security team finds customers&#x27; email addresses in a CloudWatch log group. The application can&#x27;t be changed this week. New log lines must not show the addresses to support staff.</p>
+<p>Which solution is the fastest?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Encrypt the log group with a KMS key</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Shorten the retention to one day</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Add a data protection policy with the <code>EmailAddress</code> identifier to the log group</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Export the logs to S3 and delete the addresses there</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The policy masks matching data as new lines arrive, without a change to the application. Staff who can read an encrypted group (A) see everything, and one day (B) is still a day. An export (D) leaves the originals where they are.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s12" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars-encryption.html">Securing Lambda environment variables</a></li><li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/retrieving-secrets_lambda.html">Use Secrets Manager secrets in Lambda functions</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data.html">Help protect sensitive log data with masking</a></li><li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html">AWS KMS encryption context</a></li><li><a href="https://aws.amazon.com/secrets-manager/pricing/">AWS Secrets Manager pricing</a></li><li><a href="https://aws.amazon.com/kms/pricing/">AWS KMS pricing</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: C</h3><p>A failed login is the sign that the cached password is old. Turning off rotation (A) and environment variables (B) make the system less secure. Reading it each time (D) works, but adds time and cost to every request.</p></div><div class="key"><h3>Question 2: B</h3><p>With client-side encryption, DynamoDB itself has only unreadable text. Another key for the table (A) would block the analysts from the <strong>whole</strong> table, or not at all. Network (C) and backups (D) don&#x27;t change who may read.</p></div><div class="key"><h3>Question 3: C</h3><p>The policy masks matching data as new lines arrive, without a change to the application. Staff who can read an encrypted group (A) see everything, and one day (B) is still a day. An export (D) leaves the originals where they are.</p></div></section></div>
+</main>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
+  }
+
+  // Mark the current part in the contents, and keep it in view there.
+  const contents = document.querySelector(".layout > nav");
+  if (contents) {
+    const links = [...contents.querySelectorAll('a[href^="#"]')];
+    const parts = links.map((link) => document.getElementById(link.hash.slice(1)));
+    let current = null;
+    const mark = () => {
+      const limit = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 40;
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      const link = links[atEnd ? links.length - 1 : parts.findLastIndex((part) => part.getBoundingClientRect().top <= limit)] || null;
+      if (link === current) return;
+      current?.removeAttribute("aria-current");
+      current = link;
+      if (!link) return;
+      link.setAttribute("aria-current", "true");
+      const box = contents.getBoundingClientRect();
+      const place = link.getBoundingClientRect();
+      if (place.top < box.top + 30 || place.bottom > box.bottom - 30) contents.scrollTop += place.top - box.top - box.height / 2;
+    };
+    let waiting = false;
+    addEventListener("scroll", () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; mark(); });
+    }, { passive: true });
+    mark();
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language on top of any code block, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the contents stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+
+  // Language tabs on every code block that has other languages, and above a part with text only.
+  // One choice applies to the whole page and to every lab. Without JavaScript, and in the PDF, all languages show.
+  const KEY = "dva-code";
+  const NAMES = { python: "Python", node: "Node.js", rust: "Rust" };
+  const parts = [...document.querySelectorAll(".code-part")];
+  const known = Object.keys(NAMES).filter((code) => parts.some((part) => part.dataset.code === code));
+  if (!known.length) return;
+
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of document.querySelectorAll("[data-pick] button[data-code]")) button.setAttribute("aria-pressed", String(button.dataset.code === code));
+  }
+
+  // The same part in another language: they follow each other in the page.
+  function other(part, code) {
+    let first = part;
+    while (first.previousElementSibling?.matches(".code-part")) first = first.previousElementSibling;
+    for (let next = first; next?.matches(".code-part"); next = next.nextElementSibling) if (next.dataset.code === code) return next;
+    return part;
+  }
+
+  function choose(button) {
+    const part = button.closest(".code-part");
+    const place = [...part.querySelectorAll(".code-tabs")].indexOf(button.parentElement);
+    const before = button.getBoundingClientRect().top;
+    pick(button.dataset.code);
+    try { localStorage.setItem(KEY, button.dataset.code); } catch { /* It still works on this page. */ }
+    // Keep the tabs under the pointer: parts in other languages have different heights.
+    const tabs = [...other(part, button.dataset.code).querySelectorAll(".code-tabs")];
+    const same = tabs[Math.min(place, tabs.length - 1)].querySelector(`[data-code="${button.dataset.code}"]`);
+    window.scrollBy({ top: same.getBoundingClientRect().top - before, behavior: "instant" });
+    same.focus({ preventScroll: true });
+  }
+
+  function tabs() {
+    const row = document.createElement("div");
+    row.className = "code-tabs";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", document.documentElement.lang === "bn" ? "Code-এর ভাষা" : "Code language");
+    for (const code of known) {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: NAMES[code] });
+      button.dataset.code = code;
+      button.addEventListener("click", () => choose(button));
+      row.append(button);
+    }
+    return row;
+  }
+  for (const part of parts) {
+    const boxes = part.querySelectorAll(".copy-box");
+    if (boxes.length) boxes.forEach((box) => box.prepend(tabs()));
+    else part.prepend(tabs());
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* As above. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+})();
+</script><script>// Labs: copy a name or a value from a step with one click.
+(() => {
+  const bangla = document.documentElement.lang === "bn";
+  const words = bangla ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
+  const COPY = icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.3c0-.7-.5-1.2-1.2-1.2H3.7C3 2 2.5 2.5 2.5 3.2v5.6c0 .7.5 1.2 1.2 1.2H4"/>');
+  const DONE = icon('<path d="m3 8.5 3.3 3.3L13 5"/>');
+  const FAILED = icon('<path d="m4 4 8 8M12 4l-8 8"/>');
+
+  const said = Object.assign(document.createElement("span"), { className: "value-said" });
+  said.setAttribute("role", "status");
+  document.body.append(said);
+
+  function add(code) {
+    const text = code.textContent;
+    const value = Object.assign(document.createElement("span"), { className: text.length > 26 ? "value" : "value short" });
+    const button = Object.assign(document.createElement("button"), { type: "button", title: words[0], innerHTML: COPY });
+    button.setAttribute("aria-label", `${words[0]}: ${text}`);
+    code.before(value);
+    value.append(code, button);
+    let timer;
+    // The value itself can be clicked too, but selecting part of it by hand still works.
+    value.addEventListener("click", async (event) => {
+      if (!button.contains(event.target) && !getSelection().isCollapsed) return;
+      let copied = true;
+      try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+      value.dataset.copied = copied ? "yes" : "no";
+      button.innerHTML = copied ? DONE : FAILED;
+      button.title = said.textContent = copied ? words[1] : words[2];
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete value.dataset.copied;
+        button.innerHTML = COPY;
+        button.title = words[0];
+        said.textContent = "";
+      }, 1500);
+    });
+  }
+
+  // Numbered steps, and the text under a "Step 1.2" heading. Explanations, tables and questions stay plain.
+  for (const section of document.querySelectorAll(".text .part")) {
+    let step = false;
+    for (const node of section.querySelectorAll("h3, p code, ol code")) {
+      if (node.matches("h3")) step = /^(Step|ধাপ)\s/.test(node.textContent);
+      else if ((step || node.closest("ol")) && !node.closest("a") && node.textContent.length > 1) add(node);
+    }
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

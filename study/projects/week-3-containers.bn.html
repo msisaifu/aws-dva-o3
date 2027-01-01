@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>সপ্তাহ 3-এর প্রজেক্ট: যে container service নিজেকে নিজেই সারায়</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template: auto 1fr / 210px minmax(0, 760px); column-gap: 40px; justify-content: center; padding: 24px; }
+.layout > .top, .layout > .text { grid-column: 2; }
+.top > p:first-child { margin: 0 0 16px; }
+.text > p:first-child, #panel-lesson > p:first-child { margin-top: 0; }
+.layout.single { grid-template: auto / minmax(0, 760px); }
+nav { font-size: .92rem; }
+nav ol { margin: 0; padding-left: 2.1em; }
+/* The contents scroll on their own. The page stays still when they reach an end. */
+.layout > nav { grid-area: 1 / 1 / 3 / 2; position: sticky; top: calc(var(--header, 50px) + 22px); align-self: start; max-height: calc(100dvh - var(--header, 50px) - 44px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 8px; }
+.layout > nav a[aria-current] { color: var(--text); font-weight: 600; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"], .ways a { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover, .ways a:hover { color: var(--text); }
+[role="tab"][aria-selected="true"], .ways a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] > ul > li { margin: 8px 0; }
+.parts[role="tablist"] { gap: 6px; margin: 0 0 16px; border: 0; }
+li:has(> .day) { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 8px; }
+ul:has(> li > .day) { padding: 0; }
+/* The row under the title: tabs for the versions of the page, and at the end of the line its PDF, labs or lessons. */
+.bar { display: flex; align-items: flex-end; gap: 4px 24px; margin: 0 0 20px; border-bottom: 1px solid var(--line); }
+.bar > [role="tablist"], .bar > nav.ways { flex: none; margin: 0; border: 0; }
+.files { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.files:not(:first-child) { margin-left: auto; justify-content: flex-end; }
+.files a { padding: 10px 0; text-decoration: none; }
+.files a:hover { text-decoration: underline; }
+/* The second choice on a page: a part of a course, or a video. */
+.parts [role="tab"], .videos button { margin: 0; padding: 4px 13px; text-align: left; background: var(--soft);
+  border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: .95rem; }
+:is(.parts, .videos) button:hover { border-color: var(--accent); }
+.parts [aria-selected="true"], .videos [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { .bar { display: none; } }
+/* A lesson with a video: the player gets the whole width. */
+.layout.watching { grid-template: auto / minmax(0, 1160px); }
+.watching > .top, .watching > .text { grid-column: 1; }
+.watching > nav { display: none; }
+#player iframe:not([hidden]) { display: block; width: 100%; min-height: 300px; border: 0; }
+.videos:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+@media print { [role="tablist"], #panel-video { display: none !important; } #panel-lesson { display: block !important; } }
+.day { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .layout, .layout.watching { grid-template: auto / minmax(0, 1fr); padding: 16px; }
+  .layout > .top, .layout > .text { grid-column: 1; }
+  .bar { flex-direction: column; align-items: stretch; border: 0; margin-bottom: 16px; }
+  .bar > [role="tablist"], .bar > nav.ways { border-bottom: 1px solid var(--line); }
+  .files:not(:first-child) { margin-left: 0; justify-content: flex-start; }
+  .files a { padding: 5px 0; }
+  .layout > nav { grid-area: auto; position: static; margin-bottom: 16px; max-height: 40dvh; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+/* The language tabs, on top of the code. lab.js adds them. */
+.code-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.code-tabs button { padding: 8px 14px 6px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font-size: .9rem; }
+.code-tabs button:hover { color: var(--text); }
+.code-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.copy-box > .code-tabs { padding: 0 90px 0 6px; background: var(--soft); border-radius: 6px 6px 0 0; }
+.copy-box > .code-tabs ~ pre { margin-top: 0; padding-top: 14px; border-radius: 0 0 6px 6px; }
+html:has(.code-part) { overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick] .code-name { display: none; }
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-tabs { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; gap: 4px; font-size: 1rem; }
+.ways a { text-decoration: none; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+/* A name or value in a lab that can be copied. values.js adds the button. */
+.value { cursor: pointer; }
+.value.short { white-space: nowrap; } /* The icon stays on the same line as its value. */
+.value code { padding: 1px 4px; background: var(--soft); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.value button { display: inline-flex; padding: 4px; margin: -4px 0; background: none; border: 0; border-radius: 4px; color: var(--muted); vertical-align: middle; }
+.value:hover button { color: var(--accent); }
+.value[data-copied="yes"] button { color: var(--good); }
+.value[data-copied="no"] button { color: var(--bad); }
+.value svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.value-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media print { .value button { display: none; } .value code { padding: 0; background: none; } }
+</style>
+</head>
+<body data-lesson="projects/week-3-containers">
+<header><a href="../index.html#projects">সব পাঠ</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="week-3-containers.html" lang="en" data-lang="en">English</a><a href="week-3-containers.bn.html" lang="bn" data-lang="bn" aria-current="true">বাংলা</a></span></header>
+<main class="layout">
+<div class="top"><p class="muted">DVA-C03 · প্রজেক্ট · সপ্তাহ 3</p><h1>সপ্তাহ 3-এর প্রজেক্ট: যে container service নিজেকে নিজেই সারায়</h1>
+<div class="bar"><span class="files"><a href="week-3-containers.bn.pdf">PDF</a><a href="../labs/containers.bn.html">হাতে-কলমে ল্যাব</a></span></div></div>
+<nav aria-label="সূচিপত্র"><ol><li><a href="#s0">শেখার লক্ষ্য</a></li><li><a href="#s1">পর্ব 0: প্রস্তুতি</a></li><li><a href="#s2">পর্ব 1: এটি কোন version?</a></li><li><a href="#s3">পর্ব 2: Task আর নেই</a></li><li><a href="#s4">পর্ব 3: Image-এর ভেতরে একটি key</a></li><li><a href="#s5">পর্ব 4: সবার জন্য খোলা একটি secret</a></li><li><a href="#s6">পর্ব 5: যে release কখনো শেষ হয় না</a></li><li><a href="#s7">পর্ব 6: চলছে, কিন্তু কাজ করছে না</a></li><li><a href="#s8">যা বানালেন</a></li><li><a href="#s9">Cleanup</a></li><li><a href="#s10">ফ্ল্যাশকার্ড</a></li><li><a href="#s11">অনুশীলনী প্রশ্ন</a></li><li><a href="#s12">তথ্যসূত্র</a></li></ol></nav>
+<div class="text"><p><strong>Domains:</strong> Testing and Deployment, Security, Troubleshooting and Optimization</p>
+<p>ছোট একটি দোকান container-এ চলা একটি Node.js server দিয়ে order নেয়। Laptop-এ <code>docker run</code>-ই যথেষ্ট। AWS-এ একই container-কে রাত 3টায়, আপনাকে ছাড়াই, হারিয়ে যাওয়া কম্পিউটার, অসাবধান সহকর্মী আর খারাপ release সামলে টিকে থাকতে হয়। আপনি শুরু করবেন <strong>AWS Fargate</strong>-এ চলে এমন সবচেয়ে সহজ জিনিসটি দিয়ে, আর সেটি ছয়বার ঠিক করবেন।</p>
+<div class="flow"><div class="flow-row"><div><code>push.sh</code>: image বানায়, আর তাকে এমন একটি tag দেয় যা কখনো বদলায় না</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Amazon ECR</strong>: image রাখে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Amazon ECS</strong> service: <strong>Fargate</strong>-এ সব সময় দুটি সুস্থ task রাখে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Execution role: image, log, secret</div><div>Task role: আপনার code কী করতে পারে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>DynamoDB</strong>: order গোনে</div></div></div>
+<blockquote><strong>প্রজেক্ট যেভাবে করবেন:</strong> প্রতিটি পর্বে একই চারটি অংশ আছে। <strong>সহজভাবে বানান</strong>, <strong>কোথায় ভাঙে দেখুন</strong>, <strong>সমাধান</strong>, <strong>প্রমাণ দেখুন</strong>। সমাধান পড়ার আগে মুখে বলুন, আপনি হলে কী করতেন।</blockquote>
+<section id="s0" class="part"><h2>শেখার লক্ষ্য</h2><ul><li class="task"><label><input type="checkbox" data-key="Know exactly which code runs, with image tags that can&#x27;t change"><span>বদলানো যায় না এমন image tag দিয়ে ঠিক কোন code চলছে তা জানা</span></label></li><li class="task"><label><input type="checkbox" data-key="Let a service replace lost tasks"><span>হারানো task-এর জায়গায় service-কে নতুন task আনতে দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Give code its permissions with a task role, never with keys"><span>Code-কে task role দিয়ে permission দেওয়া, কখনো key দিয়ে নয়</span></label></li><li class="task"><label><input type="checkbox" data-key="Pass a secret without writing it into the task definition"><span>Task definition-এ না লিখে একটি secret পৌঁছে দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Let ECS take back a bad release"><span>খারাপ release ECS-কে ফিরিয়ে নিতে দেওয়া</span></label></li><li class="task"><label><input type="checkbox" data-key="Write a health check that finds a broken app"><span>ভাঙা app ধরতে পারে এমন একটি health check লেখা</span></label></li></ul></section><section id="s1" class="part"><h2>পর্ব 0: প্রস্তুতি</h2><h3>যা যা লাগবে</h3>
+<ul><li>শেখার জন্য ব্যবহার করেন এমন একটি AWS account, আসল system চলে এমন account কখনো নয়</li><li>এমন একটি IAM identity, যা Amazon ECS, ECR, EC2 security group, DynamoDB, Systems Manager, IAM ও CloudWatch Logs manage করতে পারে। Root user ব্যবহার করবেন না।</li><li>আপনার Region-এ একটি <strong>default VPC</strong>। নতুন account-এ এটি থাকে।</li><li>আপনার কম্পিউটারে চালু <strong>Docker</strong>, AWS CLI version 2, <code>curl</code>, আর bash বা zsh চলে এমন একটি terminal। Windows-এ WSL ব্যবহার করুন।</li></ul>
+<blockquote><strong>খরচ:</strong> Lambda-র মতো নয়, Fargate-এ টাকা লাগে <strong>যতক্ষণ চলে</strong>, ব্যবহার হোক বা না হোক। আমাদের দুটি task-এর খরচ public address-সহ ঘণ্টায় প্রায় US$0.04। দুই ঘণ্টা সময় রাখুন, আর একই দিনে cleanup করুন। ভুলে যাওয়া task-এ মাসে প্রায় US$30 খরচ হতো।</blockquote>
+<h3>ধাপ 0.1: একটি folder তৈরি করুন</h3>
+<pre><code>mkdir -p ~/dva-orders &amp;&amp; cd ~/dva-orders</code></pre>
+<p>এটি <code>lab.env</code> নামে সেভ করুন:</p>
+<pre><code>export AWS_REGION=ap-southeast-1
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export REGISTRY=&quot;${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com&quot;
+case &quot;$(uname -m)&quot; in
+  arm64 | aarch64) export CPU=ARM64 PLATFORM=linux/arm64 ;;
+  *) export CPU=X86_64 PLATFORM=linux/amd64 ;;
+esac</code></pre>
+<p>এটি load করুন। প্রতিটি নতুন terminal-এ আবার করতে হবে:</p>
+<pre><code>source lab.env</code></pre>
+<h3>ধাপ 0.2: App</h3>
+<p>এটি <code>app.mjs</code> নামে সেভ করুন:</p>
+<pre><code>import { createServer } from &quot;node:http&quot;;
+import { DynamoDBClient, UpdateItemCommand } from &quot;@aws-sdk/client-dynamodb&quot;;
+
+const { BANK_KEY, PORT = 8080, TABLE, VERSION } = process.env;
+const db = new DynamoDBClient({});
+
+const takeOrder = async () =&gt; {
+  const { Attributes } = await db.send(new UpdateItemCommand({
+    TableName: TABLE,
+    Key: { shop: { S: &quot;main&quot; } },
+    UpdateExpression: &quot;ADD orders :one&quot;,
+    ExpressionAttributeValues: { &quot;:one&quot;: { N: &quot;1&quot; } },
+    ReturnValues: &quot;UPDATED_NEW&quot;,
+  }));
+  return Number(Attributes.orders.N);
+};
+
+const routes = {
+  &quot;GET /&quot;: async () =&gt; ({ version: VERSION, bankKey: BANK_KEY ? &quot;set&quot; : &quot;missing&quot; }),
+  &quot;GET /health&quot;: async () =&gt; ({ status: &quot;ok&quot; }),
+  &quot;POST /orders&quot;: async () =&gt; ({ order: await takeOrder() }),
+};
+
+const server = createServer(async (request, response) =&gt; {
+  const route = `${request.method} ${request.url}`;
+  let [status, body] = [404, { problem: &quot;not found&quot; }];
+  try {
+    if (routes[route]) [status, body] = [200, await routes[route]()];
+  } catch (error) {
+    console.log(`${route}: ${error.message}`);
+    [status, body] = [500, { problem: &quot;sorry, something is broken&quot; }];
+  }
+  response.writeHead(status, { &quot;content-type&quot;: &quot;application/json&quot; }).end(JSON.stringify(body));
+});
+
+process.on(&quot;SIGTERM&quot;, () =&gt; server.close());
+server.listen(PORT, () =&gt; console.log(`version ${VERSION} started`));</code></pre>
+<p>এটি <code>package.json</code> নামে সেভ করুন:</p>
+<pre><code>{
+  &quot;name&quot;: &quot;dva-orders&quot;,
+  &quot;private&quot;: true,
+  &quot;type&quot;: &quot;module&quot;,
+  &quot;dependencies&quot;: { &quot;@aws-sdk/client-dynamodb&quot;: &quot;^3.900.0&quot; }
+}</code></pre>
+<p>এটি <code>Dockerfile</code> নামে সেভ করুন:</p>
+<pre><code>FROM public.ecr.aws/docker/library/node:24-slim
+WORKDIR /app
+COPY package.json .
+RUN npm install --omit=dev --no-audit --no-fund
+COPY app.mjs .
+USER node
+ARG VERSION=dev
+ENV VERSION=$VERSION
+EXPOSE 8080
+CMD [&quot;node&quot;, &quot;app.mjs&quot;]</code></pre>
+<h3>ধাপ 0.3: চারপাশের জিনিস</h3>
+<p>Order-এর জন্য একটি table আর একটি log group তৈরি করুন:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-orders \
+  --attribute-definitions AttributeName=shop,AttributeType=S \
+  --key-schema AttributeName=shop,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableName
+aws logs create-log-group --log-group-name /ecs/dva-lab-orders
+aws logs put-retention-policy --log-group-name /ecs/dva-lab-orders --retention-in-days 1</code></pre>
+<p>আপনার default VPC ও তার subnet-গুলো খুঁজুন। এতে কিছু দেখা যায় না:</p>
+<pre><code>VPC_ID=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true \
+  --query &quot;Vpcs[0].VpcId&quot; --output text)
+SUBNETS=$(aws ec2 describe-subnets --filters &quot;Name=vpc-id,Values=$VPC_ID&quot; \
+  --query &quot;Subnets[].SubnetId&quot; --output text | tr -s &#x27;[:space:]&#x27; &#x27;,&#x27; | sed &#x27;s/,$//&#x27;)</code></pre>
+<p>এমন একটি security group তৈরি করুন, যা শুধু আপনার নিজের internet address-কে ঢুকতে দেয়:</p>
+<pre><code>GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-orders \
+  --description &quot;DVA lab&quot; --vpc-id &quot;$VPC_ID&quot; --query GroupId --output text)
+aws ec2 authorize-security-group-ingress --group-id &quot;$GROUP_ID&quot; --protocol tcp --port 8080 \
+  --cidr &quot;$(curl -s https://checkip.amazonaws.com)/32&quot; --query Return</code></pre>
+<p>মানগুলো রেখে দিন:</p>
+<pre><code>echo &quot;export GROUP_ID=$GROUP_ID&quot; &gt;&gt; lab.env
+echo &quot;export NETWORK=&#x27;awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$GROUP_ID],assignPublicIp=ENABLED}&#x27;&quot; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>দুটি role তৈরি করুন। <strong>Execution role</strong> ECS-এর নিজের জন্য। <strong>Task role</strong> আপনার code-এর জন্য, আর সেটি এখনো কিছুই করতে পারে না:</p>
+<pre><code>cat &gt; trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;ecs-tasks.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+for name in execution task; do
+  aws iam create-role --role-name &quot;dva-lab-orders-$name-role&quot; \
+    --assume-role-policy-document file://trust.json --query Role.RoleName
+done
+aws iam attach-role-policy --role-name dva-lab-orders-execution-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy</code></pre>
+<p>Cluster তৈরি করুন:</p>
+<pre><code>aws ecs create-cluster --cluster-name dva-lab --query cluster.status</code></pre></section><section id="s2" class="part"><h2>পর্ব 1: এটি কোন version?</h2><p><strong>লক্ষ্য:</strong> কোন code চলছে, সে ব্যাপারে নিশ্চিত থাকা।</p>
+<h3>সহজভাবে বানান</h3>
+<p>Image-এর জন্য একটি repository তৈরি করুন:</p>
+<pre><code>aws ecr create-repository --repository-name dva-lab-orders --query repository.repositoryName</code></pre>
+<p>সেটিতে sign in করুন:</p>
+<pre><code>aws ecr get-login-password | docker login --username AWS --password-stdin &quot;$REGISTRY&quot;</code></pre>
+<p>প্রথম মানটি tag, আর দ্বিতীয়টি app যে version জানাবে সেটি। এটি <code>push.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+set -e
+image=&quot;$REGISTRY/dva-lab-orders:$1&quot;
+docker build -q --platform &quot;$PLATFORM&quot; --provenance=false --build-arg &quot;VERSION=${2:-$1}&quot; -t &quot;$image&quot; . &gt; /dev/null
+docker push -q &quot;$image&quot;</code></pre>
+<p>Internet-এর বেশির ভাগ উদাহরণে <code>latest</code> tag ব্যবহার হয়, তাই আপনিও করেন:</p>
+<pre><code>chmod +x push.sh
+./push.sh latest 1</code></pre>
+<p>এই script আপনার দেওয়া tag দিয়ে ECS-এর জন্য task-টি বর্ণনা করে। এটি <code>register.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+cat &gt; task.json &lt;&lt;EOF
+{
+  &quot;family&quot;: &quot;dva-lab-orders&quot;,
+  &quot;requiresCompatibilities&quot;: [&quot;FARGATE&quot;],
+  &quot;networkMode&quot;: &quot;awsvpc&quot;,
+  &quot;runtimePlatform&quot;: { &quot;cpuArchitecture&quot;: &quot;${CPU}&quot;, &quot;operatingSystemFamily&quot;: &quot;LINUX&quot; },
+  &quot;cpu&quot;: &quot;256&quot;,
+  &quot;memory&quot;: &quot;512&quot;,
+  &quot;executionRoleArn&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-orders-execution-role&quot;,
+  &quot;taskRoleArn&quot;: &quot;arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-orders-task-role&quot;,
+  &quot;containerDefinitions&quot;: [
+    {
+      &quot;name&quot;: &quot;orders&quot;,
+      &quot;image&quot;: &quot;${REGISTRY}/dva-lab-orders:$1&quot;,
+      &quot;essential&quot;: true,
+      &quot;portMappings&quot;: [{ &quot;containerPort&quot;: 8080 }],
+      &quot;environment&quot;: [
+        { &quot;name&quot;: &quot;AWS_REGION&quot;, &quot;value&quot;: &quot;${AWS_REGION}&quot; },
+        { &quot;name&quot;: &quot;TABLE&quot;, &quot;value&quot;: &quot;dva-lab-orders&quot; }
+      ],
+      &quot;secrets&quot;: [],
+      &quot;logConfiguration&quot;: {
+        &quot;logDriver&quot;: &quot;awslogs&quot;,
+        &quot;options&quot;: {
+          &quot;awslogs-group&quot;: &quot;/ecs/dva-lab-orders&quot;,
+          &quot;awslogs-region&quot;: &quot;${AWS_REGION}&quot;,
+          &quot;awslogs-stream-prefix&quot;: &quot;orders&quot;
+        }
+      }
+    }
+  ]
+}
+EOF
+aws ecs register-task-definition --cli-input-json file://task.json \
+  --query &quot;join(&#x27;:&#x27;, [taskDefinition.family, to_string(taskDefinition.revision)])&quot; --output text</code></pre>
+<p>Register করুন:</p>
+<pre><code>chmod +x register.sh
+./register.sh latest</code></pre>
+<p>এই script একটি task চালু করে, আর সেটি চলা পর্যন্ত অপেক্ষা করে। এটি <code>start.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+task=$(aws ecs run-task --cluster dva-lab --task-definition &quot;$1&quot; --launch-type FARGATE \
+  --network-configuration &quot;$NETWORK&quot; --query &quot;tasks[0].taskArn&quot; --output text)
+aws ecs wait tasks-running --cluster dva-lab --tasks &quot;$task&quot;
+echo &quot;started ${task##*/}&quot;</code></pre>
+<p>দোকান চালু করুন:</p>
+<pre><code>chmod +x start.sh
+./start.sh dva-lab-orders:1</code></pre>
+<p>এই script চলমান <strong>প্রতিটি</strong> task-এ একটি request পাঠায়, আর তাদের উত্তর দেখায়। এটি <code>call.sh</code> নামে সেভ করুন:</p>
+<pre><code>#!/bin/bash
+tasks=$(aws ecs list-tasks --cluster dva-lab --query &quot;taskArns[]&quot; --output text)
+if [ -z &quot;$tasks&quot; ]; then echo &quot;nobody answers&quot;; exit; fi
+for network in $(aws ecs describe-tasks --cluster dva-lab --tasks $tasks --output text \
+  --query &quot;tasks[?lastStatus==&#x27;RUNNING&#x27;].attachments[0].details[] | [?name==&#x27;networkInterfaceId&#x27;].value&quot;); do
+  address=$(aws ec2 describe-network-interfaces --network-interface-ids &quot;$network&quot; \
+    --query &quot;NetworkInterfaces[0].Association.PublicIp&quot; --output text)
+  curl -s -m 5 -w &#x27; [%{http_code}]\n&#x27; -X &quot;$1&quot; &quot;http://$address:8080$2&quot;
+done</code></pre>
+<p>দোকানের কাছে তার version জানতে চান:</p>
+<pre><code>chmod +x call.sh
+sleep 5
+./call.sh GET /</code></pre>
+<h3>কোথায় ভাঙে দেখুন</h3>
+<p>একজন সহকর্মী কিছু একটা পরীক্ষা করছেন, আর সেটি চেনা tag-টিতেই push করেন:</p>
+<pre><code>./push.sh latest 2-experiment</code></pre>
+<p>পরে customer বেড়ে যাওয়ায় আপনার দ্বিতীয় একটি task লাগে। আপনি <strong>একই</strong> task definition চালু করেন, কিছুই release করেন না:</p>
+<pre><code>./start.sh dva-lab-orders:1
+sleep 5
+./call.sh GET /</code></pre>
+<p>একই revision-এর দুটি task <strong>আলাদা code</strong> চালাচ্ছে। এখন প্রতি দ্বিতীয় customer পরীক্ষামূলক code-টি পাচ্ছেন। আর version 1? Repository-তে খুঁজে দেখুন:</p>
+<pre><code>aws ecr describe-images --repository-name dva-lab-orders \
+  --query &quot;imageDetails[].[imageTags[0], imageDigest]&quot; --output text</code></pre>
+<p>সেটি নাম হারিয়েছে (<code>None</code>)। <code>latest</code> মানে &quot;সবচেয়ে নতুন ভালো version&quot; নয়। এটি শুধু সেই নাম, যা শেষবার ব্যবহার হয়েছে।</p>
+<h3>সমাধান: এমন tag, যা বদলানো যায় না</h3>
+<p>একই tag দুবার ব্যবহার করা নিষেধ করুন:</p>
+<pre><code>aws ecr put-image-tag-mutability --repository-name dva-lab-orders \
+  --image-tag-mutability IMMUTABLE --query imageTagMutability</code></pre>
+<p>এখন থেকে প্রতিটি image নিজের tag পায়। Team-গুলো প্রায়ই Git commit ব্যবহার করে, আপনি শুধু গুনে যাবেন:</p>
+<pre><code>./push.sh 1</code></pre>
+<h3>প্রমাণ দেখুন</h3>
+<p>একই tag-এ অন্য কিছু push করার চেষ্টা করুন:</p>
+<pre><code>./push.sh 1 2-experiment</code></pre>
+<p>ECR রাজি হয় না। তাই revision, tag আর code চিরকাল একসঙ্গে থাকে। Version 1 register করুন, আর পুরোনো দুটি task বন্ধ করুন:</p>
+<pre><code>./register.sh 1
+for task in $(aws ecs list-tasks --cluster dva-lab --query &quot;taskArns[]&quot; --output text); do
+  aws ecs stop-task --cluster dva-lab --task &quot;$task&quot; --query task.desiredStatus
+done</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say how you would return to version 1 before and after the fix"><span>সমাধানের আগে ও পরে version 1-এ কীভাবে ফিরতেন, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> একটি image-কে তার <strong>digest</strong> (<code>@sha256:…</code>) দিয়েও ডাকা যায়, আর সেটি কখনো বদলায় না। ECS <strong>service</strong> প্রতিটি deployment-এর digest মনে রাখে, তাই <code>latest</code> দিলেও তার task-গুলো এক রকম হয়। এখানকার মতো একক task প্রতিবার tag-টি নতুন করে খোঁজে।</blockquote></section><section id="s3" class="part"><h2>পর্ব 2: Task আর নেই</h2><p><strong>লক্ষ্য:</strong> একটি কম্পিউটার নষ্ট হলেও দোকান খোলা রাখা।</p>
+<h3>সহজভাবে বানান</h3>
+<p>একটি task চলছে, আর আপনার customer-দের জন্য একটিই যথেষ্ট:</p>
+<pre><code>./start.sh dva-lab-orders:2
+sleep 5
+./call.sh GET /</code></pre>
+<h3>কোথায় ভাঙে দেখুন</h3>
+<p>Task শেষ হয়ে যায়: app crash করে, বা AWS-কে নিচের কম্পিউটারটির রক্ষণাবেক্ষণ করতে হয়। এমন একটি ঘটনা নিজে ঘটান:</p>
+<pre><code>aws ecs stop-task --cluster dva-lab --query task.desiredStatus \
+  --task &quot;$(aws ecs list-tasks --cluster dva-lab --query &quot;taskArns[0]&quot; --output text)&quot;</code></pre>
+<p>আধা মিনিট অপেক্ষা করে দোকানে call করুন:</p>
+<pre><code>sleep 30
+./call.sh GET /</code></pre>
+<p>কেউ উত্তর দেয় না, আর দেবেও না। <code>run-task</code> মানে &quot;এটি <strong>একবার</strong> চালু করো&quot;। রাতের একটি job-এর জন্য সেটি ঠিক, দোকানের জন্য ভুল।</p>
+<h3>সমাধান: দুটি task-সহ একটি service</h3>
+<p>একটি <strong>service</strong>-এর একটি চাওয়া থাকে: &quot;দুটি task চলবে&quot;। সেটি সব সময় বাস্তবের সঙ্গে তা মেলায়, আর যা কম আছে তা চালু করে:</p>
+<pre><code>aws ecs create-service --cluster dva-lab --service-name orders \
+  --task-definition dva-lab-orders:2 --desired-count 2 --launch-type FARGATE \
+  --network-configuration &quot;$NETWORK&quot; --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<p>দুটি কেন? হারানো task-এর জায়গায় নতুনটি আসা পর্যন্ত অন্যটি customer-দের সেবা দেয়। আপনি কয়েকটি subnet দিয়েছেন, তাই ECS সেগুলোকে কয়েকটি Availability Zone-এ ছড়িয়েও দেয়।</p>
+<h3>প্রমাণ দেখুন</h3>
+<p>দোকানে call করুন:</p>
+<pre><code>./call.sh GET /</code></pre>
+<p>দুটি task-এর একটি বন্ধ করুন:</p>
+<pre><code>aws ecs stop-task --cluster dva-lab --query task.desiredStatus \
+  --task &quot;$(aws ecs list-tasks --cluster dva-lab --query &quot;taskArns[0]&quot; --output text)&quot;</code></pre>
+<p>সঙ্গে সঙ্গে দোকানে call করুন:</p>
+<pre><code>./call.sh GET /</code></pre>
+<p>এক মিনিট অপেক্ষা করে আবার call করুন:</p>
+<pre><code>sleep 60
+./call.sh GET /</code></pre>
+<p>একটি task পুরো সময় উত্তর দেয়, আর একটু পরেই আবার দুটি হয়ে যায়।</p>
+<blockquote><strong>এখনো একটি সীমা আছে:</strong> আপনার <code>call.sh</code>-কে task-গুলোর address খুঁজে বের করতে হয়। Production-এ একটি <strong>Application Load Balancer</strong>-এর একটি স্থির address থাকে, আর সেটি প্রত্যেক customer-কে একটি সুস্থ task-এ পাঠায়।</blockquote>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say when run-task is the right choice"><span>কখন <code>run-task</code> সঠিক পছন্দ, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> <strong>target tracking</strong> চাওয়াটি নিজেই বদলায়, যেমন গড় CPU ব্যবহার 50%-এ রাখতে। Service তখন সেই অনুযায়ী task চালু ও বন্ধ করে।</blockquote></section><section id="s4" class="part"><h2>পর্ব 3: Image-এর ভেতরে একটি key</h2><p><strong>লক্ষ্য:</strong> code-কে এমন permission দেওয়া, যা কেউ copy করতে পারে না।</p>
+<h3>কোথায় ভাঙে দেখুন</h3>
+<p>একটি order দিন:</p>
+<pre><code>./call.sh POST /orders</code></pre>
+<p>Log-এ কারণ খুঁজুন:</p>
+<pre><code>sleep 5
+aws logs tail /ecs/dva-lab-orders --since 5m --format short | grep &quot;POST /orders&quot; | tail -n 1</code></pre>
+<p>Table-এ লেখার permission code-এর নেই। কেউ internet-এ চটজলদি একটি উত্তর পান: image-এর ভেতরে একটি access key রেখে দাও। AWS documentation-এর একটি উদাহরণ key দিয়ে চেষ্টা করুন, তবে push <strong>না করে</strong>:</p>
+<pre><code>mkdir -p bad
+cp Dockerfile package.json app.mjs bad/
+echo &#x27;ENV AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE&#x27; &gt;&gt; bad/Dockerfile
+docker build -q --platform &quot;$PLATFORM&quot; -t dva-lab-bad bad</code></pre>
+<p>এতে কাজ হতো। এবার এমন কারও ভূমিকা নিন, যাঁর কাছে শুধু image-টি আছে:</p>
+<pre><code>docker history --no-trunc dva-lab-bad | grep -o &quot;AWS_ACCESS_KEY_ID=[A-Z0-9]*&quot; | head -n 1</code></pre>
+<p>একটি command, আর key বেরিয়ে গেল। যিনিই image-টি download করতে পারেন, key তাঁর কাছে আছে, প্রতিটি laptop-এ আর প্রতিটি build server-এ। পরে লাইনটি delete করলেও লাভ নেই, কারণ পুরোনো image-এ সেটি রয়েই যায়। আর key-টির মেয়াদও শেষ হয় না।</p>
+<h3>সমাধান: task role</h3>
+<p>আপনার task-এর একটি role আগে থেকেই আছে। শুধু permission-টি নেই:</p>
+<pre><code>cat &gt; task-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:UpdateItem&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-orders&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-orders-task-role --policy-name access \
+  --policy-document file://task-policy.json</code></pre>
+<p>খারাপ উদাহরণটি delete করুন:</p>
+<pre><code>rm -rf bad
+docker rmi --force dva-lab-bad</code></pre>
+<h3>প্রমাণ দেখুন</h3>
+<p>IAM-কে কয়েক সেকেন্ড সময় দিন, তারপর একটি order দিন:</p>
+<pre><code>sleep 15
+./call.sh POST /orders</code></pre>
+<p>দুটি task-ই order নেয়, নতুন image ছাড়া, এমনকি নতুন করে চালু না করেও। SDK ECS থেকে <strong>অস্থায়ী</strong> credential নেয়, আর নিজেই সেগুলো নবায়ন করে। হারানোর মতো কোনো key-ই নেই।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can explain the difference between the task role and the execution role"><span>Task role আর execution role-এর পার্থক্য বোঝাতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> &quot;the app gets AccessDenied for DynamoDB&quot; মানে <strong>task role</strong>। &quot;The task doesn&#x27;t start, because the image or the secret can&#x27;t be fetched&quot; মানে <strong>execution role</strong>।</blockquote></section><section id="s5" class="part"><h2>পর্ব 4: সবার জন্য খোলা একটি secret</h2><p><strong>লক্ষ্য:</strong> এমনভাবে একটি secret দেওয়া, যা read access থাকা সহকর্মীও দেখতে পান না।</p>
+<h3>সহজভাবে বানান</h3>
+<p>দোকানের তার bank-এর key লাগবে। Environment variable সহজ:</p>
+<pre><code>perl -pi -e &#x27;s/^( *)(\{ &quot;name&quot;: &quot;TABLE&quot;)/$1\{ &quot;name&quot;: &quot;BANK_KEY&quot;, &quot;value&quot;: &quot;key-2026&quot; },\n$1$2/&#x27; register.sh
+./register.sh 1</code></pre>
+<p>Service-কে নতুন revision-এ update করুন:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:3 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders
+./call.sh GET /</code></pre>
+<p>App জানায় যে তার key <code>set</code> হয়ে আছে।</p>
+<h3>কোথায় ভাঙে দেখুন</h3>
+<p>ECS-এ read access আছে এমন একজন সহকর্মীর ভূমিকা নিন:</p>
+<pre><code>aws ecs describe-task-definition --task-definition dva-lab-orders:3 --output text \
+  --query &quot;taskDefinition.containerDefinitions[0].environment[].[name, value]&quot;</code></pre>
+<p>Key-টি সাধারণ text হিসেবেই সেখানে লেখা। Revision কখনো বদলায় না, তাই পরেরটিতে key না থাকলেও এখানে সেটি থেকেই যায়।</p>
+<h3>সমাধান: <code>environment</code>-এর বদলে <code>secrets</code></h3>
+<p>পুরোনো key অন্যেরা দেখে ফেলেছে, তাই bank আপনাকে নতুন একটি দেয়। সেটি encrypt করে রাখুন:</p>
+<pre><code>aws ssm put-parameter --name /dva-lab/bank-key --type SecureString --value key-2027 --query Version</code></pre>
+<p>Task definition-এ শুধু তার <strong>ঠিকানা</strong> লিখুন:</p>
+<pre><code>perl -ni -e &#x27;print unless /&quot;BANK_KEY&quot;/&#x27; register.sh
+perl -pi -e &#x27;s|&quot;secrets&quot;: \[\]|&quot;secrets&quot;: [{ &quot;name&quot;: &quot;BANK_KEY&quot;, &quot;valueFrom&quot;: &quot;arn:aws:ssm:\${AWS_REGION}:\${ACCOUNT_ID}:parameter/dva-lab/bank-key&quot; }]|&#x27; register.sh
+./register.sh 1</code></pre>
+<p>আপনার app চালু হওয়ার <strong>আগেই</strong> ECS মানটি নিয়ে আসে। তাই permission লাগে <strong>execution role</strong>-এর:</p>
+<pre><code>cat &gt; execution-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;ssm:GetParameters&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:ssm:${AWS_REGION}:${ACCOUNT_ID}:parameter/dva-lab/bank-key&quot;
+    }
+  ]
+}
+EOF
+aws iam put-role-policy --role-name dva-lab-orders-execution-role --policy-name read-key \
+  --policy-document file://execution-policy.json
+sleep 15</code></pre>
+<p>Service update করুন:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:4 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<h3>প্রমাণ দেখুন</h3>
+<p>দোকানে call করুন:</p>
+<pre><code>./call.sh GET /</code></pre>
+<p>আপনার সহকর্মী এখন কী দেখেন, দেখুন:</p>
+<pre><code>aws ecs describe-task-definition --task-definition dva-lab-orders:4 --output text \
+  --query &quot;taskDefinition.containerDefinitions[0].[environment[].name, secrets[].valueFrom]&quot;</code></pre>
+<p>App এখনো সাধারণ একটি environment variable-ই পায়, আর তার code বদলায়নি। আপনার সহকর্মী শুধু দেখেন secret-টি কোথায় রাখা আছে।</p>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say why the bank had to give you a new key"><span>Bank-কে কেন নতুন key দিতে হলো, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> মানটি পড়া হয় <strong>task চালু হওয়ার সময়</strong>। পরিবর্তনের পরে <code>aws ecs update-service --force-new-deployment</code> চালান। <code>valueFrom</code> <strong>Secrets Manager</strong>-এর secret-এর ARN-ও নেয়। তখন role-এর <code>secretsmanager:GetSecretValue</code> লাগে।</blockquote></section><section id="s6" class="part"><h2>পর্ব 5: যে release কখনো শেষ হয় না</h2><p><strong>লক্ষ্য:</strong> যে release চালুই হতে পারে না, ECS-কে সেটি ফিরিয়ে নিতে দেওয়া।</p>
+<h3>কোথায় ভাঙে দেখুন</h3>
+<p>Version 2 তৈরি:</p>
+<pre><code>./push.sh 2</code></pre>
+<p>রাত হয়েছে, আর কেউ <code>2</code>-এর বদলে <code>22</code> লিখে ফেলেন:</p>
+<pre><code>./register.sh 22
+aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:5 --query service.status</code></pre>
+<p>তিন মিনিট অপেক্ষা করে দুটি deployment দেখুন:</p>
+<pre><code>sleep 180
+aws ecs describe-services --cluster dva-lab --services orders --output text \
+  --query &quot;services[0].deployments[].[status, rolloutState, runningCount, failedTasks]&quot;</code></pre>
+<p>নতুন task-গুলো কেন fail করছে, জেনে নিন:</p>
+<pre><code>aws ecs describe-tasks --cluster dva-lab \
+  --query &quot;tasks[?ends_with(taskDefinitionArn, &#x27;:5&#x27;)].stoppedReason | [0]&quot; \
+  --tasks $(aws ecs list-tasks --cluster dva-lab --service-name orders \
+  --desired-status STOPPED --query &quot;taskArns[]&quot; --output text)</code></pre>
+<p>22 tag-এর কোনো image নেই, তাই প্রতিটি নতুন task শেষ হয় <code>CannotPullContainerError</code> দিয়ে। ভালো খবর: পুরোনো task-গুলো এখনো customer-দের সেবা দিচ্ছে, কারণ নতুনগুলো চলার পরেই ECS সেগুলো বন্ধ করে। খারাপ খবর: release <code>IN_PROGRESS</code>-এই থেকে যায়, আর ECS বারবার চেষ্টা করে। কেউ কোনো message পায় না, আর team ভাবে version 2 live।</p>
+<h3>সমাধান: deployment circuit breaker</h3>
+<p>শেষবারের মতো হাতে ফিরে যান:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:4 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<p><strong>Circuit breaker</strong> চালু করুন। কয়েকটি task fail করলে সেটি হাল ছেড়ে দেয়, আর শেষ ভালো revision-এ ফিরে যায়:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders --query service.status \
+  --deployment-configuration &quot;deploymentCircuitBreaker={enable=true,rollback=true},minimumHealthyPercent=100,maximumPercent=200&quot;</code></pre>
+<h3>প্রমাণ দেখুন</h3>
+<p>একই ভুল আবার করুন:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:5 --query service.status</code></pre>
+<p>Service শান্ত হওয়া পর্যন্ত অপেক্ষা করুন। AWS-এ এতে কয়েক মিনিট লাগে:</p>
+<pre><code>sleep 20
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<p>এখন কোন revision চলছে, দেখুন:</p>
+<pre><code>aws ecs describe-services --cluster dva-lab --services orders --output text \
+  --query &quot;services[0].deployments[].[status, rolloutState, taskDefinition]&quot;</code></pre>
+<p>ECS নিজেই revision 4-এ ফিরে গেছে। এবার আসল version 2 release করুন:</p>
+<pre><code>./register.sh 2
+aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:6 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders
+./call.sh GET /</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say why no customer noticed the bad release"><span>খারাপ release-টি কেন কোনো customer টের পাননি, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> minimum 100% ও maximum 200% হলে ECS পুরোনো task বন্ধ করার আগে নতুন task চালু করে। Failed deployment-এর খবর পেতে <strong>EventBridge</strong> থেকে <code>SERVICE_DEPLOYMENT_FAILED</code> event একটি SNS topic-এ পাঠান।</blockquote></section><section id="s7" class="part"><h2>পর্ব 6: চলছে, কিন্তু কাজ করছে না</h2><p><strong>লক্ষ্য:</strong> আপনার app-এর জন্য &quot;সুস্থ&quot; মানে কী, ECS-কে তা বলা।</p>
+<h3>কোথায় ভাঙে দেখুন</h3>
+<p>Version 3-এ কেউ <code>TABLE</code> variable-টিকে আরও ভালো একটি নাম দেন, কিন্তু ভুলে যান যে task definition-এ পুরোনো নামটিই আছে:</p>
+<pre><code>perl -pi -e &#x27;s/\bTABLE\b/TABLE_NAME/g&#x27; app.mjs
+./push.sh 3
+./register.sh 3</code></pre>
+<p>Release করুন:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:7 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<p>ECS সন্তুষ্ট। একটি order দিন:</p>
+<pre><code>./call.sh POST /orders</code></pre>
+<p><strong>প্রতিটি</strong> order fail করে, আর circuit breaker কিছুই করেনি। Image পাওয়া গেছে, program-ও চলছে। ECS এর বেশি জানতে পারে না, কারণ কাজ করছে এমন দোকান কীভাবে চিনতে হয়, তা আপনি তাকে বলেননি।</p>
+<p>ফিরে যান:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:6 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<h3>সমাধান: সৎ একটি health check</h3>
+<p>প্রথমে app-কে সৎ হতে হবে। যা-ই ঘটুক, <code>/health</code> সব সময় <code>ok</code> বলে। যা ছাড়া app কাজ করতে পারে না, সেটি যেন সে যাচাই করে:</p>
+<pre><code>perl -pi -e &#x27;s/^  &quot;GET \/health&quot;: .*/  &quot;GET \/health&quot;: async () =&gt; {\n    if (!TABLE_NAME || !BANK_KEY) throw new Error(&quot;a setting is missing&quot;);\n    return { status: &quot;ok&quot; };\n  },/&#x27; app.mjs
+./push.sh 4</code></pre>
+<p>তারপর ECS-কে বলুন জিজ্ঞেস করতে। Image-এ <code>curl</code> নেই, তবে Node.js আছে:</p>
+<pre><code>perl -pi -e &#x27;s|^( *)&quot;essential&quot;: true,|$1&quot;essential&quot;: true,\n$1&quot;healthCheck&quot;: {\n$1  &quot;command&quot;: [&quot;CMD&quot;, &quot;node&quot;, &quot;-e&quot;, &quot;fetch(\x27http://localhost:8080/health\x27).then((r) =&gt; process.exit(r.ok ? 0 : 1), () =&gt; process.exit(1))&quot;],\n$1  &quot;interval&quot;: 10,\n$1  &quot;timeout&quot;: 5,\n$1  &quot;retries&quot;: 3,\n$1  &quot;startPeriod&quot;: 15\n$1},|&#x27; register.sh
+./register.sh 4</code></pre>
+<p>প্রতি 10 সেকেন্ডে ECS command-টি container-এর <strong>ভেতরে</strong> চালায়। 3 বার fail করলে task-টি unhealthy হয়, আর তার জায়গায় নতুন একটি আসে। <code>startPeriod</code> ধীরে চালু হওয়া app-কে সময় দেয়।</p>
+<h3>প্রমাণ দেখুন</h3>
+<p>Version 4-এ ভুল নামটি এখনো আছে। Release করুন:</p>
+<pre><code>aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:8 --query service.status</code></pre>
+<p>ECS যখন চেষ্টা করছে, তখন order দিন:</p>
+<pre><code>sleep 20
+./call.sh POST /orders</code></pre>
+<p>Service শান্ত হওয়া পর্যন্ত অপেক্ষা করুন:</p>
+<pre><code>aws ecs wait services-stable --cluster dva-lab --services orders
+aws ecs describe-services --cluster dva-lab --services orders --output text \
+  --query &quot;services[0].deployments[].[status, rolloutState, taskDefinition]&quot;</code></pre>
+<p>নতুন task-গুলো কখনোই healthy হয়নি, তাই ECS revision 6-এ ফিরে গেছে, আর পুরোনো task-গুলো পুরো সময় order নিয়েছে। (অল্প সময়ের জন্য কোনো নতুন task-ও আপনার <code>call.sh</code>-কে 500 দিতে পারে। Load balancer সেখানে কোনো customer পাঠাত না।)</p>
+<p>নামটি ঠিক করে version 5 release করুন:</p>
+<pre><code>perl -pi -e &#x27;s/\bTABLE_NAME\b/TABLE/g&#x27; app.mjs
+./push.sh 5
+./register.sh 5
+aws ecs update-service --cluster dva-lab --service orders \
+  --task-definition dva-lab-orders:9 --query service.status
+aws ecs wait services-stable --cluster dva-lab --services orders</code></pre>
+<p>দোকানে call করুন, আর একটি order দিন:</p>
+<pre><code>./call.sh GET /
+./call.sh POST /orders</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="You can say why /health shouldn&#x27;t ask the database whether it is well"><span><strong>Database</strong> সুস্থ কি না, <code>/health</code>-এর তা জিজ্ঞেস করা উচিত নয় কেন, বলতে পারেন</span></label></li></ul>
+<blockquote><strong>পরীক্ষার জন্য:</strong> health check যদি সবার ব্যবহার করা একটি database-এর ওপর নির্ভর করে, তাহলে সেখানে অল্প সময়ের একটি সমস্যাই <strong>সব</strong> task-কে unhealthy করে দেয়, আর ECS সবগুলোই বন্ধ করে। শুধু এমন কিছু যাচাই করুন, যা নতুন একটি task এলে ঠিক হতে পারে।</blockquote></section><section id="s8" class="part"><h2>যা বানালেন</h2><div class="scroll"><table><thead><tr><th>যে কারণে ভেঙেছিল</th><th>যা যোগ করলেন</th><th>মনে রাখুন</th></tr></thead><tbody><tr><td><code>latest</code>-এর অর্থ বদলে গেল</td><td>বদলানো যায় না এমন tag</td><td>এক tag, এক image, চিরকাল</td></tr><tr><td>একমাত্র task-টি শেষ হয়ে গেল</td><td>দুটি task-সহ একটি service</td><td>ধাপ নয়, চাওয়াটি বর্ণনা করুন</td></tr><tr><td>Code-এর permission ছিল না</td><td>একটি task role</td><td>Image-এ key-র জায়গা নেই</td></tr><tr><td>Task definition একটি secret দেখাল</td><td><code>secrets</code> ও execution role</td><td>মান নয়, ঠিকানা রাখুন</td></tr><tr><td>একটি release চালুই হতে পারল না</td><td>Deployment circuit breaker</td><td>খারাপ release যেন নিজেই ফিরে যায়</td></tr><tr><td>ভাঙা app-কে সুস্থ দেখাল</td><td>একটি health check</td><td>&quot;চলছে&quot; মানে &quot;কাজ করছে&quot; নয়</td></tr></tbody></table></div>
+<h3>আরও এগিয়ে যান</h3>
+<ul><li class="task"><label><input type="checkbox" data-key="Put an Application Load Balancer in front of the service, and move the tasks to private subnets. It costs about US$0.03 an hour."><span>Service-এর সামনে একটি Application Load Balancer বসান, আর task-গুলো private subnet-এ নিন। খরচ ঘণ্টায় প্রায় US$0.03।</span></label></li><li class="task"><label><input type="checkbox" data-key="Add target tracking with 2 to 6 tasks."><span>2 থেকে 6টি task-সহ target tracking যোগ করুন।</span></label></li><li class="task"><label><input type="checkbox" data-key="Describe the whole project in a CloudFormation template."><span>পুরো প্রজেক্টটি একটি CloudFormation template-এ লিখুন।</span></label></li></ul></section><section id="s9" class="part"><h2>Cleanup</h2><p>এটি আজই করুন: চলমান task-এ টাকা লাগে। Service ও cluster delete করুন:</p>
+<pre><code>source lab.env
+aws ecs delete-service --cluster dva-lab --service orders --force --query service.status
+aws ecs wait services-inactive --cluster dva-lab --services orders
+sleep 60
+aws ecs delete-cluster --cluster dva-lab --query cluster.status</code></pre>
+<p>Task definition-গুলো deregister করুন:</p>
+<pre><code>for definition in $(aws ecs list-task-definitions --family-prefix dva-lab-orders \
+  --query &quot;taskDefinitionArns[]&quot; --output text); do
+  aws ecs deregister-task-definition --task-definition &quot;$definition&quot; \
+    --query taskDefinition.status --output text
+done</code></pre>
+<p>Image, log group, table, parameter ও security group delete করুন:</p>
+<pre><code>aws ecr delete-repository --repository-name dva-lab-orders --force --query repository.repositoryName
+aws logs delete-log-group --log-group-name /ecs/dva-lab-orders
+aws dynamodb delete-table --table-name dva-lab-orders --query TableDescription.TableName
+aws ssm delete-parameter --name /dva-lab/bank-key
+aws ec2 delete-security-group --group-id &quot;$GROUP_ID&quot; --query Return</code></pre>
+<p>Role-গুলো delete করুন:</p>
+<pre><code>aws iam delete-role-policy --role-name dva-lab-orders-task-role --policy-name access
+aws iam delete-role-policy --role-name dva-lab-orders-execution-role --policy-name read-key
+aws iam detach-role-policy --role-name dva-lab-orders-execution-role \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+for name in task execution; do
+  aws iam delete-role --role-name &quot;dva-lab-orders-$name-role&quot;
+done</code></pre>
+<p>কিছু বাকি আছে কি না দেখুন। চারটি list-ই খালি থাকার কথা:</p>
+<pre><code>aws ecs describe-clusters --clusters dva-lab --query &quot;clusters[?status==&#x27;ACTIVE&#x27;].clusterName&quot;
+aws ecr describe-repositories \
+  --query &quot;repositories[?starts_with(repositoryName, &#x27;dva-lab&#x27;)].repositoryName&quot;
+aws dynamodb list-tables --query &quot;TableNames[?starts_with(@, &#x27;dva-lab&#x27;)]&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox" data-key="All four lists are empty. The first one matters most."><span>চারটি list-ই খালি। প্রথমটিই সবচেয়ে জরুরি।</span></label></li></ul></section><section id="s10" class="part"><h2>ফ্ল্যাশকার্ড</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Image tag <code>latest</code> মানে কী?</span><span class="back">শুধু এই যে কেউ শেষবার এই tag ব্যবহার করেছেন। মান বা ক্রম নিয়ে এটি কিছু বলে না।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন ECR setting একটি tag আবার ব্যবহার করা ঠেকায়?</span><span class="back">Tag immutability (<code>IMMUTABLE</code>)।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front"><code>run-task</code> নাকি service: হারানো task-এর জায়গায় নতুনটি আনে কোনটি?</span><span class="back">Service। <code>run-task</code> একটি task একবারই চালু করে।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Container-এর code কোন role ব্যবহার করে?</span><span class="back">Task role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">কোন role image আনে, log লেখে আর <code>secrets</code> পড়ে?</span><span class="back">Execution role।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">একটি task <code>secrets</code> থেকে মান কখন পড়ে?</span><span class="back">চালু হওয়ার সময়। পরিবর্তনের পরে নতুন deployment জোর করে চালান।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">ECS deployment circuit breaker কী করে?</span><span class="back">কয়েকটি task fail করলে deployment থামায়, আর আপনি চাইলে শেষ ভালোটিতে ফিরে যায়।</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Health check-এর জন্য &quot;container চলছে&quot; যথেষ্ট নয় কেন?</span><span class="back">Program চলতে চলতেও প্রতিটি request-এর উত্তরে error দিতে পারে।</span></button></div></section><section id="s11" class="part"><h2>অনুশীলনী প্রশ্ন</h2><section class="question" data-answer="A"><h3>প্রশ্ন 1</h3><p>Fargate-এ একটি application ঠিকমতো চালু হয়, কিন্তু DynamoDB table-এ লিখতে গেলে <code>AccessDeniedException</code> পায়।</p>
+<p>Developer-এর কী করা উচিত?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Task role-এ permission যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Task execution role-এ permission যোগ করা</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Container-এর environment variable-এ একটি access key রাখা</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Task-কে একটি public IP address দেওয়া</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Container-এর code task role ব্যবহার করে। Execution role (B) ECS-এর জন্য, যা দিয়ে সে image ও secret আনে। Access key (C) স্থায়ী, আর সহজেই ফাঁস হয়। Network (D) ঠিক আছে, কারণ DynamoDB উত্তর দিয়েছে।</p></div></section><section class="question" data-answer="B"><h3>প্রশ্ন 2</h3><p>একটি ECS service-এ deployment-এর পরে নতুন task-গুলো বারবার fail করে। কেউ খেয়াল না করা পর্যন্ত deployment ঘণ্টার পর ঘণ্টা চলতেই থাকে। Team চায় service নিজেই আগের version-এ ফিরে যাক।</p>
+<p>কোন সমাধানে সবচেয়ে কম (LEAST) পরিশ্রম লাগে?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. এমন একটি Lambda function, যা প্রতি মিনিটে service-এর event পড়ে</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Rollback-সহ deployment circuit breaker</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. আরও বেশি desired count</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Minimum healthy percent 0 করা</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Circuit breaker service-এরই একটি setting, আর ঠিক এই কাজটিই করে। Lambda function (A) অনেক পরিশ্রমে একই জিনিস আবার বানাত। বেশি task (C) একইভাবে fail করে, আর 0% হলে (D) ECS আগে পুরোনো task-গুলোই বন্ধ করে দিতে পারত।</p></div></section><section class="question" data-answer="C"><h3>প্রশ্ন 3</h3><p>একটি service-এর নতুন version release হলো। ECS জানায় deployment সম্পূর্ণ, কিন্তু একটি setting না থাকায় প্রতিটি request 500 error পায়। Deployment circuit breaker চালু আছে।</p>
+<p>কী থাকলে release-টি ঠেকানো যেত?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. আরও বড় task size</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Amazon ECR-এ tag immutability</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. এমন একটি container health check, যা app কাজ করতে না পারলে fail করে</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. দ্বিতীয় একটি execution role</span></label><button type="button" class="check" disabled>উত্তর যাচাই করুন</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Health check না থাকলে container চললেই ECS সন্তুষ্ট। থাকলে নতুন task-গুলো কখনোই healthy হতো না, আর circuit breaker ফিরে যেত। না থাকা একটি setting-এর সঙ্গে size (A), tag (B) ও execution role (D)-এর কোনো সম্পর্ক নেই।</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s12" class="part"><h2>তথ্যসূত্র</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html">Preventing image tags from being overwritten in Amazon ECR</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html">Amazon ECS task IAM role</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data.html">Pass sensitive data to an Amazon ECS container</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html">How the Amazon ECS deployment circuit breaker detects failures</a></li><li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/healthcheck.html">Determine Amazon ECS task health using container health checks</a></li><li><a href="https://aws.amazon.com/fargate/pricing/">AWS Fargate pricing</a></li></ul></section><section class="answer-key"><h2>উত্তর ও ব্যাখ্যা</h2><div class="key"><h3>প্রশ্ন 1: A</h3><p>Container-এর code task role ব্যবহার করে। Execution role (B) ECS-এর জন্য, যা দিয়ে সে image ও secret আনে। Access key (C) স্থায়ী, আর সহজেই ফাঁস হয়। Network (D) ঠিক আছে, কারণ DynamoDB উত্তর দিয়েছে।</p></div><div class="key"><h3>প্রশ্ন 2: B</h3><p>Circuit breaker service-এরই একটি setting, আর ঠিক এই কাজটিই করে। Lambda function (A) অনেক পরিশ্রমে একই জিনিস আবার বানাত। বেশি task (C) একইভাবে fail করে, আর 0% হলে (D) ECS আগে পুরোনো task-গুলোই বন্ধ করে দিতে পারত।</p></div><div class="key"><h3>প্রশ্ন 3: C</h3><p>Health check না থাকলে container চললেই ECS সন্তুষ্ট। থাকলে নতুন task-গুলো কখনোই healthy হতো না, আর circuit breaker ফিরে যেত। না থাকা একটি setting-এর সঙ্গে size (A), tag (B) ও execution role (D)-এর কোনো সম্পর্ক নেই।</p></div></section></div>
+</main>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
+  }
+
+  // Mark the current part in the contents, and keep it in view there.
+  const contents = document.querySelector(".layout > nav");
+  if (contents) {
+    const links = [...contents.querySelectorAll('a[href^="#"]')];
+    const parts = links.map((link) => document.getElementById(link.hash.slice(1)));
+    let current = null;
+    const mark = () => {
+      const limit = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 40;
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      const link = links[atEnd ? links.length - 1 : parts.findLastIndex((part) => part.getBoundingClientRect().top <= limit)] || null;
+      if (link === current) return;
+      current?.removeAttribute("aria-current");
+      current = link;
+      if (!link) return;
+      link.setAttribute("aria-current", "true");
+      const box = contents.getBoundingClientRect();
+      const place = link.getBoundingClientRect();
+      if (place.top < box.top + 30 || place.bottom > box.bottom - 30) contents.scrollTop += place.top - box.top - box.height / 2;
+    };
+    let waiting = false;
+    addEventListener("scroll", () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; mark(); });
+    }, { passive: true });
+    mark();
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language on top of any code block, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the contents stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+
+  // Language tabs on every code block that has other languages, and above a part with text only.
+  // One choice applies to the whole page and to every lab. Without JavaScript, and in the PDF, all languages show.
+  const KEY = "dva-code";
+  const NAMES = { python: "Python", node: "Node.js", rust: "Rust" };
+  const parts = [...document.querySelectorAll(".code-part")];
+  const known = Object.keys(NAMES).filter((code) => parts.some((part) => part.dataset.code === code));
+  if (!known.length) return;
+
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of document.querySelectorAll("[data-pick] button[data-code]")) button.setAttribute("aria-pressed", String(button.dataset.code === code));
+  }
+
+  // The same part in another language: they follow each other in the page.
+  function other(part, code) {
+    let first = part;
+    while (first.previousElementSibling?.matches(".code-part")) first = first.previousElementSibling;
+    for (let next = first; next?.matches(".code-part"); next = next.nextElementSibling) if (next.dataset.code === code) return next;
+    return part;
+  }
+
+  function choose(button) {
+    const part = button.closest(".code-part");
+    const place = [...part.querySelectorAll(".code-tabs")].indexOf(button.parentElement);
+    const before = button.getBoundingClientRect().top;
+    pick(button.dataset.code);
+    try { localStorage.setItem(KEY, button.dataset.code); } catch { /* It still works on this page. */ }
+    // Keep the tabs under the pointer: parts in other languages have different heights.
+    const tabs = [...other(part, button.dataset.code).querySelectorAll(".code-tabs")];
+    const same = tabs[Math.min(place, tabs.length - 1)].querySelector(`[data-code="${button.dataset.code}"]`);
+    window.scrollBy({ top: same.getBoundingClientRect().top - before, behavior: "instant" });
+    same.focus({ preventScroll: true });
+  }
+
+  function tabs() {
+    const row = document.createElement("div");
+    row.className = "code-tabs";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", document.documentElement.lang === "bn" ? "Code-এর ভাষা" : "Code language");
+    for (const code of known) {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: NAMES[code] });
+      button.dataset.code = code;
+      button.addEventListener("click", () => choose(button));
+      row.append(button);
+    }
+    return row;
+  }
+  for (const part of parts) {
+    const boxes = part.querySelectorAll(".copy-box");
+    if (boxes.length) boxes.forEach((box) => box.prepend(tabs()));
+    else part.prepend(tabs());
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* As above. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+})();
+</script><script>// Labs: copy a name or a value from a step with one click.
+(() => {
+  const bangla = document.documentElement.lang === "bn";
+  const words = bangla ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
+  const COPY = icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.3c0-.7-.5-1.2-1.2-1.2H3.7C3 2 2.5 2.5 2.5 3.2v5.6c0 .7.5 1.2 1.2 1.2H4"/>');
+  const DONE = icon('<path d="m3 8.5 3.3 3.3L13 5"/>');
+  const FAILED = icon('<path d="m4 4 8 8M12 4l-8 8"/>');
+
+  const said = Object.assign(document.createElement("span"), { className: "value-said" });
+  said.setAttribute("role", "status");
+  document.body.append(said);
+
+  function add(code) {
+    const text = code.textContent;
+    const value = Object.assign(document.createElement("span"), { className: text.length > 26 ? "value" : "value short" });
+    const button = Object.assign(document.createElement("button"), { type: "button", title: words[0], innerHTML: COPY });
+    button.setAttribute("aria-label", `${words[0]}: ${text}`);
+    code.before(value);
+    value.append(code, button);
+    let timer;
+    // The value itself can be clicked too, but selecting part of it by hand still works.
+    value.addEventListener("click", async (event) => {
+      if (!button.contains(event.target) && !getSelection().isCollapsed) return;
+      let copied = true;
+      try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+      value.dataset.copied = copied ? "yes" : "no";
+      button.innerHTML = copied ? DONE : FAILED;
+      button.title = said.textContent = copied ? words[1] : words[2];
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete value.dataset.copied;
+        button.innerHTML = COPY;
+        button.title = words[0];
+        said.textContent = "";
+      }, 1500);
+    });
+  }
+
+  // Numbered steps, and the text under a "Step 1.2" heading. Explanations, tables and questions stay plain.
+  for (const section of document.querySelectorAll(".text .part")) {
+    let step = false;
+    for (const node of section.querySelectorAll("h3, p code, ol code")) {
+      if (node.matches("h3")) step = /^(Step|ধাপ)\s/.test(node.textContent);
+      else if ((step || node.closest("ol")) && !node.closest("a") && node.textContent.length > 1) add(node);
+    }
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

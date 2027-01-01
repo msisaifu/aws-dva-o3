@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 4 project: the checkout is slow, and nobody knows why</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template: auto 1fr / 210px minmax(0, 760px); column-gap: 40px; justify-content: center; padding: 24px; }
+.layout > .top, .layout > .text { grid-column: 2; }
+.top > p:first-child { margin: 0 0 16px; }
+.text > p:first-child, #panel-lesson > p:first-child { margin-top: 0; }
+.layout.single { grid-template: auto / minmax(0, 760px); }
+nav { font-size: .92rem; }
+nav ol { margin: 0; padding-left: 2.1em; }
+/* The contents scroll on their own. The page stays still when they reach an end. */
+.layout > nav { grid-area: 1 / 1 / 3 / 2; position: sticky; top: calc(var(--header, 50px) + 22px); align-self: start; max-height: calc(100dvh - var(--header, 50px) - 44px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 8px; }
+.layout > nav a[aria-current] { color: var(--text); font-weight: 600; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"], .ways a { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover, .ways a:hover { color: var(--text); }
+[role="tab"][aria-selected="true"], .ways a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] > ul > li { margin: 8px 0; }
+.parts[role="tablist"] { gap: 6px; margin: 0 0 16px; border: 0; }
+li:has(> .day) { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 8px; }
+ul:has(> li > .day) { padding: 0; }
+/* The row under the title: tabs for the versions of the page, and at the end of the line its PDF, labs or lessons. */
+.bar { display: flex; align-items: flex-end; gap: 4px 24px; margin: 0 0 20px; border-bottom: 1px solid var(--line); }
+.bar > [role="tablist"], .bar > nav.ways { flex: none; margin: 0; border: 0; }
+.files { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.files:not(:first-child) { margin-left: auto; justify-content: flex-end; }
+.files a { padding: 10px 0; text-decoration: none; }
+.files a:hover { text-decoration: underline; }
+/* The second choice on a page: a part of a course, or a video. */
+.parts [role="tab"], .videos button { margin: 0; padding: 4px 13px; text-align: left; background: var(--soft);
+  border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: .95rem; }
+:is(.parts, .videos) button:hover { border-color: var(--accent); }
+.parts [aria-selected="true"], .videos [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { .bar { display: none; } }
+/* A lesson with a video: the player gets the whole width. */
+.layout.watching { grid-template: auto / minmax(0, 1160px); }
+.watching > .top, .watching > .text { grid-column: 1; }
+.watching > nav { display: none; }
+#player iframe:not([hidden]) { display: block; width: 100%; min-height: 300px; border: 0; }
+.videos:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+@media print { [role="tablist"], #panel-video { display: none !important; } #panel-lesson { display: block !important; } }
+.day { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .layout, .layout.watching { grid-template: auto / minmax(0, 1fr); padding: 16px; }
+  .layout > .top, .layout > .text { grid-column: 1; }
+  .bar { flex-direction: column; align-items: stretch; border: 0; margin-bottom: 16px; }
+  .bar > [role="tablist"], .bar > nav.ways { border-bottom: 1px solid var(--line); }
+  .files:not(:first-child) { margin-left: 0; justify-content: flex-start; }
+  .files a { padding: 5px 0; }
+  .layout > nav { grid-area: auto; position: static; margin-bottom: 16px; max-height: 40dvh; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+/* The language tabs, on top of the code. lab.js adds them. */
+.code-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.code-tabs button { padding: 8px 14px 6px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font-size: .9rem; }
+.code-tabs button:hover { color: var(--text); }
+.code-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.copy-box > .code-tabs { padding: 0 90px 0 6px; background: var(--soft); border-radius: 6px 6px 0 0; }
+.copy-box > .code-tabs ~ pre { margin-top: 0; padding-top: 14px; border-radius: 0 0 6px 6px; }
+html:has(.code-part) { overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick] .code-name { display: none; }
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-tabs { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; gap: 4px; font-size: 1rem; }
+.ways a { text-decoration: none; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+/* A name or value in a lab that can be copied. values.js adds the button. */
+.value { cursor: pointer; }
+.value.short { white-space: nowrap; } /* The icon stays on the same line as its value. */
+.value code { padding: 1px 4px; background: var(--soft); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.value button { display: inline-flex; padding: 4px; margin: -4px 0; background: none; border: 0; border-radius: 4px; color: var(--muted); vertical-align: middle; }
+.value:hover button { color: var(--accent); }
+.value[data-copied="yes"] button { color: var(--good); }
+.value[data-copied="no"] button { color: var(--bad); }
+.value svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.value-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media print { .value button { display: none; } .value code { padding: 0; background: none; } }
+</style>
+</head>
+<body data-lesson="projects/week-4-slow">
+<header><a href="../index.html#projects">All lessons</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="week-4-slow.html" lang="en" data-lang="en" aria-current="true">English</a><a href="week-4-slow.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<main class="layout">
+<div class="top"><p class="muted">DVA-C03 · Project · Week 4</p><h1>Week 4 project: the checkout is slow, and nobody knows why</h1>
+<div class="bar"><span class="files"><a href="week-4-slow.pdf">PDF</a><a href="../labs/lambda.html">Hands-on lab: Lambda</a><a href="../labs/dynamodb.html">Hands-on lab: DynamoDB</a></span></div></div>
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Stage 0: Get ready</a></li><li><a href="#s2">Stage 1: Whose error is this?</a></li><li><a href="#s3">Stage 2: The customer calls before the alarm</a></li><li><a href="#s4">Stage 3: Three suppliers, one after another</a></li><li><a href="#s5">Stage 4: One supplier pulls everybody down</a></li><li><a href="#s6">Stage 5: 25 questions for one page</a></li><li><a href="#s7">What you built</a></li><li><a href="#s8">Cleanup</a></li><li><a href="#s9">Flashcards</a></li><li><a href="#s10">Practice questions</a></li><li><a href="#s11">Sources</a></li></ol></nav>
+<div class="text"><p><strong>Domains:</strong> Troubleshooting and Optimization, Development with AWS Services</p>
+<p>It is your first week in the team of an online shop. Customers write: &quot;The checkout takes for ever&quot;, and &quot;It failed, and I don&#x27;t know if I paid&quot;. There is code, and there are logs, but no answers. In this project you work like an engineer during an incident: first you make the problem <strong>visible</strong>, then you let the system <strong>report</strong> it, and only then do you make it <strong>faster</strong>.</p>
+<div class="flow"><div class="flow-row"><div>A customer: <code>checkout</code> with a basket of 25 products</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>checkout</code> function: asks three suppliers <strong>at the same time</strong>, each with a time limit</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Stock</div><div>Tax</div><div>Delivery</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>DynamoDB</strong>: 25 products in one request</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>CloudWatch</strong>: one order ID in every line, and an alarm when orders fail</div></div></div>
+<blockquote><strong>How to use a project:</strong> every stage has the same four parts. <strong>Build it simply</strong>, <strong>Watch it break</strong>, <strong>Fix it</strong>, <strong>Prove it</strong>. Measure before and after each fix, and write the numbers down.</blockquote>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Write logs in which you can find one customer</span></label></li><li class="task"><label><input type="checkbox"><span>Turn a log line into a metric and an alarm</span></label></li><li class="task"><label><input type="checkbox"><span>Find the slow step with numbers, and run steps side by side</span></label></li><li class="task"><label><input type="checkbox"><span>Keep the shop open when a supplier hangs</span></label></li><li class="task"><label><input type="checkbox"><span>Replace many small database calls with one</span></label></li></ul></section><section id="s1" class="part"><h2>Stage 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that can manage Lambda, DynamoDB, CloudWatch, IAM and CloudWatch Logs. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>zip</code>, <code>curl</code>, and a terminal running bash or zsh. On Windows, use WSL.</li></ul>
+<p>The code is in <strong>Node.js</strong> and runs on AWS, so you don&#x27;t have to install it, unless a stage says so.</p>
+<h3>Step 0.1: Make a folder</h3>
+<pre><code>mkdir -p ~/dva-slow &amp;&amp; cd ~/dva-slow</code></pre>
+<p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-1
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)</code></pre>
+<p>Load it. Do this again in every new terminal:</p>
+<pre><code>source lab.env</code></pre>
+<h3>Step 0.2: Three small helpers</h3>
+<p>Real teams don&#x27;t type long commands again and again, and you won&#x27;t either. These three scripts do the repeated work.</p>
+<p>Save this as <code>role.sh</code>. It creates a role for a function if there is none, and gives it the permissions in <code>NAME-policy.json</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+role=&quot;dva-lab-$1-role&quot;
+if ! aws iam get-role --role-name &quot;$role&quot; &gt; /dev/null 2&gt;&amp;1; then
+  cat &gt; trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+  aws iam create-role --role-name &quot;$role&quot; \
+    --assume-role-policy-document file://trust.json --query Role.RoleName
+  aws iam attach-role-policy --role-name &quot;$role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+fi
+if [ -f &quot;$1-policy.json&quot; ]; then
+  aws iam put-role-policy --role-name &quot;$role&quot; --policy-name access \
+    --policy-document &quot;file://$1-policy.json&quot;
+fi
+sleep 10</code></pre>
+<p>Save this as <code>deploy.sh</code>. It sends <code>NAME.mjs</code> to Lambda, with environment variables if you give any:</p>
+<pre><code>#!/bin/bash
+set -e
+name=&quot;dva-lab-$1&quot;
+rm -f &quot;$1.zip&quot;
+zip -q &quot;$1.zip&quot; &quot;$1.mjs&quot;
+if aws lambda get-function --function-name &quot;$name&quot; &gt; /dev/null 2&gt;&amp;1; then
+  aws lambda update-function-code --function-name &quot;$name&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --query FunctionName
+  aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  if [ -n &quot;$2&quot; ]; then
+    aws lambda update-function-configuration --function-name &quot;$name&quot; \
+      --environment &quot;Variables={$2}&quot; --query LastUpdateStatus &gt; /dev/null
+    aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  fi
+else
+  aws lambda create-function --function-name &quot;$name&quot; --runtime nodejs24.x \
+    --architectures arm64 --handler &quot;$1.handler&quot; --timeout 10 --memory-size 256 \
+    --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/$name-role&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --environment &quot;Variables={$2}&quot; --query FunctionName
+  aws lambda wait function-active-v2 --function-name &quot;$name&quot;
+fi</code></pre>
+<p>Save this as <code>invoke.sh</code>. It calls a function and shows its answer:</p>
+<pre><code>#!/bin/bash
+rm -f reply.json
+aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null || exit 1
+cat reply.json
+echo</code></pre>
+<p>Allow them to run:</p>
+<pre><code>chmod +x *.sh</code></pre>
+<h3>Step 0.3: Three suppliers to test with</h3>
+<p>The shop asks three other companies: is it in stock, how much is the tax, and when can it be delivered? One function plays all three, each as slow as in real life.</p>
+<p>Save this as <code>supplier.mjs</code>:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+
+const suppliers = {
+  stock: { ms: 600, answer: { inStock: true } },
+  tax: { ms: 700, answer: { percent: 9 } },
+  delivery: { ms: 900, answer: { days: 1 } },
+};
+
+export const handler = async ({ name, orderId, postcode }) =&gt; {
+  const { ms, answer } = suppliers[name];
+  await wait(process.env.SLOW === name ? 20_000 : ms);
+  if (name === &quot;tax&quot; &amp;&amp; postcode === &quot;0000&quot;) throw new Error(&quot;unknown postcode&quot;);
+  console.log(JSON.stringify({ level: &quot;info&quot;, event: &quot;answered&quot;, orderId, name }));
+  return answer;
+};</code></pre>
+<p>Create it, and give it enough time for the day when it is very slow:</p>
+<pre><code>./role.sh supplier
+./deploy.sh supplier
+aws lambda update-function-configuration --function-name dva-lab-supplier --timeout 30 --query Timeout
+aws lambda wait function-updated-v2 --function-name dva-lab-supplier</code></pre>
+<blockquote><strong>Cost:</strong> everything here stays within a few cents. An alarm costs US$0.10 a month, charged by the hour. Finish with the clean-up.</blockquote></section><section id="s2" class="part"><h2>Stage 1: Whose error is this?</h2><p><strong>Goal:</strong> find one customer among many in the log.</p>
+<h3>Build it simply</h3>
+<p>This is the checkout as you found it. Save this as <code>checkout.mjs</code>:</p>
+<pre><code>import { InvokeCommand, LambdaClient } from &quot;@aws-sdk/client-lambda&quot;;
+
+const lambda = new LambdaClient({});
+
+const ask = async (name, details) =&gt; {
+  const { FunctionError, Payload } = await lambda.send(new InvokeCommand({
+    FunctionName: &quot;dva-lab-supplier&quot;,
+    Payload: JSON.stringify({ name, ...details }),
+  }));
+  const answer = JSON.parse(Buffer.from(Payload).toString());
+  if (FunctionError) throw new Error(answer.errorMessage);
+  return answer;
+};
+
+export const handler = async ({ orderId, postcode }) =&gt; {
+  const start = Date.now();
+  console.log(&quot;checkout started&quot;);
+  try {
+    const stock = await ask(&quot;stock&quot;, { orderId });
+    console.log(&quot;stock ok&quot;);
+    const tax = await ask(&quot;tax&quot;, { orderId, postcode });
+    console.log(&quot;tax ok&quot;);
+    const delivery = await ask(&quot;delivery&quot;, { orderId });
+    console.log(&quot;delivery ok&quot;);
+    return { statusCode: 200, orderId, ms: Date.now() - start, stock, tax, delivery };
+  } catch (error) {
+    console.log(&quot;something went wrong&quot;);
+    return { statusCode: 500, problem: &quot;please try again&quot; };
+  }
+};</code></pre>
+<p>It may call the suppliers:</p>
+<pre><code>cat &gt; checkout-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;lambda:InvokeFunction&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-supplier&quot;
+    }
+  ]
+}
+EOF
+./role.sh checkout
+./deploy.sh checkout</code></pre>
+<p>Order something:</p>
+<pre><code>./invoke.sh checkout &#x27;{&quot;orderId&quot;: &quot;o-1&quot;, &quot;postcode&quot;: &quot;2000&quot;}&#x27;</code></pre>
+<p>It works, and takes more than 2 seconds. Remember <code>ms</code>.</p>
+<h3>Watch it break</h3>
+<p>Save this as <code>rush.sh</code>. Ten customers order at the same time, and the postcode of number 7 is wrong:</p>
+<pre><code>#!/bin/bash
+order() {
+  postcode=2000
+  if [ &quot;$2&quot; = 7 ]; then postcode=0000; fi
+  aws lambda invoke --function-name dva-lab-checkout --cli-binary-format raw-in-base64-out \
+    --payload &quot;{\&quot;orderId\&quot;: \&quot;$1-$2\&quot;, \&quot;postcode\&quot;: \&quot;$postcode\&quot;}&quot; &quot;answer-$2.json&quot; &gt; /dev/null
+}
+export -f order
+seq 10 | xargs -P 5 -I{} bash -c &quot;order $1 {}&quot;
+cat answer-*.json | grep -oE &#x27;&quot;statusCode&quot;: ?[0-9]+&#x27; | sort | uniq -c
+rm -f answer-*.json</code></pre>
+<p>Let them in:</p>
+<pre><code>chmod +x rush.sh
+./rush.sh mon</code></pre>
+<p>Customer <code>mon-7</code> calls and complains. Help them with the log:</p>
+<pre><code>sleep 5
+aws logs tail /aws/lambda/dva-lab-checkout --since 5m --format short \
+  | grep -E &quot;checkout|ok|wrong&quot; | tail -n 30</code></pre>
+<p>Something went wrong, for <strong>somebody</strong>, for <strong>some</strong> reason. The lines of all customers are mixed, none has an order ID, and the real error message was thrown away. You could only guess.</p>
+<h3>Fix it: one JSON object per line, always with the order ID</h3>
+<p>Save this as <code>checkout.mjs</code>:</p>
+<pre><code>import { InvokeCommand, LambdaClient } from &quot;@aws-sdk/client-lambda&quot;;
+
+const lambda = new LambdaClient({});
+const log = (level, event, details) =&gt; console.log(JSON.stringify({ level, event, ...details }));
+
+const ask = async (name, details) =&gt; {
+  const start = Date.now();
+  const { FunctionError, Payload } = await lambda.send(new InvokeCommand({
+    FunctionName: &quot;dva-lab-supplier&quot;,
+    Payload: JSON.stringify({ name, ...details }),
+  }));
+  const answer = JSON.parse(Buffer.from(Payload).toString());
+  log(&quot;info&quot;, &quot;asked&quot;, { orderId: details.orderId, name, ms: Date.now() - start });
+  if (FunctionError) throw new Error(`${name}: ${answer.errorMessage}`);
+  return answer;
+};
+
+export const handler = async ({ orderId, postcode }) =&gt; {
+  const start = Date.now();
+  try {
+    const stock = await ask(&quot;stock&quot;, { orderId });
+    const tax = await ask(&quot;tax&quot;, { orderId, postcode });
+    const delivery = await ask(&quot;delivery&quot;, { orderId });
+    const ms = Date.now() - start;
+    log(&quot;info&quot;, &quot;checkout&quot;, { orderId, ms });
+    return { statusCode: 200, orderId, ms, stock, tax, delivery };
+  } catch (error) {
+    log(&quot;error&quot;, &quot;checkout&quot;, { orderId, ms: Date.now() - start, problem: error.message });
+    return { statusCode: 500, problem: &quot;please try again&quot;, orderId };
+  }
+};</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh checkout</code></pre>
+<h3>Prove it</h3>
+<p>The next day, the same customers come back:</p>
+<pre><code>./rush.sh tue</code></pre>
+<p>Save this as <code>find.sh</code>. It searches the logs of <strong>both</strong> functions for one order:</p>
+<pre><code>#!/bin/bash
+for name in checkout supplier; do
+  echo &quot;$name:&quot;
+  aws logs filter-log-events --log-group-name &quot;/aws/lambda/dva-lab-$name&quot; \
+    --filter-pattern &quot;{ \$.orderId = \&quot;$1\&quot; }&quot; --query &quot;events[].[message]&quot; --output text
+done</code></pre>
+<p>Customer number 7 calls:</p>
+<pre><code>chmod +x find.sh
+sleep 5
+./find.sh tue-7</code></pre>
+<p>Now you can tell them in ten seconds: the tax office doesn&#x27;t know your postcode. And because the order ID travels along to the supplier, you follow one order through several systems. Such an ID is called a <strong>correlation ID</strong>.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can name the three things that every log line should answer: who, what, and how long</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> with <strong>CloudWatch Logs Insights</strong>, you ask questions about JSON fields: <code>filter event = &quot;asked&quot; | stats avg(ms), pct(ms, 99) by name</code>. <strong>AWS X-Ray</strong> draws the path of one request through the services by itself.</blockquote></section><section id="s3" class="part"><h2>Stage 2: The customer calls before the alarm</h2><p><strong>Goal:</strong> hear of a problem before the customers complain.</p>
+<h3>Watch it break</h3>
+<p>Order number 7 failed. Ask Lambda what it thinks about it:</p>
+<pre><code>aws lambda invoke --function-name dva-lab-checkout --cli-binary-format raw-in-base64-out \
+  --payload &#x27;{&quot;orderId&quot;: &quot;wed-1&quot;, &quot;postcode&quot;: &quot;0000&quot;}&#x27; \
+  --query &quot;[StatusCode, FunctionError]&quot; --output text reply.json</code></pre>
+<p><code>200</code>, and no error. Your code <strong>caught</strong> the error and gave a polite answer, so for Lambda the run was a success. The metric <code>Errors</code> stays at 0, and an alarm on it would sleep through the whole day.</p>
+<h3>Fix it: count what matters to you</h3>
+<p>Your log already knows the truth. A <strong>metric filter</strong> turns matching lines into a number:</p>
+<pre><code>aws logs put-metric-filter --log-group-name /aws/lambda/dva-lab-checkout \
+  --filter-name failed-checkouts --filter-pattern &#x27;{ $.level = &quot;error&quot; &amp;&amp; $.event = &quot;checkout&quot; }&#x27; \
+  --metric-transformations metricName=FailedCheckouts,metricNamespace=DvaLab,metricValue=1,defaultValue=0</code></pre>
+<p>Add an alarm that goes off when more than 2 checkouts fail within a minute:</p>
+<pre><code>aws cloudwatch put-metric-alarm --alarm-name dva-lab-failed-checkouts \
+  --namespace DvaLab --metric-name FailedCheckouts --statistic Sum --period 60 \
+  --evaluation-periods 1 --threshold 2 --comparison-operator GreaterThanThreshold \
+  --treat-missing-data notBreaching</code></pre>
+<p>In real life, <code>--alarm-actions</code> names an SNS topic that wakes somebody up.</p>
+<h3>Prove it</h3>
+<p>Save this as <code>alarm.sh</code>:</p>
+<pre><code>#!/bin/bash
+aws cloudwatch describe-alarms --alarm-names dva-lab-failed-checkouts \
+  --query &quot;MetricAlarms[0].StateValue&quot; --output text</code></pre>
+<p>Six orders fail in a row:</p>
+<pre><code>chmod +x alarm.sh
+for n in 2 3 4 5 6 7; do
+  ./invoke.sh checkout &quot;{\&quot;orderId\&quot;: \&quot;wed-$n\&quot;, \&quot;postcode\&quot;: \&quot;0000\&quot;}&quot;
+done</code></pre>
+<p>Wait two minutes, then read the alarm:</p>
+<pre><code>sleep 120
+./alarm.sh</code></pre>
+<p>It says <code>ALARM</code>. (On AWS, it returns to <code>OK</code> some minutes later by itself, because no more orders fail.) One failed order doesn&#x27;t wake anybody, and several in a minute do.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say why an alarm on Lambda&#x27;s <code>Errors</code> would have been silent</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> metric filters work only for lines that arrive <strong>after</strong> you create them. With the <strong>embedded metric format</strong> (EMF), your function writes metrics directly into its log line, without an API call and without a filter.</blockquote></section><section id="s4" class="part"><h2>Stage 3: Three suppliers, one after another</h2><p><strong>Goal:</strong> make it faster, where the numbers say so.</p>
+<h3>Watch it break</h3>
+<p>You have numbers now. Where does the time go?</p>
+<pre><code>./invoke.sh checkout &#x27;{&quot;orderId&quot;: &quot;thu-1&quot;, &quot;postcode&quot;: &quot;2000&quot;}&#x27;
+sleep 5
+./find.sh thu-1</code></pre>
+<p>Add up the three <code>ms</code> values of <code>asked</code>. Their sum is the customer&#x27;s whole waiting time. Each supplier waits for the one before, although none needs the other&#x27;s answer. More memory wouldn&#x27;t help here: the function isn&#x27;t calculating, it is <strong>waiting</strong>.</p>
+<h3>Fix it: ask all at the same time</h3>
+<pre><code>perl -0pi -e &#x27;s/    const stock = .*?delivery&quot;, \{ orderId \}\);\n/    const [stock, tax, delivery] = await Promise.all([\n      ask(&quot;stock&quot;, { orderId }),\n      ask(&quot;tax&quot;, { orderId, postcode }),\n      ask(&quot;delivery&quot;, { orderId }),\n    ]);\n/s&#x27; checkout.mjs
+grep -A 4 &quot;Promise.all&quot; checkout.mjs</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh checkout</code></pre>
+<h3>Prove it</h3>
+<p>Order again:</p>
+<pre><code>./invoke.sh checkout &#x27;{&quot;orderId&quot;: &quot;thu-2&quot;, &quot;postcode&quot;: &quot;2000&quot;}&#x27;</code></pre>
+<p>The customer now waits only for the <strong>slowest</strong> supplier, and not for all of them. And because Lambda charges by time, the checkout also costs less than half.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say when you may <strong>not</strong> run two steps side by side</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> Lambda gives you processor power in proportion to memory. At 1,769 MB, a function has one full vCPU. So more memory speeds up <strong>calculating</strong>, but not waiting. <strong>AWS Lambda Power Tuning</strong> finds the cheapest setting by measuring.</blockquote></section><section id="s5" class="part"><h2>Stage 4: One supplier pulls everybody down</h2><p><strong>Goal:</strong> limit the damage that somebody else&#x27;s problem can do.</p>
+<h3>Watch it break</h3>
+<p>Today the delivery company has a problem. It doesn&#x27;t refuse, it just doesn&#x27;t answer:</p>
+<pre><code>./deploy.sh supplier SLOW=delivery</code></pre>
+<p>A customer orders:</p>
+<pre><code>./invoke.sh checkout &#x27;{&quot;orderId&quot;: &quot;fri-1&quot;, &quot;postcode&quot;: &quot;2000&quot;}&#x27;</code></pre>
+<p>After 10 seconds, Lambda stops the function: <strong><code>Task timed out</code></strong>. Stock and tax had answered long ago. Look for the order in the log:</p>
+<pre><code>sleep 5
+./find.sh fri-1</code></pre>
+<p>There is no line <code>checkout</code>, neither <code>info</code> nor <code>error</code>. The function was cut off before it could write one. So your alarm is silent, too. During such an hour, every customer occupies a function for the full 10 seconds, until your account&#x27;s concurrency is used up. Then even pages that need no delivery stop working.</p>
+<h3>Fix it: a time limit for each call, and a plan B</h3>
+<p>Two decisions belong to every call to another system: how long do I wait, and what do I do then?</p>
+<ul><li><strong>Delivery</strong> isn&#x27;t vital. &quot;3 to 5 days&quot; is a good answer, until the supplier is back.</li><li><strong>Tax</strong> has to be right. Without it, the order must fail, but <strong>quickly</strong> and with a clear message.</li></ul>
+<p>Save this as <code>checkout.mjs</code>:</p>
+<pre><code>import { InvokeCommand, LambdaClient } from &quot;@aws-sdk/client-lambda&quot;;
+
+const lambda = new LambdaClient({});
+const log = (level, event, details) =&gt; console.log(JSON.stringify({ level, event, ...details }));
+
+const ask = async (name, details, planB) =&gt; {
+  const start = Date.now();
+  const note = (level, more) =&gt; log(level, &quot;asked&quot;, { orderId: details.orderId, name, ms: Date.now() - start, ...more });
+  try {
+    const { FunctionError, Payload } = await lambda.send(
+      new InvokeCommand({ FunctionName: &quot;dva-lab-supplier&quot;, Payload: JSON.stringify({ name, ...details }) }),
+      { abortSignal: AbortSignal.timeout(2500) },
+    );
+    const answer = JSON.parse(Buffer.from(Payload).toString());
+    if (FunctionError) throw new Error(answer.errorMessage);
+    note(&quot;info&quot;);
+    return answer;
+  } catch (error) {
+    note(&quot;warning&quot;, { problem: error.message, planB: Boolean(planB) });
+    if (planB) return planB;
+    throw new Error(`${name}: ${error.message}`);
+  }
+};
+
+export const handler = async ({ orderId, postcode }) =&gt; {
+  const start = Date.now();
+  try {
+    const [stock, tax, delivery] = await Promise.all([
+      ask(&quot;stock&quot;, { orderId }),
+      ask(&quot;tax&quot;, { orderId, postcode }),
+      ask(&quot;delivery&quot;, { orderId }, { days: &quot;3 to 5&quot; }),
+    ]);
+    const ms = Date.now() - start;
+    log(&quot;info&quot;, &quot;checkout&quot;, { orderId, ms });
+    return { statusCode: 200, orderId, ms, stock, tax, delivery };
+  } catch (error) {
+    log(&quot;error&quot;, &quot;checkout&quot;, { orderId, ms: Date.now() - start, problem: error.message });
+    return { statusCode: 500, problem: &quot;please try again&quot;, orderId };
+  }
+};</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh checkout</code></pre>
+<h3>Prove it</h3>
+<p>The delivery company still hangs:</p>
+<pre><code>./invoke.sh checkout &#x27;{&quot;orderId&quot;: &quot;fri-2&quot;, &quot;postcode&quot;: &quot;2000&quot;}&#x27;</code></pre>
+<p>The customer can buy, after 2.5 seconds instead of never. Now the <strong>tax</strong> office hangs:</p>
+<pre><code>./deploy.sh supplier SLOW=tax
+./invoke.sh checkout &#x27;{&quot;orderId&quot;: &quot;fri-3&quot;, &quot;postcode&quot;: &quot;2000&quot;}&#x27;</code></pre>
+<p>Read what you can know about both orders:</p>
+<pre><code>sleep 5
+./find.sh fri-2
+./find.sh fri-3</code></pre>
+<p><code>fri-3</code> fails, but after 2.5 seconds, with a reason and an <code>error</code> line for your alarm. All suppliers recover:</p>
+<pre><code>./deploy.sh supplier SLOW=nobody</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>You can name one supplier in your own work that has no time limit</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> the time limits must fit into each other: the call&#x27;s limit is the shortest, then the function&#x27;s, then the caller&#x27;s. An API Gateway <strong>REST</strong> API waits 29 seconds by default, and an <strong>HTTP</strong> API 30 seconds at most. Repeat failed calls with <strong>exponential backoff and jitter</strong>, and only if a repeat can do no harm.</blockquote></section><section id="s6" class="part"><h2>Stage 5: 25 questions for one page</h2><p><strong>Goal:</strong> talk to the database less often.</p>
+<h3>Build it simply</h3>
+<p>The checkout also shows the basket, with names and prices from a table. Create it:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-products \
+  --attribute-definitions AttributeName=id,AttributeType=S \
+  --key-schema AttributeName=id,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus
+aws dynamodb wait table-exists --table-name dva-lab-products</code></pre>
+<p>Fill it with 25 products, the largest number that one <code>BatchWriteItem</code> takes:</p>
+<pre><code>for n in $(seq 25); do
+  printf &#x27;{&quot;PutRequest&quot;: {&quot;Item&quot;: {&quot;id&quot;: {&quot;S&quot;: &quot;p-%s&quot;}, &quot;name&quot;: {&quot;S&quot;: &quot;Product %s&quot;}, &quot;cents&quot;: {&quot;N&quot;: &quot;%s&quot;}}}}\n&#x27; \
+    &quot;$n&quot; &quot;$n&quot; &quot;$((n * 100))&quot;
+done | paste -s -d &#x27;,&#x27; - | sed &#x27;s/^/{&quot;dva-lab-products&quot;: [/; s/$/]}/&#x27; &gt; products.json
+aws dynamodb batch-write-item --request-items file://products.json --query &quot;length(UnprocessedItems)&quot;</code></pre>
+<p>Save this as <code>basket.mjs</code>. It is the code that most people write first:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, GetCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TableName = &quot;dva-lab-products&quot;;
+
+export const handler = async ({ ids }) =&gt; {
+  const start = Date.now();
+  let requests = 0;
+  const products = [];
+  for (const id of ids) {
+    const { Item } = await db.send(new GetCommand({ TableName, Key: { id } }));
+    requests += 1;
+    products.push(Item);
+  }
+  const total = products.reduce((sum, { cents }) =&gt; sum + cents, 0);
+  return { products: products.length, total, requests, ms: Date.now() - start };
+};</code></pre>
+<p>It may read the table:</p>
+<pre><code>cat &gt; basket-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:BatchGetItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-products&quot;
+    }
+  ]
+}
+EOF
+./role.sh basket
+./deploy.sh basket</code></pre>
+<h3>Watch it break</h3>
+<p>Save this as <code>basket.sh</code>. It asks for the first products of the list:</p>
+<pre><code>#!/bin/bash
+ids=$(seq &quot;$1&quot; | sed &#x27;s/.*/&quot;p-&amp;&quot;/&#x27; | paste -s -d &#x27;,&#x27; -)
+./invoke.sh basket &quot;{\&quot;ids\&quot;: [$ids]}&quot;</code></pre>
+<p>Look at a small basket, twice:</p>
+<pre><code>chmod +x basket.sh
+./basket.sh 2
+./basket.sh 2</code></pre>
+<p>Look at a large one, twice:</p>
+<pre><code>./basket.sh 25
+./basket.sh 25</code></pre>
+<p>Compare the <strong>second</strong> answers, because the first ones also contain the start of the function. In development, everybody tests with two products. Each further product adds a trip to the database and back, so the best customers, those with the full baskets, wait longest. This is the <strong>N+1 problem</strong>.</p>
+<h3>Fix it: one request for all</h3>
+<p><code>BatchGetItem</code> reads up to 100 items in one request. Save this as <code>basket.mjs</code>:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { BatchGetCommand, DynamoDBDocumentClient } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TableName = &quot;dva-lab-products&quot;;
+
+export const handler = async ({ ids }) =&gt; {
+  const start = Date.now();
+  let requests = 0;
+  const products = [];
+  let open = { [TableName]: { Keys: ids.map((id) =&gt; ({ id })) } };
+  while (open?.[TableName]) {
+    if (requests &gt; 0) await wait(50 * 2 ** requests * Math.random());
+    const { Responses, UnprocessedKeys } = await db.send(new BatchGetCommand({ RequestItems: open }));
+    requests += 1;
+    products.push(...Responses[TableName]);
+    open = UnprocessedKeys;
+  }
+  const total = products.reduce((sum, { cents }) =&gt; sum + cents, 0);
+  return { products: products.length, total, requests, ms: Date.now() - start };
+};</code></pre>
+<ul><li><strong><code>UnprocessedKeys</code></strong>: if the table is busy, DynamoDB returns only a part and names the rest. Without the loop, products would be missing from the basket, without any error.</li><li><strong>The order</strong> of the answers isn&#x27;t the order of your keys.</li></ul>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh basket</code></pre>
+<h3>Prove it</h3>
+<p>Look at both baskets again:</p>
+<pre><code>./basket.sh 2
+./basket.sh 25</code></pre>
+<p>Look at the large one a second time:</p>
+<pre><code>./basket.sh 25</code></pre>
+<p>One request instead of 25, with the same total. The size of the basket hardly matters any more.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say what would happen without the loop over <code>UnprocessedKeys</code></span></label></li></ul>
+<blockquote><strong>For the exam:</strong> a batch saves <strong>time</strong>, not read capacity: 25 items cost the same as 25 single reads. If the same products are read again and again, put a cache in front: <strong>DAX</strong> for DynamoDB, or <strong>ElastiCache</strong>.</blockquote></section><section id="s7" class="part"><h2>What you built</h2><div class="scroll"><table><thead><tr><th>It broke because</th><th>You added</th><th>Remember</th></tr></thead><tbody><tr><td>Nobody could find an order in the log</td><td>JSON lines with a correlation ID</td><td>Who, what, how long</td></tr><tr><td>Caught errors were invisible</td><td>A metric filter and an alarm</td><td>Count what hurts customers</td></tr><tr><td>Each step waited for the last</td><td><code>Promise.all</code></td><td>Measure first, then repair</td></tr><tr><td>A supplier hung</td><td>A time limit and a plan B</td><td>Decide how long you wait</td></tr><tr><td>One trip for each product</td><td><code>BatchGetItem</code> with a loop</td><td>Few large requests beat many small ones</td></tr></tbody></table></div>
+<h3>Go further</h3>
+<ul><li class="task"><label><input type="checkbox"><span>Turn on X-Ray with <code>--tracing-config Mode=Active</code>, and find the slow supplier in the trace.</span></label></li><li class="task"><label><input type="checkbox"><span>Write the duration as a metric in the embedded metric format, and set an alarm on the 99th percentile.</span></label></li><li class="task"><label><input type="checkbox"><span>Add a <strong>circuit breaker</strong>: after 5 failures in a row, don&#x27;t ask the supplier for a minute.</span></label></li></ul></section><section id="s8" class="part"><h2>Cleanup</h2><p>Delete the alarm and the table:</p>
+<pre><code>source lab.env
+aws cloudwatch delete-alarms --alarm-names dva-lab-failed-checkouts
+aws dynamodb delete-table --table-name dva-lab-products --query TableDescription.TableStatus</code></pre>
+<p>Delete the functions, their logs and roles. The metric filter goes away with its log group:</p>
+<pre><code>for name in supplier checkout basket; do
+  aws lambda delete-function --function-name &quot;dva-lab-$name&quot;
+  aws logs delete-log-group --log-group-name &quot;/aws/lambda/dva-lab-$name&quot;
+  aws iam delete-role-policy --role-name &quot;dva-lab-$name-role&quot; --policy-name access
+  aws iam detach-role-policy --role-name &quot;dva-lab-$name-role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam delete-role --role-name &quot;dva-lab-$name-role&quot;
+done</code></pre>
+<p><code>supplier</code> never had a policy of its own, so ignore one &quot;not found&quot; message. Check that nothing is left. All three lists should be empty:</p>
+<pre><code>aws lambda list-functions --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;
+aws cloudwatch describe-alarms --alarm-name-prefix dva-lab --query &quot;MetricAlarms[].AlarmName&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>All three lists are empty</span></label></li></ul></section><section id="s9" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">What is a correlation ID?</span><span class="back">An ID that travels with a request through all systems, and stands in every log line.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Your code catches an error and returns status 500. What does Lambda&#x27;s <code>Errors</code> metric show?</span><span class="back">Nothing. For Lambda, the run was a success.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What turns log lines into a CloudWatch metric?</span><span class="back">A metric filter, or the embedded metric format.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">When does more memory make a function faster?</span><span class="back">When it calculates. Not when it waits for others.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How long does <code>Promise.all</code> take for three calls?</span><span class="back">As long as the slowest of the three.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which two decisions belong to every call to another system?</span><span class="back">How long you wait, and what you do then.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What must you do with <code>UnprocessedKeys</code>?</span><span class="back">Ask for them again, with exponential backoff.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does <code>BatchGetItem</code> cost less read capacity than single reads?</span><span class="back">No. It only saves trips, and so time.</span></button></div></section><section id="s10" class="part"><h2>Practice questions</h2><section class="question" data-answer="A"><h3>Question 1</h3><p>A Lambda function catches all exceptions, logs them as JSON and returns an HTTP 500 answer. The team wants an alarm when more than 5 requests a minute fail. An alarm on the <code>Errors</code> metric never goes off.</p>
+<p>Which solution needs the FEWEST changes?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. A metric filter on the log group, and an alarm on its metric</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. An alarm on the <code>Duration</code> metric</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. A second function that reads the log every minute</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. A larger reserved concurrency for the function</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>A caught exception doesn&#x27;t count as an error for Lambda. But the log line exists already, and a metric filter counts it, without a change to the code. Duration (B) says nothing about failures, C rebuilds the metric filter, and D doesn&#x27;t measure anything.</p></div></section><section class="question" data-answer="B"><h3>Question 2</h3><p>A function calls four independent web services, one after another. Each takes about 500 ms. The function has 128 MB of memory and uses little CPU.</p>
+<p>What shortens the run time MOST?</p><label class="option"><input type="radio" name="q2" value="A"><span>A. Raise the memory to 1,024 MB</span></label><label class="option"><input type="radio" name="q2" value="B"><span>B. Call the four services at the same time</span></label><label class="option"><input type="radio" name="q2" value="C"><span>C. Use provisioned concurrency</span></label><label class="option"><input type="radio" name="q2" value="D"><span>D. Raise the function&#x27;s timeout</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The function waits for 2 seconds, and side by side it waits for about 500 ms. More memory (A) brings more CPU, which isn&#x27;t needed here. Provisioned concurrency (C) shortens only the start, and the timeout (D) is only a limit.</p></div></section><section class="question" data-answer="D"><h3>Question 3</h3><p>An application reads 80 items with <code>BatchGetItem</code>. Under heavy load, some items are sometimes missing from the result, and no exception is thrown.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Turn on DynamoDB Streams</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Replace the call with a <code>Scan</code></span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Split the table into two</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Request the <code>UnprocessedKeys</code> from the answer again, with exponential backoff</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>When the capacity isn&#x27;t enough for all items, the operation succeeds with a part and lists the rest in <code>UnprocessedKeys</code>. Streams (A) report changes. A scan (B) reads the whole table and needs more capacity, and two tables (C) don&#x27;t change the behaviour.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s11" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/nodejs-logging.html">Log and monitor Node.js Lambda functions</a></li><li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html">Creating metrics from log events using filters</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html">Configure Lambda function memory</a></li><li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries, and backoff with jitter</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_BatchGetItem.html">BatchGetItem</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: A</h3><p>A caught exception doesn&#x27;t count as an error for Lambda. But the log line exists already, and a metric filter counts it, without a change to the code. Duration (B) says nothing about failures, C rebuilds the metric filter, and D doesn&#x27;t measure anything.</p></div><div class="key"><h3>Question 2: B</h3><p>The function waits for 2 seconds, and side by side it waits for about 500 ms. More memory (A) brings more CPU, which isn&#x27;t needed here. Provisioned concurrency (C) shortens only the start, and the timeout (D) is only a limit.</p></div><div class="key"><h3>Question 3: D</h3><p>When the capacity isn&#x27;t enough for all items, the operation succeeds with a part and lists the rest in <code>UnprocessedKeys</code>. Streams (A) report changes. A scan (B) reads the whole table and needs more capacity, and two tables (C) don&#x27;t change the behaviour.</p></div></section></div>
+</main>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
+  }
+
+  // Mark the current part in the contents, and keep it in view there.
+  const contents = document.querySelector(".layout > nav");
+  if (contents) {
+    const links = [...contents.querySelectorAll('a[href^="#"]')];
+    const parts = links.map((link) => document.getElementById(link.hash.slice(1)));
+    let current = null;
+    const mark = () => {
+      const limit = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 40;
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      const link = links[atEnd ? links.length - 1 : parts.findLastIndex((part) => part.getBoundingClientRect().top <= limit)] || null;
+      if (link === current) return;
+      current?.removeAttribute("aria-current");
+      current = link;
+      if (!link) return;
+      link.setAttribute("aria-current", "true");
+      const box = contents.getBoundingClientRect();
+      const place = link.getBoundingClientRect();
+      if (place.top < box.top + 30 || place.bottom > box.bottom - 30) contents.scrollTop += place.top - box.top - box.height / 2;
+    };
+    let waiting = false;
+    addEventListener("scroll", () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; mark(); });
+    }, { passive: true });
+    mark();
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language on top of any code block, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the contents stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+
+  // Language tabs on every code block that has other languages, and above a part with text only.
+  // One choice applies to the whole page and to every lab. Without JavaScript, and in the PDF, all languages show.
+  const KEY = "dva-code";
+  const NAMES = { python: "Python", node: "Node.js", rust: "Rust" };
+  const parts = [...document.querySelectorAll(".code-part")];
+  const known = Object.keys(NAMES).filter((code) => parts.some((part) => part.dataset.code === code));
+  if (!known.length) return;
+
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of document.querySelectorAll("[data-pick] button[data-code]")) button.setAttribute("aria-pressed", String(button.dataset.code === code));
+  }
+
+  // The same part in another language: they follow each other in the page.
+  function other(part, code) {
+    let first = part;
+    while (first.previousElementSibling?.matches(".code-part")) first = first.previousElementSibling;
+    for (let next = first; next?.matches(".code-part"); next = next.nextElementSibling) if (next.dataset.code === code) return next;
+    return part;
+  }
+
+  function choose(button) {
+    const part = button.closest(".code-part");
+    const place = [...part.querySelectorAll(".code-tabs")].indexOf(button.parentElement);
+    const before = button.getBoundingClientRect().top;
+    pick(button.dataset.code);
+    try { localStorage.setItem(KEY, button.dataset.code); } catch { /* It still works on this page. */ }
+    // Keep the tabs under the pointer: parts in other languages have different heights.
+    const tabs = [...other(part, button.dataset.code).querySelectorAll(".code-tabs")];
+    const same = tabs[Math.min(place, tabs.length - 1)].querySelector(`[data-code="${button.dataset.code}"]`);
+    window.scrollBy({ top: same.getBoundingClientRect().top - before, behavior: "instant" });
+    same.focus({ preventScroll: true });
+  }
+
+  function tabs() {
+    const row = document.createElement("div");
+    row.className = "code-tabs";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", document.documentElement.lang === "bn" ? "Code-এর ভাষা" : "Code language");
+    for (const code of known) {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: NAMES[code] });
+      button.dataset.code = code;
+      button.addEventListener("click", () => choose(button));
+      row.append(button);
+    }
+    return row;
+  }
+  for (const part of parts) {
+    const boxes = part.querySelectorAll(".copy-box");
+    if (boxes.length) boxes.forEach((box) => box.prepend(tabs()));
+    else part.prepend(tabs());
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* As above. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+})();
+</script><script>// Labs: copy a name or a value from a step with one click.
+(() => {
+  const bangla = document.documentElement.lang === "bn";
+  const words = bangla ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
+  const COPY = icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.3c0-.7-.5-1.2-1.2-1.2H3.7C3 2 2.5 2.5 2.5 3.2v5.6c0 .7.5 1.2 1.2 1.2H4"/>');
+  const DONE = icon('<path d="m3 8.5 3.3 3.3L13 5"/>');
+  const FAILED = icon('<path d="m4 4 8 8M12 4l-8 8"/>');
+
+  const said = Object.assign(document.createElement("span"), { className: "value-said" });
+  said.setAttribute("role", "status");
+  document.body.append(said);
+
+  function add(code) {
+    const text = code.textContent;
+    const value = Object.assign(document.createElement("span"), { className: text.length > 26 ? "value" : "value short" });
+    const button = Object.assign(document.createElement("button"), { type: "button", title: words[0], innerHTML: COPY });
+    button.setAttribute("aria-label", `${words[0]}: ${text}`);
+    code.before(value);
+    value.append(code, button);
+    let timer;
+    // The value itself can be clicked too, but selecting part of it by hand still works.
+    value.addEventListener("click", async (event) => {
+      if (!button.contains(event.target) && !getSelection().isCollapsed) return;
+      let copied = true;
+      try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+      value.dataset.copied = copied ? "yes" : "no";
+      button.innerHTML = copied ? DONE : FAILED;
+      button.title = said.textContent = copied ? words[1] : words[2];
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete value.dataset.copied;
+        button.innerHTML = COPY;
+        button.title = words[0];
+        said.textContent = "";
+      }, 1500);
+    });
+  }
+
+  // Numbered steps, and the text under a "Step 1.2" heading. Explanations, tables and questions stay plain.
+  for (const section of document.querySelectorAll(".text .part")) {
+    let step = false;
+    for (const node of section.querySelectorAll("h3, p code, ol code")) {
+      if (node.matches("h3")) step = /^(Step|ধাপ)\s/.test(node.textContent);
+      else if ((step || node.closest("ol")) && !node.closest("a") && node.textContent.length > 1) add(node);
+    }
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

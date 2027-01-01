@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 1 project: sell concert tickets without overselling</title>
+<style>:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #14181f);
+  --soft: light-dark(#f3f5f8, #1d232d);
+  --text: light-dark(#1b2430, #e6e9ee);
+  --muted: light-dark(#596474, #a0aab8);
+  --line: light-dark(#d5dae1, #394251);
+  --accent: light-dark(#1f5fbf, #82b1ff);
+  --good: light-dark(#18703c, #6fd195);
+  --bad: light-dark(#b3261e, #ff9b92);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: 20px; padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#progress { margin-left: auto; color: var(--muted); }
+.layout { display: grid; grid-template: auto 1fr / 210px minmax(0, 760px); column-gap: 40px; justify-content: center; padding: 24px; }
+.layout > .top, .layout > .text { grid-column: 2; }
+.top > p:first-child { margin: 0 0 16px; }
+.text > p:first-child, #panel-lesson > p:first-child { margin-top: 0; }
+.layout.single { grid-template: auto / minmax(0, 760px); }
+nav { font-size: .92rem; }
+nav ol { margin: 0; padding-left: 2.1em; }
+/* The contents scroll on their own. The page stays still when they reach an end. */
+.layout > nav { grid-area: 1 / 1 / 3 / 2; position: sticky; top: calc(var(--header, 50px) + 22px); align-self: start; max-height: calc(100dvh - var(--header, 50px) - 44px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 8px; }
+.layout > nav a[aria-current] { color: var(--text); font-weight: 600; }
+nav li { margin: 6px 0; }
+h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 1.4rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 26px 0 8px; }
+.muted { color: var(--muted); }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { overflow-x: auto; padding: 14px; background: var(--soft); border-radius: 6px; line-height: 1.45; }
+pre code { overflow-wrap: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+th { background: var(--soft); }
+blockquote { margin: 16px 0; padding: 12px 16px; background: var(--soft); border-radius: 6px; }
+.task { list-style: none; margin-left: -22px; }
+.task label { display: flex; gap: 10px; cursor: pointer; }
+.task input { margin-top: 6px; flex: none; }
+.flow { margin: 16px 0; text-align: center; font-size: .93rem; }
+.flow-row { display: flex; gap: 10px; justify-content: center; }
+.flow-row div { flex: 0 1 340px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.flow-arrow { color: var(--muted); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flashcard { min-height: 120px; padding: 14px; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.flashcard .back { display: none; }
+.flashcard[aria-expanded="true"] { border-color: var(--accent); background: var(--bg); }
+.flashcard[aria-expanded="true"] .front { display: none; }
+.flashcard[aria-expanded="true"] .back { display: inline; }
+.option { display: flex; gap: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option input { margin-top: 6px; flex: none; }
+.option.correct { border-color: var(--good); box-shadow: inset 4px 0 var(--good); }
+.option.wrong { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.check { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent); }
+.check:disabled { opacity: .5; cursor: default; }
+.verdict { font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.answer-key { display: none; }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--line); }
+[role="tab"], .ways a { padding: 10px 18px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
+[role="tab"]:hover, .ways a:hover { color: var(--text); }
+[role="tab"][aria-selected="true"], .ways a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+[role="tabpanel"] > ul > li { margin: 8px 0; }
+.parts[role="tablist"] { gap: 6px; margin: 0 0 16px; border: 0; }
+li:has(> .day) { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 8px; }
+ul:has(> li > .day) { padding: 0; }
+/* The row under the title: tabs for the versions of the page, and at the end of the line its PDF, labs or lessons. */
+.bar { display: flex; align-items: flex-end; gap: 4px 24px; margin: 0 0 20px; border-bottom: 1px solid var(--line); }
+.bar > [role="tablist"], .bar > nav.ways { flex: none; margin: 0; border: 0; }
+.files { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.files:not(:first-child) { margin-left: auto; justify-content: flex-end; }
+.files a { padding: 10px 0; text-decoration: none; }
+.files a:hover { text-decoration: underline; }
+/* The second choice on a page: a part of a course, or a video. */
+.parts [role="tab"], .videos button { margin: 0; padding: 4px 13px; text-align: left; background: var(--soft);
+  border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: .95rem; }
+:is(.parts, .videos) button:hover { border-color: var(--accent); }
+.parts [aria-selected="true"], .videos [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+@media print { .bar { display: none; } }
+/* A lesson with a video: the player gets the whole width. */
+.layout.watching { grid-template: auto / minmax(0, 1160px); }
+.watching > .top, .watching > .text { grid-column: 1; }
+.watching > nav { display: none; }
+#player iframe:not([hidden]) { display: block; width: 100%; min-height: 300px; border: 0; }
+.videos:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+@media print { [role="tablist"], #panel-video { display: none !important; } #panel-lesson { display: block !important; } }
+.day { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .layout, .layout.watching { grid-template: auto / minmax(0, 1fr); padding: 16px; }
+  .layout > .top, .layout > .text { grid-column: 1; }
+  .bar { flex-direction: column; align-items: stretch; border: 0; margin-bottom: 16px; }
+  .bar > [role="tablist"], .bar > nav.ways { border-bottom: 1px solid var(--line); }
+  .files:not(:first-child) { margin-left: 0; justify-content: flex-start; }
+  .files a { padding: 5px 0; }
+  .layout > nav { grid-area: auto; position: static; margin-bottom: 16px; max-height: 40dvh; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt system-ui, sans-serif; color: #596474; } }
+  :root { color-scheme: light; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header, .check, .explanation, #quiz-score { display: none !important; }
+  .layout { display: block; padding: 0; }
+  nav { display: none; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 15pt; margin-top: 24pt; }
+  h3 { font-size: 12pt; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, blockquote, .flow, .option, .flashcard, .key { break-inside: avoid; }
+  thead { display: table-header-group; }
+  pre { white-space: pre-wrap; font-size: 9pt; } pre code { overflow-wrap: anywhere; }
+  .cards { display: block; }
+  .flashcard { display: block; width: 100%; min-height: 0; margin: 0; padding: 6pt 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .flashcard .front, .flashcard[aria-expanded="true"] .front { display: block; font-weight: 700; }
+  .flashcard .back, .flashcard[aria-expanded="true"] .back { display: block; }
+  .option { border: 0; padding: 1pt 0; margin: 2pt 0; box-shadow: none !important; }
+  .option input { display: none; }
+  .answer-key { display: block; break-before: page; }
+}
+
+/* Language: pages with both languages mark each text with data-l. */
+html:lang(en) [data-l="bn"], html:lang(bn) [data-l="en"] { display: none; }
+html:lang(bn) body, [lang="bn"] { font-family: system-ui, "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", sans-serif; }
+html:lang(bn) body { line-height: 1.75; }
+.lang { display: inline-flex; margin-left: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: .9rem; white-space: nowrap; }
+.lang a { padding: 1px 10px; text-decoration: none; }
+.lang a[aria-current] { background: var(--accent); color: var(--bg); }
+header > .lang:nth-child(2) { margin-left: auto; }
+@media (max-width: 480px) { header { gap: 12px; padding: 10px 14px; font-size: .9rem; flex-wrap: wrap; } }
+@media print { html:lang(bn) body { line-height: 1.65; } }
+.save { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.saves li { margin: 8px 0; }
+.copy-box { position: relative; }
+.copy-box pre { padding-top: 40px; }
+.copy { position: absolute; top: 7px; right: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .82rem; }
+/* The language tabs, on top of the code. lab.js adds them. */
+.code-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.code-tabs button { padding: 8px 14px 6px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font-size: .9rem; }
+.code-tabs button:hover { color: var(--text); }
+.code-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.copy-box > .code-tabs { padding: 0 90px 0 6px; background: var(--soft); border-radius: 6px 6px 0 0; }
+.copy-box > .code-tabs ~ pre { margin-top: 0; padding-top: 14px; border-radius: 0 0 6px 6px; }
+html:has(.code-part) { overflow-anchor: none; }
+.code-name { margin: 12px 0 4px; color: var(--accent); font-size: .85rem; font-weight: 700; }
+@media screen {
+  body[data-pick] .code-name { display: none; }
+  body[data-pick="python"] .code-part:not([data-code="python"]), body[data-pick="node"] .code-part:not([data-code="node"]), body[data-pick="rust"] .code-part:not([data-code="rust"]) { display: none; }
+}
+@media print { p:has(+ pre), p:has(+ .copy-box), .code-name { break-after: avoid; } .code-tabs { display: none; } .code-part { margin: 8pt 0; padding-left: 8pt; border-left: 2px solid var(--line); } }
+@media print { .copy { display: none; } .copy-box pre { padding-top: 14px; } }
+/* Screenshots, and the switch between the CLI and console versions of a lab. */
+figure { margin: 18px 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
+nav.ways { position: static; display: flex; gap: 4px; font-size: 1rem; }
+.ways a { text-decoration: none; }
+@media print { figure { break-inside: avoid; } figure img { max-height: 88mm; width: auto; max-width: 100%; } }
+/* A name or value in a lab that can be copied. values.js adds the button. */
+.value { cursor: pointer; }
+.value.short { white-space: nowrap; } /* The icon stays on the same line as its value. */
+.value code { padding: 1px 4px; background: var(--soft); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.value button { display: inline-flex; padding: 4px; margin: -4px 0; background: none; border: 0; border-radius: 4px; color: var(--muted); vertical-align: middle; }
+.value:hover button { color: var(--accent); }
+.value[data-copied="yes"] button { color: var(--good); }
+.value[data-copied="no"] button { color: var(--bad); }
+.value svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.value-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media print { .value button { display: none; } .value code { padding: 0; background: none; } }
+</style>
+</head>
+<body data-lesson="projects/week-1-tickets">
+<header><a href="../index.html#projects">All lessons</a><span id="progress"></span><span class="lang" role="group" aria-label="Language / ভাষা"><a href="week-1-tickets.html" lang="en" data-lang="en" aria-current="true">English</a><a href="week-1-tickets.bn.html" lang="bn" data-lang="bn">বাংলা</a></span></header>
+<main class="layout">
+<div class="top"><p class="muted">DVA-C03 · Project · Week 1</p><h1>Week 1 project: sell concert tickets without overselling</h1>
+<div class="bar"><span class="files"><a href="week-1-tickets.pdf">PDF</a><a href="../labs/lambda.html">Hands-on lab: Lambda</a><a href="../labs/dynamodb.html">Hands-on lab: DynamoDB</a><a href="../labs/messaging.html">Hands-on lab: Messaging</a></span></div></div>
+<nav aria-label="Contents"><ol><li><a href="#s0">Objectives</a></li><li><a href="#s1">Stage 0: Get ready</a></li><li><a href="#s2">Stage 1: The shop forgets what it sold</a></li><li><a href="#s3">Stage 2: Twenty people, five seats</a></li><li><a href="#s4">Stage 3: One fan pays twice</a></li><li><a href="#s5">Stage 4: The email makes everybody wait</a></li><li><a href="#s6">Stage 5: One bad address, a hundred emails</a></li><li><a href="#s7">Stage 6: &quot;My tickets&quot; gets slower every day</a></li><li><a href="#s8">What you built</a></li><li><a href="#s9">Cleanup</a></li><li><a href="#s10">Flashcards</a></li><li><a href="#s11">Practice questions</a></li><li><a href="#s12">Sources</a></li></ol></nav>
+<div class="text"><p><strong>Domains:</strong> Development with AWS Services, Troubleshooting and Optimization</p>
+<p>A band sells tickets for a small concert. There are only 5 seats, and hundreds of fans press &quot;Buy&quot; in the same second. You build the shop the way most people would at first. Then you watch it lose data, sell seats twice and send the same email again and again. Each time, you add the one AWS feature that solves it.</p>
+<div class="flow"><div class="flow-row"><div>Fan: <code>POST /tickets</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>API Gateway</strong> HTTP API</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>buy</code> function: reserve a seat, save the ticket</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>DynamoDB</strong>: seats and tickets</div><div><strong>SQS</strong>: emails to send</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><code>mail</code> function, with a dead-letter queue</div></div></div>
+<blockquote><strong>How to use a project:</strong> every stage has the same four parts. <strong>Build it simply</strong>, <strong>Watch it break</strong>, <strong>Fix it</strong>, <strong>Prove it</strong>. Don&#x27;t skip the second one. Before you read on, say aloud why it broke and what you would do.</blockquote>
+<section id="s0" class="part"><h2>Objectives</h2><ul><li class="task"><label><input type="checkbox"><span>Explain why a function can&#x27;t keep data in its own memory</span></label></li><li class="task"><label><input type="checkbox"><span>Stop two buyers from getting the last seat, with a conditional write</span></label></li><li class="task"><label><input type="checkbox"><span>Make a request safe to repeat, with an idempotency key</span></label></li><li class="task"><label><input type="checkbox"><span>Move slow work behind a queue</span></label></li><li class="task"><label><input type="checkbox"><span>Keep one bad message from harming the others</span></label></li><li class="task"><label><input type="checkbox"><span>Replace a Scan with a Query on an index</span></label></li></ul></section><section id="s1" class="part"><h2>Stage 0: Get ready</h2><h3>What you need</h3>
+<ul><li>An AWS account that you use for learning, never one that runs real systems</li><li>An IAM identity that can manage Lambda, API Gateway, DynamoDB, SQS, IAM and CloudWatch Logs. Don&#x27;t use the root user.</li><li>AWS CLI version 2, <code>zip</code>, <code>curl</code>, and a terminal running bash or zsh. On Windows, use WSL.</li></ul>
+<p>The code is in <strong>Node.js</strong> and runs on AWS, so you don&#x27;t have to install it, unless a stage says so.</p>
+<h3>Step 0.1: Make a folder</h3>
+<pre><code>mkdir -p ~/dva-tickets &amp;&amp; cd ~/dva-tickets</code></pre>
+<p>Save this as <code>lab.env</code>:</p>
+<pre><code>export AWS_REGION=ap-southeast-1
+export AWS_PAGER=&quot;&quot;
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)</code></pre>
+<p>Load it. Do this again in every new terminal:</p>
+<pre><code>source lab.env</code></pre>
+<h3>Step 0.2: Three small helpers</h3>
+<p>Real teams don&#x27;t type long commands again and again, and you won&#x27;t either. These three scripts do the repeated work.</p>
+<p>Save this as <code>role.sh</code>. It creates a role for a function if there is none, and gives it the permissions in <code>NAME-policy.json</code>:</p>
+<pre><code>#!/bin/bash
+set -e
+role=&quot;dva-lab-$1-role&quot;
+if ! aws iam get-role --role-name &quot;$role&quot; &gt; /dev/null 2&gt;&amp;1; then
+  cat &gt; trust.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;lambda.amazonaws.com&quot; },
+      &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+    }
+  ]
+}
+EOF
+  aws iam create-role --role-name &quot;$role&quot; \
+    --assume-role-policy-document file://trust.json --query Role.RoleName
+  aws iam attach-role-policy --role-name &quot;$role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+fi
+if [ -f &quot;$1-policy.json&quot; ]; then
+  aws iam put-role-policy --role-name &quot;$role&quot; --policy-name access \
+    --policy-document &quot;file://$1-policy.json&quot;
+fi
+sleep 10</code></pre>
+<p>Save this as <code>deploy.sh</code>. It sends <code>NAME.mjs</code> to Lambda, with environment variables if you give any:</p>
+<pre><code>#!/bin/bash
+set -e
+name=&quot;dva-lab-$1&quot;
+rm -f &quot;$1.zip&quot;
+zip -q &quot;$1.zip&quot; &quot;$1.mjs&quot;
+if aws lambda get-function --function-name &quot;$name&quot; &gt; /dev/null 2&gt;&amp;1; then
+  aws lambda update-function-code --function-name &quot;$name&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --query FunctionName
+  aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  if [ -n &quot;$2&quot; ]; then
+    aws lambda update-function-configuration --function-name &quot;$name&quot; \
+      --environment &quot;Variables={$2}&quot; --query LastUpdateStatus &gt; /dev/null
+    aws lambda wait function-updated-v2 --function-name &quot;$name&quot;
+  fi
+else
+  aws lambda create-function --function-name &quot;$name&quot; --runtime nodejs24.x \
+    --architectures arm64 --handler &quot;$1.handler&quot; --timeout 10 --memory-size 256 \
+    --role &quot;arn:aws:iam::${ACCOUNT_ID}:role/$name-role&quot; \
+    --zip-file &quot;fileb://$1.zip&quot; --environment &quot;Variables={$2}&quot; --query FunctionName
+  aws lambda wait function-active-v2 --function-name &quot;$name&quot;
+fi</code></pre>
+<p>Save this as <code>invoke.sh</code>. It calls a function and shows its answer:</p>
+<pre><code>#!/bin/bash
+rm -f reply.json
+aws lambda invoke --function-name &quot;dva-lab-$1&quot; --payload &quot;$2&quot; \
+  --cli-binary-format raw-in-base64-out reply.json &gt; /dev/null || exit 1
+cat reply.json
+echo</code></pre>
+<p>Allow them to run:</p>
+<pre><code>chmod +x *.sh</code></pre>
+<blockquote><strong>Cost:</strong> everything here is charged per request, and the project makes a few thousand. Expect less than US$0.05. Finish with the clean-up.</blockquote></section><section id="s2" class="part"><h2>Stage 1: The shop forgets what it sold</h2><p><strong>Goal:</strong> see why a function&#x27;s memory is no place for data.</p>
+<h3>Build it simply</h3>
+<p>The fastest way to count seats is a variable.</p>
+<p>Save this as <code>buy.mjs</code>:</p>
+<pre><code>let seats = 5;
+
+const reply = (statusCode, body) =&gt; ({ statusCode, body: JSON.stringify(body) });
+
+export const handler = async (event) =&gt; {
+  const { buyer } = JSON.parse(event.body);
+  if (seats === 0) return reply(409, { message: &quot;sold out&quot; });
+  seats -= 1;
+  return reply(201, { buyer, seatsLeft: seats });
+};</code></pre>
+<p>Create the function&#x27;s role:</p>
+<pre><code>./role.sh buy</code></pre>
+<p>Create the function:</p>
+<pre><code>./deploy.sh buy</code></pre>
+<p>Create an HTTP API that sends every request to the function:</p>
+<pre><code>API_ID=$(aws apigatewayv2 create-api --name dva-lab-tickets \
+  --protocol-type HTTP --query ApiId --output text)
+echo &quot;export API_ID=$API_ID&quot; &gt;&gt; lab.env
+echo &quot;export API_URL=https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>Connect the function to it:</p>
+<pre><code>INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id &quot;$API_ID&quot; \
+  --integration-type AWS_PROXY --payload-format-version 2.0 \
+  --integration-uri &quot;arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-buy&quot; \
+  --query IntegrationId --output text)</code></pre>
+<p>Add the route:</p>
+<pre><code>aws apigatewayv2 create-route --api-id &quot;$API_ID&quot; --route-key &quot;POST /tickets&quot; \
+  --target &quot;integrations/$INTEGRATION_ID&quot; --query RouteKey</code></pre>
+<p>Create a stage that deploys every change by itself:</p>
+<pre><code>aws apigatewayv2 create-stage --api-id &quot;$API_ID&quot; \
+  --stage-name &#x27;$default&#x27; --auto-deploy --query StageName</code></pre>
+<p>Let the API call the function:</p>
+<pre><code>aws lambda add-permission --function-name dva-lab-buy \
+  --statement-id allow-api --action lambda:InvokeFunction \
+  --principal apigateway.amazonaws.com \
+  --source-arn &quot;arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${API_ID}/*&quot; --query Statement &gt; /dev/null</code></pre>
+<p>Save this as <code>buy.sh</code>. It buys one ticket. The second value is optional, and you need it in Stage 3:</p>
+<pre><code>#!/bin/bash
+curl -s -w &#x27; [%{http_code}, %{time_total}s]\n&#x27; -X POST &quot;$API_URL/tickets&quot; \
+  -H &quot;Content-Type: application/json&quot; ${2:+-H &quot;Idempotency-Key: $2&quot;} \
+  -d &quot;{\&quot;buyer\&quot;: \&quot;$1\&quot;}&quot;</code></pre>
+<p>Allow it to run, and buy a ticket for Ana:</p>
+<pre><code>chmod +x buy.sh
+./buy.sh ana</code></pre>
+<p>Ana gets <code>&quot;seatsLeft&quot;:4</code>. It works, so it goes live.</p>
+<h3>Watch it break</h3>
+<p>A colleague corrects a spelling mistake and deploys the function again:</p>
+<pre><code>./deploy.sh buy</code></pre>
+<p>Ben buys a ticket:</p>
+<pre><code>./buy.sh ben</code></pre>
+<p>Ben also sees <code>&quot;seatsLeft&quot;:4</code>. Ana&#x27;s ticket is forgotten.</p>
+<p>Save this as <code>rush.sh</code>. Many fans buy at the same time, and it counts the answers by status code:</p>
+<pre><code>#!/bin/bash
+seq &quot;$1&quot; | xargs -P 20 -I{} curl -s -o /dev/null -w &#x27;%{http_code}\n&#x27; \
+  -X POST &quot;$API_URL/tickets&quot; -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;buyer&quot;: &quot;fan-{}&quot;}&#x27; | sort | uniq -c</code></pre>
+<p>Let 20 fans in:</p>
+<pre><code>chmod +x rush.sh
+./rush.sh 20</code></pre>
+<p>More than 5 of them get <code>201</code>. (A new AWS account may run only 10 functions at once. Then a few answers are <code>503</code>, which doesn&#x27;t change the lesson.) Each copy of your function (an <strong>execution environment</strong>) has its <strong>own</strong> <code>seats</code> variable. Lambda starts more copies when it is busy, and throws them away when it likes.</p>
+<h3>Fix it: keep the data in DynamoDB</h3>
+<p>One table holds the concert and its tickets. They share the partition key, so one Query can read them together:</p>
+<pre><code>aws dynamodb create-table --table-name dva-lab-tickets \
+  --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
+  --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE \
+  --billing-mode PAY_PER_REQUEST --query TableDescription.TableStatus</code></pre>
+<p>Wait until it is ready:</p>
+<pre><code>aws dynamodb wait table-exists --table-name dva-lab-tickets</code></pre>
+<p>Save this as <code>reset.sh</code>. It empties the table, and puts 5 seats on sale again:</p>
+<pre><code>#!/bin/bash
+aws dynamodb scan --table-name dva-lab-tickets --output text \
+  --query &quot;Items[].[pk.S, sk.S]&quot; | while read -r pk sk; do
+  [ -z &quot;$sk&quot; ] || aws dynamodb delete-item --table-name dva-lab-tickets \
+    --key &quot;{\&quot;pk\&quot;: {\&quot;S\&quot;: \&quot;$pk\&quot;}, \&quot;sk\&quot;: {\&quot;S\&quot;: \&quot;$sk\&quot;}}&quot;
+done
+aws dynamodb put-item --table-name dva-lab-tickets \
+  --item &#x27;{&quot;pk&quot;: {&quot;S&quot;: &quot;CONCERT#rock&quot;}, &quot;sk&quot;: {&quot;S&quot;: &quot;INFO&quot;}, &quot;seats&quot;: {&quot;N&quot;: &quot;5&quot;}}&#x27;</code></pre>
+<p>Save this as <code>count.sh</code>. It compares the seats left with the tickets that exist:</p>
+<pre><code>#!/bin/bash
+aws dynamodb get-item --table-name dva-lab-tickets --consistent-read \
+  --key &#x27;{&quot;pk&quot;: {&quot;S&quot;: &quot;CONCERT#rock&quot;}, &quot;sk&quot;: {&quot;S&quot;: &quot;INFO&quot;}}&#x27; \
+  --query &quot;{seatsLeft: Item.seats.N}&quot; --output text | sed &#x27;s/^/seats left:   /&#x27;
+aws dynamodb query --table-name dva-lab-tickets --consistent-read --select COUNT \
+  --key-condition-expression &quot;pk = :pk AND begins_with(sk, :sk)&quot; \
+  --expression-attribute-values &#x27;{&quot;:pk&quot;: {&quot;S&quot;: &quot;CONCERT#rock&quot;}, &quot;:sk&quot;: {&quot;S&quot;: &quot;TICKET#&quot;}}&#x27; \
+  --query Count --output text | sed &#x27;s/^/tickets sold: /&#x27;</code></pre>
+<p>Put the seats on sale:</p>
+<pre><code>chmod +x reset.sh count.sh
+./reset.sh</code></pre>
+<p>Save this as <code>buy.mjs</code>. It reads the seats, charges the card, and saves the new number:</p>
+<pre><code>import { randomUUID } from &quot;node:crypto&quot;;
+import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, GetCommand, PutCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TableName = process.env.TABLE;
+const reply = (statusCode, body) =&gt; ({ statusCode, body: JSON.stringify(body) });
+const chargeCard = () =&gt; wait(300); // stands in for a payment provider
+
+export const handler = async (event) =&gt; {
+  const { buyer } = JSON.parse(event.body);
+  const { Item: concert } = await db.send(new GetCommand({
+    TableName, Key: { pk: &quot;CONCERT#rock&quot;, sk: &quot;INFO&quot; }, ConsistentRead: true,
+  }));
+  if (concert.seats === 0) return reply(409, { message: &quot;sold out&quot; });
+
+  await chargeCard();
+  const ticketId = randomUUID();
+  await db.send(new PutCommand({ TableName, Item: { ...concert, seats: concert.seats - 1 } }));
+  await db.send(new PutCommand({ TableName, Item: { pk: &quot;CONCERT#rock&quot;, sk: `TICKET#${ticketId}`, buyer } }));
+  return reply(201, { ticketId, buyer, seatsLeft: concert.seats - 1 });
+};</code></pre>
+<p>Write the permissions. They allow two actions on one table, and nothing else:</p>
+<pre><code>cat &gt; buy-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:PutItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-tickets&quot;
+    }
+  ]
+}
+EOF</code></pre>
+<p>Give them to the role:</p>
+<pre><code>./role.sh buy</code></pre>
+<p>Deploy the new code:</p>
+<pre><code>./deploy.sh buy TABLE=dva-lab-tickets</code></pre>
+<h3>Prove it</h3>
+<p>Ana buys a ticket:</p>
+<pre><code>./buy.sh ana</code></pre>
+<p>Deploy again, as your colleague did:</p>
+<pre><code>./deploy.sh buy</code></pre>
+<p>Ben buys a ticket:</p>
+<pre><code>./buy.sh ben</code></pre>
+<p>Ben now sees <code>&quot;seatsLeft&quot;:3</code>. The data survives every deployment.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say when Lambda creates a new execution environment</span></label></li><li class="task"><label><input type="checkbox"><span>The seats are still right after a deployment</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;stateless function&quot; means that nothing in memory or in <code>/tmp</code> may be <strong>needed</strong> later. Keeping a database client outside the handler is fine, because losing it costs only time.</blockquote></section><section id="s3" class="part"><h2>Stage 2: Twenty people, five seats</h2><p><strong>Goal:</strong> stop two requests from selling the same seat.</p>
+<h3>Watch it break</h3>
+<p>The data is safe now, so the tickets go on sale for real. Reset the seats:</p>
+<pre><code>./reset.sh</code></pre>
+<p>Let 20 fans in at once:</p>
+<pre><code>./rush.sh 20</code></pre>
+<p>Compare the seats with the tickets:</p>
+<pre><code>./count.sh</code></pre>
+<p>Far more than 5 tickets were sold, and the two numbers don&#x27;t even add up to 5.</p>
+<p>This is a <strong>race condition</strong>. Twenty functions read &quot;5 seats&quot; at the same time. All of them decide that there is a seat, and all write &quot;4&quot;. <code>ConsistentRead</code> doesn&#x27;t help: the value was right when it was read, and old 300 milliseconds later.</p>
+<h3>Fix it: a conditional write</h3>
+<p>Don&#x27;t read, decide and write in three steps. Let DynamoDB do it in <strong>one</strong>: &quot;take a seat away, but only if there is one left&quot;. DynamoDB changes an item for one request at a time.</p>
+<p>Save this as <code>buy.mjs</code>:</p>
+<pre><code>import { randomUUID } from &quot;node:crypto&quot;;
+import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TableName = process.env.TABLE;
+const reply = (statusCode, body) =&gt; ({ statusCode, body: JSON.stringify(body) });
+const chargeCard = () =&gt; wait(300); // stands in for a payment provider
+
+export const handler = async (event) =&gt; {
+  const { buyer } = JSON.parse(event.body);
+  let seatsLeft;
+  try {
+    const { Attributes } = await db.send(new UpdateCommand({
+      TableName,
+      Key: { pk: &quot;CONCERT#rock&quot;, sk: &quot;INFO&quot; },
+      UpdateExpression: &quot;SET seats = seats - :one&quot;,
+      ConditionExpression: &quot;seats &gt;= :one&quot;,
+      ExpressionAttributeValues: { &quot;:one&quot;: 1 },
+      ReturnValues: &quot;UPDATED_NEW&quot;,
+    }));
+    seatsLeft = Attributes.seats;
+  } catch (error) {
+    if (error.name !== &quot;ConditionalCheckFailedException&quot;) throw error;
+    return reply(409, { message: &quot;sold out&quot; });
+  }
+
+  await chargeCard();
+  const ticketId = randomUUID();
+  await db.send(new PutCommand({ TableName, Item: { pk: &quot;CONCERT#rock&quot;, sk: `TICKET#${ticketId}`, buyer } }));
+  return reply(201, { ticketId, buyer, seatsLeft });
+};</code></pre>
+<p>Allow <code>UpdateItem</code> in place of <code>GetItem</code>:</p>
+<pre><code>perl -pi -e &#x27;s/dynamodb:GetItem/dynamodb:UpdateItem/&#x27; buy-policy.json
+./role.sh buy</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh buy</code></pre>
+<h3>Prove it</h3>
+<p>Reset the seats:</p>
+<pre><code>./reset.sh</code></pre>
+<p>Let 20 fans in again:</p>
+<pre><code>./rush.sh 20</code></pre>
+<p>Count:</p>
+<pre><code>./count.sh</code></pre>
+<p>Exactly 5 answers are <code>201</code>, and 15 are <code>409</code>. There are 0 seats left and 5 tickets.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can explain why a strongly consistent read didn&#x27;t prevent the race</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;prevent overselling&quot;, &quot;two users update the same item&quot; or &quot;without locking the table&quot; all lead to a <strong>conditional write</strong>. The error is <code>ConditionalCheckFailedException</code>. The SDK doesn&#x27;t retry it, because the answer would be the same.</blockquote></section><section id="s4" class="part"><h2>Stage 3: One fan pays twice</h2><p><strong>Goal:</strong> make it safe to send the same request again.</p>
+<h3>Watch it break</h3>
+<p>Reset the seats:</p>
+<pre><code>./reset.sh</code></pre>
+<p>Carla is on a train. She buys a ticket, but the answer never reaches her phone:</p>
+<pre><code>./buy.sh carla &gt; /dev/null</code></pre>
+<p>Her app does what every good app does, and tries again:</p>
+<pre><code>./buy.sh carla</code></pre>
+<p>Count:</p>
+<pre><code>./count.sh</code></pre>
+<p>Carla has 2 tickets and was charged twice. The server can&#x27;t know that the second request is the first one again. It could also be a second ticket for a friend.</p>
+<h3>Fix it: an idempotency key in a transaction</h3>
+<p>Only the <strong>client</strong> knows that it is the same purchase. So the app creates a random key once per purchase, and sends the same key with every attempt. The server uses it as the ticket&#x27;s ID.</p>
+<p>Taking the seat and saving the ticket must also succeed <strong>together</strong>. Otherwise a crash between them loses a seat. That is a <strong>transaction</strong>.</p>
+<p>Save this as <code>buy.mjs</code>:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TableName = process.env.TABLE;
+const reply = (statusCode, body) =&gt; ({ statusCode, body: JSON.stringify(body) });
+
+const takeSeat = async (ticket) =&gt; {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await db.send(new TransactWriteCommand({
+        TransactItems: [
+          { Put: { TableName, Item: ticket, ConditionExpression: &quot;attribute_not_exists(pk)&quot; } },
+          { Update: {
+            TableName,
+            Key: { pk: &quot;CONCERT#rock&quot;, sk: &quot;INFO&quot; },
+            UpdateExpression: &quot;SET seats = seats - :one&quot;,
+            ConditionExpression: &quot;seats &gt;= :one&quot;,
+            ExpressionAttributeValues: { &quot;:one&quot;: 1 },
+          } },
+        ],
+      }));
+      return &quot;sold&quot;;
+    } catch (error) {
+      if (error.name !== &quot;TransactionCanceledException&quot;) throw error;
+      const [onTicket, onSeats] = error.CancellationReasons.map(({ Code }) =&gt; Code);
+      if (onTicket === &quot;ConditionalCheckFailed&quot;) return &quot;repeated&quot;;
+      if (onSeats === &quot;ConditionalCheckFailed&quot;) return &quot;sold out&quot;;
+      if (attempt === 8) throw error;
+      await wait(Math.random() * 50 * 2 ** attempt); // another buyer was in the way: back off, then try again
+    }
+  }
+};
+
+export const handler = async (event) =&gt; {
+  const { buyer } = JSON.parse(event.body);
+  const ticketId = event.headers[&quot;idempotency-key&quot;];
+  if (!ticketId) return reply(400, { message: &quot;send an Idempotency-Key header&quot; });
+
+  const ticket = { pk: &quot;CONCERT#rock&quot;, sk: `TICKET#${ticketId}`, buyer, ticketId };
+  const result = await takeSeat(ticket);
+  if (result === &quot;sold out&quot;) return reply(409, { message: &quot;sold out&quot; });
+  if (result === &quot;sold&quot;) return reply(201, { ticketId, buyer });
+
+  const { Item: first } = await db.send(new GetCommand({
+    TableName, Key: { pk: ticket.pk, sk: ticket.sk }, ConsistentRead: true,
+  }));
+  return reply(200, { ticketId, buyer: first.buyer, repeated: true });
+};</code></pre>
+<ul><li><strong><code>attribute_not_exists(pk)</code></strong> on the ticket says &quot;only if this purchase is new&quot;.</li><li><strong><code>CancellationReasons</code></strong> lists the reason for each part, in the same order. That is how the code tells &quot;sold out&quot; from &quot;already bought&quot;.</li><li><strong><code>TransactionConflict</code></strong> is the third reason: another request was changing the same seats at that moment. It is temporary, so the code waits a random, growing time and tries again.</li></ul>
+<p>Write the new permissions. A transaction needs the permission of each part:</p>
+<pre><code>cat &gt; buy-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:PutItem&quot;, &quot;dynamodb:UpdateItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-tickets&quot;
+    }
+  ]
+}
+EOF
+./role.sh buy</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh buy</code></pre>
+<p>Real apps send the key too, so correct <code>rush.sh</code>:</p>
+<pre><code>perl -pi -e &#x27;s/-d .\{&quot;buyer&quot;/-H &quot;Idempotency-Key: rush-{}&quot; -d \x27{&quot;buyer&quot;/&#x27; rush.sh</code></pre>
+<h3>Prove it</h3>
+<p>Reset the seats:</p>
+<pre><code>./reset.sh</code></pre>
+<p>Carla buys with a key:</p>
+<pre><code>./buy.sh carla order-77</code></pre>
+<p>Her app sends the same request again:</p>
+<pre><code>./buy.sh carla order-77</code></pre>
+<p>The first answer is <code>201</code>, and the second is <code>200</code> with <code>&quot;repeated&quot;:true</code> and the same ticket. Now the rush, with 4 seats left:</p>
+<pre><code>./rush.sh 20</code></pre>
+<p>Count:</p>
+<pre><code>./count.sh</code></pre>
+<p>Still exactly 5 tickets.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say who creates the idempotency key, and when</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> <strong>idempotent</strong> means that doing it twice has the same result as doing it once. Every retry needs it: clients, SDKs, SQS, asynchronous Lambda calls and EventBridge can all deliver the same thing again.</blockquote></section><section id="s5" class="part"><h2>Stage 4: The email makes everybody wait</h2><p><strong>Goal:</strong> answer the fan first, and do the slow work later.</p>
+<h3>Build it simply</h3>
+<p>Every buyer should get an email. The simple way is to send it before answering. The email provider needs 3 seconds, and sometimes it is down.</p>
+<p>Add it to <code>buy.mjs</code>:</p>
+<pre><code>cat &gt;&gt; buy.mjs &lt;&lt;&#x27;EOF&#x27;
+
+const sendMail = async () =&gt; {
+  await wait(3000); // stands in for an email provider
+  if (process.env.MAIL === &quot;down&quot;) throw new Error(&quot;the email provider doesn&#x27;t answer&quot;);
+};
+EOF
+perl -pi -e &#x27;s/^  if \(result === &quot;sold&quot;\) return/  if (result === &quot;sold&quot;) await sendMail();\n$&amp;/&#x27; buy.mjs</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh buy TABLE=dva-lab-tickets</code></pre>
+<h3>Watch it break</h3>
+<p>Reset the seats, and buy a ticket:</p>
+<pre><code>./reset.sh
+./buy.sh dina order-80</code></pre>
+<p>Look at the time: more than 3 seconds. Now the email provider has a problem:</p>
+<pre><code>./deploy.sh buy TABLE=dva-lab-tickets,MAIL=down</code></pre>
+<p>Emil buys a ticket:</p>
+<pre><code>./buy.sh emil order-81</code></pre>
+<p>Count:</p>
+<pre><code>./count.sh</code></pre>
+<p>Emil sees <strong>500</strong>, &quot;Internal Server Error&quot;, but there is a ticket for him. A problem with an <strong>email</strong> has stopped the <strong>sale</strong>, and told the customer something wrong.</p>
+<h3>Fix it: put a queue in between</h3>
+<p>The sale needs only one thing now: a promise that the email <strong>will</strong> be sent. Writing a message to SQS takes a few milliseconds.</p>
+<p>Create the queue, and keep its address:</p>
+<pre><code>MAIL_URL=$(aws sqs create-queue --queue-name dva-lab-mail --query QueueUrl --output text)
+echo &quot;export MAIL_URL=$MAIL_URL&quot; &gt;&gt; lab.env
+source lab.env</code></pre>
+<p>Remove the slow email from the sale:</p>
+<pre><code>perl -0pi -e &#x27;s/\nconst sendMail = .*//s; s/await sendMail\(\)/await queueMail(ticket)/&#x27; buy.mjs</code></pre>
+<p>Send a message instead:</p>
+<pre><code>cat &gt;&gt; buy.mjs &lt;&lt;&#x27;EOF&#x27;
+
+const sqs = new SQSClient({});
+const queueMail = ({ ticketId, buyer }) =&gt; sqs.send(new SendMessageCommand({
+  QueueUrl: process.env.MAIL_URL,
+  MessageBody: JSON.stringify({ ticketId, email: `${buyer}@example.com` }),
+}));
+EOF
+perl -0pi -e &#x27;s/^/import { SQSClient, SendMessageCommand } from &quot;\@aws-sdk\/client-sqs&quot;;\n/&#x27; buy.mjs</code></pre>
+<p>Save this as <code>mail.mjs</code>, the function that reads the queue:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+
+const sendMail = async ({ ticketId, email }) =&gt; {
+  if (!email?.includes(&quot;@&quot;)) throw new Error(`&quot;${email}&quot; is not an email address`);
+  await wait(500); // stands in for an email provider
+  console.log(`mail sent to ${email} for ${ticketId}`);
+};
+
+export const handler = async ({ Records }) =&gt; {
+  for (const { body } of Records) await sendMail(JSON.parse(body));
+};</code></pre>
+<p>Allow <code>buy</code> to send to the queue:</p>
+<pre><code>cat &gt; buy-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:PutItem&quot;, &quot;dynamodb:UpdateItem&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-tickets&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;sqs:SendMessage&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-mail&quot;
+    }
+  ]
+}
+EOF
+./role.sh buy</code></pre>
+<p>Allow <code>mail</code> to read it. Lambda reads the queue for you, with the function&#x27;s role:</p>
+<pre><code>cat &gt; mail-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;sqs:ReceiveMessage&quot;, &quot;sqs:DeleteMessage&quot;, &quot;sqs:GetQueueAttributes&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-mail&quot;
+    }
+  ]
+}
+EOF
+./role.sh mail</code></pre>
+<p>Deploy the sale:</p>
+<pre><code>./deploy.sh buy &quot;TABLE=dva-lab-tickets,MAIL_URL=$MAIL_URL&quot;</code></pre>
+<p>Deploy the mail function:</p>
+<pre><code>./deploy.sh mail</code></pre>
+<p>Connect the queue to it, and keep the connection&#x27;s ID:</p>
+<pre><code>MAPPING_ID=$(aws lambda create-event-source-mapping --function-name dva-lab-mail \
+  --event-source-arn &quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-mail&quot; \
+  --batch-size 10 --query UUID --output text)
+echo &quot;export MAPPING_ID=$MAPPING_ID&quot; &gt;&gt; lab.env</code></pre>
+<h3>Prove it</h3>
+<p>Buy a ticket:</p>
+<pre><code>./buy.sh farah order-82</code></pre>
+<p>Wait half a minute, then read the mail function&#x27;s log:</p>
+<pre><code>sleep 30
+aws logs tail /aws/lambda/dva-lab-mail --since 5m --format short | grep &quot;mail sent&quot;</code></pre>
+<p>The fan gets an answer in well under a second, and the email follows. If the provider is down, the messages wait in the queue for up to 4 days by default.</p>
+<blockquote><strong>Still a limit:</strong> if <code>buy</code> crashes after the transaction and before the message, the ticket has no email. Systems that can&#x27;t accept this read the new tickets from <strong>DynamoDB Streams</strong> instead: then saving the ticket <strong>is</strong> the message. The DynamoDB lab shows how.</blockquote>
+<ul><li class="task"><label><input type="checkbox"><span>You can name the work that must finish before the answer, and the work that may wait</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> &quot;slow third party&quot;, &quot;must not lose requests&quot; and &quot;spikes&quot; lead to SQS between the two parts. This is called <strong>decoupling</strong>.</blockquote></section><section id="s6" class="part"><h2>Stage 5: One bad address, a hundred emails</h2><p><strong>Goal:</strong> stop one broken message from repeating the good ones.</p>
+<h3>Watch it break</h3>
+<p>An old client sends a message without a real email address.</p>
+<p>Save this as <code>batch.json</code>:</p>
+<pre><code>[
+  { &quot;Id&quot;: &quot;a&quot;, &quot;MessageBody&quot;: &quot;{\&quot;ticketId\&quot;: \&quot;t-1\&quot;, \&quot;email\&quot;: \&quot;gita@example.com\&quot;}&quot; },
+  { &quot;Id&quot;: &quot;b&quot;, &quot;MessageBody&quot;: &quot;{\&quot;ticketId\&quot;: \&quot;t-2\&quot;, \&quot;email\&quot;: \&quot;no address\&quot;}&quot; },
+  { &quot;Id&quot;: &quot;c&quot;, &quot;MessageBody&quot;: &quot;{\&quot;ticketId\&quot;: \&quot;t-3\&quot;, \&quot;email\&quot;: \&quot;hugo@example.com\&quot;}&quot; }
+]</code></pre>
+<p>Shorten the time before a retry from 30 to 20 seconds, so that you don&#x27;t wait long:</p>
+<pre><code>aws sqs set-queue-attributes --queue-url &quot;$MAIL_URL&quot; --attributes VisibilityTimeout=20</code></pre>
+<p>Send the three messages together:</p>
+<pre><code>aws sqs send-message-batch --queue-url &quot;$MAIL_URL&quot; --entries file://batch.json \
+  --query &quot;length(Successful)&quot;</code></pre>
+<p>Wait 90 seconds, then count the emails for each person:</p>
+<pre><code>sleep 90
+aws logs tail /aws/lambda/dva-lab-mail --since 3m --format short \
+  | grep -oE &quot;sent to (gita|hugo)[^ ]*&quot; | sort | uniq -c</code></pre>
+<p>Gita may get the same email several times, and Hugo may wait. The message in the middle throws an error, so Lambda puts the <strong>whole batch</strong> back, including Gita&#x27;s finished one. The bad message itself comes back until it expires after 4 days. It is called a <strong>poison message</strong>.</p>
+<p>The exact numbers vary, because Lambda sometimes puts the messages in different batches.</p>
+<h3>Fix it: report the failures, and park them</h3>
+<p>Two features belong together. With <strong>partial batch responses</strong>, the function names only the messages that failed. A <strong>dead-letter queue</strong> takes them away after a few attempts.</p>
+<p>Save this as <code>mail.mjs</code>:</p>
+<pre><code>import { setTimeout as wait } from &quot;node:timers/promises&quot;;
+
+const sendMail = async ({ ticketId, email }) =&gt; {
+  if (!email?.includes(&quot;@&quot;)) throw new Error(`&quot;${email}&quot; is not an email address`);
+  await wait(500); // stands in for an email provider
+  console.log(`mail sent to ${email} for ${ticketId}`);
+};
+
+export const handler = async ({ Records }) =&gt; {
+  const results = await Promise.allSettled(Records.map(async ({ body }) =&gt; sendMail(JSON.parse(body))));
+  const batchItemFailures = [];
+  results.forEach(({ status, reason }, i) =&gt; {
+    if (status === &quot;fulfilled&quot;) return;
+    console.error(`failed ${Records[i].messageId}: ${reason.message}`);
+    batchItemFailures.push({ itemIdentifier: Records[i].messageId });
+  });
+  return { batchItemFailures };
+};</code></pre>
+<p>Create the dead-letter queue. It keeps messages for 14 days, the maximum, so that somebody can look at them:</p>
+<pre><code>DLQ_URL=$(aws sqs create-queue --queue-name dva-lab-mail-dlq \
+  --attributes MessageRetentionPeriod=1209600 --query QueueUrl --output text)
+echo &quot;export DLQ_URL=$DLQ_URL&quot; &gt;&gt; lab.env</code></pre>
+<p>Tell the mail queue to use it after 2 attempts:</p>
+<pre><code>cat &gt; redrive.json &lt;&lt;EOF
+{
+  &quot;VisibilityTimeout&quot;: &quot;60&quot;,
+  &quot;RedrivePolicy&quot;: &quot;{\&quot;deadLetterTargetArn\&quot;: \&quot;arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:dva-lab-mail-dlq\&quot;, \&quot;maxReceiveCount\&quot;: \&quot;2\&quot;}&quot;
+}
+EOF
+aws sqs set-queue-attributes --queue-url &quot;$MAIL_URL&quot; --attributes file://redrive.json</code></pre>
+<p>Deploy the new code:</p>
+<pre><code>./deploy.sh mail</code></pre>
+<p>Turn on partial batch responses. Without this setting, Lambda ignores the list:</p>
+<pre><code>aws lambda update-event-source-mapping --uuid &quot;$MAPPING_ID&quot; \
+  --function-response-types ReportBatchItemFailures --query State</code></pre>
+<h3>Prove it</h3>
+<p>Empty the queue, so that the old messages don&#x27;t disturb the test. Deleting them can take a minute:</p>
+<pre><code>aws sqs purge-queue --queue-url &quot;$MAIL_URL&quot;
+sleep 60</code></pre>
+<p>Send the same kind of batch again, for Ida and Jon:</p>
+<pre><code>sed &#x27;s/gita/ida/; s/hugo/jon/&#x27; batch.json &gt; batch-2.json
+aws sqs send-message-batch --queue-url &quot;$MAIL_URL&quot; --entries file://batch-2.json \
+  --query &quot;length(Successful)&quot;</code></pre>
+<p>Wait 3 minutes, then count the emails:</p>
+<pre><code>sleep 180
+aws logs tail /aws/lambda/dva-lab-mail --since 5m --format short \
+  | grep -oE &quot;sent to (ida|jon)[^ ]*&quot; | sort | uniq -c</code></pre>
+<p>Look into the dead-letter queue:</p>
+<pre><code>aws sqs receive-message --queue-url &quot;$DLQ_URL&quot; --max-number-of-messages 10 \
+  --wait-time-seconds 5 --visibility-timeout 5 --query &quot;Messages[].Body&quot;</code></pre>
+<p>Ida and Jon get exactly one email each. The bad message is parked, where it harms nobody and waits for a person. You may also find messages from your first test there. They had already failed too often when you set the limit.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can name the two places where partial batch responses must be turned on: the code and the event source mapping</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> set the queue&#x27;s visibility timeout to at least <strong>six times</strong> the function&#x27;s timeout, and <code>maxReceiveCount</code> to at least 5 in real systems. Here it is 2 so that you don&#x27;t wait long.</blockquote></section><section id="s7" class="part"><h2>Stage 6: &quot;My tickets&quot; gets slower every day</h2><p><strong>Goal:</strong> find one fan&#x27;s tickets without reading everybody&#x27;s.</p>
+<h3>Build it simply</h3>
+<p>Save this as <code>mine.mjs</code>. It looks through the table for one buyer, and reports what that cost:</p>
+<pre><code>import { DynamoDBClient } from &quot;@aws-sdk/client-dynamodb&quot;;
+import { DynamoDBDocumentClient, ScanCommand } from &quot;@aws-sdk/lib-dynamodb&quot;;
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+export const handler = async ({ buyer }) =&gt; {
+  const { Count, ScannedCount, ConsumedCapacity } = await db.send(new ScanCommand({
+    TableName: process.env.TABLE,
+    FilterExpression: &quot;buyer = :buyer&quot;,
+    ExpressionAttributeValues: { &quot;:buyer&quot;: buyer },
+    ReturnConsumedCapacity: &quot;TOTAL&quot;,
+  }));
+  return { tickets: Count, itemsRead: ScannedCount, readUnits: ConsumedCapacity.CapacityUnits };
+};</code></pre>
+<p>Write its permission:</p>
+<pre><code>cat &gt; mine-policy.json &lt;&lt;EOF
+{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: &quot;dynamodb:Scan&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:dynamodb:${AWS_REGION}:${ACCOUNT_ID}:table/dva-lab-tickets&quot;
+    }
+  ]
+}
+EOF
+./role.sh mine</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh mine TABLE=dva-lab-tickets</code></pre>
+<h3>Watch it break</h3>
+<p>With 5 tickets, this is fast. Save this as <code>load.sh</code>. It adds 500 older tickets, each with a small barcode:</p>
+<pre><code>#!/bin/bash
+barcode=$(printf &#x27;x%.0s&#x27; $(seq 400))
+for page in $(seq 20); do
+  for i in $(seq 25); do
+    n=$(((page - 1) * 25 + i))
+    printf &#x27;{&quot;PutRequest&quot;: {&quot;Item&quot;: {&quot;pk&quot;: {&quot;S&quot;: &quot;CONCERT#jazz&quot;}, &quot;sk&quot;: {&quot;S&quot;: &quot;TICKET#%s&quot;}, &#x27; &quot;$n&quot;
+    printf &#x27;&quot;buyer&quot;: {&quot;S&quot;: &quot;fan-%s&quot;}, &quot;barcode&quot;: {&quot;S&quot;: &quot;%s&quot;}}}}\n&#x27; &quot;$((n % 100))&quot; &quot;$barcode&quot;
+  done | paste -sd, - | sed &#x27;s/^/{&quot;dva-lab-tickets&quot;: [/; s/$/]}/&#x27; &gt; page.json
+  aws dynamodb batch-write-item --request-items file://page.json --query UnprocessedItems &gt; /dev/null
+done</code></pre>
+<p>Run it. It takes about half a minute:</p>
+<pre><code>chmod +x load.sh
+./load.sh</code></pre>
+<p>Ask for one fan&#x27;s tickets:</p>
+<pre><code>./invoke.sh mine &#x27;{&quot;buyer&quot;: &quot;fan-7&quot;}&#x27;</code></pre>
+<p>It finds 5 tickets, but reads all 500 and pays for them. The filter runs <strong>after</strong> the reading. With a million tickets, this request would read a million items, in pages of 1 MB, and take minutes.</p>
+<h3>Fix it: an index for this question</h3>
+<p>The table is sorted by concert, and the question is about a buyer. A <strong>global secondary index</strong> is a copy of the table, sorted by another key.</p>
+<pre><code>aws dynamodb update-table --table-name dva-lab-tickets \
+  --attribute-definitions AttributeName=buyer,AttributeType=S AttributeName=sk,AttributeType=S \
+  --global-secondary-index-updates &#x27;[{&quot;Create&quot;: {
+    &quot;IndexName&quot;: &quot;by-buyer&quot;,
+    &quot;KeySchema&quot;: [{&quot;AttributeName&quot;: &quot;buyer&quot;, &quot;KeyType&quot;: &quot;HASH&quot;}, {&quot;AttributeName&quot;: &quot;sk&quot;, &quot;KeyType&quot;: &quot;RANGE&quot;}],
+    &quot;Projection&quot;: {&quot;ProjectionType&quot;: &quot;KEYS_ONLY&quot;}}}]&#x27; --query TableDescription.TableStatus</code></pre>
+<p>Wait until DynamoDB has filled it, which can take several minutes:</p>
+<pre><code>until [ &quot;$(aws dynamodb describe-table --table-name dva-lab-tickets --output text \
+  --query &quot;Table.GlobalSecondaryIndexes[0].IndexStatus&quot;)&quot; = ACTIVE ]; do sleep 15; done
+echo ready</code></pre>
+<p>Change the Scan into a Query on the index:</p>
+<pre><code>perl -pi -e &#x27;s/ScanCommand/QueryCommand/g; s/FilterExpression:/IndexName: &quot;by-buyer&quot;,\n    KeyConditionExpression:/&#x27; mine.mjs</code></pre>
+<p>Allow a Query on that index only:</p>
+<pre><code>perl -pi -e &#x27;s/dynamodb:Scan/dynamodb:Query/; s/(table\/dva-lab-tickets)/$1\/index\/by-buyer/&#x27; mine-policy.json
+./role.sh mine</code></pre>
+<p>Deploy it:</p>
+<pre><code>./deploy.sh mine</code></pre>
+<h3>Prove it</h3>
+<p>Ask again:</p>
+<pre><code>./invoke.sh mine &#x27;{&quot;buyer&quot;: &quot;fan-7&quot;}&#x27;</code></pre>
+<p>It reads 5 items and returns 5. The cost falls from dozens of read units to half of one, and stays there however many tickets you sell.</p>
+<ul><li class="task"><label><input type="checkbox"><span>You can say why the filter in the first version saved no money</span></label></li></ul>
+<blockquote><strong>For the exam:</strong> a GSI can be added at any time and supports only <strong>eventually consistent</strong> reads. An LSI must be created with the table, and can read consistently.</blockquote></section><section id="s8" class="part"><h2>What you built</h2><div class="scroll"><table><thead><tr><th>It broke because</th><th>You added</th><th>Remember</th></tr></thead><tbody><tr><td>Each environment has its own memory</td><td>DynamoDB</td><td>Functions are stateless</td></tr><tr><td>Read, then decide, then write</td><td>A conditional write</td><td>Let the database decide</td></tr><tr><td>A retry looks like a new order</td><td>An idempotency key in a transaction</td><td>The client creates the key</td></tr><tr><td>Slow work blocked the sale</td><td>An SQS queue</td><td>Answer first, work later</td></tr><tr><td>One error returned the whole batch</td><td>Partial batch responses and a dead-letter queue</td><td>Park what you can&#x27;t process</td></tr><tr><td>A filter runs after the reading</td><td>A global secondary index</td><td>Design keys for your questions</td></tr></tbody></table></div>
+<h3>Go further</h3>
+<p>Try these without help. They are the kind of task you would get at work:</p>
+<ul><li class="task"><label><input type="checkbox"><span>Let a fan cancel a ticket. The seat must come back exactly once, even if the request is sent twice.</span></label></li><li class="task"><label><input type="checkbox"><span>Hold a seat for 2 minutes while the fan pays. Use a time in the item, and explain why <strong>TTL</strong> alone isn&#x27;t exact enough.</span></label></li><li class="task"><label><input type="checkbox"><span>Describe the whole system in an AWS SAM template, and deploy it as a second stack.</span></label></li></ul></section><section id="s9" class="part"><h2>Cleanup</h2><p>Delete the connection and the functions:</p>
+<pre><code>source lab.env
+aws lambda delete-event-source-mapping --uuid &quot;$MAPPING_ID&quot; --query State
+for name in buy mail mine; do
+  aws lambda delete-function --function-name &quot;dva-lab-$name&quot;
+  aws logs delete-log-group --log-group-name &quot;/aws/lambda/dva-lab-$name&quot;
+done</code></pre>
+<p>Delete the API, the table and the queues:</p>
+<pre><code>aws apigatewayv2 delete-api --api-id &quot;$API_ID&quot;
+aws dynamodb delete-table --table-name dva-lab-tickets --query TableDescription.TableStatus
+aws sqs delete-queue --queue-url &quot;$MAIL_URL&quot;
+aws sqs delete-queue --queue-url &quot;$DLQ_URL&quot;</code></pre>
+<p>Delete the roles:</p>
+<pre><code>for name in buy mail mine; do
+  aws iam delete-role-policy --role-name &quot;dva-lab-$name-role&quot; --policy-name access
+  aws iam detach-role-policy --role-name &quot;dva-lab-$name-role&quot; \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam delete-role --role-name &quot;dva-lab-$name-role&quot;
+done</code></pre>
+<p>Check that nothing is left. Both lists should be empty:</p>
+<pre><code>aws lambda list-functions --query &quot;Functions[?starts_with(FunctionName, &#x27;dva-lab&#x27;)].FunctionName&quot;
+aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;dva-lab&#x27;)].RoleName&quot;</code></pre>
+<ul><li class="task"><label><input type="checkbox"><span>Both lists are empty</span></label></li></ul></section><section id="s10" class="part"><h2>Flashcards</h2><div class="cards"><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why did the seats come back after a deployment?</span><span class="back">The number was in the memory of one execution environment, and a deployment starts new ones.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Which feature prevents overselling the last item?</span><span class="back">A conditional write, such as <code>seats &gt;= :one</code>.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Why doesn&#x27;t a strongly consistent read prevent a race?</span><span class="back">The value is right when it is read, but another request can change it before you write.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Who creates an idempotency key?</span><span class="back">The client, once per purchase, and it sends the same key with each retry.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">How do you learn which part of a DynamoDB transaction failed?</span><span class="back">From <code>CancellationReasons</code>, which has one entry per part, in order.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">What happens to a batch when the function throws an error?</span><span class="back">The whole batch becomes visible again, including messages that were already processed.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Two settings for partial batch responses?</span><span class="back">Return <code>batchItemFailures</code>, and set <code>ReportBatchItemFailures</code> on the event source mapping.</span></button><button type="button" class="flashcard" aria-expanded="false"><span class="front">Does a <code>FilterExpression</code> make a Scan cheaper?</span><span class="back">No. You pay for every item that is read, before the filter.</span></button></div></section><section id="s11" class="part"><h2>Practice questions</h2><section class="question" data-answer="B"><h3>Question 1</h3><p>An online shop sells limited products. A Lambda function reads the stock with a strongly consistent read, checks that it is above 0, and then writes the new value. During a sale, more items are sold than exist.</p>
+<p>Which change solves the problem with the LEAST effort?</p><label class="option"><input type="radio" name="q1" value="A"><span>A. Read the stock from a global secondary index</span></label><label class="option"><input type="radio" name="q1" value="B"><span>B. Replace the read and the write with one <code>UpdateItem</code> that has a condition expression</span></label><label class="option"><input type="radio" name="q1" value="C"><span>C. Increase the function&#x27;s memory so that it finishes faster</span></label><label class="option"><input type="radio" name="q1" value="D"><span>D. Use <code>BatchWriteItem</code> to write the stock</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The condition and the write happen as one step, so no other request can come between them. An index (A) is only eventually consistent, which is worse. A faster function (C) makes the race rarer, not impossible. <code>BatchWriteItem</code> (D) doesn&#x27;t support condition expressions.</p></div></section><section class="question" data-answer="A,C"><h3>Question 2</h3><p>A Lambda function processes SQS messages in batches of 10. When one message is invalid, customers of the other nine receive the same notification several times.</p>
+<p>Which TWO changes fix this? (Select TWO.)</p><label class="option"><input type="checkbox" name="q2" value="A"><span>A. Return the IDs of the failed messages in <code>batchItemFailures</code></span></label><label class="option"><input type="checkbox" name="q2" value="B"><span>B. Turn on long polling for the queue</span></label><label class="option"><input type="checkbox" name="q2" value="C"><span>C. Add <code>ReportBatchItemFailures</code> to the event source mapping</span></label><label class="option"><input type="checkbox" name="q2" value="D"><span>D. Shorten the queue&#x27;s message retention period</span></label><label class="option"><input type="checkbox" name="q2" value="E"><span>E. Increase the batch size to 100</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>The function must name the failed messages, and the event source mapping must be told to read that list. Then only the invalid message comes back. Long polling (B) saves empty requests. A shorter retention (D) could lose good messages, and a larger batch (E) makes more customers suffer.</p></div></section><section class="question" data-answer="C"><h3>Question 3</h3><p>A mobile app calls an API that creates payments. When the network is slow, the app sends the request again, and some customers pay twice.</p>
+<p>What should the developer do?</p><label class="option"><input type="radio" name="q3" value="A"><span>A. Turn off retries in the mobile app</span></label><label class="option"><input type="radio" name="q3" value="B"><span>B. Compare the amount and the customer with the last payment, and ignore equal ones</span></label><label class="option"><input type="radio" name="q3" value="C"><span>C. Let the app send a unique key per payment, and store the payment only if that key is new</span></label><label class="option"><input type="radio" name="q3" value="D"><span>D. Put the payments into an SQS standard queue</span></label><button type="button" class="check" disabled>Check answer</button><div class="explanation" hidden><p class="verdict" role="status"></p><p>Only the client knows whether it is the same payment. With its key and a conditional write, a repeated request changes nothing. Without retries (A), payments get lost. Two equal payments (B) can both be wanted. A standard queue (D) can itself deliver a message more than once.</p></div></section><p id="quiz-score" class="muted"></p></section><section id="s12" class="part"><h2>Sources</h2><ul><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/best-practices.html">Best practices for working with AWS Lambda functions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html">DynamoDB condition expressions</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html">DynamoDB transactions</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html">Using Lambda with Amazon SQS</a></li><li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">Handling errors for an SQS event source</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html">Using global secondary indexes</a></li></ul></section><section class="answer-key"><h2>Answers and explanations</h2><div class="key"><h3>Question 1: B</h3><p>The condition and the write happen as one step, so no other request can come between them. An index (A) is only eventually consistent, which is worse. A faster function (C) makes the race rarer, not impossible. <code>BatchWriteItem</code> (D) doesn&#x27;t support condition expressions.</p></div><div class="key"><h3>Question 2: A, C</h3><p>The function must name the failed messages, and the event source mapping must be told to read that list. Then only the invalid message comes back. Long polling (B) saves empty requests. A shorter retention (D) could lose good messages, and a larger batch (E) makes more customers suffer.</p></div><div class="key"><h3>Question 3: C</h3><p>Only the client knows whether it is the same payment. With its key and a conditional write, a repeated request changes nothing. Without retries (A), payments get lost. Two equal payments (B) can both be wanted. A standard queue (D) can itself deliver a message more than once.</p></div></section></div>
+</main>
+<script>// The English / Bangla switch. The choice is shared by every page on the site.
+(() => {
+  const KEY = "dva-lang";
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const save = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* The switch still works on this page. */ } };
+  const links = [...document.querySelectorAll(".lang [data-lang]")];
+  const here = links.filter((link) => link.getAttribute("href") === "#");
+
+  // Pages that hold both languages change in place. Lessons have one page for each language.
+  function show(lang) {
+    root.lang = lang === "bn" ? "bn" : "en-AU";
+    for (const link of here) {
+      if (link.dataset.lang === lang) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    window.dispatchEvent(new CustomEvent("languagechange-site", { detail: lang }));
+  }
+  if (here.length) show(read() === "bn" ? "bn" : "en");
+
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      save(link.dataset.lang);
+      if (!here.includes(link)) return;
+      event.preventDefault();
+      show(link.dataset.lang);
+    });
+  }
+})();
+</script><script>(() => {
+  const text = document.documentElement.lang === "bn" ? {
+    tasks: (done, all) => `${all}টির মধ্যে ${done}টি কাজ শেষ`,
+    correct: "সঠিক",
+    incorrect: (answer) => `ভুল। সঠিক উত্তর: ${answer.join(" ও ")}।`,
+    score: (right, answered, left) => `${answered}টির মধ্যে ${right}টি সঠিক` + (left ? `, আরও ${left}টি বাকি।` : "।"),
+  } : {
+    tasks: (done, all) => `${done} of ${all} tasks done`,
+    correct: "Correct",
+    incorrect: (answer) => `Incorrect. The answer is ${answer.join(" and ")}.`,
+    score: (right, answered, left) => `${right} of ${answered} correct` + (left ? `, ${left} to go.` : "."),
+  };
+  const KEY = "dva-study/" + document.body.dataset.lesson;
+  // Ticks are stored by the item's text, so editing or reordering a lesson can't tick the wrong item.
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Progress is optional. */ }
+
+  const tasks = [...document.querySelectorAll(".task input")];
+  const progress = document.getElementById("progress");
+  const showProgress = () => {
+    if (tasks.length) progress.textContent = text.tasks(tasks.filter((t) => t.checked).length, tasks.length);
+  };
+  for (const task of tasks) {
+    const label = task.dataset.key || task.nextElementSibling.textContent;
+    task.checked = Boolean(done[label]);
+    task.addEventListener("change", () => {
+      if (task.checked) done[label] = true;
+      else delete done[label];
+      try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* As above. */ }
+      showProgress();
+    });
+  }
+  showProgress();
+
+  for (const card of document.querySelectorAll(".flashcard")) {
+    card.addEventListener("click", () =>
+      card.setAttribute("aria-expanded", String(card.getAttribute("aria-expanded") !== "true")));
+  }
+
+  // English / Bangla: open the other page at the same place. study.py checks that both have the same headings, code, pictures and tables.
+  const PLACE = "dva-place";
+  const marks = () => [...document.querySelectorAll("main h2, main h3, main pre, main figure, main table")];
+  const line = () => document.querySelector("header").offsetHeight + 24; // Where the reader is reading.
+  const shown = (node) => node.getClientRects().length > 0;
+  for (const link of document.querySelectorAll(".lang a")) {
+    link.addEventListener("click", () => {
+      if (scrollY < 40 || location.hash.startsWith("#video")) return;
+      const all = marks();
+      const at = all.findLastIndex((node) => shown(node) && node.getBoundingClientRect().top <= line());
+      if (at < 0) return;
+      const top = all[at].getBoundingClientRect().top;
+      const next = all.findIndex((node, i) => i > at && shown(node) && node.getBoundingClientRect().top > top);
+      const end = next < 0 ? document.body.getBoundingClientRect().bottom : all[next].getBoundingClientRect().top;
+      const place = { lesson: document.body.dataset.lesson, at, next, part: (line() - top) / (end - top) };
+      try { sessionStorage.setItem(PLACE, JSON.stringify(place)); } catch { /* The page opens at the top. */ }
+    });
+  }
+  let place = null;
+  try { place = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { /* As above. */ }
+  if (place?.lesson === document.body.dataset.lesson) {
+    const go = () => {
+      const all = marks();
+      if (!all[place.at]) return;
+      const top = all[place.at].getBoundingClientRect().top;
+      const end = place.next < 0 ? document.body.getBoundingClientRect().bottom : all[place.next].getBoundingClientRect().top;
+      scrollTo({ top: scrollY + top + (end - top) * place.part - line(), behavior: "instant" });
+    };
+    // Again when the pictures are there, because they move the text. Not after the reader has started to scroll.
+    const stop = new AbortController();
+    for (const name of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(name, () => stop.abort(), { signal: stop.signal, passive: true });
+    addEventListener("DOMContentLoaded", go, { signal: stop.signal });
+    addEventListener("load", () => { go(); stop.abort(); }, { signal: stop.signal });
+  }
+
+  // Mark the current part in the contents, and keep it in view there.
+  const contents = document.querySelector(".layout > nav");
+  if (contents) {
+    const links = [...contents.querySelectorAll('a[href^="#"]')];
+    const parts = links.map((link) => document.getElementById(link.hash.slice(1)));
+    let current = null;
+    const mark = () => {
+      const limit = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 40;
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      const link = links[atEnd ? links.length - 1 : parts.findLastIndex((part) => part.getBoundingClientRect().top <= limit)] || null;
+      if (link === current) return;
+      current?.removeAttribute("aria-current");
+      current = link;
+      if (!link) return;
+      link.setAttribute("aria-current", "true");
+      const box = contents.getBoundingClientRect();
+      const place = link.getBoundingClientRect();
+      if (place.top < box.top + 30 || place.bottom > box.bottom - 30) contents.scrollTop += place.top - box.top - box.height / 2;
+    };
+    let waiting = false;
+    addEventListener("scroll", () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; mark(); });
+    }, { passive: true });
+    mark();
+  }
+
+  const questions = [...document.querySelectorAll(".question")];
+  let answered = 0;
+  let right = 0;
+  for (const question of questions) {
+    const answer = question.dataset.answer.split(",");
+    const inputs = [...question.querySelectorAll("input")];
+    const check = question.querySelector(".check");
+    const chosen = () => inputs.filter((i) => i.checked).map((i) => i.value);
+    for (const input of inputs) {
+      input.checked = false; // Firefox restores old choices on reload.
+      input.addEventListener("change", () => {
+        if (chosen().length > answer.length) input.checked = false;
+        check.disabled = chosen().length !== answer.length;
+      });
+    }
+    check.addEventListener("click", () => {
+      const correct = chosen().join() === answer.join();
+      for (const input of inputs) {
+        input.disabled = true;
+        if (answer.includes(input.value)) input.parentElement.classList.add("correct");
+        else if (input.checked) input.parentElement.classList.add("wrong");
+      }
+      const verdict = question.querySelector(".verdict");
+      question.querySelector(".explanation").hidden = false;
+      verdict.textContent = correct ? text.correct : text.incorrect(answer);
+      verdict.classList.add(correct ? "good" : "bad");
+      check.hidden = true;
+      answered++;
+      if (correct) right++;
+      document.getElementById("quiz-score").textContent = text.score(right, answered, questions.length - answered);
+    });
+  }
+})();
+</script><script>// Labs: choose the programming language on top of any code block, and copy code.
+(() => {
+  // The page header takes two lines on a phone, and the contents stay below it.
+  const header = document.querySelector("header");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--header", `${header.offsetHeight}px`)).observe(header);
+
+  // A Copy button for each code block, except sample output.
+  const words = document.documentElement.lang === "bn" ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  for (const pre of document.querySelectorAll("pre:not(.output)")) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words[0] });
+    button.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+      let copied = true;
+      try { await navigator.clipboard.writeText(pre.textContent); } catch { copied = false; }
+      button.textContent = copied ? words[1] : words[2];
+      setTimeout(() => { button.textContent = words[0]; }, 1500);
+    });
+    const box = document.createElement("div");
+    box.className = "copy-box";
+    pre.before(box);
+    box.append(button, pre);
+  }
+
+  // Language tabs on every code block that has other languages, and above a part with text only.
+  // One choice applies to the whole page and to every lab. Without JavaScript, and in the PDF, all languages show.
+  const KEY = "dva-code";
+  const NAMES = { python: "Python", node: "Node.js", rust: "Rust" };
+  const parts = [...document.querySelectorAll(".code-part")];
+  const known = Object.keys(NAMES).filter((code) => parts.some((part) => part.dataset.code === code));
+  if (!known.length) return;
+
+  function pick(code) {
+    document.body.dataset.pick = code;
+    for (const button of document.querySelectorAll("[data-pick] button[data-code]")) button.setAttribute("aria-pressed", String(button.dataset.code === code));
+  }
+
+  // The same part in another language: they follow each other in the page.
+  function other(part, code) {
+    let first = part;
+    while (first.previousElementSibling?.matches(".code-part")) first = first.previousElementSibling;
+    for (let next = first; next?.matches(".code-part"); next = next.nextElementSibling) if (next.dataset.code === code) return next;
+    return part;
+  }
+
+  function choose(button) {
+    const part = button.closest(".code-part");
+    const place = [...part.querySelectorAll(".code-tabs")].indexOf(button.parentElement);
+    const before = button.getBoundingClientRect().top;
+    pick(button.dataset.code);
+    try { localStorage.setItem(KEY, button.dataset.code); } catch { /* It still works on this page. */ }
+    // Keep the tabs under the pointer: parts in other languages have different heights.
+    const tabs = [...other(part, button.dataset.code).querySelectorAll(".code-tabs")];
+    const same = tabs[Math.min(place, tabs.length - 1)].querySelector(`[data-code="${button.dataset.code}"]`);
+    window.scrollBy({ top: same.getBoundingClientRect().top - before, behavior: "instant" });
+    same.focus({ preventScroll: true });
+  }
+
+  function tabs() {
+    const row = document.createElement("div");
+    row.className = "code-tabs";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", document.documentElement.lang === "bn" ? "Code-এর ভাষা" : "Code language");
+    for (const code of known) {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: NAMES[code] });
+      button.dataset.code = code;
+      button.addEventListener("click", () => choose(button));
+      row.append(button);
+    }
+    return row;
+  }
+  for (const part of parts) {
+    const boxes = part.querySelectorAll(".copy-box");
+    if (boxes.length) boxes.forEach((box) => box.prepend(tabs()));
+    else part.prepend(tabs());
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch { /* As above. */ }
+  pick(known.includes(saved) ? saved : known[0]);
+})();
+</script><script>// Labs: copy a name or a value from a step with one click.
+(() => {
+  const bangla = document.documentElement.lang === "bn";
+  const words = bangla ? ["কপি করুন", "কপি হয়েছে", "কপি হয়নি"] : ["Copy", "Copied", "Couldn't copy"];
+  const icon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
+  const COPY = icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.3c0-.7-.5-1.2-1.2-1.2H3.7C3 2 2.5 2.5 2.5 3.2v5.6c0 .7.5 1.2 1.2 1.2H4"/>');
+  const DONE = icon('<path d="m3 8.5 3.3 3.3L13 5"/>');
+  const FAILED = icon('<path d="m4 4 8 8M12 4l-8 8"/>');
+
+  const said = Object.assign(document.createElement("span"), { className: "value-said" });
+  said.setAttribute("role", "status");
+  document.body.append(said);
+
+  function add(code) {
+    const text = code.textContent;
+    const value = Object.assign(document.createElement("span"), { className: text.length > 26 ? "value" : "value short" });
+    const button = Object.assign(document.createElement("button"), { type: "button", title: words[0], innerHTML: COPY });
+    button.setAttribute("aria-label", `${words[0]}: ${text}`);
+    code.before(value);
+    value.append(code, button);
+    let timer;
+    // The value itself can be clicked too, but selecting part of it by hand still works.
+    value.addEventListener("click", async (event) => {
+      if (!button.contains(event.target) && !getSelection().isCollapsed) return;
+      let copied = true;
+      try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+      value.dataset.copied = copied ? "yes" : "no";
+      button.innerHTML = copied ? DONE : FAILED;
+      button.title = said.textContent = copied ? words[1] : words[2];
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete value.dataset.copied;
+        button.innerHTML = COPY;
+        button.title = words[0];
+        said.textContent = "";
+      }, 1500);
+    });
+  }
+
+  // Numbered steps, and the text under a "Step 1.2" heading. Explanations, tables and questions stay plain.
+  for (const section of document.querySelectorAll(".text .part")) {
+    let step = false;
+    for (const node of section.querySelectorAll("h3, p code, ol code")) {
+      if (node.matches("h3")) step = /^(Step|ধাপ)\s/.test(node.textContent);
+      else if ((step || node.closest("ol")) && !node.closest("a") && node.textContent.length > 1) add(node);
+    }
+  }
+})();
+</script><script src="../../offline.js"></script>
+</body>
+</html>

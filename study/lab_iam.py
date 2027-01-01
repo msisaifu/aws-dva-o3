@@ -31,7 +31,7 @@ def condition_met(operator, key, wanted, context):
     if operator == "Null":
         return (found is None) == (str(as_list(wanted)[0]).lower() == "true")
     if found is None:
-        if key.lower().split(":")[0] not in ("aws", "sts", "iam", "kms") and key.lower() != "s3:prefix":
+        if key.lower().split(":")[0] not in ("aws", "sts", "iam", "kms", "dynamodb") and key.lower() != "s3:prefix":
             print(f"lab_iam> condition not checked: {operator} {key}", flush=True)
             return True
         return bool(optional or every or "Not" in operator)
@@ -175,6 +175,21 @@ def resource_of(service, response, account, region):
     return "*"
 
 
+def leading_keys(body, account, region):
+    """The partition keys that a request names, for dynamodb:LeadingKeys. A Scan names none."""
+    from moto.dynamodb.models import dynamodb_backends
+    table = dynamodb_backends[account][region].tables.get(str(body.get("TableName", "")).split("/")[-1])
+    if table is None:
+        return None
+    values, found = body.get("ExpressionAttributeValues") or {}, []
+    for item in (body.get("Key"), body.get("Item")):
+        if item and table.hash_key_attr in item:
+            found += item[table.hash_key_attr].values()
+    if match := re.match(r"\s*\(?\s*(?:#?\w+)\s*=\s*(:\w+)", body.get("KeyConditionExpression") or ""):
+        found += values.get(match[1], {}).values()
+    return found or None
+
+
 def find_key(account, region, name):
     """A KMS key from its ID, ARN or alias."""
     from moto.kms.models import kms_backends
@@ -283,6 +298,8 @@ def install():
         if action == "s3:ListBucket":
             context["s3:prefix"] = self.querystring.get("prefix", [""])[0]
         body = body_of(self)
+        if service == "dynamodb":
+            context["dynamodb:leadingkeys"] = leading_keys(body, session.account_id, region)
         if service == "kms":
             context.update({f"kms:encryptioncontext:{k}".lower(): v for k, v in (body.get("EncryptionContext") or {}).items()})
             name = body.get("KeyId") or (base64.b64decode(body["CiphertextBlob"])[:36].decode("ascii", "replace") if "CiphertextBlob" in body else None)

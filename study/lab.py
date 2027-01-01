@@ -42,6 +42,7 @@ from pathlib import Path
 import lab_docker
 
 LABS = Path(__file__).resolve().parent / "labs"
+PROJECTS = LABS.with_name("projects")   # in Node.js only
 CACHE = Path.home() / ".cache" / "dva-lab"
 CODES = ["python", "node", "rust"]
 
@@ -69,6 +70,7 @@ import { readFileSync } from "node:fs";
 const [file, name] = process.env._HANDLER.split(".");
 const context = { awsRequestId: randomUUID(), memoryLimitInMB: process.env.AWS_LAMBDA_FUNCTION_MEMORY_SIZE,
   functionVersion: process.env.AWS_LAMBDA_FUNCTION_VERSION, getRemainingTimeInMillis: () => 2900 };
+console.error = console.warn = console.log;   // Lambda keeps both in the same log
 let reply;
 try { reply = { ok: await (await import(`./${file}.mjs`))[name](JSON.parse(readFileSync(0, "utf8")), context) ?? null }; }
 catch (error) { reply = { error: { errorType: error.name, errorMessage: error.message } }; }
@@ -131,6 +133,18 @@ def run_binary(program, event, env, folder, timeout):
     if late:
         raise subprocess.TimeoutExpired(program, timeout)
     return reply or {"error": {"errorMessage": logs[-600:]}}, logs
+
+
+def small_requests(app):
+    """Lambda refuses a request of more than 6 MB. moto accepts any size."""
+    def handle(environ, start):
+        if environ["PATH_INFO"].endswith("/invocations") and int(environ.get("CONTENT_LENGTH") or 0) > 6291456:
+            environ["wsgi.input"].read(int(environ["CONTENT_LENGTH"]))
+            body = json.dumps({"Type": "User", "Message": "Request must be smaller than 6291456 bytes for the InvokeFunction operation"}).encode()
+            start("413 Payload Too Large", [("Content-Type", "application/json"), ("x-amzn-ErrorType", "RequestEntityTooLargeException"), ("Content-Length", str(len(body)))])
+            return [body]
+        return app(environ, start)
+    return handle
 
 
 def serve(port):
@@ -212,7 +226,7 @@ def serve(port):
     lab_cognito.install(gateway)
     lab_containers.install(gateway, os.environ["LAB_HOME"])
     start = moto.server.run_simple
-    moto.server.run_simple = lambda host, number, app, **options: start(host, number, gateway.wrap(lab_bedrock.wrap(lab_aiservices.wrap(lab_s3.wrap(app)))), **options)
+    moto.server.run_simple = lambda host, number, app, **options: start(host, number, small_requests(gateway.wrap(lab_bedrock.wrap(lab_aiservices.wrap(lab_s3.wrap(app))))), **options)
     from moto.server import main as moto_main
     moto_main(["-p", str(port)])
 
@@ -290,6 +304,10 @@ def free_port():
         return probe.getsockname()[1]
 
 
+def source(topic):
+    return (PROJECTS if topic.startswith("week-") else LABS) / f"{topic}.md"
+
+
 def run(topic, code, shell):
     port = free_port()
     home = CACHE / "runs" / f"{topic}-{code}-{shell}"
@@ -300,7 +318,7 @@ def run(topic, code, shell):
         (shims / name).write_text(f"#!/bin/bash\n{body}\n")
         (shims / name).chmod(0o755)
     script, output = home / "lab.sh", home / "output.txt"
-    text = script_for((LABS / f"{topic}.md").read_text(encoding="utf-8"), code)
+    text = script_for(source(topic).read_text(encoding="utf-8"), code)
     if topic.startswith("aif-"):  # These programs run outside Lambda. This client speaks HTTP/2 by default, which the simulator doesn't.
         text = text.replace("import { BedrockRuntimeClient", 'import { NodeHttpHandler } from "@smithy/node-http-handler";\nimport { BedrockRuntimeClient').replace(
             "new BedrockRuntimeClient({", "new BedrockRuntimeClient({ requestHandler: new NodeHttpHandler(),")
@@ -308,11 +326,11 @@ def run(topic, code, shell):
     env = {"PATH": f"{shims}:{os.environ['PATH']}", "HOME": str(home), "AWS_ACCESS_KEY_ID": "testing",
            "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing", "AWS_MAX_ATTEMPTS": "1",
            "AWS_ENDPOINT_URL": f"http://localhost:{port}", "UV_CACHE_DIR": str(Path.home() / ".cache" / "uv"),
-           "UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/uv/python"), "SAM_CLI_TELEMETRY": "0", "LAB_SAM": "yes" if topic == "iac" else "",
-           "LAB_WAIT": "3" if topic in ("lambda", "messaging", "containers", "ci-cd", "eks") else "0"}
+           "UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/uv/python"), "SAM_CLI_TELEMETRY": "0", "LAB_SAM": "yes" if topic in ("iac", "week-3-releases") else "",
+           "LAB_WAIT": "3" if topic in ("lambda", "messaging", "containers", "ci-cd", "eks") or topic.startswith("week-") else "0"}
     with open(home / "simulator.txt", "w") as log:
         server = subprocess.Popen([sys.executable, __file__, "--serve", str(port)], stdout=log, stderr=subprocess.STDOUT,
-                                  env={**os.environ, "MOTO_IAM_LOAD_MANAGED_POLICIES": "true", "LAB_HOME": str(home)})
+                                  env={**os.environ, "MOTO_IAM_LOAD_MANAGED_POLICIES": "true", "LAB_HOME": str(home), "LAB_LATER": "2" if topic == "week-4-duplicates" else "0"})
         try:
             for _ in range(600):
                 if server.poll() is not None:
@@ -350,10 +368,10 @@ def main():
     args = parser.parse_args()
     if args.serve:
         return serve(args.serve)
-    if not args.topic or not (LABS / f"{args.topic}.md").exists():
-        parser.error("name a lab in study/labs, such as lambda")
-    text = (LABS / f"{args.topic}.md").read_text(encoding="utf-8")
-    codes, results, stopped = args.code or [code for code in CODES if f"::: {code}" in text], {}, []
+    if not args.topic or not source(args.topic).exists():
+        parser.error("name a lab in study/labs, such as lambda, or a project in study/projects, such as week-1-tickets")
+    text = source(args.topic).read_text(encoding="utf-8")
+    codes, results, stopped = args.code or [code for code in CODES if f"::: {code}" in text] or ["node"], {}, []
 
     def work(code):
         try:

@@ -43,14 +43,23 @@ LABS = {
     "aif/day-15": ["aif-prompts"], "aif/day-16": ["aif-rag"], "aif/day-18": ["aif-prompts"], "aif/day-19": ["aif-prompts"], "aif/day-21": ["aif-evaluation"],
     "aif/day-23": ["aif-guardrails"], "aif/day-24": ["aif-evaluation"], "aif/day-26": ["aif-guardrails"], "aif/day-27": ["aif-guardrails"],
 }
-LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption",
+LAB_NAMES = {"api-gateway": "API Gateway", "cognito": "Cognito", "iam": "IAM", "dynamodb": "DynamoDB", "s3": "S3", "messaging": "Messaging", "encryption": "Encryption",
              "secrets": "Secrets", "iac": "Infrastructure as code", "ci-cd": "CI/CD"}   # shown when a lesson has more than one lab
+# Two projects a week, for both DVA courses, in Node.js only. Each one links to the labs that explain its services.
+PROJECTS = {
+    "week-1-tickets": ["lambda", "dynamodb", "messaging"], "week-1-photos": ["s3", "messaging"],
+    "week-2-tenants": ["cognito", "iam"], "week-2-payments": ["secrets", "encryption"],
+    "week-3-releases": ["iac", "ci-cd"], "week-3-containers": ["containers"],
+    "week-4-slow": ["lambda", "dynamodb"], "week-4-duplicates": ["messaging"],
+}
+# The review day at the end of each week links to that week's projects.
+PROJECT_DAYS = {"manus/day-07": 1, "manus/day-14": 2, "manus/day-21": 3, "manus/day-28": 4}
 # Interface text. In a Bangla lesson file (day-NN.bn.md) the structural headings stay in English
 # so that they can be parsed, and are shown with these labels.
 TEXT = {
-    "en": {"all": "All lessons", "lesson": "Lesson", "video": "Video", "lab": "Hands-on lab", "ways": "Ways to do this lab", "console": "AWS console", "contents": "Contents", "question": "Question",
+    "en": {"all": "All lessons", "lesson": "Lesson", "video": "Video", "lab": "Hands-on lab", "project": "Project", "week": "Week", "ways": "Ways to do this lab", "console": "AWS console", "contents": "Contents", "question": "Question",
            "check": "Check answer", "answers": "Answers and explanations", "Practice questions": "Practice questions"},
-    "bn": {"all": "সব পাঠ", "lesson": "পাঠ", "video": "ভিডিও (ইংরেজি)", "lab": "হাতে-কলমে ল্যাব", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "contents": "সূচিপত্র", "question": "প্রশ্ন",
+    "bn": {"all": "সব পাঠ", "lesson": "পাঠ", "video": "ভিডিও (ইংরেজি)", "lab": "হাতে-কলমে ল্যাব", "project": "প্রজেক্ট", "week": "সপ্তাহ", "ways": "ল্যাবটি করার উপায়", "console": "AWS console", "Clean up": "পরিষ্কার করা", "contents": "সূচিপত্র", "question": "প্রশ্ন",
            "check": "উত্তর যাচাই করুন", "answers": "উত্তর ও ব্যাখ্যা", "Practice questions": "অনুশীলনী প্রশ্ন",
            "Objectives": "শেখার লক্ষ্য", "Core concepts": "মূল ধারণা", "Exam traps and keywords": "পরীক্ষার ফাঁদ ও কীওয়ার্ড",
            "Hands-on lab": "হাতে-কলমে ল্যাব", "Flashcards": "ফ্ল্যাশকার্ড", "Sources": "তথ্যসূত্র"},
@@ -245,7 +254,7 @@ def parse_lesson(path):
         errors.append("the first line must be '# title'")
     chunks = re.split(r"^## (.+)$", parts[0], flags=re.M)
     sections = [(name.strip(), body.strip()) for name, body in zip(chunks[1::2], chunks[2::2])]
-    for name in REQUIRED_LAB if path.parent.name == "labs" else REQUIRED:
+    for name in REQUIRED_LAB if path.parent.name in ("labs", "projects") else REQUIRED:
         if name not in dict(sections):
             errors.append(f"missing section '## {name}'")
     if path.parent.name == "labs":
@@ -378,7 +387,8 @@ def render(path, track, lesson, english=None):
     base = path.name.split(".")[0]
     lang = "bn" if english else "en"
     text = TEXT[lang]
-    if track == "labs" and base.removesuffix("-console") in PLAIN_BANGLA:
+    hands_on = track in ("labs", "projects")
+    if track == "projects" or track == "labs" and base.removesuffix("-console") in PLAIN_BANGLA:
         text = text | {"Clean up": "Cleanup"}
     label = lambda name: text.get(name, name)
     switch = language_switch(f"{base}.html", f"{base}.bn.html", lang) if (path.parent / f"{base}.bn.md").exists() else ""
@@ -410,16 +420,20 @@ def render(path, track, lesson, english=None):
                       f'{link(text["console"], f"{topic}-console")}</nav>')
     toc = "".join(f'<li><a href="#s{n}">{inline(label(name))}</a></li>' for n, name in enumerate(names))
     title = html.escape(lesson["title"])
-    kind = text["lab"] if track == "labs" else TRACKS[track]
-    part = "console" if base.endswith("-console") else "cli"
+    kind = text["lab"] if track == "labs" else f'{text["project"]} · {text["week"]} {base.split("-")[1]}' if track == "projects" else TRACKS[track]
+    part = "projects" if track == "projects" else "console" if base.endswith("-console") else "cli"
     back = TRACK_IDS[track] if track in TRACK_IDS else f"aif/{part}" if base.startswith("aif-") else part
     exam = "AIF-C01" if track == "aif" or base.startswith("aif-") else "DVA-C03"
-    labs = LABS.get(f"{track}/{base}", [])
-    lab_link = "".join(f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}{f": {LAB_NAMES[lab]}" if len(labs) > 1 else ""}</a>'
+    labs = PROJECTS.get(base, []) if track == "projects" else LABS.get(f"{track}/{base}", [])
+    lab_link = "".join(f'<a href="../labs/{lab}{".bn" if english else ""}.html">{text["lab"]}{f": {LAB_NAMES.get(lab, lab.title())}" if len(labs) > 1 else ""}</a>'
                        for lab in labs)
-    lab_script = f'<script>{(STUDY / "lab.js").read_text(encoding="utf-8")}</script>' if track == "labs" else ""
+    week = PROJECT_DAYS.get(f"{track}/{base}")
+    lab_link += "".join(f'<a href="../projects/{name}{".bn" if english else ""}.html">{text["project"]} {number}</a>'
+                        for number, name in enumerate((n for n in PROJECTS if n.startswith(f"week-{week}-")), 1)
+                        if (STUDY / f"projects/{name}.html").exists())
+    lab_script = f'<script>{(STUDY / "lab.js").read_text(encoding="utf-8")}</script>' if hands_on else ""
     styles = (STUDY / "lesson.css").read_text(encoding="utf-8")
-    if track == "labs":  # A copy button beside each name and value in the steps.
+    if hands_on:  # A copy button beside each name and value in the steps.
         styles += (STUDY / "values.css").read_text(encoding="utf-8")
         lab_script += f'<script>{(STUDY / "values.js").read_text(encoding="utf-8")}</script>'
     main = f"""{markdown(lesson["intro"])}
@@ -428,7 +442,7 @@ def render(path, track, lesson, english=None):
         keys = iter(re.findall(r"^- \[[ x]\] (.+)$", "\n".join(body for _, body in english["sections"]), re.M))
         plain = lambda t: html.escape(re.sub(r"<[^>]+>", "", html.unescape(inline(t))), quote=True)
         main = re.sub(r'<input type="checkbox"><span>', lambda _: f'<input type="checkbox" data-key="{plain(next(keys))}"><span>', main)
-    if track != "labs" and (videos := lesson_videos(track, base)):
+    if not hands_on and (videos := lesson_videos(track, base)):
         switcher, main = with_videos(main, videos, text)
         lab_script += f'<script>{(STUDY / "watch.js").read_text(encoding="utf-8")}</script>'
     return f"""<!DOCTYPE html>
@@ -485,7 +499,7 @@ def video_page(name, title, sources, stage, transcript, data):
 def refresh_pages():
     """Write every page again after a change to the design. The PDFs, videos and recordings stay as they are."""
     failed = False
-    for track in [*TRACKS, "labs"]:
+    for track in ["projects", *TRACKS, "labs"]:
         paths = sorted(p for p in (STUDY / track).glob("*.md") if not p.name.endswith(".bn.md"))
         failed |= build(track, [(p, None, None) for p in paths], ["en", "bn"], False, pdf=False)
     for page in sorted((STUDY / "video").glob("*.html")):
@@ -604,8 +618,11 @@ def write_index():
         labs = in_study_order([p for p in english("labs") if mine(p, lab_lessons)], track, lab_lessons)
         videos = in_study_order([p for p in english("video") if mine(p, video_lessons)], track, video_lessons)
         console = lambda page: page.stem.endswith("-console")
+        projects = [STUDY / f"projects/{name}.html" for name in PROJECTS] if track != "aif" else []
+        week = lambda page: tuple(f'{TEXT[lang]["week"]} {page.stem.split("-")[1]}' for lang in ("en", "bn"))
         return [
             ("lessons", both("Lessons", "পাঠ"), [row(p, days_label(p.stem)) for p in english(track, "day-*.html")], f"<code>/{track} day-1</code>"),
+            ("projects", both("Projects", "প্রজেক্ট"), [row(p, week(p)) for p in projects if p.exists()], ""),
             ("cli", both("CLI labs", "CLI ল্যাব"), [row(p, label) for p, label in labs if not console(p)], "<code>/lab lambda</code>"),
             ("console", both("Console labs", "Console ল্যাব"), [row(p, label) for p, label in labs if console(p)], "<code>/lab lambda</code>"),
             ("videos", both("Videos", "ভিডিও"), [row(p, label, save(p)) for p, label in videos], "<code>/video lambda</code>"),
@@ -686,8 +703,8 @@ def build(track, chosen, langs, open_after, pdf=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["plan", "build", "pages"], help="pages: write every page again after a change to the design, without PDFs")
-    parser.add_argument("track", nargs="?", choices=[*TRACKS, "labs"])
-    parser.add_argument("days", nargs="*", help="for example day-1,2,3 or 4-6; for labs, a name such as lambda")
+    parser.add_argument("track", nargs="?", choices=[*TRACKS, "labs", "projects"])
+    parser.add_argument("days", nargs="*", help="for example day-1,2,3 or 4-6; for labs and projects, a name such as lambda")
     parser.add_argument("--open", action="store_true", help="open the result in the browser")
     parser.add_argument("--lang", choices=["en", "bn"], help="build one language only")
     parser.add_argument("--no-pdf", action="store_true", help="update the web pages only")
@@ -696,8 +713,8 @@ def main():
         sys.exit(refresh_pages())
     if not args.days:
         parser.error("give a track and days, for example: build manus day-1,2")
-    if args.track == "labs":
-        chosen = [(STUDY / "labs" / f"{name}.md", [], "") for name in args.days]
+    if args.track in ("labs", "projects"):
+        chosen = [(STUDY / args.track / f"{name}.md", [], "") for name in args.days]
     else:
         chosen = select(args.track, parse_days(args.days))
     if not chosen:

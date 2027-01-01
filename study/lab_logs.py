@@ -6,7 +6,8 @@ import re
 import time
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-MASKS = {"EmailAddress": EMAIL}
+MASKS = {"EmailAddress": EMAIL, "CreditCardNumber": re.compile(r"\b(?:\d[ -]?){15}\d\b")}
+seen = []      # (time, metric, count) of what metric filters found
 history = []   # what CloudTrail would record
 
 
@@ -71,9 +72,11 @@ def install():
         for found in self.filters.get_matching_filters(log_group_name=log_group_name):
             count = sum(EventMessageFilter(found["filterPattern"]).matches(event["message"]) for event in log_events)
             for change in found["metricTransformations"] if count else []:
+                seen.append((time.time(), change["metricNamespace"], change["metricName"], count))
                 metrics.put_metric_data(change["metricNamespace"], [{"MetricName": change["metricName"], "Value": float(change["metricValue"]) * count}])
                 for alarm in metrics.alarms.values():
-                    if (alarm.namespace, alarm.metric_name) == (change["metricNamespace"], change["metricName"]) and count > float(alarm.threshold):
+                    if (alarm.namespace, alarm.metric_name) == (change["metricNamespace"], change["metricName"]) and sum(
+                            n for when, *name, n in seen if name == [alarm.namespace, alarm.metric_name] and when > time.time() - alarm.period) > float(alarm.threshold):
                         alarm.update_state("Threshold Crossed", "{}", "ALARM")
         return reply
     LogsBackend.put_log_events = put_log_events

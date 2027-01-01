@@ -5,6 +5,7 @@ import json
 import os
 import random
 import signal
+import socket
 import threading
 import time
 import urllib.request
@@ -25,8 +26,10 @@ def install(gateway, home):
     from moto.ec2.models import ec2_backends
     from moto.ecr.models import ecr_backends
     from moto.ecs.models import EC2ContainerServiceBackend as Backend, Service, Task, TaskDefinition, ecs_backends
+    from moto.ecs.responses import EC2ContainerServiceResponse as Api
     from moto.ssm.models import ssm_backends
     lock = threading.RLock()
+    breakers = {}   # service name -> is its circuit breaker on?
     running, rollouts, backends = {}, {}, set()   # task ARN -> its process; service ARN -> its rollout
 
     def allowed(role, action, resource):
@@ -67,7 +70,7 @@ def install(gateway, home):
         ec2_backends[account][region].get_network_interface(details["networkInterfaceId"]).public_ip = ip
         lab_docker.address(home, ip, port)
         logs = container.get("logConfiguration", {}).get("options", {})
-        running[task.task_arn] = {"process": process, "port": port, "logs": logs, "stream": f"{logs.get('awslogs-stream-prefix')}/{container['name']}/{task.id}", "read": 0}
+        running[task.task_arn] = {"process": process, "port": port, "logs": logs, "stream": f"{logs.get('awslogs-stream-prefix')}/{container['name']}/{task.id}", "read": 0, "started": time.time()}
 
     def end(task, reason):
         task.last_status = task.desired_status = "STOPPED"
@@ -95,7 +98,14 @@ def install(gateway, home):
         now = int(time.time() * 1000)
         logs.put_log_events(logGroupName=found["logs"]["awslogs-group"], logStreamName=found["stream"], logEvents=[{"timestamp": now, "message": line} for line in lines])
 
+    def container_of(task):
+        return ecs_backends[task._account_id][task.region_name].describe_task_definition(task.task_definition_arn).container_definitions[0]
+
     def healthy(task):
+        """With a health check, the app must say that it is well. Without one, ECS is content when the app runs."""
+        if not container_of(task).get("healthCheck"):
+            with socket.socket() as line:
+                return line.connect_ex(("localhost", running[task.task_arn]["port"])) == 0
         try:
             return urllib.request.urlopen(f"http://localhost:{running[task.task_arn]['port']}/health", timeout=1).status == 200
         except Exception:
@@ -114,7 +124,8 @@ def install(gateway, home):
     def tick(backend, service):
         wanted = service.desired_count if service.status == "ACTIVE" else 0
         arn = backend.describe_task_definition(service.task_definition).arn
-        rollout = rollouts.setdefault(service.arn, {"target": None, "good": None, "failures": 0})
+        rollout = rollouts.setdefault(service.arn, {"target": None, "good": None, "failures": 0, "again": 0})
+        breaker = breakers.get(service.name, True)
         if rollout["target"] != arn:
             first = rollout["target"] is None
             rollout.update(target=arn, failures=0)
@@ -127,11 +138,16 @@ def install(gateway, home):
                     rollout["failures"] += 1
                 end(task, "Essential container in task exited")
                 tasks.remove(task)
+            elif container_of(task).get("healthCheck") and not healthy(task) and time.time() > running[task.task_arn]["started"] + 4:
+                rollout["failures"] += 1
+                end(task, "Task failed container health checks")
+                tasks.remove(task)
         new = [t for t in tasks if t.task_definition_arn == arn]
         for task in new[wanted:]:
             end(task, "Scaling activity initiated by deployment")
         new = new[:wanted]
-        if len(new) < wanted and rollout["failures"] < THRESHOLD:
+        if len(new) < wanted and (rollout["failures"] < THRESHOLD or not breaker and time.time() > rollout["again"]):
+            rollout["again"] = time.time() + 2   # ECS waits longer after each failure.
             task, = run_task(backend, service.cluster_name, arn, 1, None, service.deployments[0]["id"], None, "FARGATE", service.network_configuration, f"service:{service.name}")
             try:
                 task.last_status = "PENDING"
@@ -145,7 +161,7 @@ def install(gateway, home):
             task.last_status = "RUNNING"
         primary = service.deployments[0]
         old = [t for t in tasks if t.task_definition_arn != arn]
-        if rollout["failures"] >= THRESHOLD and rollout["good"] and rollout["good"] != arn:
+        if breaker and rollout["failures"] >= THRESHOLD and rollout["good"] and rollout["good"] != arn:
             primary.update(rolloutState="FAILED", rolloutStateReason="ECS deployment circuit breaker: tasks failed to start.")
             message = f"(service {service.name}) rolling back to {rollout['good'].split('/')[-1]}."
             service.events.insert(0, {"id": primary["id"], "createdAt": utcnow(), "message": message})
@@ -201,7 +217,23 @@ def install(gateway, home):
     TaskDefinition.create_from_cloudformation_json = classmethod(definition_from_template)
     Service.create_from_cloudformation_json = classmethod(service_from_template)
 
+    def with_breaker(original, first):
+        def call(api):
+            given = api._get_param("deploymentConfiguration")
+            if first or given:
+                name = (api._get_param("serviceName") or api._get_param("service")).split("/")[-1]
+                breakers[name] = ((given or {}).get("deploymentCircuitBreaker") or {}).get("enable", False)
+            return original(api)
+        return call
+    Api.create_service, Api.update_service = with_breaker(Api.create_service, True), with_breaker(Api.update_service, False)
+
     create_service, update_service, delete_service, stop_task = Backend.create_service, Backend.update_service, Backend.delete_service, Backend.stop_task
+    list_tasks = Backend.list_tasks
+
+    def listed(self, cluster=None, container=None, family=None, started_by=None, service=None, status=None):
+        """Like AWS: running tasks, unless the caller asks for stopped ones, and only those of the given service."""
+        found = list_tasks(self, cluster, container, family, started_by, None, None)
+        return [t for t in found if t.desired_status == (status or "RUNNING") and (not service or t.group == f"service:{service.split('/')[-1]}")]
 
     def create(self, *args, **options):
         with lock:
@@ -240,4 +272,5 @@ def install(gateway, home):
             task = stop_task(self, cluster, name, reason)
             end(task, reason or "Task stopped by user")
             return task
+    Backend.list_tasks = listed
     Backend.create_service, Backend.update_service, Backend.delete_service, Backend.run_task, Backend.stop_task = create, update, delete, run, stop

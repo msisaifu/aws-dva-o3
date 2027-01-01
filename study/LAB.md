@@ -66,6 +66,18 @@ Labs called `aif-<topic>` belong to AIF-C01 (see `AIF.md`). The rules on this pa
 
 `## Objectives`, the levels, `## When something goes wrong`, `## Clean up`, `## Flashcards`, `## Sources`, then five questions in the format in `study/GUIDE.md`.
 
+## Projects
+
+Two projects a week for the DVA course, in `study/projects/week-N-<name>.md` and `.bn.md`, **Node.js only**, CLI and code, no console. They join several services into one system and teach why each feature exists.
+
+- Every stage has the same four parts: `### Build it simply`, `### Watch it break`, `### Fix it: …`, `### Prove it`, then a checklist and a "For the exam" note. Leave out the first part only if the stage breaks what is already there.
+- **The simple version must really fail** when the commands run, for a reason that happens in real teams: a race, a closed app, a typing mistake, a forgotten check. Then add one feature that solves it, and repeat the same test.
+- Say what the fix still can't do, if a later stage or another project solves it.
+- Five or six stages, then `## What you built` with a table of causes and features, `### Go further`, and the sections that every lab needs.
+- `role.sh`, `deploy.sh` and `invoke.sh` from stage 0 do the repeated work, so that the commands show what is new.
+- Add the name and its related labs to `PROJECTS` in `study/study.py`. Test with `uv run study/lab.py week-N-<name>`, and read the output: each part must show what its text says.
+- Build with `python3 study/study.py build projects <name>`.
+
 ## A console version
 
 `<topic>-console.md` is the same lab done by clicking in the AWS console, with screenshots. `study/labs/lambda-console.md` and `study/labs/api-gateway-console.md` are the models. Both pages get a switch between **AWS CLI** and **AWS console**, and the index lists them under **CLI labs** and **Console labs**.

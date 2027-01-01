@@ -83,6 +83,10 @@ def run_build(build, project, port, home, given=None):
                 for file in files:
                     archive.write(file, file.relative_to(base))
             build["output"] = data.getvalue()
+            to = project["artifacts"]
+            if to["type"] == "S3":
+                middle = [build["id"].split(":")[1]] if to.get("namespaceType") == "BUILD_ID" else []
+                s3.put_object(Bucket=to["location"], Key="/".join([p for p in (to.get("path"), *middle, to["name"]) if p]), Body=build["output"])
 
         spec = {"phases": {}}
         phase("SUBMITTED", lambda: None)
