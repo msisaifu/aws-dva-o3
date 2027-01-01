@@ -684,24 +684,28 @@ export const handler = async (event) =&gt; {
 <h3>Step 7.1: Create a key and a small quota</h3>
 <ol><li>In API Gateway&#x27;s main menu, choose <strong>API keys</strong>, then <strong>Create API key</strong>. Name it <code>dva-lab-client</code>, keep <strong>Auto generate</strong>, and save.</li></ol>
 <figure><a href="images/api-gateway/api-key.webp"><img src="images/api-gateway/api-key.webp" alt="Let API Gateway generate the key." width="1492" height="657" loading="lazy"></a><figcaption>Let API Gateway generate the key.</figcaption></figure>
-<ol start="2"><li>Choose <strong>Usage plans</strong>, then <strong>Create usage plan</strong>. Name it <code>dva-lab-free</code>. Set the rate to 2, the burst to 5 and the quota to 5 requests per day. Create it.</li></ol>
+<ol start="2"><li>Choose <strong>Usage plans</strong>, then <strong>Create usage plan</strong>. Name it <code>dva-lab-free</code>, and fill in the limits:</li></ol>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Rate</td><td>2</td></tr><tr><td>Burst</td><td>5</td></tr><tr><td>Requests (under Quota)</td><td>5, <strong>Per day</strong></td></tr></tbody></table></div>
+<p>Then choose <strong>Create usage plan</strong>.</p>
 <figure><a href="images/api-gateway/plan.webp"><img src="images/api-gateway/plan.webp" alt="A very small plan, so that you can use it up." width="1492" height="657" loading="lazy"></a><figcaption>A very small plan, so that you can use it up.</figcaption></figure>
 <ol start="3"><li>Open the plan. On <strong>Associated stages</strong>, add the stage <code>dev</code> of <code>dva-lab-notes</code>. On <strong>Associated API keys</strong>, add <code>dva-lab-client</code>.</li></ol>
 <figure><a href="images/api-gateway/plan-key.webp"><img src="images/api-gateway/plan-key.webp" alt="The plan now joins one key to one stage, with 5 requests left today." width="1492" height="657" loading="lazy"></a><figcaption>The plan now joins one key to one stage, with 5 requests left today.</figcaption></figure>
 <ol start="4"><li>In the API&#x27;s <strong>Resources</strong>, edit the <strong>Method request</strong> of <strong>POST</strong> under <code>/notes</code>. Tick <strong>API key required</strong>, and save. Deploy the API to <code>dev</code>.</li></ol>
 <h3>Step 7.2: Use it up</h3>
-<p>Copy the key&#x27;s value from the <strong>API keys</strong> page. Run the first line, paste the key, and press Enter. Nothing appears while you paste, and the key stays out of your command history.</p>
-<pre><code>read -rs KEY</code></pre>
-<p>Call it without the key:</p>
+<p>First call the API without the key:</p>
 <pre><code>call &quot;$API/dev/notes&quot; -d &#x27;{&quot;title&quot;: &quot;No key&quot;}&#x27;</code></pre>
-<p>Now change the <code>call</code> shortcut so that it also sends the key. It prints nothing:</p>
+<p>You get 403 and <code>Forbidden</code>, because this route now needs a key.</p>
+<p>Now save your key in the terminal. Copy its value from the <strong>API keys</strong> page, then run this command. It waits for you and shows nothing:</p>
+<pre><code>read -rs KEY</code></pre>
+<p>Paste the key, and press Enter. You don&#x27;t see the key while you paste it, and it stays out of your command history.</p>
+<p>Change the <code>call</code> shortcut so that it also sends the key. It prints nothing:</p>
 <pre><code>call() { curl -i -H &quot;Content-Type: application/json&quot; -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;x-api-key: $KEY&quot; &quot;$@&quot;; echo; }</code></pre>
 <p>Save eight notes with it:</p>
 <pre><code>for i in 1 2 3 4 5 6 7 8; do
   call -s &quot;$API/dev/notes&quot; -d &quot;{\&quot;title\&quot;: \&quot;Note $i\&quot;}&quot; | grep HTTP
   sleep 1
 done</code></pre>
-<p>Without a key you get 403 and <code>Forbidden</code>. With it, about five calls return 201, and then you see <strong>429</strong>. If a new key returns 403, wait a few minutes. Limits are applied on a best-effort basis, so a few extra calls may get through.</p>
+<p>About five calls return 201, and then you see <strong>429</strong>. If a new key returns 403, wait a few minutes. Limits are applied on a best-effort basis, so a few extra calls may get through.</p>
 <h3>Step 7.3: Raise the quota</h3>
 <p>Open the usage plan, edit it, and change the quota to 1,000 requests per day.</p>
 <p><strong>This isn&#x27;t immediate.</strong> When this lab was tested, the console showed 995 requests left straight away, but calls still got 429 for about ten minutes. Go on to Level 8, which doesn&#x27;t use the key.</p>
@@ -754,10 +758,13 @@ done</code></pre>
 <ol start="2"><li>In <strong>Resources</strong>, create the resource <code>/imports</code>, and create a <strong>POST</strong> method on it. Choose <strong>AWS service</strong>, and fill in:</li></ol>
 <div class="scroll"><table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>AWS Region</td><td><code>ap-southeast-1</code></td></tr><tr><td>AWS service</td><td><strong>Simple Queue Service (SQS)</strong></td></tr><tr><td>AWS subdomain</td><td>Leave it empty</td></tr><tr><td>HTTP method</td><td><strong>POST</strong></td></tr><tr><td>Action type</td><td><strong>Use path override</strong></td></tr><tr><td>Path override</td><td><code>111122223333/dva-lab-imports</code></td></tr><tr><td>Execution role</td><td><code>arn:aws:iam::111122223333:role/dva-lab-gateway-role</code></td></tr></tbody></table></div>
 <figure><a href="images/api-gateway/sqs-integration.webp"><img src="images/api-gateway/sqs-integration.webp" alt="The path of an SQS queue is the account number and the queue&#x27;s name." width="1492" height="657" loading="lazy"></a><figcaption>The path of an SQS queue is the account number and the queue&#x27;s name.</figcaption></figure>
-<ol start="3"><li>Create the method. Then edit its <strong>Method request</strong>: set <strong>Authorization</strong> to <code>check-token</code>, choose <strong>Validate body</strong>, and add the model <code>Import</code> for <code>application/json</code>.</li><li>Edit its <strong>Integration request</strong>. For the request body passthrough, choose <strong>Never</strong>. Under <strong>URL request headers parameters</strong>, add <code>Content-Type</code>, mapped from the value below. The single quotes mark fixed text.</li></ol>
+<ol start="3"><li>Choose <strong>Create method</strong>. The next steps edit this new method.</li><li>On the <strong>Method request</strong> tab, choose <strong>Edit</strong>. These settings check the client&#x27;s request before it goes to the queue. Fill them in, and save:</li></ol>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody><tr><td>Authorization</td><td><code>check-token</code></td></tr><tr><td>Request validator</td><td><strong>Validate body</strong></td></tr><tr><td>Request body: content type</td><td><code>application/json</code></td></tr><tr><td>Request body: model</td><td><code>Import</code></td></tr></tbody></table></div>
+<ol start="5"><li>On the <strong>Integration request</strong> tab, choose <strong>Edit</strong>. These settings decide what API Gateway sends to SQS. For <strong>Request body passthrough</strong>, choose <strong>Never</strong>, so a request that has no matching template is refused.</li><li>On the same page, open <strong>URL request headers parameters</strong>, and choose <strong>Add request header parameter</strong>. In <strong>Name</strong>, type <code>Content-Type</code>. In <strong>Mapped from</strong>, type this value, with its single quotes:</li></ol>
 <pre class=output><code>&#x27;application/x-www-form-urlencoded&#x27;</code></pre>
+<p>The single quotes tell API Gateway that this is fixed text, and not the name of something in the request.</p>
 <figure><a href="images/api-gateway/sqs-header.webp"><img src="images/api-gateway/sqs-header.webp" alt="SQS expects a form, so API Gateway changes the content type." width="1492" height="657" loading="lazy"></a><figcaption>SQS expects a form, so API Gateway changes the content type.</figcaption></figure>
-<ol start="5"><li>Under <strong>Mapping templates</strong>, add the content type <code>application/json</code> with this template, and save:</li></ol>
+<ol start="7"><li>Still on the same page, open <strong>Mapping templates</strong>. Type <code>application/json</code> as the content type, put this in the template body, and save:</li></ol>
 <pre class=output><code>Action=SendMessage&amp;MessageBody=$util.urlEncode($input.body)</code></pre>
 <figure><a href="images/api-gateway/sqs-template.webp"><img src="images/api-gateway/sqs-template.webp" alt="This one line turns the client&#x27;s JSON into an SQS request." width="1492" height="657" loading="lazy"></a><figcaption>This one line turns the client&#x27;s JSON into an SQS request.</figcaption></figure>
 <h3>Step 8.4: Decide the answer</h3>

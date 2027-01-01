@@ -979,7 +979,15 @@ Limits also exist for a whole stage, for one method and for the whole account in
 
 ![Let API Gateway generate the key.](images/api-gateway/api-key.webp)
 
-2. Choose **Usage plans**, then **Create usage plan**. Name it `dva-lab-free`. Set the rate to 2, the burst to 5 and the quota to 5 requests per day. Create it.
+2. Choose **Usage plans**, then **Create usage plan**. Name it `dva-lab-free`, and fill in the limits:
+
+| Field | Value |
+| --- | --- |
+| Rate | 2 |
+| Burst | 5 |
+| Requests (under Quota) | 5, **Per day** |
+
+Then choose **Create usage plan**.
 
 ![A very small plan, so that you can use it up.](images/api-gateway/plan.webp)
 
@@ -991,19 +999,23 @@ Limits also exist for a whole stage, for one method and for the whole account in
 
 ### Step 7.2: Use it up
 
-Copy the key's value from the **API keys** page. Run the first line, paste the key, and press Enter. Nothing appears while you paste, and the key stays out of your command history.
-
-```bash
-read -rs KEY
-```
-
-Call it without the key:
+First call the API without the key:
 
 ```bash
 call "$API/dev/notes" -d '{"title": "No key"}'
 ```
 
-Now change the `call` shortcut so that it also sends the key. It prints nothing:
+You get 403 and `Forbidden`, because this route now needs a key.
+
+Now save your key in the terminal. Copy its value from the **API keys** page, then run this command. It waits for you and shows nothing:
+
+```bash
+read -rs KEY
+```
+
+Paste the key, and press Enter. You don't see the key while you paste it, and it stays out of your command history.
+
+Change the `call` shortcut so that it also sends the key. It prints nothing:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "x-api-key: $KEY" "$@"; echo; }
@@ -1018,7 +1030,7 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 ```
 
-Without a key you get 403 and `Forbidden`. With it, about five calls return 201, and then you see **429**. If a new key returns 403, wait a few minutes. Limits are applied on a best-effort basis, so a few extra calls may get through.
+About five calls return 201, and then you see **429**. If a new key returns 403, wait a few minutes. Limits are applied on a best-effort basis, so a few extra calls may get through.
 
 ### Step 7.3: Raise the quota
 
@@ -1121,16 +1133,28 @@ This is a **non-proxy** integration, so you decide what is sent on and what come
 
 ![The path of an SQS queue is the account number and the queue's name.](images/api-gateway/sqs-integration.webp)
 
-3. Create the method. Then edit its **Method request**: set **Authorization** to `check-token`, choose **Validate body**, and add the model `Import` for `application/json`.
-4. Edit its **Integration request**. For the request body passthrough, choose **Never**. Under **URL request headers parameters**, add `Content-Type`, mapped from the value below. The single quotes mark fixed text.
+3. Choose **Create method**. The next steps edit this new method.
+4. On the **Method request** tab, choose **Edit**. These settings check the client's request before it goes to the queue. Fill them in, and save:
+
+| Field | Value |
+| --- | --- |
+| Authorization | `check-token` |
+| Request validator | **Validate body** |
+| Request body: content type | `application/json` |
+| Request body: model | `Import` |
+
+5. On the **Integration request** tab, choose **Edit**. These settings decide what API Gateway sends to SQS. For **Request body passthrough**, choose **Never**, so a request that has no matching template is refused.
+6. On the same page, open **URL request headers parameters**, and choose **Add request header parameter**. In **Name**, type `Content-Type`. In **Mapped from**, type this value, with its single quotes:
 
 ```text
 'application/x-www-form-urlencoded'
 ```
 
+The single quotes tell API Gateway that this is fixed text, and not the name of something in the request.
+
 ![SQS expects a form, so API Gateway changes the content type.](images/api-gateway/sqs-header.webp)
 
-5. Under **Mapping templates**, add the content type `application/json` with this template, and save:
+7. Still on the same page, open **Mapping templates**. Type `application/json` as the content type, put this in the template body, and save:
 
 ```text
 Action=SendMessage&MessageBody=$util.urlEncode($input.body)

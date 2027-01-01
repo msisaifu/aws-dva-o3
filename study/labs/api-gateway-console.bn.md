@@ -165,7 +165,7 @@ curl -i "$API/dev/health"
 
 **403** ও `Forbidden` পাবেন, কারণ এখনো কোনো `dev` stage নেই। এবার deploy করুন:
 
-1. **Deploy API** বেছে নিন। Stage হিসেবে **New stage** বেছে নিয়ে নাম দিন `dev`। তারপর **Deploy**।
+1. **Deploy API** বেছে নিন। Stage হিসেবে **New stage** বেছে নিয়ে নাম হিসেবে `dev` দিন। তারপর **Deploy**।
 
 ![Deployment-এর জন্য একটি stage লাগে। এটি dev নামে নতুন stage তৈরি করে।](images/api-gateway/deploy.webp)
 
@@ -815,7 +815,7 @@ Hash-টি copy করুন। Function শুধু **hash** পায়। 
 
 ### ধাপ 6.2: Authoriser function তৈরি করুন
 
-1. IAM-এ Lambda-র জন্য আরেকটি role তৈরি করুন, শুধু `AWSLambdaBasicExecutionRole` দিয়ে। নাম দিন `dva-lab-authorizer-role`।
+1. IAM-এ Lambda-র জন্য আরেকটি role তৈরি করুন, শুধু `AWSLambdaBasicExecutionRole` দিয়ে। নাম হিসেবে `dva-lab-authorizer-role` দিন।
 2. Lambda-তে একই runtime ও ARM64 দিয়ে `dva-lab-authorizer` function তৈরি করুন। **Custom execution role** চালু করে `dva-lab-authorizer-role` বেছে নিন।
 3. এর code বদলে এটি বসান, আর **Deploy** বেছে নিন:
 
@@ -979,7 +979,15 @@ curl -i "$API/prod/notes/$ID"
 
 ![API Gateway-কেই key বানাতে দিন।](images/api-gateway/api-key.webp)
 
-2. **Usage plans**, তারপর **Create usage plan** বেছে নিন। নাম দিন `dva-lab-free`। Rate 2, burst 5 ও quota প্রতিদিন 5টি request দিন। তৈরি করুন।
+2. **Usage plans**, তারপর **Create usage plan** বেছে নিন। নাম হিসেবে `dva-lab-free` দিন, আর সীমাগুলো এভাবে পূরণ করুন:
+
+| ঘর | মান |
+| --- | --- |
+| Rate | 2 |
+| Burst | 5 |
+| Requests (Quota-র নিচে) | 5, **Per day** |
+
+তারপর **Create usage plan** চাপুন।
 
 ![খুব ছোট একটি plan, যাতে শেষ করে দেখতে পারেন।](images/api-gateway/plan.webp)
 
@@ -991,17 +999,21 @@ curl -i "$API/prod/notes/$ID"
 
 ### ধাপ 7.2: Quota শেষ করুন
 
-**API keys** page থেকে key-এর মান copy করুন। প্রথম লাইনটি চালান, key paste করুন, আর Enter চাপুন। Paste করার সময় কিছু দেখা যায় না, আর key আপনার command history-তে থাকে না।
+প্রথমে key ছাড়া API-টি call করুন:
+
+```bash
+call "$API/dev/notes" -d '{"title": "No key"}'
+```
+
+403 ও `Forbidden` পাবেন, কারণ এই route-এ এখন key লাগে।
+
+এবার terminal-এ আপনার key সেভ করুন। **API keys** page থেকে key-এর মান copy করুন, তারপর এই command চালান। এটি কিছু না দেখিয়ে আপনার জন্য অপেক্ষা করবে:
 
 ```bash
 read -rs KEY
 ```
 
-Key ছাড়া call করুন:
-
-```bash
-call "$API/dev/notes" -d '{"title": "No key"}'
-```
+Key-টি paste করে Enter চাপুন। Paste করার সময় key দেখা যাবে না, আর এটি আপনার command history-তেও থাকবে না।
 
 এবার `call` shortcut-টি বদলান, যাতে এটি key-ও পাঠায়। এটি কিছু দেখাবে না:
 
@@ -1018,7 +1030,7 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 ```
 
-Key ছাড়া 403 ও `Forbidden` পাবেন। Key দিয়ে প্রায় পাঁচটি call 201 দেয়, তারপর **429** দেখবেন। নতুন key 403 দিলে কয়েক মিনিট অপেক্ষা করুন। সীমাগুলো best-effort ভিত্তিতে কাজ করে, তাই দু-একটি বাড়তি call পার হয়ে যেতে পারে।
+প্রায় পাঁচটি call 201 দেয়, তারপর **429** দেখবেন। নতুন key 403 দিলে কয়েক মিনিট অপেক্ষা করুন। সীমাগুলো best-effort ভিত্তিতে কাজ করে, তাই দু-একটি বাড়তি call পার হয়ে যেতে পারে।
 
 ### ধাপ 7.3: Quota বাড়ান
 
@@ -1061,7 +1073,7 @@ Client সঙ্গে সঙ্গে 202 পায়
 
 ### ধাপ 8.2: API Gateway-কে message পাঠাতে দিন
 
-1. IAM-এ একটি role তৈরি করুন। **AWS service** রেখে use case হিসেবে **API Gateway** বেছে নিন। IAM এমন একটি policy যোগ করে, যা API Gateway-কে log লিখতে দেয়। লেভেল 10-এ এটি লাগবে। Role-এর নাম দিন `dva-lab-gateway-role`।
+1. IAM-এ একটি role তৈরি করুন। **AWS service** রেখে use case হিসেবে **API Gateway** বেছে নিন। IAM এমন একটি policy যোগ করে, যা API Gateway-কে log লিখতে দেয়। লেভেল 10-এ এটি লাগবে। Role-এর নাম হিসেবে `dva-lab-gateway-role` দিন।
 2. Role-টি খুলে নিজের account number দিয়ে এই inline policy যোগ করুন। নাম দিন `send-imports`:
 
 ```json
@@ -1121,16 +1133,28 @@ Client সঙ্গে সঙ্গে 202 পায়
 
 ![SQS queue-এর path হলো account number ও queue-এর নাম।](images/api-gateway/sqs-integration.webp)
 
-3. Method-টি তৈরি করুন। তারপর এর **Method request** edit করুন: **Authorization** দিন `check-token`, **Validate body** বেছে নিন, আর `application/json`-এর জন্য `Import` model যোগ করুন।
-4. এর **Integration request** edit করুন। Request body passthrough হিসেবে **Never** বেছে নিন। **URL request headers parameters**-এ `Content-Type` যোগ করুন, আর নিচের মানটি map করুন। Single quote মানে লেখাটি নির্দিষ্ট।
+3. **Create method** চাপুন। পরের ধাপগুলোতে এই নতুন method-টিই edit করবেন।
+4. **Method request** tab-এ **Edit** চাপুন। Queue-তে যাওয়ার আগে client-এর request ঠিক আছে কি না, তা এই setting-গুলো দেখে। এগুলো পূরণ করে সেভ করুন:
+
+| ঘর | মান |
+| --- | --- |
+| Authorization | `check-token` |
+| Request validator | **Validate body** |
+| Request body: content type | `application/json` |
+| Request body: model | `Import` |
+
+5. **Integration request** tab-এ **Edit** চাপুন। API Gateway SQS-কে কী পাঠাবে, তা এখানে ঠিক হয়। **Request body passthrough**-এ **Never** বেছে নিন। তাহলে যে request-এর জন্য কোনো template মেলে না, তা ফিরিয়ে দেওয়া হবে।
+6. একই page-এ **URL request headers parameters** খুলে **Add request header parameter** চাপুন। **Name** ঘরে `Content-Type` লিখুন। **Mapped from** ঘরে single quote-সহ এই মানটি লিখুন:
 
 ```text
 'application/x-www-form-urlencoded'
 ```
 
+Single quote দেখে API Gateway বোঝে যে এটি হুবহু এই লেখা, request-এর কোনো অংশের নাম নয়।
+
 ![SQS একটি form আশা করে, তাই API Gateway content type বদলে দেয়।](images/api-gateway/sqs-header.webp)
 
-5. **Mapping templates**-এ `application/json` content type যোগ করে এই template দিন ও সেভ করুন:
+7. একই page-এ **Mapping templates** খুলুন। Content type হিসেবে `application/json` লিখুন, template body-তে এটি বসান, আর সেভ করুন:
 
 ```text
 Action=SendMessage&MessageBody=$util.urlEncode($input.body)
@@ -1155,7 +1179,7 @@ Action=SendMessage&MessageBody=$util.urlEncode($input.body)
 
 ### ধাপ 8.5: Importer তৈরি করুন
 
-1. IAM-এ `AWSLambdaSQSQueueExecutionRole` দিয়ে Lambda-র জন্য একটি role তৈরি করুন। নাম দিন `dva-lab-importer-role`। নিজের account number দিয়ে এই inline policy যোগ করে নাম দিন `save-notes`:
+1. IAM-এ `AWSLambdaSQSQueueExecutionRole` দিয়ে Lambda-র জন্য একটি role তৈরি করুন। নাম হিসেবে `dva-lab-importer-role` দিন। নিজের account number দিয়ে এই inline policy যোগ করে নাম দিন `save-notes`:
 
 ```json
 {
@@ -1505,7 +1529,7 @@ for i in 1 2 3; do call "$API/dev/notes/$ID"; done
 
 HTTP API-তে **resource policy নেই**, তাই আপনার address যাচাই এখানে কাজ করে না। নিরাপদ থাকতে function যুক্ত করার **আগেই** route-টি সুরক্ষিত করুন।
 
-1. API Gateway-তে একটি API তৈরি করুন, আর **HTTP API**-এর নিচে **Build** বেছে নিন। নাম দিন `dva-lab-http`। কোনো integration বা route যোগ করবেন না। নিজে থেকে deploy হওয়া `$default` stage রেখে তৈরি করুন।
+1. API Gateway-তে একটি API তৈরি করুন, আর **HTTP API**-এর নিচে **Build** বেছে নিন। নাম হিসেবে `dva-lab-http` দিন। কোনো integration বা route যোগ করবেন না। নিজে থেকে deploy হওয়া `$default` stage রেখে তৈরি করুন।
 2. **Routes**, তারপর **Create** বেছে নিন। **GET** বেছে নিয়ে `/notes/{id}` লিখুন।
 3. **Authorization** বেছে নিন, route-টি select করুন, আর **IAM (built-in)** যুক্ত করুন।
 
@@ -1774,7 +1798,7 @@ Outputs:
 
 Default হিসেবে console stack-কে এমন একটি role দিতে পারে, যা আপনার account-এ প্রায় সবকিছু করতে পারে। আগে একটি সীমিত role বানান।
 
-1. IAM-এ একটি role তৈরি করুন। **AWS service** রেখে use case হিসেবে **CloudFormation** বেছে নিন। কোনো policy যোগ করবেন না, নাম দিন `dva-lab-cfn-role`।
+1. IAM-এ একটি role তৈরি করুন। **AWS service** রেখে use case হিসেবে **CloudFormation** বেছে নিন। কোনো policy যোগ করবেন না, নাম হিসেবে `dva-lab-cfn-role` দিন।
 2. এটি খুলে এই inline policy যোগ করুন, নাম দিন `build-the-stack`:
 
 ```json

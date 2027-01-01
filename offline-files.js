@@ -1,6 +1,6 @@
 // Made by study/offline.py. Don't edit.
 self.OFFLINE = {
- "version": "5342ecb08de4",
+ "version": "b94c4195e2f5",
  "pages": {
   "index.html": "0b86ff62be4c",
   "offline.js": "31065ff1ad97",
@@ -113,8 +113,8 @@ self.OFFLINE = {
   "study/labs/aif-prompts.html": "b732d45ddfb0",
   "study/labs/aif-rag.bn.html": "24c85ab9b927",
   "study/labs/aif-rag.html": "da750b4bcd97",
-  "study/labs/api-gateway-console.bn.html": "ed8c7f4dffbd",
-  "study/labs/api-gateway-console.html": "1b5ca7f4c103",
+  "study/labs/api-gateway-console.bn.html": "343182aa869c",
+  "study/labs/api-gateway-console.html": "91de1e0dd074",
   "study/labs/api-gateway.bn.html": "30e9b7ddfeda",
   "study/labs/api-gateway.html": "e9ee7dff1020",
   "study/labs/bedrock-console.bn.html": "8b313ef7ffe9",
@@ -558,7 +558,7 @@ self.OFFLINE = {
   "mock-exams/style.css": "89e4697ee92e",
   "mock-exams/app.js": "d3cb3333ab9f",
   "mock-exams/questions.js": "3533388bd9bb",
-  "offline-files.js": "5342ecb08de4"
+  "offline-files.js": "b94c4195e2f5"
  },
  "media": {
   "study/aif/day-01.bn.pdf": "7df9e474177b",
@@ -655,8 +655,8 @@ self.OFFLINE = {
   "study/labs/aif-prompts.pdf": "38453d8ff580",
   "study/labs/aif-rag.bn.pdf": "889c21af1c56",
   "study/labs/aif-rag.pdf": "5f6af4b1a222",
-  "study/labs/api-gateway-console.bn.pdf": "b451d768dfd4",
-  "study/labs/api-gateway-console.pdf": "25a3cd9e28ad",
+  "study/labs/api-gateway-console.bn.pdf": "46a054b9fd35",
+  "study/labs/api-gateway-console.pdf": "f09b7a928cdd",
   "study/labs/api-gateway.bn.pdf": "a84219355589",
   "study/labs/api-gateway.pdf": "df1799e172d5",
   "study/labs/bedrock-console.bn.pdf": "de2aada808c4",
@@ -912,8 +912,8 @@ self.OFFLINE = {
   "study/labs/aif-prompts.pdf": 676619,
   "study/labs/aif-rag.bn.pdf": 1011881,
   "study/labs/aif-rag.pdf": 606132,
-  "study/labs/api-gateway-console.bn.pdf": 12472070,
-  "study/labs/api-gateway-console.pdf": 11857259,
+  "study/labs/api-gateway-console.bn.pdf": 12489499,
+  "study/labs/api-gateway-console.pdf": 11872039,
   "study/labs/api-gateway.bn.pdf": 1720036,
   "study/labs/api-gateway.pdf": 1220108,
   "study/labs/bedrock-console.bn.pdf": 3554677,
