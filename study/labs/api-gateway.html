@@ -227,9 +227,10 @@ source lab.env</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>The command shows the account and identity you expected</span></label></li></ul></section><section id="s2" class="part"><h2>Level 1: An API with no code</h2><p><strong>Goal:</strong> see every part of a REST API before you add a function.</p>
 <div class="flow"><div class="flow-row"><div>A <strong>resource</strong> is a path, such as <code>/health</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A <strong>method</strong> is an HTTP verb on that path, such as <code>GET</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>An <strong>integration</strong> says what answers the request</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A <strong>deployment</strong> is a snapshot of all of it</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>A <strong>stage</strong>, such as <code>dev</code>, gives one snapshot an address</div></div></div>
 <h3>Step 1.1: Create the API, for your address only</h3>
-<p>An API&#x27;s address is public, so decide who can use it before it exists. A <strong>resource policy</strong> is attached to the API itself. This one refuses every internet address except yours.</p>
-<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
-cat &gt; api-policy.json &lt;&lt;EOF
+<p>An API&#x27;s address is public, so decide who can use it before it exists. A <strong>resource policy</strong> is attached to the API itself. Yours will refuse every internet address except your own, so first look up your address and save it. This prints nothing:</p>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)</code></pre>
+<p>Write the policy, with your address in it:</p>
+<pre><code>cat &gt; api-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -689,10 +690,11 @@ HTTP 500</code></pre>
 sleep 5</code></pre>
 <p>Save the note again, and keep the answer in <code>note.txt</code>:</p>
 <pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27; | tee note.txt</code></pre>
-<p><code>--source-arn</code> limits the permission to this API&#x27;s <code>/notes</code> routes. Its parts are the API, the stage, the method and the path. Now read the note back:</p>
+<p><code>--source-arn</code> limits the permission to this API&#x27;s <code>/notes</code> routes. Its parts are the API, the stage, the method and the path. Take the note&#x27;s ID from the last answer, and keep it in <code>lab.env</code>:</p>
 <pre><code>NOTE_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; note.txt)
-echo &quot;export NOTE_ID=$NOTE_ID&quot; &gt;&gt; lab.env
-./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+echo &quot;export NOTE_ID=$NOTE_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>Now read the note back:</p>
+<pre><code>./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <ul><li class="task"><label><input type="checkbox"><span>You saved a note and read it back</span></label></li><li class="task"><label><input type="checkbox"><span>You can say why the 403 and the 500 happened</span></label></li></ul>
 <blockquote><strong>Exam link:</strong> the <strong>execution role</strong> says what the function can do. The function&#x27;s <strong>resource-based policy</strong> says who can call it. The console adds the second one for you, while the CLI and most templates need it written down.</blockquote></section><section id="s4" class="part"><h2>Level 3: Proper errors</h2><p><strong>Goal:</strong> return errors that help the caller, without showing them your internals.</p>
 <h3>Step 3.1: Break it</h3>
@@ -1135,10 +1137,12 @@ TOKEN=&quot;&quot; ./call.sh &quot;$@&quot; \
   --aws-sigv4 &quot;aws:amz:${AWS_REGION}:execute-api&quot; \
   --user &quot;${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}&quot; \
   ${AWS_SESSION_TOKEN:+-H &quot;x-amz-security-token: $AWS_SESSION_TOKEN&quot;}</code></pre>
-<p>Create a note to delete, and keep its ID:</p>
-<pre><code>chmod +x signed-call.sh
-./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Delete me&quot;}&#x27; | tee old.txt
-OLD_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; old.txt)</code></pre>
+<p>Make the script executable:</p>
+<pre><code>chmod +x signed-call.sh</code></pre>
+<p>Create a note to delete:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Delete me&quot;}&#x27; | tee old.txt</code></pre>
+<p>Save its ID. This prints nothing:</p>
+<pre><code>OLD_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; old.txt)</code></pre>
 <p>Try to delete it without a signature:</p>
 <pre><code>TOKEN=&quot;&quot; ./call.sh DELETE &quot;/notes/$OLD_ID&quot;</code></pre>
 <p>Delete it with a signed request:</p>
@@ -1665,9 +1669,10 @@ INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id &quot;$HTTP_API_ID
 sleep 5</code></pre>
 <ul><li>A <strong>route</strong> joins the method and path in one step. CORS is one setting.</li><li><code>--auto-deploy</code> makes changes live by themselves. The <code>$default</code> stage has no name in the address.</li><li>HTTP APIs have <strong>no resource policy</strong>, so your address check doesn&#x27;t exist here. The route requires IAM from the moment it is created.</li><li>The event has two formats. <code>1.0</code> has the same shape as a REST API&#x27;s, so your function works unchanged. New projects usually choose <code>2.0</code>, which is simpler but names things differently, such as <code>requestContext.http.method</code>.</li></ul>
 <h3>Step 11.2: Call it</h3>
+<p>Save the new API&#x27;s address. This prints nothing:</p>
+<pre><code>HTTP_URL=&quot;https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot;</code></pre>
 <p>Call it without a signature:</p>
-<pre><code>HTTP_URL=&quot;https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot;
-API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<pre><code>API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>Call it with a signature:</p>
 <pre><code>API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; ./signed-call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>You should see 403, then 200 with the same note.</p>
@@ -1836,15 +1841,17 @@ Outputs:
 <pre><code>./build.sh</code></pre>
 <p>Check the template for mistakes:</p>
 <pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>Look up your own internet address and save it. This prints nothing:</p>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)</code></pre>
 <p>Deploy the stack, for your address only:</p>
-<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
-sam deploy --stack-name dva-lab-api --region &quot;$AWS_REGION&quot; \
+<pre><code>sam deploy --stack-name dva-lab-api --region &quot;$AWS_REGION&quot; \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;AllowedIp=${MY_IP}/32&quot; &quot;TokenHash=$TOKEN_HASH&quot; \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset</code></pre>
-<p>Find the new address, and save a note:</p>
+<p>Find the new API&#x27;s address and save it. This prints nothing:</p>
 <pre><code>SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
-  --query &quot;Stacks[0].Outputs[0].OutputValue&quot; --output text)
-API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;From SAM&quot;}&#x27;</code></pre>
+  --query &quot;Stacks[0].Outputs[0].OutputValue&quot; --output text)</code></pre>
+<p>Save a note through the new API:</p>
+<pre><code>API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;From SAM&quot;}&#x27;</code></pre>
 <p>Send a note without a title:</p>
 <pre><code>API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{}&#x27;</code></pre>
 <p>You should see 201, then 400 from the validator. One file now describes what took you eleven levels, and you can create the same API in another account in minutes.</p>

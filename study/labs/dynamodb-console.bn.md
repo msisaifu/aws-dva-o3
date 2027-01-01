@@ -1033,10 +1033,15 @@ Filter শুধু নতুন order পাঠায়। Order পাঠা�
 
 মোট হিসাবে **দুটি** order দেখায়। Order পাঠানোয় কিছু যোগ হয়নি, আর ভাঙা order-টি পরেরটিকে আটকায়নি। ছবিতে `event#old`-ও আছে, সেটি পরের লেভেলে যোগ করবেন।
 
-6. ভাঙা record-এর message-টি দেখুন:
+6. Failure queue-এর address বের করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 URL=$(aws sqs get-queue-url --queue-name dva-lab-sales-failed --query QueueUrl --output text)
+```
+
+ভাঙা record-এর message-টি দেখুন:
+
+```bash
 aws sqs receive-message --queue-url "$URL" --wait-time-seconds 10 \
   --query "Messages[0].Body" --output text
 ```

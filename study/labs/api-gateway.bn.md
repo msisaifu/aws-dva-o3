@@ -122,10 +122,15 @@ aws sts get-caller-identity
 
 ### ধাপ 1.1: শুধু আপনার address-এর জন্য API তৈরি করুন
 
-API-র address public, তাই সেটি তৈরি হওয়ার আগেই ঠিক করুন কে ব্যবহার করতে পারবে। **Resource policy** সরাসরি API-র সঙ্গে যুক্ত থাকে। এটি আপনারটি ছাড়া সব internet address ফিরিয়ে দেয়।
+API-র address public, তাই সেটি তৈরি হওয়ার আগেই ঠিক করুন কে ব্যবহার করতে পারবে। **Resource policy** সরাসরি API-র সঙ্গে যুক্ত থাকে। আপনার policy নিজের address ছাড়া সব internet address ফিরিয়ে দেবে। তাই প্রথমে নিজের address বের করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
+```
+
+আপনার address বসিয়ে policy-টি লিখুন:
+
+```bash
 cat > api-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -822,11 +827,16 @@ Note-টি আবার save করুন, আর answer-টি `note.txt`-এ 
 ./call.sh POST /notes -d '{"title": "First note"}' | tee note.txt
 ```
 
-`--source-arn` permission-টিকে শুধু এই API-র `/notes` route-এ সীমাবদ্ধ রাখে। এর অংশগুলো হলো API, stage, method ও path। এবার note-টি পড়ুন:
+`--source-arn` permission-টিকে শুধু এই API-র `/notes` route-এ সীমাবদ্ধ রাখে। এর অংশগুলো হলো API, stage, method ও path। আগের উত্তর থেকে note-এর ID নিয়ে `lab.env`-এ রাখুন:
 
 ```bash
 NOTE_ID=$(sed -nE 's/.*"id": ?"([^"]+)".*/\1/p' note.txt)
 echo "export NOTE_ID=$NOTE_ID" >> lab.env
+```
+
+এবার note-টি আবার পড়ুন:
+
+```bash
 ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1603,11 +1613,21 @@ TOKEN="" ./call.sh "$@" \
   ${AWS_SESSION_TOKEN:+-H "x-amz-security-token: $AWS_SESSION_TOKEN"}
 ```
 
-Delete করার জন্য একটি note তৈরি করুন, আর এর ID রাখুন:
+Script-টি চালানোর উপযোগী করুন:
 
 ```bash
 chmod +x signed-call.sh
+```
+
+Delete করার জন্য একটি note তৈরি করুন:
+
+```bash
 ./call.sh POST /notes -d '{"title": "Delete me"}' | tee old.txt
+```
+
+এর ID সেভ করুন। এটি কিছু দেখাবে না:
+
+```bash
 OLD_ID=$(sed -nE 's/.*"id": ?"([^"]+)".*/\1/p' old.txt)
 ```
 
@@ -2578,10 +2598,15 @@ sleep 5
 
 ### ধাপ 11.2: Call করুন
 
-Signature ছাড়া call করুন:
+নতুন API-র address সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 HTTP_URL="https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com"
+```
+
+Signature ছাড়া call করুন:
+
+```bash
 API_URL="$HTTP_URL" STAGE="" TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -2802,20 +2827,30 @@ Template-এ ভুল আছে কি না দেখুন:
 sam validate --lint --region "$AWS_REGION"
 ```
 
-শুধু আপনার address-এর জন্য stack deploy করুন:
+নিজের internet address বের করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
+```
+
+শুধু আপনার address-এর জন্য stack deploy করুন:
+
+```bash
 sam deploy --stack-name dva-lab-api --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" "AllowedIp=${MY_IP}/32" "TokenHash=$TOKEN_HASH" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
 ```
 
-নতুন address বের করুন, আর একটি note save করুন:
+নতুন API-র address বের করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
   --query "Stacks[0].Outputs[0].OutputValue" --output text)
+```
+
+নতুন API দিয়ে একটি note সেভ করুন:
+
+```bash
 API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{"title": "From SAM"}'
 ```
 

@@ -646,19 +646,22 @@ sleep 5</code></pre>
 <p>A payment provider on the internet has no VPC endpoint in your account. For that you need a <strong>NAT gateway</strong>: it stands in a public subnet, has a public address, and opens connections for private resources. Nobody outside can use it to come in. (For IPv6, an <strong>egress-only internet gateway</strong> does this job.)</p>
 <div class="flow"><div class="flow-row"><div>The function, in a <strong>private</strong> subnet</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Route <code>0.0.0.0/0</code> to the <strong>NAT gateway</strong>, in a <strong>public</strong> subnet</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Route <code>0.0.0.0/0</code> to the <strong>internet gateway</strong></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>The internet</div></div></div>
 <p><strong>This is the most expensive part of the lab.</strong> If you prefer, read it and continue with Level 9.</p>
-<p>Create an internet gateway, and attach it to the VPC:</p>
+<p>Create an internet gateway, and save its ID. This prints nothing:</p>
 <pre><code>INTERNET=$(aws ec2 create-internet-gateway \
-  --query InternetGateway.InternetGatewayId --output text)
-aws ec2 attach-internet-gateway --internet-gateway-id &quot;$INTERNET&quot; --vpc-id &quot;$VPC_ID&quot;</code></pre>
+  --query InternetGateway.InternetGatewayId --output text)</code></pre>
+<p>Attach it to the VPC:</p>
+<pre><code>aws ec2 attach-internet-gateway --internet-gateway-id &quot;$INTERNET&quot; --vpc-id &quot;$VPC_ID&quot;</code></pre>
 <p>Create a public subnet:</p>
 <pre><code>PUBLIC_SUBNET=$(aws ec2 create-subnet --vpc-id &quot;$VPC_ID&quot; --cidr-block 10.42.100.0/24 \
   --availability-zone &quot;${AWS_REGION}a&quot; --query Subnet.SubnetId --output text)</code></pre>
-<p>Give it a route table that leads to the internet gateway:</p>
+<p>Create a route table for it, and save its ID. This prints nothing:</p>
 <pre><code>PUBLIC_ROUTES=$(aws ec2 create-route-table --vpc-id &quot;$VPC_ID&quot; \
-  --query RouteTable.RouteTableId --output text)
-aws ec2 create-route --route-table-id &quot;$PUBLIC_ROUTES&quot; \
-  --destination-cidr-block 0.0.0.0/0 --gateway-id &quot;$INTERNET&quot; --query Return
-aws ec2 associate-route-table --route-table-id &quot;$PUBLIC_ROUTES&quot; \
+  --query RouteTable.RouteTableId --output text)</code></pre>
+<p>Add a route that leads to the internet gateway:</p>
+<pre><code>aws ec2 create-route --route-table-id &quot;$PUBLIC_ROUTES&quot; \
+  --destination-cidr-block 0.0.0.0/0 --gateway-id &quot;$INTERNET&quot; --query Return</code></pre>
+<p>Connect the route table to the public subnet:</p>
+<pre><code>aws ec2 associate-route-table --route-table-id &quot;$PUBLIC_ROUTES&quot; \
   --subnet-id &quot;$PUBLIC_SUBNET&quot; --query AssociationState.State</code></pre>
 <p><strong>From here it costs money.</strong> Create the NAT gateway, send the private subnets&#x27; traffic to it, and call the function, all in one go:</p>
 <pre><code>ADDRESS=$(aws ec2 allocate-address --domain vpc --query AllocationId --output text)

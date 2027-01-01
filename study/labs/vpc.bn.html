@@ -646,19 +646,22 @@ sleep 5</code></pre>
 <p>Internet-এর কোনো payment provider-এর জন্য আপনার account-এ VPC endpoint নেই। তার জন্য লাগে একটি <strong>NAT gateway</strong>: এটি public subnet-এ থাকে, একটি public address পায়, আর private resource-এর হয়ে connection খোলে। বাইরের কেউ এটি দিয়ে ভেতরে আসতে পারে না। (IPv6-এর জন্য এ কাজ করে <strong>egress-only internet gateway</strong>।)</p>
 <div class="flow"><div class="flow-row"><div>Function, একটি <strong>private</strong> subnet-এ</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Route <code>0.0.0.0/0</code> যায় <strong>NAT gateway</strong>-তে, যা <strong>public</strong> subnet-এ</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Route <code>0.0.0.0/0</code> যায় <strong>internet gateway</strong>-তে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div>Internet</div></div></div>
 <p><strong>এটি ল্যাবের সবচেয়ে খরচের অংশ।</strong> চাইলে শুধু পড়ে লেভেল 9-এ চলে যান।</p>
-<p>একটি internet gateway তৈরি করে VPC-তে যুক্ত করুন:</p>
+<p>একটি internet gateway তৈরি করে এর ID সেভ করুন। এটি কিছু দেখাবে না:</p>
 <pre><code>INTERNET=$(aws ec2 create-internet-gateway \
-  --query InternetGateway.InternetGatewayId --output text)
-aws ec2 attach-internet-gateway --internet-gateway-id &quot;$INTERNET&quot; --vpc-id &quot;$VPC_ID&quot;</code></pre>
+  --query InternetGateway.InternetGatewayId --output text)</code></pre>
+<p>এটি VPC-তে যুক্ত করুন:</p>
+<pre><code>aws ec2 attach-internet-gateway --internet-gateway-id &quot;$INTERNET&quot; --vpc-id &quot;$VPC_ID&quot;</code></pre>
 <p>একটি public subnet তৈরি করুন:</p>
 <pre><code>PUBLIC_SUBNET=$(aws ec2 create-subnet --vpc-id &quot;$VPC_ID&quot; --cidr-block 10.42.100.0/24 \
   --availability-zone &quot;${AWS_REGION}a&quot; --query Subnet.SubnetId --output text)</code></pre>
-<p>একে এমন একটি route table দিন, যা internet gateway-তে নিয়ে যায়:</p>
+<p>এর জন্য একটি route table তৈরি করে ID সেভ করুন। এটি কিছু দেখাবে না:</p>
 <pre><code>PUBLIC_ROUTES=$(aws ec2 create-route-table --vpc-id &quot;$VPC_ID&quot; \
-  --query RouteTable.RouteTableId --output text)
-aws ec2 create-route --route-table-id &quot;$PUBLIC_ROUTES&quot; \
-  --destination-cidr-block 0.0.0.0/0 --gateway-id &quot;$INTERNET&quot; --query Return
-aws ec2 associate-route-table --route-table-id &quot;$PUBLIC_ROUTES&quot; \
+  --query RouteTable.RouteTableId --output text)</code></pre>
+<p>Internet gateway-তে যাওয়ার একটি route যোগ করুন:</p>
+<pre><code>aws ec2 create-route --route-table-id &quot;$PUBLIC_ROUTES&quot; \
+  --destination-cidr-block 0.0.0.0/0 --gateway-id &quot;$INTERNET&quot; --query Return</code></pre>
+<p>Route table-টি public subnet-এর সঙ্গে যুক্ত করুন:</p>
+<pre><code>aws ec2 associate-route-table --route-table-id &quot;$PUBLIC_ROUTES&quot; \
   --subnet-id &quot;$PUBLIC_SUBNET&quot; --query AssociationState.State</code></pre>
 <p><strong>এখান থেকে খরচ শুরু।</strong> NAT gateway তৈরি করুন, private subnet-এর traffic সেখানে পাঠান, আর function call করুন, সব একবারে:</p>
 <pre><code>ADDRESS=$(aws ec2 allocate-address --domain vpc --query AllocationId --output text)

@@ -458,10 +458,15 @@ Chunk-গুলো কোথায় শেষ হয়, পড়ুন। �
 
 ### ধাপ 5.1: শব্দ ধরে খুঁজুন
 
-প্রশ্নটি রাখুন, আর policy-তে তার একটি শব্দ খুঁজুন:
+প্রশ্নটি সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 QUESTION="My fern arrived snapped in two. Can I get my money back?"
+```
+
+Policy-তে তার একটি শব্দ খুঁজুন:
+
+```bash
 grep -i -c "snapped" policy.md
 ```
 

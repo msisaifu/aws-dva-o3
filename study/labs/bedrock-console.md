@@ -1073,10 +1073,15 @@ Outputs:
 EOF
 ```
 
-3. Upload the template to the bucket. Replace `YOUR-BUCKET`:
+3. Save your bucket's name in place of `YOUR-BUCKET`. This prints nothing:
 
 ```bash
 BUCKET=YOUR-BUCKET
+```
+
+Upload the template to the bucket:
+
+```bash
 aws s3 cp template.yaml "s3://$BUCKET/template.yaml"
 ```
 

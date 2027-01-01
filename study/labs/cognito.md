@@ -708,11 +708,21 @@ The function reads `sub` and touches only that user's items
 
 **Goal:** make sure that Ben can't reach Ana's notes.
 
-API Gateway knows that Ben is a real user. Only your code knows which data is his. Ben tries to save a note in Ana's name:
+API Gateway knows that Ben is a real user. Only your code knows which data is his. Sign in as Ben:
 
 ```bash
 ./sign-in.sh ben
+```
+
+Save Ana's user ID (`sub`), which Ben will misuse. This prints nothing:
+
+```bash
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
+```
+
+Ben tries to save a note in Ana's name:
+
+```bash
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
 ```
 

@@ -359,10 +359,15 @@ mkdir -p ~/dva-s3 && cd ~/dva-s3
 printf 'date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n' > march.csv
 ```
 
-Put your link between the single quotes, and upload the file:
+Put your link between the single quotes, and save it. This prints nothing:
 
 ```bash
 URL='PASTE-YOUR-LINK-HERE'
+```
+
+Upload the file with the link:
+
+```bash
 curl -s -w 'HTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" "$URL"
 ```
 
@@ -702,11 +707,21 @@ Stop the web server with Ctrl+C.
 
 ### Step 7.1: Upload 12 MB
 
-In CloudShell, with your bucket's name in the second line:
+In CloudShell, go to the lab's folder:
 
 ```bash
 cd ~/dva-s3; export AWS_PAGER=""
+```
+
+Save your bucket's name in place of `YOUR-BUCKET`. This prints nothing:
+
+```bash
 BUCKET=YOUR-BUCKET
+```
+
+Make a file of 12 MB:
+
+```bash
 head -c 12000000 /dev/urandom > video.bin
 ```
 

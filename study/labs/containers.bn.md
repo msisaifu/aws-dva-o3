@@ -646,10 +646,15 @@ GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-web \
   --description "DVA lab" --vpc-id "$VPC_ID" --query GroupId --output text)
 ```
 
-শুধু আপনার নিজের address থেকেই app-এ পৌঁছাতে দিন:
+নিজের internet address বের করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
+```
+
+শুধু সেই address থেকেই app-এ পৌঁছাতে দিন:
+
+```bash
 aws ec2 authorize-security-group-ingress --group-id "$GROUP_ID" \
   --protocol tcp --port 8080 --cidr "$MY_IP/32" --query Return
 ```
@@ -1095,11 +1100,16 @@ aws ecs update-service --cluster dva-lab --service web --desired-count 3 \
 aws ecs wait services-stable --cluster dva-lab --services web
 ```
 
-একটি task বেছে নিয়ে থামান:
+একটি task বেছে নিয়ে এর ARN সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 VICTIM=$(aws ecs list-tasks --cluster dva-lab --service-name web \
   --query "taskArns[0]" --output text)
+```
+
+সেই task-টি থামান:
+
+```bash
 aws ecs stop-task --cluster dva-lab --task "$VICTIM" --query task.desiredStatus
 ```
 

@@ -420,11 +420,21 @@ API Gateway জানে Ben একজন আসল user। কোন data ত�
 
 ### ধাপ 4.1: ঠকানোর চেষ্টা করুন
 
-Ben চেষ্টা করছেন Ana-র নামে একটি note সেভ করতে:
+Ben হিসেবে sign in করুন:
 
 ```bash
 ./sign-in.sh ben
+```
+
+Ana-র user ID (`sub`) সেভ করুন, যা Ben অপব্যবহার করবেন। এটি কিছু দেখাবে না:
+
+```bash
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
+```
+
+Ben চেষ্টা করছেন Ana-র নামে একটি note সেভ করতে:
+
+```bash
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
 ```
 

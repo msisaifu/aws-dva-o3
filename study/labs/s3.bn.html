@@ -296,22 +296,25 @@ aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --body not
 <p>এর version-গুলোর তালিকা দেখুন:</p>
 <pre><code>aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
   --query &quot;Versions[].[VersionId, IsLatest, Size]&quot; --output text</code></pre>
-<p>পুরোনো version-টি download করে পড়ুন:</p>
+<p>পুরোনো version-এর ID বের করে সেভ করুন। এটি কিছু দেখাবে না:</p>
 <pre><code>OLD=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
-  --query &quot;Versions[?!IsLatest].VersionId | [0]&quot; --output text)
-aws s3api get-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$OLD&quot; old.txt \
-  --query ContentLength
-cat old.txt</code></pre>
+  --query &quot;Versions[?!IsLatest].VersionId | [0]&quot; --output text)</code></pre>
+<p>পুরোনো version-টি download করুন:</p>
+<pre><code>aws s3api get-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$OLD&quot; old.txt \
+  --query ContentLength</code></pre>
+<p>এটি পড়ুন:</p>
+<pre><code>cat old.txt</code></pre>
 <p>Overwrite করলে এখন file বদলায় না, নতুন version যোগ হয়। পুরোনোটি রয়ে গেছে, আর দুটি রাখার খরচই আপনার।</p>
 <h3>ধাপ 3.2: মুছে আবার ফিরিয়ে আনুন</h3>
 <p>Note-টি মুছুন:</p>
 <pre><code>aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt</code></pre>
 <p>সেটি খুঁজুন:</p>
 <pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt</code></pre>
-<p>Delete marker-টি খুঁজে বের করে সরান:</p>
+<p>Delete marker-এর ID বের করে সেভ করুন। এটি কিছু দেখাবে না:</p>
 <pre><code>MARKER=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
-  --query &quot;DeleteMarkers[0].VersionId&quot; --output text)
-aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$MARKER&quot;</code></pre>
+  --query &quot;DeleteMarkers[0].VersionId&quot; --output text)</code></pre>
+<p>Delete marker-টি সরান:</p>
+<pre><code>aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$MARKER&quot;</code></pre>
 <p>Note-টি আবার খুঁজুন:</p>
 <pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --query ContentLength</code></pre>
 <p>প্রথমবার মোছার পরে মনে হয় file নেই, আর 404 পান। আসলে S3 শুধু ওপরে একটি <strong>delete marker</strong> বসিয়েছে। Marker সরালে file ফিরে আসে।</p>
@@ -841,10 +844,11 @@ done &lt; reports.txt</code></pre>
 {&quot;file&quot;: &quot;incoming/march trip.csv&quot;, &quot;rows&quot;: 3, &quot;totalCents&quot;: 6945}</code></pre>
 <p>তালিকা খালি এলে পাঁচ মিনিট অপেক্ষা করে file-গুলো <strong>আবার upload করুন</strong>। Event সাধারণত কয়েক সেকেন্ডে আসে, কিন্তু নতুন বা বদলানো notification চালু হতে কয়েক মিনিট লাগে। তার আগে upload করা file-এর event S3 পরে আর পাঠায় না।</p>
 <h3>ধাপ 5.4: একই event দুবার পাঠান</h3>
-<p>File-টির জন্য S3 যে event পাঠিয়েছিল, সেটি লিখুন:</p>
+<p>File-টির version ID বের করে সেভ করুন। এটি কিছু দেখাবে না:</p>
 <pre><code>VERSION=$(aws s3api head-object --bucket &quot;$BUCKET&quot; --key &quot;incoming/march trip.csv&quot; \
-  --query VersionId --output text)
-cat &gt; again.json &lt;&lt;EOF
+  --query VersionId --output text)</code></pre>
+<p>File-টির জন্য S3 যে event পাঠিয়েছিল, সেটি লিখুন:</p>
+<pre><code>cat &gt; again.json &lt;&lt;EOF
 { &quot;Records&quot;: [{ &quot;s3&quot;: {
   &quot;bucket&quot;: { &quot;name&quot;: &quot;${BUCKET}&quot; },
   &quot;object&quot;: { &quot;key&quot;: &quot;incoming/march+trip.csv&quot;, &quot;versionId&quot;: &quot;${VERSION}&quot; }

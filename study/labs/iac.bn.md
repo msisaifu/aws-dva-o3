@@ -663,11 +663,16 @@ perl -pi -e 's/Timeout: 20/Timeout: 10/' stack.yaml
 
 **লক্ষ্য:** এমন পরিবর্তন খুঁজে বের করা, যা template-এ নেই।
 
-গভীর রাতে এক সহকর্মী সরাসরি function-এর memory বাড়িয়ে দিলেন:
+Function-এর নাম বের করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 NAME=$(aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
   --query "Stacks[0].Outputs[?OutputKey=='FunctionName'].OutputValue")
+```
+
+গভীর রাতে এক সহকর্মী সরাসরি function-এর memory বাড়িয়ে দিলেন:
+
+```bash
 aws lambda update-function-configuration --function-name "$NAME" \
   --memory-size 1024 --query MemorySize
 ```

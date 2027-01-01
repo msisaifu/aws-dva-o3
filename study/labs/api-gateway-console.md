@@ -151,10 +151,15 @@ Why a `Deny`, and not just an `Allow` for your address? Later you will add other
 
 ### Step 1.4: Call it, then deploy it
 
-The API ID is beside the API's name at the top of the page. Put your own in the first line, and call the API from a terminal:
+The API ID is beside the API's name at the top of the page. In a terminal, save the API's address with your own ID in it. This prints nothing:
 
 ```bash
 API=https://YOUR-API-ID.execute-api.ap-southeast-1.amazonaws.com
+```
+
+Now call the API:
+
+```bash
 curl -i "$API/dev/health"
 ```
 
@@ -333,19 +338,29 @@ export const handler = async (event) => {
 
 ![The Test tab calls the working copy, not a stage. It also shows API Gateway's own log.](images/api-gateway/test-tab.webp)
 
-The console's test works, but clients still can't use the route. See for yourself, then choose **Deploy API**, select the stage `dev`, and call it again:
+The console's test works, but clients still can't use the route. To see that for yourself, first make a small shortcut named `call`. It runs `curl` with the right content type and shows the headers. This only saves the shortcut, so it prints nothing:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" "$@"; echo; }
+```
+
+Now use the shortcut to save a note:
+
+```bash
 call "$API/dev/notes" -d '{"title": "Buy milk"}'
 ```
 
-Before the deployment you get 403 and `Missing Authentication Token`. After it you get 200 and the new note. `call` is a small shortcut that sends the right content type and shows the headers.
+You get 403 and `Missing Authentication Token`. Choose **Deploy API**, select the stage `dev`, and run the same command again. Now you get 200 and the new note.
 
-Copy the note's `id` from the answer, and read the note back:
+Copy the note's `id` from the answer, and save it. This prints nothing:
 
 ```bash
 ID=PASTE-THE-ID-HERE
+```
+
+Read the note back:
+
+```bash
 call "$API/dev/notes/$ID"
 ```
 
@@ -876,20 +891,25 @@ Header names can arrive in capitals or small letters, so the code ignores the di
 ![The method now needs a token as well as a valid body.](images/api-gateway/method-authorizer.webp)
 
 4. Do the same for **GET** and **PUT** under `/{id}`. Deploy the API to `dev`.
-5. Try no token, a wrong token and the right one:
+5. Change the `call` shortcut so that it also sends your token. It prints nothing:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" "$@"; echo; }
+```
+
+Now try the API three ways. First with no token, so use plain `curl` and not `call`:
+
+```bash
 curl -i "$API/dev/notes/$ID"
 ```
 
-A wrong token:
+Then a wrong token:
 
 ```bash
 curl -i -H "Authorization: Bearer wrong" "$API/dev/notes/$ID"
 ```
 
-The right token:
+Then the right token, which `call` sends for you:
 
 ```bash
 call "$API/dev/notes/$ID"
@@ -983,10 +1003,15 @@ Call it without the key:
 call "$API/dev/notes" -d '{"title": "No key"}'
 ```
 
-Now send the key with every call, and save eight notes:
+Now change the `call` shortcut so that it also sends the key. It prints nothing:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "x-api-key: $KEY" "$@"; echo; }
+```
+
+Save eight notes with it:
+
+```bash
 for i in 1 2 3 4 5 6 7 8; do
   call -s "$API/dev/notes" -d "{\"title\": \"Note $i\"}" | grep HTTP
   sleep 1
@@ -1500,10 +1525,15 @@ arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-notes:dev
 
 ![The route now has both an authoriser and an integration.](images/api-gateway/http-route.webp)
 
-3. Copy the API's address from its main page, and call it. There is no stage name in the address, and you didn't have to deploy.
+3. Copy the API's address from its main page, and save it. This prints nothing:
 
 ```bash
 HTTP=https://YOUR-HTTP-API-ID.execute-api.ap-southeast-1.amazonaws.com
+```
+
+Now call it. There is no stage name in the address, and you didn't have to deploy.
+
+```bash
 curl -i "$HTTP/notes/$ID"
 ```
 
@@ -1849,10 +1879,15 @@ https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml
 
 ### Step 12.5: Call the new API
 
-Copy the address from the stack's **Outputs** tab:
+Copy the address from the stack's **Outputs** tab, and save it. This prints nothing:
 
 ```bash
 SAM=PASTE-THE-URL-HERE
+```
+
+Send a note to the new API:
+
+```bash
 call "$SAM/notes" -d '{"title": "From a template"}'
 ```
 

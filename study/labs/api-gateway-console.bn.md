@@ -151,10 +151,15 @@ API-র address সবার জন্য খোলা, তাই address পা
 
 ### ধাপ 1.4: Call করুন, তারপর deploy করুন
 
-API ID page-এর ওপরে API-র নামের পাশে থাকে। প্রথম লাইনে নিজেরটি বসিয়ে terminal থেকে API-কে call করুন:
+API ID page-এর ওপরে API-র নামের পাশে থাকে। Terminal-এ নিজের ID বসিয়ে API-র address সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 API=https://YOUR-API-ID.execute-api.ap-southeast-1.amazonaws.com
+```
+
+এবার API-কে call করুন:
+
+```bash
 curl -i "$API/dev/health"
 ```
 
@@ -333,19 +338,29 @@ export const handler = async (event) => {
 
 ![Test tab কোনো stage নয়, কাজের কপিকে call করে। এটি API Gateway-র নিজের log-ও দেখায়।](images/api-gateway/test-tab.webp)
 
-Console-এর test কাজ করে, কিন্তু client-রা এখনো route-টি ব্যবহার করতে পারে না। নিজেই দেখুন, তারপর **Deploy API** বেছে নিয়ে `dev` stage select করুন, আর আবার call করুন:
+Console-এর test কাজ করে, কিন্তু client-রা এখনো route-টি ব্যবহার করতে পারে না। নিজে দেখতে প্রথমে `call` নামে একটি ছোট shortcut তৈরি করুন। এটি সঠিক content type দিয়ে `curl` চালায় ও header দেখায়। এই command শুধু shortcut-টি সেভ করে, তাই কিছু দেখাবে না:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" "$@"; echo; }
+```
+
+এবার shortcut-টি দিয়ে একটি note সেভ করুন:
+
+```bash
 call "$API/dev/notes" -d '{"title": "Buy milk"}'
 ```
 
-Deploy-এর আগে 403 ও `Missing Authentication Token` পাবেন। পরে পাবেন 200 ও নতুন note। `call` একটি ছোট shortcut, যা সঠিক content type পাঠায় ও header দেখায়।
+403 ও `Missing Authentication Token` পাবেন। **Deploy API** বেছে নিয়ে `dev` stage select করুন, আর একই command আবার চালান। এবার পাবেন 200 ও নতুন note।
 
-উত্তর থেকে note-এর `id` copy করে note-টি আবার পড়ুন:
+উত্তর থেকে note-এর `id` copy করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 ID=PASTE-THE-ID-HERE
+```
+
+Note-টি আবার পড়ুন:
+
+```bash
 call "$API/dev/notes/$ID"
 ```
 
@@ -876,20 +891,25 @@ Header-এর নাম বড় বা ছোট হাতের অক্ষ�
 ![Method-টিতে এখন সঠিক body-র সঙ্গে একটি token-ও লাগে।](images/api-gateway/method-authorizer.webp)
 
 4. `/{id}`-এর নিচের **GET** ও **PUT**-এর জন্যও একই কাজ করুন। API-টি `dev`-এ deploy করুন।
-5. Token ছাড়া, ভুল token দিয়ে ও সঠিক token দিয়ে চেষ্টা করুন:
+5. `call` shortcut-টি বদলান, যাতে এটি আপনার token-ও পাঠায়। এটি কিছু দেখাবে না:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" "$@"; echo; }
+```
+
+এবার API-টি তিনভাবে call করুন। প্রথমে token ছাড়া, তাই `call` নয়, শুধু `curl` ব্যবহার করুন:
+
+```bash
 curl -i "$API/dev/notes/$ID"
 ```
 
-ভুল token:
+তারপর ভুল token দিয়ে:
 
 ```bash
 curl -i -H "Authorization: Bearer wrong" "$API/dev/notes/$ID"
 ```
 
-সঠিক token:
+তারপর সঠিক token দিয়ে, যা `call` নিজেই পাঠায়:
 
 ```bash
 call "$API/dev/notes/$ID"
@@ -983,10 +1003,15 @@ Key ছাড়া call করুন:
 call "$API/dev/notes" -d '{"title": "No key"}'
 ```
 
-এবার প্রতিটি call-এ key পাঠান, আর 8টি note save করুন:
+এবার `call` shortcut-টি বদলান, যাতে এটি key-ও পাঠায়। এটি কিছু দেখাবে না:
 
 ```bash
 call() { curl -i -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "x-api-key: $KEY" "$@"; echo; }
+```
+
+এটি দিয়ে 8টি note সেভ করুন:
+
+```bash
 for i in 1 2 3 4 5 6 7 8; do
   call -s "$API/dev/notes" -d "{\"title\": \"Note $i\"}" | grep HTTP
   sleep 1
@@ -1500,10 +1525,15 @@ arn:aws:lambda:ap-southeast-1:111122223333:function:dva-lab-notes:dev
 
 ![Route-টিতে এখন authoriser ও integration দুটিই আছে।](images/api-gateway/http-route.webp)
 
-3. API-র মূল page থেকে address copy করে call করুন। Address-এ stage-এর নাম নেই, আর আপনাকে deploy-ও করতে হয়নি।
+3. API-র মূল page থেকে address copy করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 HTTP=https://YOUR-HTTP-API-ID.execute-api.ap-southeast-1.amazonaws.com
+```
+
+এবার call করুন। Address-এ stage-এর নাম নেই, আর আপনাকে deploy-ও করতে হয়নি।
+
+```bash
 curl -i "$HTTP/notes/$ID"
 ```
 
@@ -1849,10 +1879,15 @@ https://YOUR-BUCKET.s3.ap-southeast-1.amazonaws.com/template.yaml
 
 ### ধাপ 12.5: নতুন API-কে call করুন
 
-Stack-এর **Outputs** tab থেকে address copy করুন:
+Stack-এর **Outputs** tab থেকে address copy করে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 SAM=PASTE-THE-URL-HERE
+```
+
+নতুন API-তে একটি note পাঠান:
+
+```bash
 call "$SAM/notes" -d '{"title": "From a template"}'
 ```
 

@@ -846,11 +846,16 @@ Internet
 
 **এটি ল্যাবের সবচেয়ে খরচের অংশ।** চাইলে শুধু পড়ে লেভেল 9-এ চলে যান।
 
-একটি internet gateway তৈরি করে VPC-তে যুক্ত করুন:
+একটি internet gateway তৈরি করে এর ID সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 INTERNET=$(aws ec2 create-internet-gateway \
   --query InternetGateway.InternetGatewayId --output text)
+```
+
+এটি VPC-তে যুক্ত করুন:
+
+```bash
 aws ec2 attach-internet-gateway --internet-gateway-id "$INTERNET" --vpc-id "$VPC_ID"
 ```
 
@@ -861,13 +866,23 @@ PUBLIC_SUBNET=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.100.
   --availability-zone "${AWS_REGION}a" --query Subnet.SubnetId --output text)
 ```
 
-একে এমন একটি route table দিন, যা internet gateway-তে নিয়ে যায়:
+এর জন্য একটি route table তৈরি করে ID সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 PUBLIC_ROUTES=$(aws ec2 create-route-table --vpc-id "$VPC_ID" \
   --query RouteTable.RouteTableId --output text)
+```
+
+Internet gateway-তে যাওয়ার একটি route যোগ করুন:
+
+```bash
 aws ec2 create-route --route-table-id "$PUBLIC_ROUTES" \
   --destination-cidr-block 0.0.0.0/0 --gateway-id "$INTERNET" --query Return
+```
+
+Route table-টি public subnet-এর সঙ্গে যুক্ত করুন:
+
+```bash
 aws ec2 associate-route-table --route-table-id "$PUBLIC_ROUTES" \
   --subnet-id "$PUBLIC_SUBNET" --query AssociationState.State
 ```

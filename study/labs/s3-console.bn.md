@@ -359,10 +359,15 @@ mkdir -p ~/dva-s3 && cd ~/dva-s3
 printf 'date,item,cents\n2026-03-02,Train ticket,1250\n2026-03-02,Lunch with client,3480\n2026-03-05,Taxi,2215\n' > march.csv
 ```
 
-Single quote-এর মাঝখানে আপনার link বসান, আর file-টি upload করুন:
+Single quote-এর মাঝখানে আপনার link বসিয়ে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 URL='PASTE-YOUR-LINK-HERE'
+```
+
+Link-টি দিয়ে file upload করুন:
+
+```bash
 curl -s -w 'HTTP %{http_code}\n' -T march.csv -H "Content-Type: text/csv" "$URL"
 ```
 
@@ -702,11 +707,21 @@ Ctrl+C দিয়ে web server থামান।
 
 ### ধাপ 7.1: 12 MB upload করুন
 
-CloudShell-এ চালান, দ্বিতীয় লাইনে আপনার bucket-এর নাম বসিয়ে:
+CloudShell-এ ল্যাবের folder-এ যান:
 
 ```bash
 cd ~/dva-s3; export AWS_PAGER=""
+```
+
+`YOUR-BUCKET`-এর জায়গায় আপনার bucket-এর নাম বসিয়ে সেভ করুন। এটি কিছু দেখাবে না:
+
+```bash
 BUCKET=YOUR-BUCKET
+```
+
+12 MB-র একটি file তৈরি করুন:
+
+```bash
 head -c 12000000 /dev/urandom > video.bin
 ```
 

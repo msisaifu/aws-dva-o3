@@ -898,10 +898,15 @@ Create the function:
 
 ### Step 7.3: Seal and open
 
-Seal Ana's number, and keep the result:
+Seal Ana's number:
 
 ```bash
 ./call.sh seal '{"customer": "ana", "phone": "0491 570 006"}'
+```
+
+Save the sealed text from the answer. This prints nothing:
+
+```bash
 SEALED=$(cut -d'"' -f4 reply.json)
 ```
 

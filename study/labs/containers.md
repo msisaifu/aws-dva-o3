@@ -646,10 +646,15 @@ GROUP_ID=$(aws ec2 create-security-group --group-name dva-lab-web \
   --description "DVA lab" --vpc-id "$VPC_ID" --query GroupId --output text)
 ```
 
-Let only your own address reach the app:
+Look up your own internet address and save it. This prints nothing:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
+```
+
+Let only that address reach the app:
+
+```bash
 aws ec2 authorize-security-group-ingress --group-id "$GROUP_ID" \
   --protocol tcp --port 8080 --cidr "$MY_IP/32" --query Return
 ```
@@ -1095,11 +1100,16 @@ Wait until they run:
 aws ecs wait services-stable --cluster dva-lab --services web
 ```
 
-Choose one task, and stop it:
+Choose one task, and save its ARN. This prints nothing:
 
 ```bash
 VICTIM=$(aws ecs list-tasks --cluster dva-lab --service-name web \
   --query "taskArns[0]" --output text)
+```
+
+Stop that task:
+
+```bash
 aws ecs stop-task --cluster dva-lab --task "$VICTIM" --query task.desiredStatus
 ```
 

@@ -898,10 +898,15 @@ Function তৈরি করুন:
 
 ### ধাপ 7.3: Encrypt করুন ও খুলুন
 
-Ana-র number seal করুন, আর ফলটি রাখুন:
+Ana-র number seal করুন:
 
 ```bash
 ./call.sh seal '{"customer": "ana", "phone": "0491 570 006"}'
+```
+
+উত্তর থেকে seal করা text সেভ করুন। এটি কিছু দেখাবে না:
+
+```bash
 SEALED=$(cut -d'"' -f4 reply.json)
 ```
 

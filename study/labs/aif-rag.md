@@ -458,10 +458,15 @@ Now each chunk is one complete rule with its title. Keep this version: the next 
 
 ### Step 5.1: Search for words
 
-Save the question, and look for one of its words in the policy:
+Save the question. This prints nothing:
 
 ```bash
 QUESTION="My fern arrived snapped in two. Can I get my money back?"
+```
+
+Look for one of its words in the policy:
+
+```bash
 grep -i -c "snapped" policy.md
 ```
 

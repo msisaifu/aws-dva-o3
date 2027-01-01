@@ -846,11 +846,16 @@ The internet
 
 **This is the most expensive part of the lab.** If you prefer, read it and continue with Level 9.
 
-Create an internet gateway, and attach it to the VPC:
+Create an internet gateway, and save its ID. This prints nothing:
 
 ```bash
 INTERNET=$(aws ec2 create-internet-gateway \
   --query InternetGateway.InternetGatewayId --output text)
+```
+
+Attach it to the VPC:
+
+```bash
 aws ec2 attach-internet-gateway --internet-gateway-id "$INTERNET" --vpc-id "$VPC_ID"
 ```
 
@@ -861,13 +866,23 @@ PUBLIC_SUBNET=$(aws ec2 create-subnet --vpc-id "$VPC_ID" --cidr-block 10.42.100.
   --availability-zone "${AWS_REGION}a" --query Subnet.SubnetId --output text)
 ```
 
-Give it a route table that leads to the internet gateway:
+Create a route table for it, and save its ID. This prints nothing:
 
 ```bash
 PUBLIC_ROUTES=$(aws ec2 create-route-table --vpc-id "$VPC_ID" \
   --query RouteTable.RouteTableId --output text)
+```
+
+Add a route that leads to the internet gateway:
+
+```bash
 aws ec2 create-route --route-table-id "$PUBLIC_ROUTES" \
   --destination-cidr-block 0.0.0.0/0 --gateway-id "$INTERNET" --query Return
+```
+
+Connect the route table to the public subnet:
+
+```bash
 aws ec2 associate-route-table --route-table-id "$PUBLIC_ROUTES" \
   --subnet-id "$PUBLIC_SUBNET" --query AssociationState.State
 ```

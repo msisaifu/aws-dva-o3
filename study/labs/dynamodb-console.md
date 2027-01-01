@@ -1033,10 +1033,15 @@ The filter passes on only new orders. Shipping an order is a `MODIFY`, so it doe
 
 The total shows **two** orders. Shipping didn't add to it, and the broken order didn't stop the one after it. The picture also shows `event#old`, which you add in the next level.
 
-6. Look at the message about the broken record:
+6. Find the address of the failure queue and save it. This prints nothing:
 
 ```bash
 URL=$(aws sqs get-queue-url --queue-name dva-lab-sales-failed --query QueueUrl --output text)
+```
+
+Look at the message about the broken record:
+
+```bash
 aws sqs receive-message --queue-url "$URL" --wait-time-seconds 10 \
   --query "Messages[0].Body" --output text
 ```

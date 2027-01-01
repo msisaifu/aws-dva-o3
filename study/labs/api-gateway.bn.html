@@ -227,9 +227,10 @@ source lab.env</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="The command shows the account and identity you expected"><span>Command-টি প্রত্যাশিত account ও identity দেখাচ্ছে</span></label></li></ul></section><section id="s2" class="part"><h2>লেভেল 1: Code ছাড়া একটি API</h2><p><strong>লক্ষ্য:</strong> Function যোগ করার আগে REST API-র প্রতিটি অংশ দেখা।</p>
 <div class="flow"><div class="flow-row"><div><strong>Resource</strong> হলো একটি path, যেমন <code>/health</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Method</strong> হলো সেই path-এর একটি HTTP verb, যেমন <code>GET</code></div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Integration</strong> ঠিক করে request-এর উত্তর কে দেবে</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Deployment</strong> হলো এই সবকিছুর একটি snapshot</div></div><div class="flow-arrow">↓</div><div class="flow-row"><div><strong>Stage</strong>, যেমন <code>dev</code>, একটি snapshot-কে address দেয়</div></div></div>
 <h3>ধাপ 1.1: শুধু আপনার address-এর জন্য API তৈরি করুন</h3>
-<p>API-র address public, তাই সেটি তৈরি হওয়ার আগেই ঠিক করুন কে ব্যবহার করতে পারবে। <strong>Resource policy</strong> সরাসরি API-র সঙ্গে যুক্ত থাকে। এটি আপনারটি ছাড়া সব internet address ফিরিয়ে দেয়।</p>
-<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
-cat &gt; api-policy.json &lt;&lt;EOF
+<p>API-র address public, তাই সেটি তৈরি হওয়ার আগেই ঠিক করুন কে ব্যবহার করতে পারবে। <strong>Resource policy</strong> সরাসরি API-র সঙ্গে যুক্ত থাকে। আপনার policy নিজের address ছাড়া সব internet address ফিরিয়ে দেবে। তাই প্রথমে নিজের address বের করে সেভ করুন। এটি কিছু দেখাবে না:</p>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)</code></pre>
+<p>আপনার address বসিয়ে policy-টি লিখুন:</p>
+<pre><code>cat &gt; api-policy.json &lt;&lt;EOF
 {
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [
@@ -689,10 +690,11 @@ HTTP 500</code></pre>
 sleep 5</code></pre>
 <p>Note-টি আবার save করুন, আর answer-টি <code>note.txt</code>-এ রাখুন:</p>
 <pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;First note&quot;}&#x27; | tee note.txt</code></pre>
-<p><code>--source-arn</code> permission-টিকে শুধু এই API-র <code>/notes</code> route-এ সীমাবদ্ধ রাখে। এর অংশগুলো হলো API, stage, method ও path। এবার note-টি পড়ুন:</p>
+<p><code>--source-arn</code> permission-টিকে শুধু এই API-র <code>/notes</code> route-এ সীমাবদ্ধ রাখে। এর অংশগুলো হলো API, stage, method ও path। আগের উত্তর থেকে note-এর ID নিয়ে <code>lab.env</code>-এ রাখুন:</p>
 <pre><code>NOTE_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; note.txt)
-echo &quot;export NOTE_ID=$NOTE_ID&quot; &gt;&gt; lab.env
-./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+echo &quot;export NOTE_ID=$NOTE_ID&quot; &gt;&gt; lab.env</code></pre>
+<p>এবার note-টি আবার পড়ুন:</p>
+<pre><code>./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <ul><li class="task"><label><input type="checkbox" data-key="You saved a note and read it back"><span>একটি note সেভ করে আবার পড়েছেন</span></label></li><li class="task"><label><input type="checkbox" data-key="You can say why the 403 and the 500 happened"><span>403 ও 500 কেন হয়েছিল বলতে পারেন</span></label></li></ul>
 <blockquote><strong>পরীক্ষার জন্য:</strong> <strong>Execution role</strong> বলে function কী করতে পারে। Function-এর <strong>resource-based policy</strong> বলে কে তাকে call করতে পারে। Console দ্বিতীয়টি নিজেই যোগ করে, কিন্তু CLI ও বেশির ভাগ template-এ সেটি লিখে দিতে হয়।</blockquote></section><section id="s4" class="part"><h2>লেভেল 3: ঠিকঠাক error</h2><p><strong>লক্ষ্য:</strong> এমন error ফেরত দেওয়া, যা caller-কে সাহায্য করে কিন্তু ভেতরের তথ্য দেখায় না।</p>
 <h3>ধাপ 3.1: ভেঙে দেখুন</h3>
@@ -1135,10 +1137,12 @@ TOKEN=&quot;&quot; ./call.sh &quot;$@&quot; \
   --aws-sigv4 &quot;aws:amz:${AWS_REGION}:execute-api&quot; \
   --user &quot;${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}&quot; \
   ${AWS_SESSION_TOKEN:+-H &quot;x-amz-security-token: $AWS_SESSION_TOKEN&quot;}</code></pre>
-<p>Delete করার জন্য একটি note তৈরি করুন, আর এর ID রাখুন:</p>
-<pre><code>chmod +x signed-call.sh
-./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Delete me&quot;}&#x27; | tee old.txt
-OLD_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; old.txt)</code></pre>
+<p>Script-টি চালানোর উপযোগী করুন:</p>
+<pre><code>chmod +x signed-call.sh</code></pre>
+<p>Delete করার জন্য একটি note তৈরি করুন:</p>
+<pre><code>./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;Delete me&quot;}&#x27; | tee old.txt</code></pre>
+<p>এর ID সেভ করুন। এটি কিছু দেখাবে না:</p>
+<pre><code>OLD_ID=$(sed -nE &#x27;s/.*&quot;id&quot;: ?&quot;([^&quot;]+)&quot;.*/\1/p&#x27; old.txt)</code></pre>
 <p>Signature ছাড়া এটি delete করার চেষ্টা করুন:</p>
 <pre><code>TOKEN=&quot;&quot; ./call.sh DELETE &quot;/notes/$OLD_ID&quot;</code></pre>
 <p>Signed request দিয়ে delete করুন:</p>
@@ -1665,9 +1669,10 @@ INTEGRATION_ID=$(aws apigatewayv2 create-integration --api-id &quot;$HTTP_API_ID
 sleep 5</code></pre>
 <ul><li>একটি <strong>route</strong>-এ method ও path একসঙ্গে থাকে। CORS একটিই setting।</li><li><code>--auto-deploy</code> পরিবর্তনগুলো নিজে থেকেই live করে। <code>$default</code> stage-এর নাম address-এ থাকে না।</li><li>HTTP API-তে <strong>resource policy নেই</strong>, তাই আপনার address যাচাই এখানে নেই। Route-টি তৈরির মুহূর্ত থেকেই IAM চায়।</li><li>Event-এর দুটি format আছে। <code>1.0</code>-এর গঠন REST API-র মতোই, তাই আপনার function অপরিবর্তিত চলে। নতুন project-এ সাধারণত <code>2.0</code> নেওয়া হয়, যা সহজ কিন্তু নামগুলো আলাদা, যেমন <code>requestContext.http.method</code>।</li></ul>
 <h3>ধাপ 11.2: Call করুন</h3>
+<p>নতুন API-র address সেভ করুন। এটি কিছু দেখাবে না:</p>
+<pre><code>HTTP_URL=&quot;https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot;</code></pre>
 <p>Signature ছাড়া call করুন:</p>
-<pre><code>HTTP_URL=&quot;https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com&quot;
-API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
+<pre><code>API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; TOKEN=&quot;&quot; ./call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>Signature সহ call করুন:</p>
 <pre><code>API_URL=&quot;$HTTP_URL&quot; STAGE=&quot;&quot; ./signed-call.sh GET &quot;/notes/$NOTE_ID&quot;</code></pre>
 <p>প্রথমে 403, তারপর একই note-সহ 200 দেখতে পাবেন।</p>
@@ -1836,15 +1841,17 @@ Outputs:
 <pre><code>./build.sh</code></pre>
 <p>Template-এ ভুল আছে কি না দেখুন:</p>
 <pre><code>sam validate --lint --region &quot;$AWS_REGION&quot;</code></pre>
+<p>নিজের internet address বের করে সেভ করুন। এটি কিছু দেখাবে না:</p>
+<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)</code></pre>
 <p>শুধু আপনার address-এর জন্য stack deploy করুন:</p>
-<pre><code>MY_IP=$(curl -s https://checkip.amazonaws.com)
-sam deploy --stack-name dva-lab-api --region &quot;$AWS_REGION&quot; \
+<pre><code>sam deploy --stack-name dva-lab-api --region &quot;$AWS_REGION&quot; \
   --parameter-overrides &quot;Runtime=$RUNTIME&quot; &quot;AllowedIp=${MY_IP}/32&quot; &quot;TokenHash=$TOKEN_HASH&quot; \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset</code></pre>
-<p>নতুন address বের করুন, আর একটি note save করুন:</p>
+<p>নতুন API-র address বের করে সেভ করুন। এটি কিছু দেখাবে না:</p>
 <pre><code>SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
-  --query &quot;Stacks[0].Outputs[0].OutputValue&quot; --output text)
-API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;From SAM&quot;}&#x27;</code></pre>
+  --query &quot;Stacks[0].Outputs[0].OutputValue&quot; --output text)</code></pre>
+<p>নতুন API দিয়ে একটি note সেভ করুন:</p>
+<pre><code>API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{&quot;title&quot;: &quot;From SAM&quot;}&#x27;</code></pre>
 <p>Title ছাড়া একটি note পাঠান:</p>
 <pre><code>API_URL=&quot;$SAM_URL&quot; STAGE=&quot;&quot; ./call.sh POST /notes -d &#x27;{}&#x27;</code></pre>
 <p>প্রথমে 201, তারপর validator থেকে 400 দেখতে পাবেন। এগারোটি লেভেলে যা করেছেন, একটি file এখন তার বর্ণনা দেয়, আর কয়েক মিনিটেই অন্য account-এ একই API তৈরি করা যায়।</p>

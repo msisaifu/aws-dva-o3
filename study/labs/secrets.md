@@ -870,10 +870,15 @@ aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.orderId = "43" }' --query "events[].message" --output text
 ```
 
-Each line is one JSON object, so you search by **field** and not by words. The caller of a failed request got a `requestId`. Find all lines of that request:
+Each line is one JSON object, so you search by **field** and not by words. The caller of a failed request got a `requestId`. Take it from the answer and save it. This prints nothing:
 
 ```bash
 REQUEST_ID=$(cut -d'"' -f8 reply.json)
+```
+
+Find all lines of that request:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern "\"$REQUEST_ID\"" --query "events[].message" --output text
 ```

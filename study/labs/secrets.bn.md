@@ -870,10 +870,15 @@ aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern '{ $.orderId = "43" }' --query "events[].message" --output text
 ```
 
-প্রতিটি line একটি JSON object, তাই শব্দ ধরে নয়, **field** ধরে খোঁজেন। ব্যর্থ request-এর caller একটি `requestId` পেয়েছে। সেই request-এর সব line বের করুন:
+প্রতিটি line একটি JSON object, তাই শব্দ ধরে নয়, **field** ধরে খোঁজেন। ব্যর্থ request-এর caller একটি `requestId` পেয়েছে। উত্তর থেকে সেটি নিয়ে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 REQUEST_ID=$(cut -d'"' -f8 reply.json)
+```
+
+সেই request-এর সব line বের করুন:
+
+```bash
 aws logs filter-log-events --log-group-name /aws/lambda/dva-lab-pay \
   --filter-pattern "\"$REQUEST_ID\"" --query "events[].message" --output text
 ```

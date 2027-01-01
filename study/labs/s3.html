@@ -296,22 +296,25 @@ aws s3api put-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --body not
 <p>List its versions:</p>
 <pre><code>aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
   --query &quot;Versions[].[VersionId, IsLatest, Size]&quot; --output text</code></pre>
-<p>Download the old version and read it:</p>
+<p>Find the ID of the old version and save it. This prints nothing:</p>
 <pre><code>OLD=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
-  --query &quot;Versions[?!IsLatest].VersionId | [0]&quot; --output text)
-aws s3api get-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$OLD&quot; old.txt \
-  --query ContentLength
-cat old.txt</code></pre>
+  --query &quot;Versions[?!IsLatest].VersionId | [0]&quot; --output text)</code></pre>
+<p>Download the old version:</p>
+<pre><code>aws s3api get-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$OLD&quot; old.txt \
+  --query ContentLength</code></pre>
+<p>Read it:</p>
+<pre><code>cat old.txt</code></pre>
 <p>Overwriting now adds a version instead of replacing the file. The old one is still there, and you pay to store both.</p>
 <h3>Step 3.2: Delete it and bring it back</h3>
 <p>Delete the note:</p>
 <pre><code>aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt</code></pre>
 <p>Look for it:</p>
 <pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt</code></pre>
-<p>Find the delete marker, and remove it:</p>
+<p>Find the ID of the delete marker and save it. This prints nothing:</p>
 <pre><code>MARKER=$(aws s3api list-object-versions --bucket &quot;$BUCKET&quot; --prefix demo/note.txt \
-  --query &quot;DeleteMarkers[0].VersionId&quot; --output text)
-aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$MARKER&quot;</code></pre>
+  --query &quot;DeleteMarkers[0].VersionId&quot; --output text)</code></pre>
+<p>Remove the delete marker:</p>
+<pre><code>aws s3api delete-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --version-id &quot;$MARKER&quot;</code></pre>
 <p>Look for the note again:</p>
 <pre><code>aws s3api head-object --bucket &quot;$BUCKET&quot; --key demo/note.txt --query ContentLength</code></pre>
 <p>After the first delete, the file seems to be gone and you get a 404. In fact S3 only put a <strong>delete marker</strong> on top. Removing the marker brings the file back.</p>
@@ -841,10 +844,11 @@ done &lt; reports.txt</code></pre>
 {&quot;file&quot;: &quot;incoming/march trip.csv&quot;, &quot;rows&quot;: 3, &quot;totalCents&quot;: 6945}</code></pre>
 <p>If the list is empty, wait five minutes and <strong>upload the files again</strong>. Events usually arrive within seconds, but a new or changed notification takes a few minutes to start working. S3 doesn&#x27;t send the events for earlier uploads later.</p>
 <h3>Step 5.4: Send the same event twice</h3>
-<p>Write the event that S3 sent for the file:</p>
+<p>Find the version ID of the file and save it. This prints nothing:</p>
 <pre><code>VERSION=$(aws s3api head-object --bucket &quot;$BUCKET&quot; --key &quot;incoming/march trip.csv&quot; \
-  --query VersionId --output text)
-cat &gt; again.json &lt;&lt;EOF
+  --query VersionId --output text)</code></pre>
+<p>Write the event that S3 sent for the file:</p>
+<pre><code>cat &gt; again.json &lt;&lt;EOF
 { &quot;Records&quot;: [{ &quot;s3&quot;: {
   &quot;bucket&quot;: { &quot;name&quot;: &quot;${BUCKET}&quot; },
   &quot;object&quot;: { &quot;key&quot;: &quot;incoming/march+trip.csv&quot;, &quot;versionId&quot;: &quot;${VERSION}&quot; }

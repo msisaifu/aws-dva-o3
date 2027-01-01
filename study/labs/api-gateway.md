@@ -122,10 +122,15 @@ A **stage**, such as `dev`, gives one snapshot an address
 
 ### Step 1.1: Create the API, for your address only
 
-An API's address is public, so decide who can use it before it exists. A **resource policy** is attached to the API itself. This one refuses every internet address except yours.
+An API's address is public, so decide who can use it before it exists. A **resource policy** is attached to the API itself. Yours will refuse every internet address except your own, so first look up your address and save it. This prints nothing:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
+```
+
+Write the policy, with your address in it:
+
+```bash
 cat > api-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -822,11 +827,16 @@ Save the note again, and keep the answer in `note.txt`:
 ./call.sh POST /notes -d '{"title": "First note"}' | tee note.txt
 ```
 
-`--source-arn` limits the permission to this API's `/notes` routes. Its parts are the API, the stage, the method and the path. Now read the note back:
+`--source-arn` limits the permission to this API's `/notes` routes. Its parts are the API, the stage, the method and the path. Take the note's ID from the last answer, and keep it in `lab.env`:
 
 ```bash
 NOTE_ID=$(sed -nE 's/.*"id": ?"([^"]+)".*/\1/p' note.txt)
 echo "export NOTE_ID=$NOTE_ID" >> lab.env
+```
+
+Now read the note back:
+
+```bash
 ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -1603,11 +1613,21 @@ TOKEN="" ./call.sh "$@" \
   ${AWS_SESSION_TOKEN:+-H "x-amz-security-token: $AWS_SESSION_TOKEN"}
 ```
 
-Create a note to delete, and keep its ID:
+Make the script executable:
 
 ```bash
 chmod +x signed-call.sh
+```
+
+Create a note to delete:
+
+```bash
 ./call.sh POST /notes -d '{"title": "Delete me"}' | tee old.txt
+```
+
+Save its ID. This prints nothing:
+
+```bash
 OLD_ID=$(sed -nE 's/.*"id": ?"([^"]+)".*/\1/p' old.txt)
 ```
 
@@ -2578,10 +2598,15 @@ sleep 5
 
 ### Step 11.2: Call it
 
-Call it without a signature:
+Save the new API's address. This prints nothing:
 
 ```bash
 HTTP_URL="https://${HTTP_API_ID}.execute-api.${AWS_REGION}.amazonaws.com"
+```
+
+Call it without a signature:
+
+```bash
 API_URL="$HTTP_URL" STAGE="" TOKEN="" ./call.sh GET "/notes/$NOTE_ID"
 ```
 
@@ -2802,20 +2827,30 @@ Check the template for mistakes:
 sam validate --lint --region "$AWS_REGION"
 ```
 
-Deploy the stack, for your address only:
+Look up your own internet address and save it. This prints nothing:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
+```
+
+Deploy the stack, for your address only:
+
+```bash
 sam deploy --stack-name dva-lab-api --region "$AWS_REGION" \
   --parameter-overrides "Runtime=$RUNTIME" "AllowedIp=${MY_IP}/32" "TokenHash=$TOKEN_HASH" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset
 ```
 
-Find the new address, and save a note:
+Find the new API's address and save it. This prints nothing:
 
 ```bash
 SAM_URL=$(aws cloudformation describe-stacks --stack-name dva-lab-api \
   --query "Stacks[0].Outputs[0].OutputValue" --output text)
+```
+
+Save a note through the new API:
+
+```bash
 API_URL="$SAM_URL" STAGE="" ./call.sh POST /notes -d '{"title": "From SAM"}'
 ```
 

@@ -1293,10 +1293,15 @@ Outputs:
 EOF
 ```
 
-Template ও আপনার code upload করুন। `YOUR-BUCKET` বদলান:
+`YOUR-BUCKET`-এর জায়গায় আপনার bucket-এর নাম বসিয়ে সেভ করুন। এটি কিছু দেখাবে না:
 
 ```bash
 BUCKET=YOUR-BUCKET
+```
+
+Template-টি upload করুন:
+
+```bash
 aws s3 cp template.yaml "s3://$BUCKET/template.yaml"
 ```
 

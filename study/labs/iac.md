@@ -663,11 +663,16 @@ perl -pi -e 's/Timeout: 20/Timeout: 10/' stack.yaml
 
 **Goal:** find a change that isn't in the template.
 
-Late at night, a colleague gives the function more memory directly:
+Find the function's name and save it. This prints nothing:
 
 ```bash
 NAME=$(aws cloudformation describe-stacks --stack-name dva-lab-count --output text \
   --query "Stacks[0].Outputs[?OutputKey=='FunctionName'].OutputValue")
+```
+
+Late at night, a colleague gives the function more memory directly:
+
+```bash
 aws lambda update-function-configuration --function-name "$NAME" \
   --memory-size 1024 --query MemorySize
 ```

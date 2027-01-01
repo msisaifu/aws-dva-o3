@@ -748,13 +748,18 @@ aws dynamodb update-table --table-name dva-lab-orders \
   --global-secondary-index-updates file://index.json --query TableDescription.TableStatus
 ```
 
-Wait until it is active:
+Make a small shortcut named `index_status`, which asks for the state of the index. This only saves the shortcut, so it prints nothing:
 
 ```bash
 index_status() {
   aws dynamodb describe-table --table-name dva-lab-orders \
     --query "Table.GlobalSecondaryIndexes[0].IndexStatus" --output text
 }
+```
+
+Use it to wait until the index is active:
+
+```bash
 until [ "$(index_status)" = "ACTIVE" ]; do sleep 15; done
 index_status
 ```

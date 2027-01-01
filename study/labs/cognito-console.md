@@ -420,11 +420,21 @@ API Gateway knows that Ben is a real user. Only your code knows which data is hi
 
 ### Step 4.1: Try to cheat
 
-Ben tries to save a note in Ana's name:
+Sign in as Ben:
 
 ```bash
 ./sign-in.sh ben
+```
+
+Save Ana's user ID (`sub`), which Ben will misuse. This prints nothing:
+
+```bash
 ANA_SUB=$(./show.sh ana access | grep '"sub"' | cut -d'"' -f4)
+```
+
+Ben tries to save a note in Ana's name:
+
+```bash
 ./call.sh ben POST /notes access "{\"text\": \"Ben was here\", \"owner\": \"$ANA_SUB\"}"
 ```
 
