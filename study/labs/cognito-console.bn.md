@@ -8,7 +8,9 @@
 **লেভেল 1 থেকে 2:** user, sign-in, আর token-এর ভেতরে কী আছে
 **লেভেল 3 থেকে 5:** এমন API, যা token, মালিক ও group যাচাই করে
 **লেভেল 6:** sign-up-এ আপনার নিজের নিয়ম
-**লেভেল 7 থেকে 9:** user-দের AWS credentials, sign-out, আর একটি template
+**লেভেল 7 থেকে 8:** user-দের AWS credentials, আর sign-out
+**লেভেল 9:** অতিথি, আরও তিনটি authoriser, firewall, আর কর্মীদের sign-in
+**লেভেল 10:** একটি template থেকে একই system
 ```
 
 লেভেলগুলোর নম্বর ও বিষয় [CLI সংস্করণের](cognito.bn.html) মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।
@@ -22,6 +24,9 @@
 - [ ] Group ও scope দিয়ে user কী করতে পারবে তা সীমিত করা
 - [ ] Sign-up-এর সময় একটি Lambda trigger চালানো
 - [ ] Identity pool দিয়ে token-এর বদলে temporary AWS credentials নেওয়া
+- [ ] Cognito, নিজের যাচাই ও IAM দিয়ে REST API সুরক্ষিত করা
+- [ ] AWS WAF দিয়ে আক্রমণ, address ও request-এর বন্যা আটকানো
+- [ ] কর্মীদের জন্য কখন Cognito নয়, IAM Identity Center লাগে, বলা
 - [ ] Sign-out কী করে আর কী করে না, ব্যাখ্যা করা
 
 ## লেভেল 0: প্রস্তুতি
@@ -29,15 +34,15 @@
 ### যা যা লাগবে
 
 - শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।
-- এমন একটি IAM identity, যা Cognito, Lambda, API Gateway, DynamoDB, S3, IAM ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
+- এমন একটি IAM identity, যা Cognito, Lambda, API Gateway, DynamoDB, S3, AWS WAF, IAM ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - একটি web browser। User-কে sign-in করায় একটি app, console নয়। সেই app-এর ভূমিকা আপনি নেবেন **AWS CloudShell**-এ, যা console-এর ভেতরের একটি terminal।
-- লেভেল 9-এর জন্য zip file বানানোর একটি উপায়
+- লেভেল 10-এর জন্য zip file বানানোর একটি উপায়
 
 Lambda বা API Gateway নতুন লাগছে? আগে [Lambda](lambda-console.bn.html) ও [API Gateway](api-gateway-console.bn.html) console ল্যাব দুটি করুন। এই ল্যাবে function ও route-এর অংশ দ্রুত এগিয়েছে।
 
 > যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
-> **খরচ:** প্রায় শূন্য। Lite ও Essentials plan-এ যারা সরাসরি sign-in করেন, মাসে এমন প্রথম 10,000 সক্রিয় user-এর জন্য Cognito ফ্রি। নতুন user pool Essentials ব্যবহার করে। এখানে Plus plan বেছে নেবেন না, কারণ তাতে কোনো free tier নেই।
+> **খরচ:** প্রায় শূন্য। Lite ও Essentials plan-এ যারা সরাসরি sign-in করেন, মাসে এমন প্রথম 10,000 সক্রিয় user-এর জন্য Cognito ফ্রি। নতুন user pool Essentials ব্যবহার করে। এখানে Plus plan বেছে নেবেন না, কারণ তাতে কোনো free tier নেই। ধাপ 9.5-এর firewall যতক্ষণ থাকে, ঘণ্টায় প্রায় 1 US cent খরচ হয়।
 
 ### ধাপ 0.1: Region বেছে নিন
 
@@ -630,7 +635,7 @@ User pool উত্তর দেয় "আপনি কে?" **Identity pool** 
 
 - Role-এর **trust policy**-র শুধু এই identity pool (`aud`) এবং শুধু sign-in করা user (`amr`) মেনে নেওয়া উচিত।
 - Role-এর permission-এ `${cognito-identity.amazonaws.com:sub}`-এর জায়গায় প্রতিটি request-এ user-এর **identity ID** বসে। একটি role-এই সবার কাজ চলে, আর প্রত্যেকে নিজের folder পান।
-- Identity pool **অতিথিদেরও** credentials দিতে পারে। এখানে আমরা তা চালু করছি না।
+- Identity pool **অতিথিদেরও** credentials দিতে পারে। ধাপ 9.1-এ সেটি যোগ করবেন।
 
 ### ধাপ 7.1: Identity pool তৈরি করুন
 
@@ -827,22 +832,480 @@ Refresh ব্যর্থ হয় `Refresh Token has been revoked` দিয�
 
 ### ধাপ 8.2: সঠিক tool বেছে নিন
 
-| যা দরকার | যা বেছে নেবেন |
-| --- | --- |
-| App-এর sign-up ও sign-in | User pool |
-| App-এর user বা অতিথিদের AWS credentials | Identity pool |
-| HTTP API-তে token যাচাই | JWT authoriser |
-| REST API-তে token যাচাই | Cognito user pool authoriser |
-| নিজের নিয়ম, বা JWT নয় এমন token | Lambda authoriser |
-| যেসব caller-এর AWS credentials আছে | IAM authorisation |
-| একাধিক AWS account-এ আপনার কর্মীদের sign-in | IAM Identity Center |
-| SQL injection, খারাপ IP address বা request-এর বন্যা আটকানো | AWS WAF |
+| যা দরকার | যা বেছে নেবেন | কোথায় করবেন |
+| --- | --- | --- |
+| App-এর sign-up ও sign-in | User pool | লেভেল 1 |
+| App-এর user-দের AWS credentials | Identity pool | লেভেল 7 |
+| অতিথিদের AWS credentials | Guest access-সহ identity pool | ধাপ 9.1 |
+| HTTP API-তে token যাচাই | JWT authoriser | লেভেল 3 |
+| REST API-তে token যাচাই | Cognito user pool authoriser | ধাপ 9.2 |
+| নিজের নিয়ম, বা JWT নয় এমন token | Lambda authoriser | ধাপ 9.3 |
+| যেসব caller-এর AWS credentials আছে | IAM authorisation | ধাপ 9.4 |
+| SQL injection, খারাপ IP address বা request-এর বন্যা আটকানো | AWS WAF | ধাপ 9.5 |
+| একাধিক AWS account-এ আপনার কর্মীদের sign-in | IAM Identity Center | ধাপ 9.6 |
 
-AWS WAF একটি REST API ও একটি user pool সুরক্ষিত করতে পারে, কিন্তু HTTP API-তে যুক্ত হয় না। এখানে সেটি তৈরি করছি না, কারণ web ACL-এর মাসিক খরচ আছে।
+AWS WAF একটি REST API ও একটি user pool সুরক্ষিত করতে পারে, কিন্তু HTTP API-তে যুক্ত হয় না। REST API বেছে নেওয়ার এটি একটি কারণ।
 
 - [ ] চার ধরনের authoriser-এর মধ্যে বেছে নিতে পারেন
 
-## লেভেল 9: একটি template থেকে আবার বানান
+## লেভেল 9: বাকি tool-গুলো বানান
+
+**লক্ষ্য:** টেবিলের যে tool-গুলো এখনো ব্যবহার করেননি সেগুলো চালানো, আর প্রতিটিকে কাউকে না কাউকে আটকাতে দেখা।
+
+### অচেনা কাউকে আটকানোর চার উপায়
+
+HTTP API শুধু JWT যাচাই করতে পারে। **REST API** আরও কিছু দেয়: Cognito authoriser, নিজের লেখা authoriser, IAM, আর সবার সামনে একটি firewall। এগুলো এই ক্রমে কাজ করে:
+
+```flow
+Request REST API-তে পৌঁছায়
+**AWS WAF** আক্রমণ, খারাপ address ও বন্যা খোঁজে: 403
+Method-এর **authoriser** caller-কে যাচাই করে: 401 বা 403
+আপনার function চলে, আর জানে কে call করেছে
+```
+
+আরও দুটি tool কোনো API-এর অংশ নয়। Identity pool **অতিথিদের** key দিতে পারে, আর **IAM Identity Center** আপনার কর্মীদের sign in করায়।
+
+> এই লেভেলে কোনো screenshot নেই। ধাপগুলো AWS documentation অনুযায়ী লেখা, তাই কোনো button-এর নাম একটু আলাদা হতে পারে।
+
+### ধাপ 9.1: অতিথিদের জন্য credentials
+
+একজন অতিথি account ছাড়াই menu দেখতে পারবেন। লেভেল 8-এ Ana sign out করেছেন, তাই CloudShell-এ তাঁকে আবার sign in করান:
+
+```bash
+./sign-in.sh ana && ./get-keys.sh ana
+```
+
+Menu-টি bucket-এ রাখুন:
+
+```bash
+echo "Tea 3, coffee 4" > menu.txt
+aws s3api put-object --bucket "$BUCKET" --key public/menu.txt --body menu.txt --query ETag
+```
+
+1. **IAM**-এ একটি role তৈরি করুন, আর **Custom trust policy** বেছে নিন। আপনার identity pool-এর ID দিয়ে এই policy লিখুন। `unauthenticated` মানে অতিথি:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Federated": "cognito-identity.amazonaws.com" },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": { "cognito-identity.amazonaws.com:aud": "YOUR-IDENTITY-POOL-ID" },
+        "ForAnyValue:StringLike": { "cognito-identity.amazonaws.com:amr": "unauthenticated" }
+      }
+    }
+  ]
+}
+```
+
+2. এখনো কোনো permission দেবেন না। Role-এর নাম দিন `dva-lab-user-guests-role`।
+3. Role-টি খুলে `public-files` নামে এই inline policy যোগ করুন। আপনার bucket-এর নাম দিন:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::YOUR-BUCKET/public/*"
+    }
+  ]
+}
+```
+
+4. **Cognito**-তে `dva-lab-identities` identity pool খুলে **User access** tab-এ যান। **Guest access** চালু করুন, আর আগে তৈরি `dva-lab-user-guests-role` বেছে নিন।
+
+এটি CloudShell-এ paste করুন:
+
+```bash
+cat > guest.sh <<'END'
+#!/bin/bash
+identity=$(aws cognito-identity get-id --identity-pool-id "$IDENTITY_POOL_ID" \
+  --query IdentityId --output text) || exit 1
+keys=$(aws cognito-identity get-credentials-for-identity --identity-id "$identity" \
+  --output text --query "Credentials.[AccessKeyId, SecretKey, SessionToken]") || exit 1
+read -r key secret token <<< "$keys"
+export AWS_ACCESS_KEY_ID=$key AWS_SECRET_ACCESS_KEY=$secret AWS_SESSION_TOKEN=$token
+unset AWS_PROFILE
+aws s3api get-object --bucket "$BUCKET" --key "$1" copy.txt > /dev/null && cat copy.txt
+END
+chmod +x guest.sh
+```
+
+অতিথি হিসেবে menu পড়ুন:
+
+```bash
+./guest.sh public/menu.txt
+```
+
+Ana-র ব্যক্তিগত file-এর নামটি রেখে দিন। এটি কিছু দেখায় না:
+
+```bash
+ANA_FILE="private/$(grep IDENTITY_ID ana.keys | cut -d'"' -f2)/hello.txt"
+```
+
+অতিথি হিসেবে সেটি পড়ার চেষ্টা করুন:
+
+```bash
+./guest.sh "$ANA_FILE"
+```
+
+একজন অতিথি **কোনো token ছাড়াই** key পান, আর menu পড়তে পারেন। Ana-র file-এ আসে `AccessDenied`। Internet-এর যে কেউ এই অতিথি হতে পারেন। তাই role-টিকে শুধু সেটুকুই দিন, যা আপনি পোস্টারে ছাপতেও রাজি।
+
+- [ ] অতিথি menu পড়তে পারেন, আর কিছু নয়
+- [ ] জানেন যে একটি identity pool-এর দুটি role থাকতে পারে
+
+### ধাপ 9.2: Token যাচাই করে এমন REST API
+
+1. **IAM**-এ **Lambda**-র জন্য দুটি role তৈরি করুন, শুধু `AWSLambdaBasicExecutionRole` দিয়ে। নাম দিন `dva-lab-user-who-role` ও `dva-lab-user-check-key-role`।
+2. **Lambda**-য় আপনার runtime ও **arm64** দিয়ে `dva-lab-who` function তৈরি করুন। **Custom execution role** চালু করে `dva-lab-user-who-role` বেছে নিন।
+3. Code বদলে এটি দিন, আর **Deploy** চাপুন। Function-টি শুধু জানায় কে call করেছে:
+
+::: python
+```python
+import json
+
+
+def lambda_handler(event, context):
+    request = event["requestContext"]
+    authorizer = request.get("authorizer") or {}
+    claims = authorizer.get("claims", {})
+    caller = (claims.get("email") or claims.get("username")
+              or authorizer.get("partner") or request["identity"]["userArn"])
+    return {
+        "statusCode": 200,
+        "headers": {"content-type": "application/json"},
+        "body": json.dumps({"caller": caller}),
+    }
+```
+:::
+
+::: node
+```javascript
+export const handler = async ({ requestContext }) => {
+  const { authorizer, identity } = requestContext;
+  const claims = authorizer?.claims ?? {};
+  const caller = claims.email ?? claims.username ?? authorizer?.partner ?? identity.userArn;
+  return {
+    statusCode: 200,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ caller }),
+  };
+};
+```
+:::
+
+4. **API Gateway**-তে **Create API** চেপে একটি **REST API** বানান। নাম দিন `dva-lab-tools`, আর **Regional** রাখুন।
+5. **Authorizers**, তারপর **Create authorizer** চাপুন। নাম দিন `dva-lab-users`, আর type হিসেবে **Cognito** বেছে নিন। আপনার user pool বেছে নিয়ে token source হিসেবে `Authorization` লিখুন।
+6. **Resources**-এ **Create resource** চাপুন, আর নাম দিন `with-id`।
+7. `/with-id` বেছে নিয়ে **Create method** চাপুন। **GET** ও **Lambda function** বেছে নিন, **Lambda proxy integration** চালু করুন, আর `dva-lab-who` বেছে নিন। **Method request settings**-এ **Authorization** করুন `dva-lab-users`। Scope খালি রাখুন।
+8. একই method দিয়ে `with-access` নামে দ্বিতীয় একটি resource বানান। এবার `aws.cognito.signin.user.admin` authorisation scope যোগ করুন।
+9. **Deploy API**, তারপর **New stage** বেছে নিন, আর stage-এর নাম দিন `lab`।
+
+এটি CloudShell-এ paste করুন:
+
+```bash
+cat >> lab.env <<'END'
+export REST_ID=$(aws apigateway get-rest-apis \
+  --query "items[?name=='dva-lab-tools'].id" --output text)
+export REST_URL=https://$REST_ID.execute-api.ap-southeast-1.amazonaws.com/lab
+END
+source lab.env
+cat > call-rest.sh <<'END'
+#!/bin/bash
+source "$1.tokens" || exit 1
+[ "$3" = id ] && token=$ID_TOKEN || token=$ACCESS_TOKEN
+curl -s -w ' [%{http_code}]\n' "$REST_URL$2" -H "authorization: Bearer $token"
+END
+chmod +x call-rest.sh
+```
+
+Ana-র ID token দিয়ে প্রথম path-টি call করুন:
+
+```bash
+./call-rest.sh ana /with-id id
+```
+
+তাঁর access token দিয়ে call করুন:
+
+```bash
+./call-rest.sh ana /with-id access
+```
+
+Access token দিয়ে দ্বিতীয় path-টি call করুন:
+
+```bash
+./call-rest.sh ana /with-access access
+```
+
+ID token দিয়ে call করুন:
+
+```bash
+./call-rest.sh ana /with-access id
+```
+
+দেখবেন 200, 401, 200 ও 401। এই authoriser কোন token নেবে, তা ঠিক করে method-এর scope: **scope না থাকলে ID token, scope থাকলে access token**। লেভেল 5-এ scope না থাকায় HTTP API `403` দিয়েছিল। REST API দেয় `401`।
+
+- [ ] প্রতিটি path দুটি token-এর মাত্র একটি নেয়
+- [ ] REST API claim-গুলো কোথায় রাখে জানেন: `requestContext.authorizer.claims`
+
+> **পরীক্ষার সূত্র:** "REST API", "Cognito" ও "least work" একসঙ্গে থাকলে উত্তর **Cognito user pool authoriser**। November 2026 থেকে REST API-তেও JWT authoriser আছে, কিন্তু পুরোনো প্রশ্ন তা জানে না।
+
+### ধাপ 9.3: আপনার নিজের যাচাই
+
+একটি বেকারি আপনার API পড়তে চায়। আপনার pool-এ তাদের কোনো user নেই, আছে শুধু আপনার দেওয়া একটি key। তৈরি কোনো authoriser সেই key চেনে না, তাই নিজেই একটি লিখুন। CloudShell-এ key-টি বানিয়ে এর hash দেখুন:
+
+```bash
+echo "export PARTNER_KEY=$(openssl rand -hex 24)" >> lab.env
+source lab.env
+printf %s "$PARTNER_KEY" | openssl dgst -sha256 -r | cut -d ' ' -f 1
+```
+
+1. **Lambda**-য় `dva-lab-user-check-key-role` দিয়ে `dva-lab-check-key` function তৈরি করুন। Code বদলে এটি দিন, আর **Deploy** চাপুন:
+
+::: python
+```python
+import hashlib
+import hmac
+import os
+
+
+def lambda_handler(event, context):
+    headers = {name.lower(): value for name, value in event["headers"].items()}
+    digest = hashlib.sha256(headers["x-partner-key"].encode()).hexdigest()
+    known = hmac.compare_digest(digest, os.environ["KEY_HASH"])
+    return {
+        "principalId": "bakery" if known else "unknown",
+        "policyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Action": "execute-api:Invoke",
+                "Effect": "Allow" if known else "Deny",
+                "Resource": event["methodArn"],
+            }],
+        },
+        "context": {"partner": "bakery" if known else "unknown"},
+    }
+```
+:::
+
+::: node
+```javascript
+import { createHash, timingSafeEqual } from "node:crypto";
+
+export const handler = async ({ headers, methodArn }) => {
+  const digest = createHash("sha256").update(new Headers(headers).get("x-partner-key")).digest();
+  const known = timingSafeEqual(digest, Buffer.from(process.env.KEY_HASH, "hex"));
+  const partner = known ? "bakery" : "unknown";
+  return {
+    principalId: partner,
+    policyDocument: {
+      Version: "2012-10-17",
+      Statement: [{
+        Action: "execute-api:Invoke",
+        Effect: known ? "Allow" : "Deny",
+        Resource: methodArn,
+      }],
+    },
+    context: { partner },
+  };
+};
+```
+:::
+
+2. `KEY_HASH` environment variable যোগ করুন, মান হিসেবে hash-টি দিন। Function-এর setting দেখে কেউ আসল key জানতে পারে না।
+3. `dva-lab-tools` API-তে আরেকটি authoriser তৈরি করুন। নাম দিন `dva-lab-partners`, **Lambda** বেছে নিন, আর `dva-lab-check-key` বেছে নিন। Event payload হিসেবে **Request** নিন। Identity source হিসেবে **Header** নিয়ে `x-partner-key` লিখুন।
+4. আগের মতো `dva-lab-who`-র জন্য **GET** method-সহ `partner` resource তৈরি করুন। **Authorization** করুন `dva-lab-partners`।
+5. API `lab`-এ deploy করুন।
+
+Function-টি একটি **IAM policy** ফেরত দেয়, আর সঙ্গে `context`, যেখানে অন্য function-এর জন্য তথ্য থাকে। Policy-তে শুধু সেই path আছে, যেটি call করা হয়েছে। একটি authoriser কয়েকটি path সুরক্ষিত করলে policy-তে সবগুলো থাকতে হবে, কারণ API Gateway উত্তরটি 5 মিনিট মনে রাখে।
+
+Key ছাড়া call করুন:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/partner"
+```
+
+ভুল key দিয়ে call করুন:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/partner" -H "x-partner-key: wrong"
+```
+
+বেকারির key দিয়ে call করুন:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/partner" -H "x-partner-key: $PARTNER_KEY"
+```
+
+দেখবেন 401, 403 ও 200। Header না থাকায় API Gateway নিজেই call-টি ফিরিয়ে দিয়েছে, আপনার authoriser চলেইনি। ভুল key-তে authoriser চলেছে, আর উত্তর দিয়েছে `Deny`।
+
+- [ ] বেকারি নিজের key দিয়ে ঢুকতে পারে, আর আপনার function তার নাম জানে
+- [ ] একটি কেন 401 আর অন্যটি কেন 403, ব্যাখ্যা করতে পারেন
+
+### ধাপ 9.4: যেসব caller-এর AWS credentials আছে
+
+Identity pool থেকে Ana আগেই temporary AWS key পেয়েছেন। **IAM authorisation**-এ caller এমন key দিয়ে request-এ sign করে, কোনো token বা code লাগে না।
+
+1. `dva-lab-who`-র জন্য **GET** method-সহ `signed` resource তৈরি করুন। **Authorization** করুন **AWS IAM**।
+2. API `lab`-এ deploy করুন।
+
+এটি CloudShell-এ paste করুন:
+
+```bash
+cat > signed-call.sh <<'END'
+#!/bin/bash
+source "$1.keys" || exit 1
+curl -s -w ' [%{http_code}]\n' "$REST_URL$2" \
+  --aws-sigv4 "aws:amz:ap-southeast-1:execute-api" \
+  --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H "x-amz-security-token: $AWS_SESSION_TOKEN"
+END
+chmod +x signed-call.sh
+```
+
+Signature ছাড়া call করুন:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/signed"
+```
+
+Ana হিসেবে signature-সহ call করুন:
+
+```bash
+./signed-call.sh ana /signed
+```
+
+দুটিতেই আসে `403`, কিন্তু কারণ আলাদা। প্রথমটিতে signature নেই। দ্বিতীয়টির signature ঠিক, কিন্তু Ana-র role শুধু S3 ব্যবহার করতে পারে।
+
+3. **IAM**-এ `dva-lab-user-files-role`-এ `call-api` নামে এই inline policy যোগ করুন। আপনার account number ও API-এর ID দিন:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "execute-api:Invoke",
+      "Resource": "arn:aws:execute-api:ap-southeast-1:111122223333:YOUR-API-ID/lab/GET/signed"
+    }
+  ]
+}
+```
+
+Ana হিসেবে আবার call করুন:
+
+```bash
+./signed-call.sh ana /signed
+```
+
+এবার কাজ করে, আর function দেখতে পায় কোন role call করেছে। Ana-র key আগেরটিই আছে। বদলেছে শুধু role-এর policy, যা IAM প্রতিটি request-এ দেখে।
+
+- [ ] Signature ছাড়া call আর permission ছাড়া role, দুটিতেই 403 আসে
+- [ ] Caller-এর কোন permission লাগে জানেন: `execute-api:Invoke`
+
+> **পরীক্ষার সূত্র:** "অন্য একটি AWS service বা account API call করে" মানে **IAM authorisation**, যেখানে request-এ **Signature Version 4** দিয়ে sign করা থাকে।
+
+### ধাপ 9.5: একটি firewall
+
+যেকোনো authoriser-এর আগে request দেখে **AWS WAF**। এর rule-গুলো থাকে একটি **web ACL**-এ। নতুন console একে **protection pack**-ও বলে।
+
+> **খরচ:** web ACL যতক্ষণ আছে, ঘণ্টায় প্রায় 1 US cent। Request-এর খরচ এর চেয়ে অনেক কম। ধাপটি একবারে শেষ করুন, আর শেষে web ACL মুছে ফেলুন।
+
+1. **WAF & Shield** খুলুন। এই ধাপগুলো **standard** console-এর জন্য। নতুন console এলে বাঁ দিকের menu থেকে standard console খুলুন।
+2. **IP sets**, তারপর **Create IP set** চাপুন। নাম দিন `dva-lab-bad-addresses`, Region হিসেবে **Asia Pacific (Singapore)** ও **IPv4** বেছে নিন। `192.0.2.1/32` লিখুন। এই address কারও নয়।
+3. **Web ACLs**, তারপর **Create web ACL** চাপুন। **Regional resources** ও Singapore বেছে নিন, নাম দিন `dva-lab-firewall`। **Associated AWS resources**-এ `dva-lab-tools`-এর `lab` stage যোগ করুন।
+4. তিনটি rule যোগ করুন:
+
+| Rule | যেভাবে যোগ করবেন |
+| --- | --- |
+| `bad-addresses` | **Add my own rules**, **IP set**, আপনার IP set, **Block** |
+| SQL injection | **Add managed rule groups**, **AWS managed rule groups**, **SQL database** |
+| `floods` | **Add my own rules**, **Rule builder**, **Rate-based rule**, limit `100`, 5 মিনিট, **Block** |
+
+5. Default action হিসেবে **Allow** রাখুন, আর rule-গুলো টেবিলের ক্রমে সাজান। শেষ পাতায় গিয়ে web ACL তৈরি করুন।
+
+এক মিনিট অপেক্ষা করুন। তারপর token ছাড়া একটি নিরীহ call করুন:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -G "$REST_URL/with-id" --data-urlencode "name=Ana"
+```
+
+একই call করুন, এবার ভেতরে একটি আক্রমণ রেখে:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -G "$REST_URL/with-id" --data-urlencode "name=1' OR '1'='1"
+```
+
+প্রথমটি authoriser থেকে `401` পায়। দ্বিতীয়টিতেও token নেই, তবু আসে `403`: **আগে উত্তর দিয়েছে WAF**। এখনো 401 দেখলে এক মিনিট পরে আবার চেষ্টা করুন।
+
+আপনার CloudShell-এর address দেখুন:
+
+```bash
+curl -s https://checkip.amazonaws.com
+```
+
+6. শেষে `/32` দিয়ে সেই address IP set-এ যোগ করুন। আধা মিনিট অপেক্ষা করে Ana-র বৈধ token দিয়ে API call করুন:
+
+```bash
+./call-rest.sh ana /with-id id
+```
+
+আসে `403`: address আটকানো থাকলে বৈধ token-ও কাজে আসে না।
+
+7. IP set থেকে address-টি মুছুন। আধা মিনিট অপেক্ষা করে 150টি request পাঠান:
+
+```bash
+for i in $(seq 1 150); do curl -s -o /dev/null "$REST_URL/with-id"; done
+```
+
+Ana হিসেবে API আরেকবার call করুন:
+
+```bash
+./call-rest.sh ana /with-id id
+```
+
+আবার আসে `403`, কারণ আপনার address থেকে বেশি request গেছে। WAF ঘন ঘন গোনে, কিন্তু সঙ্গে সঙ্গে নয়। 200 দেখলে আধা মিনিট পরে আবার call করুন। বন্যার প্রায় 5 মিনিট পরে বাধা নিজে থেকেই উঠে যায়।
+
+8. **এখনই firewall মুছুন।** Web ACL খুলে **Associated AWS resources**-এ যান। Stage-টি select করে **Disassociate** চাপুন। তারপর web ACL মুছুন, এরপর IP set।
+
+একই web ACL একটি **user pool**-ও সুরক্ষিত করতে পারে। HTTP API সুরক্ষিত করতে পারে না। সেখানে API-এর সামনে CloudFront বসাতে হয়, আর WAF বসে CloudFront-এ।
+
+- [ ] WAF-কে একটি আক্রমণ, একটি address ও একটি বন্যা আটকাতে দেখেছেন
+- [ ] Web ACL ও IP set মুছে ফেলা হয়েছে
+
+> **পরীক্ষার সূত্র:** WAF আটকালে আসে `403`। API Gateway-র নিজের throttling দেয় `429`।
+
+### ধাপ 9.6: আপনার কর্মীদের sign-in (ঐচ্ছিক)
+
+Cognito আপনার app-এর user-দের জন্য। **IAM Identity Center** তাঁদের জন্য, যাঁরা আপনার AWS account-এ কাজ করেন। তাঁরা একবার sign in করে temporary key পান, তাই স্থায়ী key-সহ IAM user কারও লাগে না।
+
+> **শুরু করার আগে এটি পড়ুন।** Identity Center ফ্রি, কিন্তু account-এ ঢোকার ব্যবস্থার জন্য **AWS Organizations** লাগে। আপনার account কোনো organisation-এ না থাকলে এটি চালু করার সময় একটি তৈরি হয়। তখন AWS **Free Plan**-এর account paid plan-এ চলে যায়, আর **ফ্রি credit সঙ্গে সঙ্গে শেষ হয়ে যায়**। আপনার account এমন হলে ধাপটি শুধু পড়ুন। Account আপনার কোম্পানির হলেও শুধু পড়ুন।
+
+1. **AWS Organizations** খুলুন। Account এখনো কোনো organisation-এ না থাকলেই শুধু এগোন। না হলে এখানে হয়তো অন্য কেউ আগেই Identity Center ব্যবহার করছেন।
+2. Singapore-এ **IAM Identity Center** খুলে **Enable** চাপুন। AWS একটি organisation তৈরি করবে, তাতে সম্মতি দিয়ে আবার **Enable** চাপুন।
+3. **Users**, তারপর **Add user** চাপুন। Username হিসেবে `dva-lab-farah`, একটি নাম ও email address দিন, আর **Generate a one-time password** বেছে নিন। শেষে যে password ও **AWS access portal**-এর ঠিকানা দেখা যায়, রেখে দিন।
+4. **Permission sets**, তারপর **Create permission set** চাপুন। **Predefined permission set** ও **ViewOnlyAccess** বেছে নিন, নাম দিন `dva-lab-viewer`। একটি account-এ কে কী করতে পারবেন, আর কতক্ষণ, তা এতে লেখা থাকে।
+5. **AWS accounts**-এ আপনার account select করে **Assign users or groups** চাপুন। `dva-lab-farah`, তারপর `dva-lab-viewer` বেছে নিয়ে submit করুন। একটি assignment তিনটি অংশ জুড়ে দেয়: **কে**, **কী** আর **কোন account**।
+6. একটি **private window**-তে access portal খুলে `dva-lab-farah` হিসেবে sign in করুন। নতুন password বেছে নিন, আর AWS বললে দ্বিতীয় একটি factor সেট করুন।
+7. আপনার account খুলে `dva-lab-viewer` বেছে নিন। S3-তে আপনার ল্যাবের bucket-এর file-গুলো দেখতে পাবেন। `menu.txt` খোলার চেষ্টা করুন: অনুমতি নেই।
+
+ওপরে ডান দিকের নামটি দেখুন। এতে আছে `AWSReservedSSO_dva-lab-viewer`। এই role-টি Identity Center আপনার account-এ বানিয়েছে। দশটি account থাকলে শুধু ধাপ 5-ই বারবার করতে হতো।
+
+8. Cleanup করুন: **AWS accounts**-এ assignment-টি সরান, তারপর permission set ও user মুছুন।
+
+Identity Center রেখে দিলে খরচ নেই, আর নিজের account-এ sign in করার জন্যও এটি ভালো উপায়। না চাইলে এর **Settings** থেকে **Management** খুলে configuration মুছুন। এরপর **AWS Organizations**-এর setting থেকে organisation-টি মুছতে পারেন। আপনার account থেকে যায়। এটি শুধু তখনই করুন, যখন দুটিই **এই ল্যাবে** তৈরি।
+
+- [ ] একটি assignment-এর তিনটি অংশের নাম বলতে পারেন
+- [ ] কখন Cognito আর কখন Identity Center বেছে নেবেন, বলতে পারেন
+
+> **পরীক্ষার সূত্র:** "কর্মী", "অনেক AWS account" ও "single sign-on" মানে **IAM Identity Center**। "Customer" বা "app user" মানে **Cognito**।
+
+## লেভেল 10: একটি template থেকে আবার বানান
 
 **লক্ষ্য:** একটি file-এ user, trigger, API ও function-এর বর্ণনা দেওয়া।
 
@@ -853,7 +1316,7 @@ AWS WAF একটি REST API ও একটি user pool সুরক্ষি�
 - `AccessTokenValidity: 15` ও একক `minutes` access token-এর মেয়াদ কম রাখে।
 - `UsernameAttributes`-এর মতো কিছু পরিবর্তন pool-টিকেই **বদলে ফেলে**, আর user হারিয়ে যায়। আসল pool-এ `DeletionPolicy: Retain` দিন ও deletion protection চালু করুন।
 
-### ধাপ 9.1: File-গুলো প্রস্তুত করুন
+### ধাপ 10.1: File-গুলো প্রস্তুত করুন
 
 ::: python
 আপনার computer-এ ধাপ 3.2 ও 6.1-এর code দিয়ে `notes.zip` ও `check_sign_up.zip` বানান। প্রতিটিতে `lambda_function.py` নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।
@@ -978,7 +1441,7 @@ Outputs:
 
 তিনটি file-ই আপনার `dva-lab-files-` bucket-এর একেবারে ওপরে upload করুন। App-এর user-রা এগুলো পড়তে পারেন না, কারণ তাঁদের role শুধু নিজের folder-এর অনুমতি দেয়।
 
-### ধাপ 9.2: CloudFormation-এর জন্য role তৈরি করুন
+### ধাপ 10.2: CloudFormation-এর জন্য role তৈরি করুন
 
 নিজের role না থাকলে stack আপনার সব permission ব্যবহার করত। আগে আরও সীমিত একটি role বানান।
 
@@ -1052,7 +1515,7 @@ Outputs:
 
 Table, function ও role নাম দিয়ে সীমিত করা হয়েছে। User pool-এর ARN-এ নামের বদলে এলোমেলো একটি ID থাকে, তাই ওই অংশটি একইভাবে সীমিত করা যায় না। ল্যাব শেষ হলেই role-টি মুছে ফেলুন।
 
-### ধাপ 9.3: Stack তৈরি করুন
+### ধাপ 10.3: Stack তৈরি করুন
 
 1. এই **quick create** link-টি খুলুন। `YOUR-BUCKET` দুইবার বদলান:
 
@@ -1071,7 +1534,7 @@ https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-sout
 3. **Permissions**-এ `dva-lab-cfn-role` select করুন।
 4. শেষের বাক্সগুলো পড়ে টিক দিন, আর **Create stack** চাপুন। প্রায় দুই মিনিট লাগে।
 
-### ধাপ 9.4: চালিয়ে দেখুন
+### ধাপ 10.4: চালিয়ে দেখুন
 
 **Outputs** tab থেকে দুটি মান নিন, আর এটি CloudShell-এ paste করুন:
 
@@ -1137,18 +1600,23 @@ Trigger Sam-কে confirm করে, access token কাজ করে, আর I
 | `Policy parameters incomplete` | নতুন role-এ identity pool ID নেই | ধাপ 7.1-এর **Define parameters** চাপুন |
 | `InvalidIdentityPoolConfigurationException` | Role-এর trust policy-তে অন্য pool-এর নাম | ধাপ 7.2-এ ID ঠিক করুন |
 | User pool মোছা যাচ্ছে না | Deletion protection চালু, বা domain রয়ে গেছে | Clean up-এর ধাপ 4 অনুসরণ করুন |
+| বৈধ access token দিয়েও REST API থেকে `401` | Method কোনো scope চায় না, তাই ID token আশা করে | ID token পাঠান, বা method-এ scope যোগ করুন |
+| `Missing Authentication Token`-সহ `403` | Request-এ signature নেই, বা path-টি নেই | Sign করুন, path দেখুন, আর API deploy করুন |
+| `not authorized to perform: execute-api:Invoke`-সহ `403` | Signature ঠিক, কিন্তু role এই path call করতে পারে না | Role-এ permission যোগ করুন |
+| `WAFUnavailableEntityException` | নতুন web ACL এখনো প্রস্তুত নয় | এক মিনিট পরে আবার চেষ্টা করুন |
+| `WAFAssociatedItemException` | Web ACL এখনো কিছু একটা সুরক্ষিত করছে | Stage থেকে সরান, এক মিনিট পরে আবার মুছুন |
 
 ## Clean up
 
 শুধু এই ল্যাবে যা তৈরি হয়েছে, তা-ই মুছুন। নিশ্চিত করার আগে প্রতিটি পাতার নাম পড়ুন, কারণ মুছে ফেললে আর ফেরানো যায় না। কোনো লেভেল বাদ দিয়ে থাকলে এখানেও সেটির জিনিস বাদ দিন।
 
 1. **Stack:** CloudFormation-এ `dva-lab-users` stack খুলে **Delete stack** চাপুন। এটি চলে যাওয়া পর্যন্ত অপেক্ষা করুন। এর জন্য `dva-lab-cfn-role` লাগে, তাই সেই role আগে মুছবেন না।
-2. **API:** API Gateway-তে `dva-lab-user-notes` মুছুন।
+2. **API ও firewall:** API Gateway-তে `dva-lab-user-notes` ও `dva-lab-tools` মুছুন। WAF & Shield-এ দেখুন `dva-lab-firewall` web ACL ও `dva-lab-bad-addresses` IP set আর নেই, কারণ web ACL-এর খরচ প্রতি ঘণ্টায় হয়।
 3. **Identity pool:** Cognito-তে `dva-lab-identities` মুছুন।
 4. **User pool:** Cognito-তে `dva-lab-users` খুলে **Delete user pool** চাপুন। Domain ও deletion protection, দুটি বাক্সেই টিক দিন, আর pool-এর নাম লিখুন।
-5. **Function ও table:** Lambda-তে `dva-lab-user-notes` ও `dva-lab-check-sign-up` function, আর DynamoDB-তে `dva-lab-user-notes` table মুছুন।
+5. **Function ও table:** Lambda-তে `dva-lab-user-notes`, `dva-lab-check-sign-up`, `dva-lab-who` ও `dva-lab-check-key` function, আর DynamoDB-তে `dva-lab-user-notes` table মুছুন।
 6. **Bucket:** S3-তে আপনার `dva-lab-files-` bucket select করুন। **Empty**, তারপর **Delete** চাপুন।
-7. **Role ও policy:** IAM-এ `dva-lab-user-notes-role`, `dva-lab-user-check-sign-up-role`, `dva-lab-user-files-role` ও `dva-lab-cfn-role` মুছুন। **Policies**-এ `dva-lab-user-files-rolePolicy` মুছুন, যা console role-টির সঙ্গে বানিয়েছিল। API Gateway হয়তো `AWSServiceRoleForAPIGateway`-ও বানিয়েছে। এর কোনো খরচ নেই, তাই রেখে দিতে পারেন।
+7. **Role ও policy:** IAM-এ `dva-lab-user-notes-role`, `dva-lab-user-check-sign-up-role`, `dva-lab-user-files-role`, `dva-lab-user-guests-role`, `dva-lab-user-who-role`, `dva-lab-user-check-key-role` ও `dva-lab-cfn-role` মুছুন। **Policies**-এ `dva-lab-user-files-rolePolicy` মুছুন, যা console role-টির সঙ্গে বানিয়েছিল। API Gateway হয়তো `AWSServiceRoleForAPIGateway`-ও বানিয়েছে। এর কোনো খরচ নেই, তাই রেখে দিতে পারেন।
 8. **Log:** CloudWatch-এ `/aws/lambda/dva-lab-` দিয়ে শুরু log group-গুলো মুছুন, যদি সেগুলো এই ল্যাবের হয়।
 9. **Token ও password:** CloudShell-এ `rm -r ~/dva-cognito` চালান। CloudShell আপনার file রেখে দেয়, তাই এটি জরুরি।
 
@@ -1169,6 +1637,12 @@ Trigger Sam-কে confirm করে, access token কাজ করে, আর I
 - কোন trigger token-এ claim যোগ করে? :: Pre token generation।
 - Sign-out করলে কি API Gateway-তে access token থেমে যায়? :: না। মেয়াদ শেষ না হওয়া পর্যন্ত কাজ করে।
 - কোন policy variable প্রত্যেক identity pool user-কে নিজের folder দেয়? :: `${cognito-identity.amazonaws.com:sub}`
+- App কীভাবে অতিথিদের AWS credentials দেয়? :: Identity pool-এর guest access দিয়ে, আর অতিথিদের জন্য আলাদা একটি role দিয়ে।
+- REST API-এর Cognito authoriser কোন token আশা করে? :: Method-এ scope না থাকলে ID token, থাকলে access token।
+- Lambda authoriser কী ফেরত দেয়? :: একটি IAM policy, যা call-টি অনুমোদন করে বা আটকায়, আর চাইলে backend-এর জন্য কিছু তথ্য।
+- IAM authorisation-সহ API call করতে role-এর কোন permission লাগে? :: `execute-api:Invoke`
+- কে আগে দেখে, AWS WAF না authoriser? :: AWS WAF।
+- Cognito, না IAM Identity Center? :: App-এর user-দের জন্য Cognito, AWS account ব্যবহার করেন এমন কর্মীদের জন্য Identity Center।
 
 ## Sources
 
@@ -1184,6 +1658,12 @@ Trigger Sam-কে confirm করে, access token কাজ করে, আর I
 - [Identity pool authentication flow](https://docs.aws.amazon.com/cognito/latest/developerguide/authentication-flow.html)
 - [Feature plans](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-sign-in-feature-plans.html)
 - [Amazon Cognito pricing](https://aws.amazon.com/cognito/pricing/)
+- [Cognito authorisers for REST APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-integrate-with-cognito.html)
+- [Lambda authorisers](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html)
+- [AWS WAF and API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-control-access-aws-waf.html)
+- [Rate-based rules](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-high-level-settings.html)
+- [AWS WAF pricing](https://aws.amazon.com/waf/pricing/)
+- [Turning on IAM Identity Center](https://docs.aws.amazon.com/singlesignon/latest/userguide/enable-identity-center.html)
 
 ## Question 1
 

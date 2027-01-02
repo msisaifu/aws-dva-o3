@@ -277,7 +277,9 @@ exec {shutil.which('curl')} "${{args[@]}}\"""",
     "eksctl": f'LAB_CACHE="{CACHE}" exec "{sys.executable}" "{Path(__file__).with_name("lab_kube.py")}" eksctl "$@"',
     "kubectl": f'if [ "$1" = port-forward ]; then LAB_CACHE="{CACHE}" exec "{sys.executable}" "{Path(__file__).with_name("lab_kube.py")}" forward "$2" "$3"; fi\nexec "{CACHE}/kube/kubectl" "$@"',
     # Older versions of the AWS CLI don't know Amazon Bedrock's newer commands.
-    "aws": f"""if [[ "$1" = bedrock* || "$1" = codepipeline || "$1" = eks || " $* " = *" --deployment-mode "* ]]; then AWS_DEFAULT_REGION="$AWS_REGION" exec uvx -q --from awscli aws "$@"; fi\nexec {shutil.which('aws')} "$@\"""",
+    # A sign-in to IAM Identity Center needs a browser.
+    "aws": f"""if [[ "$1" = sso || " $* " = *" --profile dva-lab-staff "* ]]; then echo "(skipped: needs a sign-in in the browser) aws $*"; exit; fi
+if [[ "$1" = bedrock* || "$1" = codepipeline || "$1" = eks || " $* " = *" --deployment-mode "* ]]; then AWS_DEFAULT_REGION="$AWS_REGION" exec uvx -q --from awscli aws "$@"; fi\nexec {shutil.which('aws')} "$@\"""",
     "sam": 'if [ "$1" = validate ] || [ "$1 $2" = "local generate-event" ] || [[ -n "$LAB_SAM" && "$1" = de* ]]; then exec uvx -q --python 3.13 --from aws-sam-cli sam "$@"; fi\necho "(skipped) sam $*"',
     # The CDK can write a template here, but not deploy it.
     "npx": f"""if [[ " $* " = *" cdk "* && " $* " != *" synth "* ]]; then echo "(skipped) npx $*"; exit; fi\nexec {shutil.which('npx')} "$@\"""",

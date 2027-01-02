@@ -18,6 +18,8 @@ import boto3
 import jsonschema
 
 import lab_cognito
+import lab_iam
+import lab_waf
 
 IP = "203.0.113.10"  # What checkip.amazonaws.com returns in a test.
 ACCOUNT = "123456789012"
@@ -194,14 +196,14 @@ class Gateway:
             if method == "PUT":
                 if verb in methods:
                     raise Refused(409, "ConflictException", "Method already exists for this resource")
-                if body["authorizationType"] == "CUSTOM":
+                if body["authorizationType"] in ("CUSTOM", "COGNITO_USER_POOLS"):
                     self.find(api["authorizers"], body.get("authorizerId"))
                 methods[verb] = {"httpMethod": verb, "apiKeyRequired": False, **body}
                 return methods[verb]
             item = self.find(methods, verb)
             if method == "PATCH":
                 patch("method", item, body)
-                if item["authorizationType"] == "CUSTOM":
+                if item["authorizationType"] in ("CUSTOM", "COGNITO_USER_POOLS"):
                     self.find(api["authorizers"], item.get("authorizerId"))
                 if item.get("requestValidatorId"):
                     self.find(api["requestvalidators"], item["requestValidatorId"])
@@ -289,6 +291,9 @@ class Gateway:
         live = api["deployments"][stage["deploymentId"]]
         request["path"] = "/" + rest
         started, info = time.time(), {}
+        # AWS WAF comes before every authoriser.
+        if lab_waf.blocks(ACCOUNT, "ap-southeast-1", f"arn:aws:apigateway:ap-southeast-1::/restapis/{api_id}/stages/{name}", IP, [*query.values(), body]):
+            return self.refuse(live, request, "WAF_FILTERED", 403, "Forbidden", info)
         status, out, text = self.answer(api, live, stage, request, info)
         if settings := stage.get("accessLogSettings"):
             self.access_log(settings, request, info, status, int((time.time() - started) * 1000))
@@ -326,6 +331,12 @@ class Gateway:
         context = None
         if item["authorizationType"] == "AWS_IAM" and not request["signed"]:
             return self.refuse(live, request, "MISSING_AUTHENTICATION_TOKEN", 403, "Missing Authentication Token", info)
+        if item["authorizationType"] == "AWS_IAM" and (reason := self.check_signer(request, arn)):
+            return self.refuse(live, request, "ACCESS_DENIED", 403, reason, info)
+        if item["authorizationType"] == "COGNITO_USER_POOLS":
+            context = self.check_token(live["authorizers"][item["authorizerId"]], item, request)
+            if not context:
+                return self.refuse(live, request, "UNAUTHORIZED", 401, "Unauthorized", info)
         if item["authorizationType"] == "NONE" and not allowed:
             return self.refuse(live, request, "ACCESS_DENIED", 403, "User: anonymous is not authorized to perform: execute-api:Invoke", info)
         if item["authorizationType"] == "CUSTOM":
@@ -361,7 +372,30 @@ class Gateway:
                 "multiValueHeaders": {k: [v] for k, v in request["headers"].items()}, "queryStringParameters": dict(request.get("query") or {}) or None,
                 "pathParameters": params or None, "stageVariables": variables or None, "body": request["body"] or None, "isBase64Encoded": False,
                 "requestContext": {"requestId": request["id"], "stage": stage, "resourcePath": resource_path, "httpMethod": request["method"],
-                                   "apiId": api["id"], "accountId": ACCOUNT, "identity": {"sourceIp": IP}, **({"authorizer": context} if context else {})}}
+                                   "apiId": api["id"], "accountId": ACCOUNT, "identity": {"sourceIp": IP, "userArn": request.get("userArn")}, **({"authorizer": context} if context else {})}}
+
+    def check_signer(self, request, arn):
+        """May these AWS credentials call the API? Returns the reason if not. Keys that aren't a role's session belong to the administrator."""
+        session = lab_iam.find_session(re.search(r"Credential=([^/]+)/", request["headers"]["authorization"])[1])
+        if not session:
+            request["userArn"] = f"arn:aws:iam::{ACCOUNT}:user/admin"
+            return None
+        request["userArn"] = session.arn
+        backend, role = lab_iam.role_of(session)
+        reason = lab_iam.decide(backend, role, "execute-api:Invoke", arn, lab_iam.context_of(session, role))
+        return reason and f"User: {session.arn} is not authorized to perform: execute-api:Invoke on resource: {arn} {reason}"
+
+    def check_token(self, chosen, item, request):
+        """A Cognito user pool authoriser: an ID token, or an access token if the method asks for scopes."""
+        token = request["headers"].get(chosen["identitySource"].split("header.")[1].lower(), "").removeprefix("Bearer ")
+        pools = [f"https://cognito-idp.{arn.split(':')[3]}.amazonaws.com/{arn.split('/')[1]}" for arn in chosen["providerARNs"]]
+        claims = next(filter(None, (lab_cognito.claims_of(token, issuer) for issuer in pools)), None)
+        scopes = item.get("authorizationScopes")
+        if not claims or claims["token_use"] != ("access" if scopes else "id"):
+            return None
+        if scopes and not set(scopes) & set(claims.get("scope", "").split()):
+            return None
+        return {"claims": {k: ",".join(v) if isinstance(v, list) else str(v) for k, v in claims.items()}}
 
     def may_invoke(self, arn, source):
         """Does the function's resource-based policy let this API call it?"""

@@ -8,7 +8,9 @@ In this lab you add sign-up and sign-in to a small notes service. Ana and Ben ea
 **Levels 1 to 2:** users, sign-in, and what is inside a token
 **Levels 3 to 5:** an API that checks tokens, owners and groups
 **Level 6:** your own rules at sign-up
-**Levels 7 to 9:** AWS credentials for users, signing out, and AWS SAM
+**Levels 7 to 8:** AWS credentials for users, and signing out
+**Level 9:** guests, three more authorisers, a firewall, and sign-in for staff
+**Level 10:** the same system from an AWS SAM template
 ```
 
 ## Objectives
@@ -20,6 +22,9 @@ In this lab you add sign-up and sign-in to a small notes service. Ana and Ben ea
 - [ ] Use groups and scopes to limit what a user may do
 - [ ] Run a Lambda trigger during sign-up
 - [ ] Exchange a token for temporary AWS credentials with an identity pool
+- [ ] Protect a REST API with Cognito, with your own check, and with IAM
+- [ ] Block attacks, addresses and floods with AWS WAF
+- [ ] Say when staff need IAM Identity Center instead of Cognito
 - [ ] Explain what signing out does, and what it doesn't
 
 ## Level 0: Get ready
@@ -27,9 +32,9 @@ In this lab you add sign-up and sign-in to a small notes service. Ana and Ben ea
 ### What you need
 
 - An AWS account that you use for learning, never one that runs real systems
-- An IAM identity that may manage Cognito, Lambda, API Gateway, DynamoDB, S3, IAM roles and logs. Don't use the root user.
+- An IAM identity that may manage Cognito, Lambda, API Gateway, DynamoDB, S3, AWS WAF, IAM roles and logs. Don't use the root user.
 - AWS CLI version 2, `curl`, `zip`, `openssl`, and a terminal running bash or zsh. On Windows, use WSL.
-- For Level 9 only, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+- For Level 10 only, the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 
 > **Choose your language** with the tabs on any code block: Python, Node.js or Rust. The code changes, and the AWS commands stay the same. Stay with one language until the end.
 
@@ -45,7 +50,7 @@ Nothing else to install. The Lambda runtime already includes version 3 of the AW
 Install [Rust](https://www.rust-lang.org/tools/install) and [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html). Check both with `cargo lambda --version`.
 :::
 
-> **Cost:** close to zero. Cognito is free for the first 10,000 monthly active users who sign in directly, on the Lite and Essentials plans. A new user pool uses Essentials. The Plus plan has no free tier, so don't choose it here. The other services see only a few requests.
+> **Cost:** close to zero. Cognito is free for the first 10,000 monthly active users who sign in directly, on the Lite and Essentials plans. A new user pool uses Essentials. The Plus plan has no free tier, so don't choose it here. The other services see only a few requests. The firewall in Step 9.5 costs about 1 US cent an hour while it exists.
 
 ### Step 0.1: Make a folder and a settings file
 
@@ -327,7 +332,7 @@ Save this as `build.sh`:
 set -e
 rm -rf dist
 mkdir dist
-for name in notes check_sign_up; do
+for name in notes check_sign_up who check_key; do
   if [ -f "$name.py" ]; then zip -q "dist/$name.zip" "$name.py"; fi
 done
 ```
@@ -383,7 +388,7 @@ Save this as `build.sh`:
 set -e
 rm -rf dist
 mkdir dist
-for name in notes check_sign_up; do
+for name in notes check_sign_up who check_key; do
   if [ -f "$name.mjs" ]; then zip -q "dist/$name.zip" "$name.mjs"; fi
 done
 ```
@@ -403,6 +408,7 @@ aws-config = "1"
 aws-sdk-dynamodb = "1"
 lambda_runtime = "1"
 serde_json = "1"
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros"] }
 ```
 
@@ -483,7 +489,7 @@ set -e
 cargo lambda build --release --arm64 --output-format zip
 rm -rf dist
 mkdir dist
-for name in notes check_sign_up; do
+for name in notes check_sign_up who check_key; do
   if [ -f "src/bin/$name.rs" ]; then
     cp "target/lambda/$name/bootstrap.zip" "dist/$name.zip"
   fi
@@ -1207,22 +1213,931 @@ So keep access tokens short, for example 15 minutes, and let the app refresh the
 
 ### Step 8.2: Choose the right tool
 
-| You need | Choose |
-| --- | --- |
-| Sign-up and sign-in for an app | User pool |
-| AWS credentials for app users or guests | Identity pool |
-| Token checks on an HTTP API | JWT authoriser |
-| Token checks on a REST API | Cognito user pool authoriser |
-| Your own rules, or tokens that aren't JWTs | Lambda authoriser |
-| Callers that have AWS credentials | IAM authorisation |
-| Sign-in for your employees across AWS accounts | IAM Identity Center |
-| A block on SQL injection, bad IP addresses or floods of requests | AWS WAF |
+| You need | Choose | Try it in |
+| --- | --- | --- |
+| Sign-up and sign-in for an app | User pool | Level 1 |
+| AWS credentials for app users | Identity pool | Level 7 |
+| AWS credentials for guests | Identity pool with guest access | Step 9.1 |
+| Token checks on an HTTP API | JWT authoriser | Level 3 |
+| Token checks on a REST API | Cognito user pool authoriser | Step 9.2 |
+| Your own rules, or tokens that aren't JWTs | Lambda authoriser | Step 9.3 |
+| Callers that have AWS credentials | IAM authorisation | Step 9.4 |
+| A block on SQL injection, bad IP addresses or floods of requests | AWS WAF | Step 9.5 |
+| Sign-in for your employees across AWS accounts | IAM Identity Center | Step 9.6 |
 
-AWS WAF can protect a REST API and a user pool, but it doesn't attach to an HTTP API. We don't create it here, because a web ACL has a monthly charge.
+AWS WAF can protect a REST API and a user pool, but it doesn't attach to an HTTP API. That is one reason to choose a REST API.
 
 - [ ] You can choose between the four authorisers
 
-## Level 9: Rebuild it with AWS SAM
+## Level 9: Build the other tools
+
+**Goal:** try the tools from the table that you haven't used yet, and see each of them refuse somebody.
+
+You need guests, a REST API with three kinds of authorisation, a firewall, and a sign-in for staff. Ana signed out in Level 8, so sign her in again:
+
+```bash
+./sign-in.sh ana
+```
+
+Get new keys for her:
+
+```bash
+./get-keys.sh ana
+```
+
+### Step 9.1: Credentials for guests
+
+A visitor should see the menu without an account. Put it in the bucket:
+
+```bash
+echo "Tea 3, coffee 4" > menu.txt
+aws s3api put-object --bucket "$BUCKET" --key public/menu.txt --body menu.txt --query ETag
+```
+
+Guests get a role of their own. Its trust policy is the same as before, except for one word:
+
+```bash
+sed 's/"authenticated"/"unauthenticated"/' files-trust.json > guests-trust.json
+```
+
+Write a policy that allows only reading the public folder:
+
+```bash
+cat > guests-policy.json <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::${BUCKET}/public/*"
+    }
+  ]
+}
+EOF
+```
+
+Create the role:
+
+```bash
+aws iam create-role --role-name dva-lab-user-guests-role \
+  --assume-role-policy-document file://guests-trust.json --query Role.Arn
+```
+
+Attach the policy to it:
+
+```bash
+aws iam put-role-policy --role-name dva-lab-user-guests-role \
+  --policy-name public-files --policy-document file://guests-policy.json
+```
+
+Allow guests in the identity pool. This command replaces all the settings, so it names the user pool again:
+
+```bash
+aws cognito-identity update-identity-pool --identity-pool-id "$IDENTITY_POOL_ID" \
+  --identity-pool-name dva-lab-identities --allow-unauthenticated-identities \
+  --cognito-identity-providers "ProviderName=$PROVIDER,ClientId=$CLIENT_ID,ServerSideTokenCheck=true" \
+  --query AllowUnauthenticatedIdentities
+```
+
+Give each kind of visitor a role:
+
+```bash
+aws cognito-identity set-identity-pool-roles --identity-pool-id "$IDENTITY_POOL_ID" --roles \
+  "authenticated=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-files-role,unauthenticated=arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-guests-role"
+```
+
+Save this as `guest.sh`:
+
+```bash
+#!/bin/bash
+identity=$(aws cognito-identity get-id --identity-pool-id "$IDENTITY_POOL_ID" \
+  --query IdentityId --output text) || exit 1
+keys=$(aws cognito-identity get-credentials-for-identity --identity-id "$identity" \
+  --output text --query "Credentials.[AccessKeyId, SecretKey, SessionToken]") || exit 1
+read -r key secret token <<< "$keys"
+export AWS_ACCESS_KEY_ID=$key AWS_SECRET_ACCESS_KEY=$secret AWS_SESSION_TOKEN=$token
+unset AWS_PROFILE
+aws s3api get-object --bucket "$BUCKET" --key "$1" copy.txt > /dev/null && cat copy.txt
+```
+
+Read the menu as a guest:
+
+```bash
+chmod +x guest.sh
+sleep 10
+./guest.sh public/menu.txt
+```
+
+Save the name of Ana's private file. This prints nothing:
+
+```bash
+ANA_FILE="private/$(grep IDENTITY_ID ana.keys | cut -d'"' -f2)/hello.txt"
+```
+
+Try to read it as a guest:
+
+```bash
+./guest.sh "$ANA_FILE"
+```
+
+The same request for an identity was refused in Level 7. Now a guest gets keys **without any token**, and can read the menu. Ana's file gives `AccessDenied`. Everybody on the internet can become this guest, so give the role only what you would also print on a poster.
+
+- [ ] A guest can read the menu, and nothing else
+- [ ] You know that one identity pool can have two roles
+
+### Step 9.2: A REST API that checks tokens
+
+The next three tools belong to a REST API. It gets one small function, which only says who called:
+
+::: python
+Save this as `who.py`:
+
+```python
+import json
+
+
+def handler(event, context):
+    request = event["requestContext"]
+    authorizer = request.get("authorizer") or {}
+    claims = authorizer.get("claims", {})
+    caller = (claims.get("email") or claims.get("username")
+              or authorizer.get("partner") or request["identity"]["userArn"])
+    return {
+        "statusCode": 200,
+        "headers": {"content-type": "application/json"},
+        "body": json.dumps({"caller": caller}),
+    }
+```
+:::
+
+::: node
+Save this as `who.mjs`:
+
+```javascript
+export const handler = async ({ requestContext }) => {
+  const { authorizer, identity } = requestContext;
+  const claims = authorizer?.claims ?? {};
+  const caller = claims.email ?? claims.username ?? authorizer?.partner ?? identity.userArn;
+  return {
+    statusCode: 200,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ caller }),
+  };
+};
+```
+:::
+
+::: rust
+Save this as `src/bin/who.rs`:
+
+```rust
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+
+async fn handler(event: LambdaEvent<Value>) -> Result<Value, Error> {
+    let request = &event.payload["requestContext"];
+    let caller = [
+        "/authorizer/claims/email",
+        "/authorizer/claims/username",
+        "/authorizer/partner",
+        "/identity/userArn",
+    ]
+    .iter()
+    .find_map(|path| request.pointer(path)?.as_str());
+    Ok(json!({
+        "statusCode": 200,
+        "headers": { "content-type": "application/json" },
+        "body": json!({ "caller": caller }).to_string(),
+    }))
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    run(service_fn(handler)).await
+}
+```
+:::
+
+Package the code:
+
+```bash
+./build.sh
+```
+
+Create two roles that may write logs. The second one is for Step 9.3:
+
+```bash
+for name in who check-key; do
+  aws iam create-role --role-name "dva-lab-user-$name-role" \
+    --assume-role-policy-document file://lambda-trust.json --query Role.Arn
+  aws iam attach-role-policy --role-name "dva-lab-user-$name-role" \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+done
+```
+
+Create the function, once the new role is ready:
+
+```bash
+sleep 10
+aws lambda create-function --function-name dva-lab-who \
+  --runtime "$RUNTIME" --architectures arm64 --handler who.handler \
+  --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-who-role" \
+  --zip-file fileb://dist/who.zip --timeout 5 --query FunctionName
+```
+
+Create the REST API, and keep its ID in `lab.env`:
+
+```bash
+REST_ID=$(aws apigateway create-rest-api --name dva-lab-tools \
+  --endpoint-configuration types=REGIONAL --query id --output text)
+echo "export REST_ID=$REST_ID" >> lab.env
+```
+
+Keep the ID of its first path, `/`, and the API's address too:
+
+```bash
+ROOT_ID=$(aws apigateway get-resources --rest-api-id "$REST_ID" --query "items[0].id" --output text)
+echo "export ROOT_ID=$ROOT_ID" >> lab.env
+echo "export REST_URL=https://${REST_ID}.execute-api.${AWS_REGION}.amazonaws.com/lab" >> lab.env
+source lab.env
+```
+
+Let the API call the function:
+
+```bash
+aws lambda add-permission --function-name dva-lab-who \
+  --statement-id allow-api --action lambda:InvokeFunction \
+  --principal apigateway.amazonaws.com \
+  --source-arn "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${REST_ID}/*" --query Statement > /dev/null
+```
+
+Add an authoriser that checks your user pool's tokens:
+
+```bash
+POOL_AUTHORIZER=$(aws apigateway create-authorizer --rest-api-id "$REST_ID" \
+  --name dva-lab-users --type COGNITO_USER_POOLS \
+  --identity-source method.request.header.Authorization \
+  --provider-arns "arn:aws:cognito-idp:${AWS_REGION}:${ACCOUNT_ID}:userpool/${POOL_ID}" \
+  --query id --output text)
+```
+
+Save this as `add-path.sh`. It adds a path with a `GET` method, and you choose who may call it:
+
+```bash
+#!/bin/bash
+path_id=$(aws apigateway create-resource --rest-api-id "$REST_ID" \
+  --parent-id "$ROOT_ID" --path-part "$1" --query id --output text) || exit 1
+aws apigateway put-method --rest-api-id "$REST_ID" --resource-id "$path_id" \
+  --http-method GET --authorization-type "$2" ${3:+--authorizer-id "$3"} \
+  ${4:+--authorization-scopes "$4"} --query authorizationType
+aws apigateway put-integration --rest-api-id "$REST_ID" --resource-id "$path_id" \
+  --http-method GET --type AWS_PROXY --integration-http-method POST \
+  --uri "arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-who/invocations" \
+  --query type
+```
+
+Add a path that asks for no scope:
+
+```bash
+chmod +x add-path.sh
+./add-path.sh with-id COGNITO_USER_POOLS "$POOL_AUTHORIZER"
+```
+
+Add a second path that asks for one:
+
+```bash
+./add-path.sh with-access COGNITO_USER_POOLS "$POOL_AUTHORIZER" aws.cognito.signin.user.admin
+```
+
+Save this as `deploy-rest.sh`. A REST API changes only when you deploy it:
+
+```bash
+#!/bin/bash
+aws apigateway create-deployment --rest-api-id "$REST_ID" --stage-name lab --query id
+sleep 5
+```
+
+Deploy the API:
+
+```bash
+chmod +x deploy-rest.sh
+./deploy-rest.sh
+```
+
+Save this as `call-rest.sh`:
+
+```bash
+#!/bin/bash
+source "$1.tokens" || exit 1
+[ "$3" = id ] && token=$ID_TOKEN || token=$ACCESS_TOKEN
+curl -s -w ' [%{http_code}]\n' "$REST_URL$2" -H "authorization: Bearer $token"
+```
+
+Call the first path with Ana's ID token:
+
+```bash
+chmod +x call-rest.sh
+./call-rest.sh ana /with-id id
+```
+
+Call it with her access token:
+
+```bash
+./call-rest.sh ana /with-id access
+```
+
+Call the second path with the access token:
+
+```bash
+./call-rest.sh ana /with-access access
+```
+
+Call it with the ID token:
+
+```bash
+./call-rest.sh ana /with-access id
+```
+
+You see 200, 401, 200 and 401. The method's scopes decide which token this authoriser accepts: **no scope means the ID token, and a scope means the access token**. In Level 5 the HTTP API answered `403` for a missing scope. A REST API answers `401`.
+
+- [ ] Each path accepts only one of the two tokens
+- [ ] You know where a REST API puts the claims: `requestContext.authorizer.claims`
+
+> **For the exam:** "REST API", "Cognito" and "least work" together mean a **Cognito user pool authoriser**. REST APIs have also had JWT authorisers since November 2026, but older questions don't know that.
+
+### Step 9.3: Your own check
+
+A bakery wants to read your API. It has no user in your pool, only a key that you gave it. No ready-made authoriser knows that key, so write one. Make the key and its hash:
+
+```bash
+PARTNER_KEY=$(openssl rand -hex 24)
+KEY_HASH=$(printf %s "$PARTNER_KEY" | openssl dgst -sha256 -r | cut -d ' ' -f 1)
+echo "export PARTNER_KEY=$PARTNER_KEY KEY_HASH=$KEY_HASH" >> lab.env
+source lab.env
+```
+
+The function gets only the hash, so nobody can read the key in its settings.
+
+::: python
+Save this as `check_key.py`:
+
+```python
+import hashlib
+import hmac
+import os
+
+
+def handler(event, context):
+    headers = {name.lower(): value for name, value in event["headers"].items()}
+    digest = hashlib.sha256(headers["x-partner-key"].encode()).hexdigest()
+    known = hmac.compare_digest(digest, os.environ["KEY_HASH"])
+    return {
+        "principalId": "bakery" if known else "unknown",
+        "policyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Action": "execute-api:Invoke",
+                "Effect": "Allow" if known else "Deny",
+                "Resource": event["methodArn"],
+            }],
+        },
+        "context": {"partner": "bakery" if known else "unknown"},
+    }
+```
+:::
+
+::: node
+Save this as `check_key.mjs`:
+
+```javascript
+import { createHash, timingSafeEqual } from "node:crypto";
+
+export const handler = async ({ headers, methodArn }) => {
+  const digest = createHash("sha256").update(new Headers(headers).get("x-partner-key")).digest();
+  const known = timingSafeEqual(digest, Buffer.from(process.env.KEY_HASH, "hex"));
+  const partner = known ? "bakery" : "unknown";
+  return {
+    principalId: partner,
+    policyDocument: {
+      Version: "2012-10-17",
+      Statement: [{
+        Action: "execute-api:Invoke",
+        Effect: known ? "Allow" : "Deny",
+        Resource: methodArn,
+      }],
+    },
+    context: { partner },
+  };
+};
+```
+:::
+
+::: rust
+Save this as `src/bin/check_key.rs`:
+
+```rust
+use lambda_runtime::{Error, LambdaEvent, run, service_fn};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+async fn handler(event: LambdaEvent<Value>) -> Result<Value, Error> {
+    let request = event.payload;
+    let key = request["headers"]
+        .as_object()
+        .and_then(|headers| headers.iter().find(|(name, _)| name.eq_ignore_ascii_case("x-partner-key")))
+        .and_then(|(_, value)| value.as_str())
+        .unwrap_or_default();
+    let known = format!("{:x}", Sha256::digest(key)) == std::env::var("KEY_HASH")?;
+    let partner = if known { "bakery" } else { "unknown" };
+    Ok(json!({
+        "principalId": partner,
+        "policyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Action": "execute-api:Invoke",
+                "Effect": if known { "Allow" } else { "Deny" },
+                "Resource": request["methodArn"],
+            }],
+        },
+        "context": { "partner": partner },
+    }))
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    run(service_fn(handler)).await
+}
+```
+:::
+
+The function returns an **IAM policy**, and a `context` with facts for your other function. The policy names only the path that was called. If an authoriser protects several paths, its policy must cover them all, because API Gateway keeps the answer for 5 minutes.
+
+Package the code:
+
+```bash
+./build.sh
+```
+
+Create the function:
+
+```bash
+aws lambda create-function --function-name dva-lab-check-key \
+  --runtime "$RUNTIME" --architectures arm64 --handler check_key.handler \
+  --role "arn:aws:iam::${ACCOUNT_ID}:role/dva-lab-user-check-key-role" \
+  --zip-file fileb://dist/check_key.zip --timeout 5 \
+  --environment "Variables={KEY_HASH=$KEY_HASH}" --query FunctionName
+```
+
+Wait until it is active:
+
+```bash
+aws lambda wait function-active-v2 --function-name dva-lab-check-key
+```
+
+Add it to the API as an authoriser:
+
+```bash
+KEY_AUTHORIZER=$(aws apigateway create-authorizer --rest-api-id "$REST_ID" \
+  --name dva-lab-partners --type REQUEST \
+  --identity-source method.request.header.x-partner-key \
+  --authorizer-uri "arn:aws:apigateway:${AWS_REGION}:lambda:path/2015-03-31/functions/arn:aws:lambda:${AWS_REGION}:${ACCOUNT_ID}:function:dva-lab-check-key/invocations" \
+  --query id --output text)
+```
+
+Let the API call it:
+
+```bash
+aws lambda add-permission --function-name dva-lab-check-key \
+  --statement-id allow-api --action lambda:InvokeFunction \
+  --principal apigateway.amazonaws.com \
+  --source-arn "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${REST_ID}/authorizers/${KEY_AUTHORIZER}" \
+  --query Statement > /dev/null
+```
+
+Add a path for partners:
+
+```bash
+./add-path.sh partner CUSTOM "$KEY_AUTHORIZER"
+```
+
+Deploy the API:
+
+```bash
+./deploy-rest.sh
+```
+
+Call it without a key:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/partner"
+```
+
+Call it with a wrong key:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/partner" -H "x-partner-key: wrong"
+```
+
+Call it with the bakery's key:
+
+```bash
+curl -s -w ' [%{http_code}]\n' "$REST_URL/partner" -H "x-partner-key: $PARTNER_KEY"
+```
+
+You see 401, 403 and 200. Without the header, API Gateway refused the call and your authoriser never ran. With a wrong key it ran, and answered `Deny`.
+
+- [ ] The bakery gets in with its key, and your function knows its name
+- [ ] You can explain why one refusal is 401 and the other 403
+
+### Step 9.4: Callers with AWS credentials
+
+Ana already has temporary AWS keys from the identity pool. With **IAM authorisation**, a caller signs the request with such keys, and no token or code is needed. Add a path for it:
+
+```bash
+./add-path.sh signed AWS_IAM
+```
+
+Deploy the API:
+
+```bash
+./deploy-rest.sh
+```
+
+Save this as `signed-call.sh`:
+
+```bash
+#!/bin/bash
+source "$1.keys" || exit 1
+curl -s -w ' [%{http_code}]\n' "$REST_URL$2" \
+  --aws-sigv4 "aws:amz:${AWS_REGION}:execute-api" \
+  --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
+  -H "x-amz-security-token: $AWS_SESSION_TOKEN"
+```
+
+Call it without a signature:
+
+```bash
+chmod +x signed-call.sh
+curl -s -w ' [%{http_code}]\n' "$REST_URL/signed"
+```
+
+Call it as Ana, with a signature:
+
+```bash
+./signed-call.sh ana /signed
+```
+
+Both are refused with `403`, for different reasons. The first has no signature. The second is signed correctly, but Ana's role may only use S3. Write a policy for this one path:
+
+```bash
+cat > call-policy.json <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "execute-api:Invoke",
+      "Resource": "arn:aws:execute-api:${AWS_REGION}:${ACCOUNT_ID}:${REST_ID}/lab/GET/signed"
+    }
+  ]
+}
+EOF
+```
+
+Add it to the role of signed-in users:
+
+```bash
+aws iam put-role-policy --role-name dva-lab-user-files-role \
+  --policy-name call-api --policy-document file://call-policy.json
+```
+
+Call it again as Ana:
+
+```bash
+sleep 10
+./signed-call.sh ana /signed
+```
+
+Now it works, and the function sees the role that called. Ana's keys are the same as before. Only the role's policy changed, and IAM looks at it for every request.
+
+- [ ] An unsigned call and a role without permission both get 403
+- [ ] You know the permission that a caller needs: `execute-api:Invoke`
+
+> **For the exam:** "another AWS service or account calls the API" means **IAM authorisation** with a request signed by **Signature Version 4**.
+
+### Step 9.5: A firewall
+
+**AWS WAF** looks at a request before any authoriser does. Its rules live in a **web ACL**.
+
+> **Cost:** about 1 US cent for each hour that the web ACL exists, and much less for the requests. Do this step in one go. Its last command deletes everything again.
+
+Create an empty list of bad addresses, and keep its ID and ARN:
+
+```bash
+read -r IP_SET_ID IP_SET_ARN <<< "$(aws wafv2 create-ip-set --name dva-lab-bad-addresses \
+  --scope REGIONAL --ip-address-version IPV4 --addresses '[]' \
+  --query 'Summary.[Id, ARN]' --output text)"
+echo "export IP_SET_ID=$IP_SET_ID IP_SET_ARN=$IP_SET_ARN" >> lab.env
+```
+
+Write three rules. WAF reads them in the order of their priority:
+
+```bash
+cat > rules.json <<EOF
+[
+  {
+    "Name": "bad-addresses",
+    "Priority": 0,
+    "Statement": { "IPSetReferenceStatement": { "ARN": "${IP_SET_ARN}" } },
+    "Action": { "Block": {} },
+    "VisibilityConfig": {
+      "SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "bad-addresses"
+    }
+  },
+  {
+    "Name": "sql-injection",
+    "Priority": 1,
+    "Statement": {
+      "ManagedRuleGroupStatement": { "VendorName": "AWS", "Name": "AWSManagedRulesSQLiRuleSet" }
+    },
+    "OverrideAction": { "None": {} },
+    "VisibilityConfig": {
+      "SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "sql-injection"
+    }
+  },
+  {
+    "Name": "floods",
+    "Priority": 2,
+    "Statement": {
+      "RateBasedStatement": { "Limit": 100, "AggregateKeyType": "IP" }
+    },
+    "Action": { "Block": {} },
+    "VisibilityConfig": {
+      "SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "floods"
+    }
+  }
+]
+EOF
+```
+
+- **`bad-addresses`** blocks every address in your list.
+- **`sql-injection`** is a group of rules that AWS writes and updates.
+- **`floods`** blocks an address that sends more than 100 requests in 5 minutes. That is too strict for most real apps, but easy to test.
+
+Create the web ACL. Requests that no rule blocks may pass:
+
+```bash
+read -r ACL_ID ACL_ARN <<< "$(aws wafv2 create-web-acl --name dva-lab-firewall \
+  --scope REGIONAL --default-action '{"Allow": {}}' --rules file://rules.json \
+  --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=dva-lab-firewall \
+  --query 'Summary.[Id, ARN]' --output text)"
+echo "export ACL_ID=$ACL_ID" >> lab.env
+echo "export STAGE_ARN=arn:aws:apigateway:${AWS_REGION}::/restapis/${REST_ID}/stages/lab" >> lab.env
+source lab.env
+```
+
+Save this as `remove-waf.sh`, so that you can stop the cost at any time:
+
+```bash
+#!/bin/bash
+aws wafv2 disassociate-web-acl --resource-arn "$STAGE_ARN"
+sleep 15
+lock=$(aws wafv2 get-web-acl --name dva-lab-firewall --scope REGIONAL \
+  --id "$ACL_ID" --query LockToken --output text) &&
+  aws wafv2 delete-web-acl --name dva-lab-firewall --scope REGIONAL \
+    --id "$ACL_ID" --lock-token "$lock"
+lock=$(aws wafv2 get-ip-set --name dva-lab-bad-addresses --scope REGIONAL \
+  --id "$IP_SET_ID" --query LockToken --output text) &&
+  aws wafv2 delete-ip-set --name dva-lab-bad-addresses --scope REGIONAL \
+    --id "$IP_SET_ID" --lock-token "$lock"
+```
+
+Put the web ACL in front of the API's stage. If you see `WAFUnavailableEntityException`, wait a minute and repeat it:
+
+```bash
+chmod +x remove-waf.sh
+sleep 30
+aws wafv2 associate-web-acl --web-acl-arn "$ACL_ARN" --resource-arn "$STAGE_ARN"
+```
+
+Give it a minute to start. Then make a harmless call without a token:
+
+```bash
+sleep 60
+curl -s -w ' [%{http_code}]\n' -G "$REST_URL/with-id" --data-urlencode "name=Ana"
+```
+
+Make the same call with an attack in it:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -G "$REST_URL/with-id" --data-urlencode "name=1' OR '1'='1"
+```
+
+The first gets `401` from the authoriser. The second gets `403`, although it has no token either: **WAF answered first**. If you still see 401, wait a minute and try again.
+
+Save this as `block.sh`. It replaces the list of bad addresses:
+
+```bash
+#!/bin/bash
+lock=$(aws wafv2 get-ip-set --name dva-lab-bad-addresses --scope REGIONAL \
+  --id "$IP_SET_ID" --query LockToken --output text) || exit 1
+aws wafv2 update-ip-set --name dva-lab-bad-addresses --scope REGIONAL \
+  --id "$IP_SET_ID" --lock-token "$lock" --addresses "$1" > /dev/null
+```
+
+The **lock token** makes sure that two people don't overwrite each other's change. Block your own address:
+
+```bash
+chmod +x block.sh
+./block.sh "[\"$(curl -s https://checkip.amazonaws.com)/32\"]"
+```
+
+Call the API with Ana's valid token:
+
+```bash
+sleep 30
+./call-rest.sh ana /with-id id
+```
+
+Empty the list again:
+
+```bash
+./block.sh '[]'
+```
+
+Make the same call:
+
+```bash
+sleep 30
+./call-rest.sh ana /with-id id
+```
+
+A valid token didn't help while the address was blocked. Now send 150 requests, which takes less than a minute:
+
+```bash
+for i in $(seq 1 150); do curl -s -o /dev/null "$REST_URL/with-id"; done
+```
+
+Call the API once more as Ana:
+
+```bash
+sleep 30
+./call-rest.sh ana /with-id id
+```
+
+You get `403`, because your address sent too much. WAF counts often but not at once, so a short flood can pass before the rule works. If you see 200, wait half a minute and call again. The block ends by itself, about 5 minutes after the flood.
+
+Delete the firewall now. If a message says that the web ACL is still in use, wait a minute and repeat it:
+
+```bash
+./remove-waf.sh
+```
+
+The same web ACL can protect a **user pool**: use the pool's ARN as the resource. It can't protect an HTTP API. There you would put CloudFront in front of the API, and WAF on CloudFront.
+
+- [ ] You saw WAF block an attack, an address and a flood
+- [ ] The web ACL is deleted
+
+> **For the exam:** WAF blocks with `403`. API Gateway's own throttling answers `429`.
+
+### Step 9.6: Sign-in for your staff (optional)
+
+Cognito is for the users of your app. **IAM Identity Center** is for the people who work on your AWS accounts. They sign in once and get temporary keys, so nobody needs an IAM user with permanent ones.
+
+> **Read this before you start.** Identity Center itself is free, but access to accounts needs **AWS Organizations**. If your account isn't in an organisation, turning it on creates one. An account on the AWS **Free Plan** then changes to a paid plan, and **its free credits expire immediately**. If that is your account, only read this step. Also only read it if the account belongs to your company.
+
+Check whether the account is in an organisation:
+
+```bash
+aws organizations describe-organization --query Organization.MasterAccountId
+```
+
+Continue only if you see `AWSOrganizationsNotInUseException`. Otherwise somebody else may already use Identity Center here.
+
+Turning it on is the one part that you do in the console:
+
+1. Open **IAM Identity Center** in the **Singapore** Region, and choose **Enable**.
+2. Confirm that AWS may create an organisation, and choose **Enable** again.
+
+Get the ID of your Identity Center and of its list of users:
+
+```bash
+read -r SSO_ARN STORE_ID <<< "$(aws sso-admin list-instances \
+  --query 'Instances[0].[InstanceArn, IdentityStoreId]' --output text)"
+echo "export SSO_ARN=$SSO_ARN STORE_ID=$STORE_ID" >> lab.env
+```
+
+Create a member of staff:
+
+```bash
+STAFF_ID=$(aws identitystore create-user --identity-store-id "$STORE_ID" \
+  --user-name dva-lab-farah --display-name "Farah Lab" --name GivenName=Farah,FamilyName=Lab \
+  --emails Value=farah@example.com,Type=work,Primary=true --query UserId --output text)
+```
+
+Create a **permission set**. It says what somebody may do in an account, and for how long:
+
+```bash
+SET_ARN=$(aws sso-admin create-permission-set --instance-arn "$SSO_ARN" \
+  --name dva-lab-viewer --session-duration PT1H \
+  --query PermissionSet.PermissionSetArn --output text)
+echo "export STAFF_ID=$STAFF_ID SET_ARN=$SET_ARN" >> lab.env
+```
+
+Give it an AWS policy that lets people see lists, but not the data itself:
+
+```bash
+aws sso-admin attach-managed-policy-to-permission-set --instance-arn "$SSO_ARN" \
+  --permission-set-arn "$SET_ARN" \
+  --managed-policy-arn arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
+```
+
+Join the three parts: **who**, **what** and **which account**:
+
+```bash
+aws sso-admin create-account-assignment --instance-arn "$SSO_ARN" \
+  --principal-type USER --principal-id "$STAFF_ID" --permission-set-arn "$SET_ARN" \
+  --target-type AWS_ACCOUNT --target-id "$ACCOUNT_ID" \
+  --query AccountAssignmentCreationStatus.Status
+```
+
+A user made with a command has no password yet. In the console, open **Users**, then `dva-lab-farah`. Choose **Reset password**, and generate a one-time password.
+
+Write a profile for the AWS CLI. It goes in a file of its own, so that your normal settings stay as they are:
+
+```bash
+cat > staff.config <<EOF
+[sso-session dva-lab]
+sso_region = ${AWS_REGION}
+sso_start_url = https://${STORE_ID}.awsapps.com/start
+sso_registration_scopes = sso:account:access
+
+[profile dva-lab-staff]
+sso_session = dva-lab
+sso_account_id = ${ACCOUNT_ID}
+sso_role_name = dva-lab-viewer
+region = ${AWS_REGION}
+EOF
+```
+
+Sign in as Farah. Your browser opens. Use the one-time password, choose a new one, and set up a second factor if you are asked:
+
+```bash
+AWS_CONFIG_FILE=staff.config aws sso login --sso-session dva-lab
+```
+
+Ask AWS who you are now:
+
+```bash
+AWS_CONFIG_FILE=staff.config aws sts get-caller-identity --profile dva-lab-staff
+```
+
+List the files in the bucket:
+
+```bash
+AWS_CONFIG_FILE=staff.config aws s3 ls "s3://$BUCKET/public/" --profile dva-lab-staff
+```
+
+Try to read one of them:
+
+```bash
+AWS_CONFIG_FILE=staff.config aws s3 cp "s3://$BUCKET/public/menu.txt" - --profile dva-lab-staff
+```
+
+The ARN contains `AWSReservedSSO_dva-lab-viewer`, a role that Identity Center made in your account. Farah can see the list, and gets `403` for the file. With ten accounts you would repeat only the assignment.
+
+Sign out:
+
+```bash
+AWS_CONFIG_FILE=staff.config aws sso logout
+```
+
+Remove Farah's access:
+
+```bash
+aws sso-admin delete-account-assignment --instance-arn "$SSO_ARN" \
+  --principal-type USER --principal-id "$STAFF_ID" --permission-set-arn "$SET_ARN" \
+  --target-type AWS_ACCOUNT --target-id "$ACCOUNT_ID" \
+  --query AccountAssignmentDeletionStatus.Status
+```
+
+Wait a little, then delete the permission set and the user:
+
+```bash
+sleep 20
+aws sso-admin delete-permission-set --instance-arn "$SSO_ARN" --permission-set-arn "$SET_ARN"
+aws identitystore delete-user --identity-store-id "$STORE_ID" --user-id "$STAFF_ID"
+```
+
+Keeping Identity Center costs nothing, and it is a good way to sign in to your own account. If you don't want it, open its **Settings**, then **Management**, and delete the configuration. After that, `aws organizations delete-organization` removes the organisation. Your account stays. Do this only if **this lab** created both.
+
+- [ ] You can name the three parts of an assignment
+- [ ] You can say when to choose Cognito, and when Identity Center
+
+> **For the exam:** "employees", "many AWS accounts" and "single sign-on" mean **IAM Identity Center**. "Customers" or "app users" mean **Cognito**.
+
+## Level 10: Rebuild it with AWS SAM
 
 **Goal:** describe users, trigger, API and function in one file.
 
@@ -1365,10 +2280,15 @@ sam deploy --stack-name dva-lab-users --region "$AWS_REGION" --resolve-s3 \
 | `UserLambdaValidationException` | Your trigger refused the user | Read the message, and the function's log |
 | `UnexpectedLambdaException` | Cognito may not call the trigger | Add the permission for `cognito-idp.amazonaws.com` |
 | `InvalidIdentityPoolConfigurationException` | The pool has no role, or the role's trust policy doesn't match | Check `aud` and `amr` in the trust policy |
+| `401` from a REST API with a valid access token | The method asks for no scope, so it expects the ID token | Send the ID token, or add a scope to the method |
+| `403` with `Missing Authentication Token` | The request isn't signed, or the path doesn't exist | Sign it, check the path, and deploy the API |
+| `403` with `not authorized to perform: execute-api:Invoke` | The signature is right, but the role may not call this path | Add the permission to the role |
+| `WAFUnavailableEntityException` | The new web ACL isn't ready yet | Wait a minute, and try again |
+| `WAFAssociatedItemException` | The web ACL still protects something | Remove it from the stage, wait a minute, and delete it again |
 
 ## Clean up
 
-Run this from the `~/dva-cognito-lab` folder. It deletes only what the lab created. If you skipped a level, ignore the "not found" messages for it.
+Run this from the `~/dva-cognito-lab` folder. It deletes only what the lab created. If you stopped in the middle of Step 9.5, run `./remove-waf.sh` first. Step 9.6 has its own clean-up. If you skipped a level, ignore the "not found" messages for it.
 
 ### Step 1: Delete the SAM system, the API and the pools
 
@@ -1376,6 +2296,7 @@ Run this from the `~/dva-cognito-lab` folder. It deletes only what the lab creat
 source lab.env
 sam delete --stack-name dva-lab-users --region "$AWS_REGION" --no-prompts
 aws apigatewayv2 delete-api --api-id "$API_ID"
+aws apigateway delete-rest-api --rest-api-id "$REST_ID"
 aws cognito-identity delete-identity-pool --identity-pool-id "$IDENTITY_POOL_ID"
 aws cognito-idp delete-user-pool --user-pool-id "$POOL_ID"
 ```
@@ -1383,20 +2304,22 @@ aws cognito-idp delete-user-pool --user-pool-id "$POOL_ID"
 ### Step 2: Delete the functions, table, bucket and roles
 
 ```bash
-for name in user-notes check-sign-up; do
+for name in user-notes check-sign-up who check-key; do
   aws lambda delete-function --function-name "dva-lab-$name"
   aws logs delete-log-group --log-group-name "/aws/lambda/dva-lab-$name"
 done
 aws dynamodb delete-table --table-name dva-lab-user-notes --query TableDescription.TableName
 aws s3 rm "s3://$BUCKET" --recursive --quiet
 aws s3api delete-bucket --bucket "$BUCKET"
-for name in notes check-sign-up; do
+for name in notes check-sign-up who check-key; do
   aws iam detach-role-policy --role-name "dva-lab-user-$name-role" \
     --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 done
 aws iam delete-role-policy --role-name dva-lab-user-notes-role --policy-name notes
 aws iam delete-role-policy --role-name dva-lab-user-files-role --policy-name own-files
-for name in notes check-sign-up files; do
+aws iam delete-role-policy --role-name dva-lab-user-files-role --policy-name call-api
+aws iam delete-role-policy --role-name dva-lab-user-guests-role --policy-name public-files
+for name in notes check-sign-up who check-key files guests; do
   aws iam delete-role --role-name "dva-lab-user-$name-role"
 done
 ```
@@ -1409,13 +2332,16 @@ aws cognito-idp list-user-pools --max-results 60 \
 aws cognito-identity list-identity-pools --max-results 60 \
   --query "IdentityPools[?starts_with(IdentityPoolName, 'dva-lab')].IdentityPoolName"
 aws apigatewayv2 get-apis --query "Items[?starts_with(Name, 'dva-lab')].Name"
+aws apigateway get-rest-apis --query "items[?starts_with(name, 'dva-lab')].name"
+aws wafv2 list-web-acls --scope REGIONAL \
+  --query "WebACLs[?starts_with(Name, 'dva-lab')].Name"
 aws lambda list-functions \
   --query "Functions[?starts_with(FunctionName, 'dva-lab')].FunctionName"
 aws iam list-roles --query "Roles[?starts_with(RoleName, 'dva-lab')].RoleName"
-rm -f {ana,ben,cara}.{tokens,keys} lab.env
+rm -f {ana,ben,cara}.{tokens,keys} staff.config lab.env
 ```
 
-All five should come back empty, unless you still have resources from another lab. The last line removes the tokens, keys and password from your computer. SAM keeps its own bucket for deployments, called `aws-sam-cli-managed-default…`. Leave it if you use SAM elsewhere.
+All seven should come back empty, unless you still have resources from another lab. The last line removes the tokens, keys and password from your computer. SAM keeps its own bucket for deployments, called `aws-sam-cli-managed-default…`. Leave it if you use SAM elsewhere.
 
 - [ ] No lab pools, APIs, functions or roles are left
 
@@ -1433,6 +2359,12 @@ All five should come back empty, unless you still have resources from another la
 - Which trigger adds claims to a token? :: Pre token generation.
 - Does signing out stop an access token at API Gateway? :: No. It works until it expires.
 - Which policy variable gives each identity pool user a private folder? :: `${cognito-identity.amazonaws.com:sub}`
+- How does an app give guests AWS credentials? :: With guest access in an identity pool, and a separate role for guests.
+- Which token does a Cognito authoriser on a REST API expect? :: The ID token if the method has no scopes, and the access token if it has.
+- What does a Lambda authoriser return? :: An IAM policy that allows or denies the call, and optional facts for the backend.
+- Which permission lets a role call an API with IAM authorisation? :: `execute-api:Invoke`
+- Which comes first, AWS WAF or the authoriser? :: AWS WAF.
+- Cognito or IAM Identity Center? :: Cognito for an app's users, Identity Center for staff who use AWS accounts.
 
 ## Sources
 
@@ -1448,6 +2380,12 @@ All five should come back empty, unless you still have resources from another la
 - [Identity pool authentication flow](https://docs.aws.amazon.com/cognito/latest/developerguide/authentication-flow.html)
 - [Feature plans](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-sign-in-feature-plans.html)
 - [Amazon Cognito pricing](https://aws.amazon.com/cognito/pricing/)
+- [Cognito authorisers for REST APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-integrate-with-cognito.html)
+- [Lambda authorisers](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html)
+- [AWS WAF and API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-control-access-aws-waf.html)
+- [Rate-based rules](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-high-level-settings.html)
+- [AWS WAF pricing](https://aws.amazon.com/waf/pricing/)
+- [Turning on IAM Identity Center](https://docs.aws.amazon.com/singlesignon/latest/userguide/enable-identity-center.html)
 
 ## Question 1
 
