@@ -8,9 +8,10 @@
 **লেভেল 1 থেকে 2:** user, sign-in, আর token-এর ভেতরে কী আছে
 **লেভেল 3 থেকে 5:** এমন API, যা token, মালিক ও group যাচাই করে
 **লেভেল 6:** sign-up-এ আপনার নিজের নিয়ম
-**লেভেল 7 থেকে 8:** user-দের AWS credentials, আর sign-out
-**লেভেল 9:** অতিথি, আরও তিনটি authoriser, firewall, আর কর্মীদের sign-in
-**লেভেল 10:** একটি template থেকে একই system
+**লেভেল 7:** user ও অতিথিদের AWS credentials
+**লেভেল 8 থেকে 9:** তিন ধরনের authorisation-সহ REST API, আর একটি firewall
+**লেভেল 10 থেকে 11:** sign-out, কর্মীদের sign-in, আর কোন কাজে কোন tool
+**লেভেল 12:** একটি template থেকে একই system
 ```
 
 লেভেলগুলোর নম্বর ও বিষয় [CLI সংস্করণের](cognito.bn.html) মতোই। দুটিই করলে ভালো অনুশীলন হয়, তবে একটি পরিষ্কার করে অন্যটি শুরু করুন, কারণ দুটিতে একই নাম ব্যবহার করা হয়েছে। প্রতিটি লেভেলের শেষে একটি checklist আছে, তাই সেখানে সহজেই থামতে পারেন।
@@ -36,13 +37,13 @@
 - শেখার জন্য আলাদা একটি AWS account। যে account-এ আসল system চলে, সেটি কখনো নয়।
 - এমন একটি IAM identity, যা Cognito, Lambda, API Gateway, DynamoDB, S3, AWS WAF, IAM ও CloudFormation পরিচালনা করতে পারে। Root user ব্যবহার করবেন না।
 - একটি web browser। User-কে sign-in করায় একটি app, console নয়। সেই app-এর ভূমিকা আপনি নেবেন **AWS CloudShell**-এ, যা console-এর ভেতরের একটি terminal।
-- লেভেল 10-এর জন্য zip file বানানোর একটি উপায়
+- লেভেল 12-এর জন্য zip file বানানোর একটি উপায়
 
 Lambda বা API Gateway নতুন লাগছে? আগে [Lambda](lambda-console.bn.html) ও [API Gateway](api-gateway-console.bn.html) console ল্যাব দুটি করুন। এই ল্যাবে function ও route-এর অংশ দ্রুত এগিয়েছে।
 
 > যেকোনো code block-এর ওপরের ট্যাব থেকে **আপনার ভাষা বেছে নিন**: Python বা Node.js। শেষ পর্যন্ত সেটিই রাখুন।
 
-> **খরচ:** প্রায় শূন্য। Lite ও Essentials plan-এ যারা সরাসরি sign-in করেন, মাসে এমন প্রথম 10,000 সক্রিয় user-এর জন্য Cognito ফ্রি। নতুন user pool Essentials ব্যবহার করে। এখানে Plus plan বেছে নেবেন না, কারণ তাতে কোনো free tier নেই। ধাপ 9.5-এর firewall যতক্ষণ থাকে, ঘণ্টায় প্রায় 1 US cent খরচ হয়।
+> **খরচ:** প্রায় শূন্য। Lite ও Essentials plan-এ যারা সরাসরি sign-in করেন, মাসে এমন প্রথম 10,000 সক্রিয় user-এর জন্য Cognito ফ্রি। নতুন user pool Essentials ব্যবহার করে। এখানে Plus plan বেছে নেবেন না, কারণ তাতে কোনো free tier নেই। লেভেল 9-এর firewall যতক্ষণ থাকে, ঘণ্টায় প্রায় 1 US cent খরচ হয়।
 
 ### ধাপ 0.1: Region বেছে নিন
 
@@ -56,7 +57,7 @@ Screenshot-গুলো 2026 সালের ডিসেম্বরে নে�
 
 **লক্ষ্য:** একটি user pool তৈরি করা, এবং তাতে প্রথম user আনা।
 
-### তত্ত্ব: User pool ও app client
+### User pool ও app client
 
 **User pool** হলো user-দের একটি তালিকা, যা তাদের sign-in-ও করায়। **App client** হলো এর সঙ্গে একটি application-এর সংযোগ, যেখানে user কীভাবে sign-in করতে পারবে তার নিজস্ব নিয়ম থাকে।
 
@@ -139,7 +140,7 @@ done
 
 **লক্ষ্য:** sign-in-এর পরে Cognito একটি app-কে কী দেয়, তা দেখা।
 
-### তত্ত্ব: তিনটি token
+### তিনটি token
 
 | | ID token | Access token | Refresh token |
 | --- | --- | --- | --- |
@@ -210,11 +211,11 @@ Ana-র access token পড়ুন:
 - [ ] কোন claim দুটি token আলাদা করে, খুঁজে পেয়েছেন
 - [ ] Token-এ কেন গোপন কিছু রাখা যায় না, বলতে পারেন
 
-## লেভেল 3: Token যাচাই করে এমন API
+## লেভেল 3: Token যাচাই করে এমন HTTP API
 
 **লক্ষ্য:** আপনার code চলার আগেই API Gateway-কে দিয়ে অচেনা কাউকে ফিরিয়ে দেওয়া।
 
-### তত্ত্ব: JWT authoriser কী কী যাচাই করে
+### JWT authoriser কী কী যাচাই করে
 
 ```flow
 `Authorization: Bearer …` নিয়ে request আসে
@@ -419,7 +420,7 @@ Ana-র note পড়ুন:
 
 **লক্ষ্য:** Ben যেন Ana-র note-এ পৌঁছাতে না পারেন, তা নিশ্চিত করা।
 
-### তত্ত্ব: কে কী যাচাই করে
+### কে কী যাচাই করে
 
 API Gateway জানে Ben একজন আসল user। কোন data তাঁর, সেটি জানে শুধু আপনার code। Code যদি request থেকে মালিক বা customer ID বিশ্বাস করে, তাহলে sign-in করা যে কেউ অন্যের data পড়তে পারে। ভুলটি এত সাধারণ যে এর আলাদা নাম আছে: **broken object level authorisation**, বা insecure direct object reference।
 
@@ -464,7 +465,7 @@ Ana-র তালিকা বদলায়নি, আর note-টি Ben-এ�
 
 **লক্ষ্য:** একজন user-কে বেশি অধিকার দেওয়া, আর শুধু সঠিক ধরনের token গ্রহণ করা।
 
-### তত্ত্ব: Token-এর ভেতরের অধিকার
+### Token-এর ভেতরের অধিকার
 
 User pool-এর একটি **group** user-এর token-এ `cognito:groups` claim হিসেবে দেখা দেয়। Token কখনো বদলায় না, তাই নতুন group দেখা যায় শুধু পরের sign-in বা refresh-এর পরে। অধিকার **সরিয়ে নিলে** একই দেরি আপনার বিপক্ষে যায়।
 
@@ -543,7 +544,7 @@ HTTP API তালিকাটি function-কে `[admins]` text হিসে�
 
 **লক্ষ্য:** sign-up-এর সময় নিজের code চালিয়ে শুধু সহকর্মীদের গ্রহণ করা।
 
-### তত্ত্ব: Lambda trigger
+### Lambda trigger
 
 নির্দিষ্ট কিছু মুহূর্তে user pool Lambda function call করতে পারে। Function একটি event পায়, তার `response` অংশ বদলাতে পারে, আর পুরো event-টি ফেরত দিতে হয়। Cognito সর্বোচ্চ 5 সেকেন্ড অপেক্ষা করে।
 
@@ -625,17 +626,17 @@ Eve-কে `UserLambdaValidationException` ও আপনার message দিয
 
 > **পরীক্ষার সূত্র:** "add a tenant ID to the token" মানে **pre token generation** trigger।
 
-## লেভেল 7: User-দের জন্য AWS credentials
+## লেভেল 7: User ও অতিথিদের জন্য AWS credentials
 
-**লক্ষ্য:** প্রত্যেক user-কে আপনার API-র মধ্য দিয়ে না গিয়ে সরাসরি S3-তে file রাখতে দেওয়া।
+**লক্ষ্য:** প্রত্যেক user-কে আপনার API-র মধ্য দিয়ে না গিয়ে সরাসরি S3-তে file রাখতে দেওয়া, আর অতিথিদের একটি public file পড়তে দেওয়া।
 
-### তত্ত্ব: Identity pool
+### Identity pool
 
 User pool উত্তর দেয় "আপনি কে?" **Identity pool** উত্তর দেয় "কোন AWS resource আপনি ব্যবহার করতে পারেন?" এটি ID token-এর বদলে একটি IAM role-এর temporary credentials দেয়।
 
 - Role-এর **trust policy**-র শুধু এই identity pool (`aud`) এবং শুধু sign-in করা user (`amr`) মেনে নেওয়া উচিত।
 - Role-এর permission-এ `${cognito-identity.amazonaws.com:sub}`-এর জায়গায় প্রতিটি request-এ user-এর **identity ID** বসে। একটি role-এই সবার কাজ চলে, আর প্রত্যেকে নিজের folder পান।
-- Identity pool **অতিথিদেরও** credentials দিতে পারে। ধাপ 9.1-এ সেটি যোগ করবেন।
+- Identity pool **অতিথিদেরও** credentials দিতে পারে। ধাপ 7.4-এ সেটি যোগ করবেন।
 
 ### ধাপ 7.1: Identity pool তৈরি করুন
 
@@ -770,112 +771,9 @@ Token ছাড়া request-টি ফিরিয়ে দেওয়া �
 - [ ] Trust policy-তে আপনার আসল identity pool ID আছে
 - [ ] Ana নিজের file সেভ করতে ও পড়তে পারেন, Ben সেটি পড়তে পারেন না
 
-> **পরীক্ষার সূত্র:** "users upload directly to S3 or DynamoDB with temporary credentials" ও "guest access" দুটিরই মানে **identity pool**।
+### ধাপ 7.4: অতিথিদের ঢুকতে দিন
 
-## লেভেল 8: Sign-out, আর সঠিক tool বাছাই
-
-**লক্ষ্য:** sign-out-এর পরে token-এর কী হয়, তা দেখা।
-
-### তত্ত্ব: Sign-out যা পারে না
-
-User-কে sign-out করালে **refresh token** বাতিল হয়। কিন্তু API Gateway-র যা যা দরকার, সবই access token-এর ভেতরে আছে, তাই Cognito-কে কেউ জিজ্ঞেস করে না। মেয়াদ শেষ না হওয়া পর্যন্ত সেটি কাজ করতেই থাকে।
-
-Access token-এর মেয়াদ কম রাখুন, যেমন 15 মিনিট, আর app-কে refresh করতে দিন। কাউকে সঙ্গে সঙ্গে আটকাতে হলে আপনার code-কে নিজের একটি তালিকা দেখতে হবে।
-
-### ধাপ 8.1: Refresh করুন, তারপর sign-out
-
-1. এটি CloudShell-এ paste করুন। Refresh password ছাড়াই নতুন token আনে:
-
-```bash
-cat > refresh.sh <<'END'
-#!/bin/bash
-source "$1.tokens" || exit 1
-aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
-  --auth-flow REFRESH_TOKEN_AUTH --auth-parameters "REFRESH_TOKEN=$REFRESH_TOKEN" \
-  --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
-END
-chmod +x refresh.sh
-```
-
-Ana হিসেবে sign in করুন:
-
-```bash
-./sign-in.sh ana
-```
-
-Ana-র জন্য নতুন token নিন:
-
-```bash
-./refresh.sh ana
-```
-
-2. User pool-এ Ana-র পাতা খুলুন। **Actions**, তারপর **Sign out user** চাপুন ও নিশ্চিত করুন।
-
-![একজন user-এর জন্য administrator যা যা করতে পারেন।](images/cognito/user-actions.webp)
-
-3. দুটিই আবার চেষ্টা করুন:
-
-```bash
-./refresh.sh ana
-```
-
-Ana-র কাছে থাকা token দিয়েই API call করুন:
-
-```bash
-./call.sh ana GET /notes
-```
-
-Refresh ব্যর্থ হয় `Refresh Token has been revoked` দিয়ে। API call **এখনো কাজ করে**।
-
-- [ ] Sign-out-এর পরেও একটি token কাজ করতে দেখেছেন
-- [ ] কম মেয়াদের access token কেন নিরাপদ, ব্যাখ্যা করতে পারেন
-
-### ধাপ 8.2: সঠিক tool বেছে নিন
-
-| যা দরকার | যা বেছে নেবেন | কোথায় করবেন |
-| --- | --- | --- |
-| App-এর sign-up ও sign-in | User pool | লেভেল 1 |
-| App-এর user-দের AWS credentials | Identity pool | লেভেল 7 |
-| অতিথিদের AWS credentials | Guest access-সহ identity pool | ধাপ 9.1 |
-| HTTP API-তে token যাচাই | JWT authoriser | লেভেল 3 |
-| REST API-তে token যাচাই | Cognito user pool authoriser | ধাপ 9.2 |
-| নিজের নিয়ম, বা JWT নয় এমন token | Lambda authoriser | ধাপ 9.3 |
-| যেসব caller-এর AWS credentials আছে | IAM authorisation | ধাপ 9.4 |
-| SQL injection, খারাপ IP address বা request-এর বন্যা আটকানো | AWS WAF | ধাপ 9.5 |
-| একাধিক AWS account-এ আপনার কর্মীদের sign-in | IAM Identity Center | ধাপ 9.6 |
-
-AWS WAF একটি REST API ও একটি user pool সুরক্ষিত করতে পারে, কিন্তু HTTP API-তে যুক্ত হয় না। REST API বেছে নেওয়ার এটি একটি কারণ।
-
-- [ ] চার ধরনের authoriser-এর মধ্যে বেছে নিতে পারেন
-
-## লেভেল 9: বাকি tool-গুলো বানান
-
-**লক্ষ্য:** টেবিলের যে tool-গুলো এখনো ব্যবহার করেননি সেগুলো চালানো, আর প্রতিটিকে কাউকে না কাউকে আটকাতে দেখা।
-
-### অচেনা কাউকে আটকানোর চার উপায়
-
-HTTP API শুধু JWT যাচাই করতে পারে। **REST API** আরও কিছু দেয়: Cognito authoriser, নিজের লেখা authoriser, IAM, আর সবার সামনে একটি firewall। এগুলো এই ক্রমে কাজ করে:
-
-```flow
-Request REST API-তে পৌঁছায়
-**AWS WAF** আক্রমণ, খারাপ address ও বন্যা খোঁজে: 403
-Method-এর **authoriser** caller-কে যাচাই করে: 401 বা 403
-আপনার function চলে, আর জানে কে call করেছে
-```
-
-আরও দুটি tool কোনো API-এর অংশ নয়। Identity pool **অতিথিদের** key দিতে পারে, আর **IAM Identity Center** আপনার কর্মীদের sign in করায়।
-
-> এই লেভেলে কোনো screenshot নেই। ধাপগুলো AWS documentation অনুযায়ী লেখা, তাই কোনো button-এর নাম একটু আলাদা হতে পারে।
-
-### ধাপ 9.1: অতিথিদের জন্য credentials
-
-একজন অতিথি account ছাড়াই menu দেখতে পারবেন। লেভেল 8-এ Ana sign out করেছেন, তাই CloudShell-এ তাঁকে আবার sign in করান:
-
-```bash
-./sign-in.sh ana && ./get-keys.sh ana
-```
-
-Menu-টি bucket-এ রাখুন:
+একজন অতিথি account ছাড়াই menu দেখতে পারবেন। Menu-টি bucket-এ রাখুন:
 
 ```bash
 echo "Tea 3, coffee 4" > menu.txt
@@ -959,7 +857,32 @@ ANA_FILE="private/$(grep IDENTITY_ID ana.keys | cut -d'"' -f2)/hello.txt"
 - [ ] অতিথি menu পড়তে পারেন, আর কিছু নয়
 - [ ] জানেন যে একটি identity pool-এর দুটি role থাকতে পারে
 
-### ধাপ 9.2: Token যাচাই করে এমন REST API
+> **পরীক্ষার সূত্র:** "users upload directly to S3 or DynamoDB with temporary credentials" ও "guest access" দুটিরই মানে **identity pool**।
+
+## লেভেল 8: তিন ধরনের authorisation-সহ একটি REST API
+
+**লক্ষ্য:** একটি API তিনভাবে সুরক্ষিত করা, আর প্রতিটিকে কাউকে না কাউকে আটকাতে দেখা।
+
+### অচেনা কাউকে আটকানোর চার উপায়
+
+HTTP API JWT যাচাই করে, আর নিজের code বা IAM-ও ব্যবহার করতে পারে। শেষ দুটি **REST API**-তেও আছে। তার সঙ্গে আছে তৈরি Cognito authoriser, আর সামনে firewall বসানোর সুযোগ। এগুলো এই ক্রমে কাজ করে:
+
+```flow
+Request REST API-তে পৌঁছায়
+**AWS WAF** আক্রমণ, খারাপ address ও বন্যা খোঁজে: 403
+Method-এর **authoriser** caller-কে যাচাই করে: 401 বা 403
+আপনার function চলে, আর জানে কে call করেছে
+```
+
+> ধাপ 7.4 এবং লেভেল 8, 9 ও 11-এ কোনো screenshot নেই। ধাপগুলো AWS documentation অনুযায়ী লেখা, তাই কোনো button-এর নাম একটু আলাদা হতে পারে।
+
+Token ও key-র মেয়াদ এক ঘণ্টা, তাই Ana-র জন্য নতুন নিয়ে শুরু করুন। CloudShell-এ এটি চালান:
+
+```bash
+./sign-in.sh ana && ./get-keys.sh ana
+```
+
+### ধাপ 8.1: Cognito দিয়ে token যাচাই করুন
 
 1. **IAM**-এ **Lambda**-র জন্য দুটি role তৈরি করুন, শুধু `AWSLambdaBasicExecutionRole` দিয়ে। নাম দিন `dva-lab-user-who-role` ও `dva-lab-user-check-key-role`।
 2. **Lambda**-য় আপনার runtime ও **arm64** দিয়ে `dva-lab-who` function তৈরি করুন। **Custom execution role** চালু করে `dva-lab-user-who-role` বেছে নিন।
@@ -1055,7 +978,7 @@ ID token দিয়ে call করুন:
 
 > **পরীক্ষার সূত্র:** "REST API", "Cognito" ও "least work" একসঙ্গে থাকলে উত্তর **Cognito user pool authoriser**। November 2026 থেকে REST API-তেও JWT authoriser আছে, কিন্তু পুরোনো প্রশ্ন তা জানে না।
 
-### ধাপ 9.3: আপনার নিজের যাচাই
+### ধাপ 8.2: নিজের code দিয়ে key যাচাই করুন
 
 একটি বেকারি আপনার API পড়তে চায়। আপনার pool-এ তাদের কোনো user নেই, আছে শুধু আপনার দেওয়া একটি key। তৈরি কোনো authoriser সেই key চেনে না, তাই নিজেই একটি লিখুন। CloudShell-এ key-টি বানিয়ে এর hash দেখুন:
 
@@ -1147,7 +1070,7 @@ curl -s -w ' [%{http_code}]\n' "$REST_URL/partner" -H "x-partner-key: $PARTNER_K
 - [ ] বেকারি নিজের key দিয়ে ঢুকতে পারে, আর আপনার function তার নাম জানে
 - [ ] একটি কেন 401 আর অন্যটি কেন 403, ব্যাখ্যা করতে পারেন
 
-### ধাপ 9.4: যেসব caller-এর AWS credentials আছে
+### ধাপ 8.3: AWS credentials আছে এমন caller-দের ঢুকতে দিন
 
 Identity pool থেকে Ana আগেই temporary AWS key পেয়েছেন। **IAM authorisation**-এ caller এমন key দিয়ে request-এ sign করে, কোনো token বা code লাগে না।
 
@@ -1210,11 +1133,17 @@ Ana হিসেবে আবার call করুন:
 
 > **পরীক্ষার সূত্র:** "অন্য একটি AWS service বা account API call করে" মানে **IAM authorisation**, যেখানে request-এ **Signature Version 4** দিয়ে sign করা থাকে।
 
-### ধাপ 9.5: একটি firewall
+## লেভেল 9: API-এর সামনে একটি firewall
+
+**লক্ষ্য:** আক্রমণ, খারাপ address ও request-এর বন্যা authoriser পর্যন্ত পৌঁছানোর আগেই থামানো।
+
+### Web ACL কী করে
 
 যেকোনো authoriser-এর আগে request দেখে **AWS WAF**। এর rule-গুলো থাকে একটি **web ACL**-এ। নতুন console একে **protection pack**-ও বলে।
 
-> **খরচ:** web ACL যতক্ষণ আছে, ঘণ্টায় প্রায় 1 US cent। Request-এর খরচ এর চেয়ে অনেক কম। ধাপটি একবারে শেষ করুন, আর শেষে web ACL মুছে ফেলুন।
+> **খরচ:** web ACL যতক্ষণ আছে, ঘণ্টায় প্রায় 1 US cent। Request-এর খরচ এর চেয়ে অনেক কম। লেভেলটি একবারে শেষ করুন, আর শেষে web ACL মুছে ফেলুন।
+
+### ধাপ 9.1: Firewall তৈরি করুন
 
 1. **WAF & Shield** খুলুন। এই ধাপগুলো **standard** console-এর জন্য। নতুন console এলে বাঁ দিকের menu থেকে standard console খুলুন।
 2. **IP sets**, তারপর **Create IP set** চাপুন। নাম দিন `dva-lab-bad-addresses`, Region হিসেবে **Asia Pacific (Singapore)** ও **IPv4** বেছে নিন। `192.0.2.1/32` লিখুন। এই address কারও নয়।
@@ -1228,6 +1157,8 @@ Ana হিসেবে আবার call করুন:
 | `floods` | **Add my own rules**, **Rule builder**, **Rate-based rule**, limit `100`, 5 মিনিট, **Block** |
 
 5. Default action হিসেবে **Allow** রাখুন, আর rule-গুলো টেবিলের ক্রমে সাজান। শেষ পাতায় গিয়ে web ACL তৈরি করুন।
+
+### ধাপ 9.2: নিজের API-তে আক্রমণ করুন
 
 এক মিনিট অপেক্ষা করুন। তারপর token ছাড়া একটি নিরীহ call করুন:
 
@@ -1249,7 +1180,7 @@ curl -s -w ' [%{http_code}]\n' -G "$REST_URL/with-id" --data-urlencode "name=1' 
 curl -s https://checkip.amazonaws.com
 ```
 
-6. শেষে `/32` দিয়ে সেই address IP set-এ যোগ করুন। আধা মিনিট অপেক্ষা করে Ana-র বৈধ token দিয়ে API call করুন:
+1. শেষে `/32` দিয়ে সেই address IP set-এ যোগ করুন। আধা মিনিট অপেক্ষা করে Ana-র বৈধ token দিয়ে API call করুন:
 
 ```bash
 ./call-rest.sh ana /with-id id
@@ -1257,7 +1188,7 @@ curl -s https://checkip.amazonaws.com
 
 আসে `403`: address আটকানো থাকলে বৈধ token-ও কাজে আসে না।
 
-7. IP set থেকে address-টি মুছুন। আধা মিনিট অপেক্ষা করে 150টি request পাঠান:
+2. IP set থেকে address-টি মুছুন। আধা মিনিট অপেক্ষা করে 150টি request পাঠান:
 
 ```bash
 for i in $(seq 1 150); do curl -s -o /dev/null "$REST_URL/with-id"; done
@@ -1271,7 +1202,9 @@ Ana হিসেবে API আরেকবার call করুন:
 
 আবার আসে `403`, কারণ আপনার address থেকে বেশি request গেছে। WAF ঘন ঘন গোনে, কিন্তু সঙ্গে সঙ্গে নয়। 200 দেখলে আধা মিনিট পরে আবার call করুন। বন্যার প্রায় 5 মিনিট পরে বাধা নিজে থেকেই উঠে যায়।
 
-8. **এখনই firewall মুছুন।** Web ACL খুলে **Associated AWS resources**-এ যান। Stage-টি select করে **Disassociate** চাপুন। তারপর web ACL মুছুন, এরপর IP set।
+### ধাপ 9.3: Firewall মুছুন
+
+**এখনই firewall মুছুন।** Web ACL খুলে **Associated AWS resources**-এ যান। Stage-টি select করে **Disassociate** চাপুন। তারপর web ACL মুছুন, এরপর IP set।
 
 একই web ACL একটি **user pool**-ও সুরক্ষিত করতে পারে। HTTP API সুরক্ষিত করতে পারে না। সেখানে API-এর সামনে CloudFront বসাতে হয়, আর WAF বসে CloudFront-এ।
 
@@ -1280,9 +1213,73 @@ Ana হিসেবে API আরেকবার call করুন:
 
 > **পরীক্ষার সূত্র:** WAF আটকালে আসে `403`। API Gateway-র নিজের throttling দেয় `429`।
 
-### ধাপ 9.6: আপনার কর্মীদের sign-in (ঐচ্ছিক)
+## লেভেল 10: Sign-out
+
+**লক্ষ্য:** sign-out-এর পরে token-এর কী হয়, তা দেখা।
+
+### Sign-out যা পারে না
+
+User-কে sign-out করালে **refresh token** বাতিল হয়। কিন্তু API Gateway-র যা যা দরকার, সবই access token-এর ভেতরে আছে, তাই Cognito-কে কেউ জিজ্ঞেস করে না। মেয়াদ শেষ না হওয়া পর্যন্ত সেটি কাজ করতেই থাকে।
+
+Access token-এর মেয়াদ কম রাখুন, যেমন 15 মিনিট, আর app-কে refresh করতে দিন। কাউকে সঙ্গে সঙ্গে আটকাতে হলে আপনার code-কে নিজের একটি তালিকা দেখতে হবে।
+
+### ধাপ 10.1: Refresh করুন, তারপর sign-out
+
+1. এটি CloudShell-এ paste করুন। Refresh password ছাড়াই নতুন token আনে:
+
+```bash
+cat > refresh.sh <<'END'
+#!/bin/bash
+source "$1.tokens" || exit 1
+aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
+  --auth-flow REFRESH_TOKEN_AUTH --auth-parameters "REFRESH_TOKEN=$REFRESH_TOKEN" \
+  --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
+END
+chmod +x refresh.sh
+```
+
+Ana হিসেবে sign in করুন:
+
+```bash
+./sign-in.sh ana
+```
+
+Ana-র জন্য নতুন token নিন:
+
+```bash
+./refresh.sh ana
+```
+
+2. User pool-এ Ana-র পাতা খুলুন। **Actions**, তারপর **Sign out user** চাপুন ও নিশ্চিত করুন।
+
+![একজন user-এর জন্য administrator যা যা করতে পারেন।](images/cognito/user-actions.webp)
+
+3. দুটিই আবার চেষ্টা করুন:
+
+```bash
+./refresh.sh ana
+```
+
+Ana-র কাছে থাকা token দিয়েই API call করুন:
+
+```bash
+./call.sh ana GET /notes
+```
+
+Refresh ব্যর্থ হয় `Refresh Token has been revoked` দিয়ে। API call **এখনো কাজ করে**।
+
+- [ ] Sign-out-এর পরেও একটি token কাজ করতে দেখেছেন
+- [ ] কম মেয়াদের access token কেন নিরাপদ, ব্যাখ্যা করতে পারেন
+
+## লেভেল 11: কর্মীদের sign-in, আর কোন কাজে কোন tool
+
+**লক্ষ্য:** যাঁরা আপনার AWS account চালান তাঁদের sign in করানো, আর এই ল্যাবের সব tool-এর মধ্যে ঠিকটি বেছে নেওয়া।
+
+### Customer আর সহকর্মী
 
 Cognito আপনার app-এর user-দের জন্য। **IAM Identity Center** তাঁদের জন্য, যাঁরা আপনার AWS account-এ কাজ করেন। তাঁরা একবার sign in করে temporary key পান, তাই স্থায়ী key-সহ IAM user কারও লাগে না।
+
+### ধাপ 11.1: কর্মীদের sign in করান (ঐচ্ছিক)
 
 > **শুরু করার আগে এটি পড়ুন।** Identity Center ফ্রি, কিন্তু account-এ ঢোকার ব্যবস্থার জন্য **AWS Organizations** লাগে। আপনার account কোনো organisation-এ না থাকলে এটি চালু করার সময় একটি তৈরি হয়। তখন AWS **Free Plan**-এর account paid plan-এ চলে যায়, আর **ফ্রি credit সঙ্গে সঙ্গে শেষ হয়ে যায়**। আপনার account এমন হলে ধাপটি শুধু পড়ুন। Account আপনার কোম্পানির হলেও শুধু পড়ুন।
 
@@ -1305,18 +1302,36 @@ Identity Center রেখে দিলে খরচ নেই, আর নিজ�
 
 > **পরীক্ষার সূত্র:** "কর্মী", "অনেক AWS account" ও "single sign-on" মানে **IAM Identity Center**। "Customer" বা "app user" মানে **Cognito**।
 
-## লেভেল 10: একটি template থেকে আবার বানান
+### ধাপ 11.2: সঠিক tool বেছে নিন
+
+| যা দরকার | যা বেছে নেবেন | কোথায় করবেন |
+| --- | --- | --- |
+| App-এর sign-up ও sign-in | User pool | লেভেল 1 |
+| App-এর user-দের AWS credentials | Identity pool | লেভেল 7 |
+| অতিথিদের AWS credentials | Guest access-সহ identity pool | ধাপ 7.4 |
+| HTTP API-তে token যাচাই | JWT authoriser | লেভেল 3 |
+| REST API-তে token যাচাই | Cognito user pool authoriser | ধাপ 8.1 |
+| নিজের নিয়ম, বা JWT নয় এমন token | Lambda authoriser | ধাপ 8.2 |
+| যেসব caller-এর AWS credentials আছে | IAM authorisation | ধাপ 8.3 |
+| SQL injection, খারাপ IP address বা request-এর বন্যা আটকানো | AWS WAF | লেভেল 9 |
+| একাধিক AWS account-এ আপনার কর্মীদের sign-in | IAM Identity Center | ধাপ 11.1 |
+
+AWS WAF একটি REST API ও একটি user pool সুরক্ষিত করতে পারে, কিন্তু HTTP API-তে যুক্ত হয় না। REST API বেছে নেওয়ার এটি একটি কারণ।
+
+- [ ] চার ধরনের authoriser-এর মধ্যে বেছে নিতে পারেন
+
+## লেভেল 12: একটি template থেকে আবার বানান
 
 **লক্ষ্য:** একটি file-এ user, trigger, API ও function-এর বর্ণনা দেওয়া।
 
-### তত্ত্ব: Template-এ নিরাপদ default
+### Template-এ নিরাপদ default
 
 - `DefaultAuthorizer` **প্রতিটি** route সুরক্ষিত করে, তাই ভুল করে নতুন কোনো route খোলা থেকে যায় না।
 - `Cognito` event trigger-টি যুক্ত করে, আর function call করার permission-ও দেয়।
 - `AccessTokenValidity: 15` ও একক `minutes` access token-এর মেয়াদ কম রাখে।
 - `UsernameAttributes`-এর মতো কিছু পরিবর্তন pool-টিকেই **বদলে ফেলে**, আর user হারিয়ে যায়। আসল pool-এ `DeletionPolicy: Retain` দিন ও deletion protection চালু করুন।
 
-### ধাপ 10.1: File-গুলো প্রস্তুত করুন
+### ধাপ 12.1: File-গুলো প্রস্তুত করুন
 
 ::: python
 আপনার computer-এ ধাপ 3.2 ও 6.1-এর code দিয়ে `notes.zip` ও `check_sign_up.zip` বানান। প্রতিটিতে `lambda_function.py` নামে একটি file থাকবে, zip-এর একেবারে ওপরে, কোনো folder-এর ভেতরে নয়।
@@ -1441,7 +1456,7 @@ Outputs:
 
 তিনটি file-ই আপনার `dva-lab-files-` bucket-এর একেবারে ওপরে upload করুন। App-এর user-রা এগুলো পড়তে পারেন না, কারণ তাঁদের role শুধু নিজের folder-এর অনুমতি দেয়।
 
-### ধাপ 10.2: CloudFormation-এর জন্য role তৈরি করুন
+### ধাপ 12.2: CloudFormation-এর জন্য role তৈরি করুন
 
 নিজের role না থাকলে stack আপনার সব permission ব্যবহার করত। আগে আরও সীমিত একটি role বানান।
 
@@ -1515,7 +1530,7 @@ Outputs:
 
 Table, function ও role নাম দিয়ে সীমিত করা হয়েছে। User pool-এর ARN-এ নামের বদলে এলোমেলো একটি ID থাকে, তাই ওই অংশটি একইভাবে সীমিত করা যায় না। ল্যাব শেষ হলেই role-টি মুছে ফেলুন।
 
-### ধাপ 10.3: Stack তৈরি করুন
+### ধাপ 12.3: Stack তৈরি করুন
 
 1. এই **quick create** link-টি খুলুন। `YOUR-BUCKET` দুইবার বদলান:
 
@@ -1534,7 +1549,7 @@ https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-sout
 3. **Permissions**-এ `dva-lab-cfn-role` select করুন।
 4. শেষের বাক্সগুলো পড়ে টিক দিন, আর **Create stack** চাপুন। প্রায় দুই মিনিট লাগে।
 
-### ধাপ 10.4: চালিয়ে দেখুন
+### ধাপ 12.4: চালিয়ে দেখুন
 
 **Outputs** tab থেকে দুটি মান নিন, আর এটি CloudShell-এ paste করুন:
 

@@ -8,9 +8,10 @@ This is the console version of the Cognito lab. You add sign-up and sign-in to a
 **Levels 1 to 2:** users, sign-in, and what is inside a token
 **Levels 3 to 5:** an API that checks tokens, owners and groups
 **Level 6:** your own rules at sign-up
-**Levels 7 to 8:** AWS credentials for users, and signing out
-**Level 9:** guests, three more authorisers, a firewall, and sign-in for staff
-**Level 10:** the same system from a template
+**Level 7:** AWS credentials for users and guests
+**Levels 8 to 9:** a REST API with three kinds of authorisation, and a firewall
+**Levels 10 to 11:** signing out, sign-in for staff, and the right tool for each job
+**Level 12:** the same system from a template
 ```
 
 The levels have the same numbers and topics as in the [CLI version](cognito.html). Doing both is good practice, but clean up one before you start the other, because they use the same names. Every level ends with a checklist, which is a good place to stop.
@@ -36,13 +37,13 @@ The levels have the same numbers and topics as in the [CLI version](cognito.html
 - An AWS account that you use for learning, never one that runs real systems
 - An IAM identity that can manage Cognito, Lambda, API Gateway, DynamoDB, S3, AWS WAF, IAM and CloudFormation. Don't use the root user.
 - A web browser. An app signs users in, not the console. You play the app in **AWS CloudShell**, a terminal inside the console.
-- For Level 10, a way to make a zip file
+- For Level 12, a way to make a zip file
 
 New to Lambda or API Gateway? Do the [Lambda](lambda-console.html) and [API Gateway](api-gateway-console.html) console labs first. This one moves quickly through functions and routes.
 
 > **Choose your language** with the tabs on any code block: Python or Node.js. Stay with it until the end.
 
-> **Cost:** close to zero. Cognito is free for the first 10,000 monthly active users who sign in directly, on the Lite and Essentials plans. A new user pool uses Essentials. Don't choose the Plus plan here, because it has no free tier. The firewall in Step 9.5 costs about 1 US cent an hour while it exists.
+> **Cost:** close to zero. Cognito is free for the first 10,000 monthly active users who sign in directly, on the Lite and Essentials plans. A new user pool uses Essentials. Don't choose the Plus plan here, because it has no free tier. The firewall in Level 9 costs about 1 US cent an hour while it exists.
 
 ### Step 0.1: Choose your Region
 
@@ -56,7 +57,7 @@ The screenshots were taken in December 2026. AWS changes the console often, so a
 
 **Goal:** create a user pool, and get the first user into it.
 
-### Theory: User pools and app clients
+### User pools and app clients
 
 A **user pool** is a directory of users that also signs them in. An **app client** is one application's connection to it, with its own rules about how users may sign in.
 
@@ -139,7 +140,7 @@ The long ID is the user's **`sub`**. It never changes, even if Ana changes her e
 
 **Goal:** see what Cognito gives an app after sign-in.
 
-### Theory: Three tokens
+### Three tokens
 
 | | ID token | Access token | Refresh token |
 | --- | --- | --- | --- |
@@ -210,11 +211,11 @@ You read both tokens without any key. Find `token_use`, `sub`, `iss` and `exp` i
 - [ ] You found the claim that tells the two tokens apart
 - [ ] You can say why a token must not contain secrets
 
-## Level 3: An API that checks tokens
+## Level 3: An HTTP API that checks tokens
 
 **Goal:** let API Gateway refuse strangers, before your code runs.
 
-### Theory: What a JWT authoriser checks
+### What a JWT authoriser checks
 
 ```flow
 The request arrives with `Authorization: Bearer …`
@@ -419,7 +420,7 @@ The first two return `401`, and the function never ran, so you didn't pay for it
 
 **Goal:** make sure that Ben can't reach Ana's notes.
 
-### Theory: Who checks what
+### Who checks what
 
 API Gateway knows that Ben is a real user. Only your code knows which data is his. If the code trusts an owner or a customer ID from the request, any signed-in user can read other people's data. The mistake is so common that it has names: **broken object level authorisation**, or insecure direct object reference.
 
@@ -464,7 +465,7 @@ Ana's list is unchanged, and the note belongs to Ben. The function ignored the `
 
 **Goal:** give one user more rights, and accept only the right kind of token.
 
-### Theory: Rights inside a token
+### Rights inside a token
 
 A **group** in the user pool appears in the user's tokens as the claim `cognito:groups`. A token never changes, so a new group only appears after the next sign-in or refresh. The same delay works against you when you **remove** a right.
 
@@ -543,7 +544,7 @@ Now the ID token gets `403`, and the access token works. Real systems define the
 
 **Goal:** only accept colleagues, by running your code during sign-up.
 
-### Theory: Lambda triggers
+### Lambda triggers
 
 A user pool can call Lambda functions at certain moments. The function receives an event, may change its `response` part, and must return the whole event. Cognito waits at most 5 seconds.
 
@@ -625,17 +626,17 @@ Eve is refused with `UserLambdaValidationException` and your message. Cara is co
 
 > **Exam link:** "add a tenant ID to the token" means the **pre token generation** trigger.
 
-## Level 7: AWS credentials for users
+## Level 7: AWS credentials for users and guests
 
-**Goal:** let each user store files in S3 directly, without passing them through your API.
+**Goal:** let each user store files in S3 directly, without passing them through your API, and let guests read a public file.
 
-### Theory: Identity pools
+### Identity pools
 
 A user pool answers "who are you?". An **identity pool** answers "which AWS resources may you use?". It exchanges the ID token for temporary credentials of an IAM role.
 
 - The role's **trust policy** should accept only this identity pool (`aud`), and only signed-in users (`amr`).
 - In the role's permissions, `${cognito-identity.amazonaws.com:sub}` is replaced by the user's **identity ID** at each request. One role serves everybody, and each user gets their own folder.
-- An identity pool can also give credentials to **guests**. You add that in Step 9.1.
+- An identity pool can also give credentials to **guests**. You add that in Step 7.4.
 
 ### Step 7.1: Create the identity pool
 
@@ -770,112 +771,9 @@ The request without a token is refused, because this pool allows no guests. Ana 
 - [ ] The trust policy contains your real identity pool ID
 - [ ] Ana can save and read her file, and Ben can't read it
 
-> **Exam link:** "users upload directly to S3 or DynamoDB with temporary credentials" and "guest access" both mean an **identity pool**.
+### Step 7.4: Let guests in
 
-## Level 8: Sign out, and choose the right tool
-
-**Goal:** see what happens to tokens after a sign-out.
-
-### Theory: What a sign-out can't do
-
-Signing a user out revokes the **refresh token**. But an access token carries everything that API Gateway needs, so nobody asks Cognito about it. It keeps working until it expires.
-
-Keep access tokens short, for example 15 minutes, and let the app refresh them. If you must lock somebody out at once, your code has to check a list of its own.
-
-### Step 8.1: Refresh, then sign out
-
-1. Paste this into CloudShell. The refresh gets new tokens without a password:
-
-```bash
-cat > refresh.sh <<'END'
-#!/bin/bash
-source "$1.tokens" || exit 1
-aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
-  --auth-flow REFRESH_TOKEN_AUTH --auth-parameters "REFRESH_TOKEN=$REFRESH_TOKEN" \
-  --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
-END
-chmod +x refresh.sh
-```
-
-Sign in as Ana:
-
-```bash
-./sign-in.sh ana
-```
-
-Get new tokens for her:
-
-```bash
-./refresh.sh ana
-```
-
-2. In the user pool, open Ana's page. Choose **Actions**, then **Sign out user**, and confirm.
-
-![The administrator's actions for one user.](images/cognito/user-actions.webp)
-
-3. Try both again:
-
-```bash
-./refresh.sh ana
-```
-
-Call the API with the token she already has:
-
-```bash
-./call.sh ana GET /notes
-```
-
-The refresh fails with `Refresh Token has been revoked`. The API call **still works**.
-
-- [ ] You saw a token work after a sign-out
-- [ ] You can explain why short access tokens are safer
-
-### Step 8.2: Choose the right tool
-
-| You need | Choose | Try it in |
-| --- | --- | --- |
-| Sign-up and sign-in for an app | User pool | Level 1 |
-| AWS credentials for app users | Identity pool | Level 7 |
-| AWS credentials for guests | Identity pool with guest access | Step 9.1 |
-| Token checks on an HTTP API | JWT authoriser | Level 3 |
-| Token checks on a REST API | Cognito user pool authoriser | Step 9.2 |
-| Your own rules, or tokens that aren't JWTs | Lambda authoriser | Step 9.3 |
-| Callers that have AWS credentials | IAM authorisation | Step 9.4 |
-| A block on SQL injection, bad IP addresses or floods of requests | AWS WAF | Step 9.5 |
-| Sign-in for your employees across AWS accounts | IAM Identity Center | Step 9.6 |
-
-AWS WAF can protect a REST API and a user pool, but it doesn't attach to an HTTP API. That is one reason to choose a REST API.
-
-- [ ] You can choose between the four authorisers
-
-## Level 9: Build the other tools
-
-**Goal:** try the tools from the table that you haven't used yet, and see each of them refuse somebody.
-
-### Four ways to refuse a stranger
-
-An HTTP API can check JWTs. A **REST API** offers more: a Cognito authoriser, an authoriser that you write yourself, IAM, and a firewall in front of them all. They work in this order:
-
-```flow
-The request reaches the REST API
-**AWS WAF** looks for attacks, bad addresses and floods: 403
-**The authoriser** of the method checks the caller: 401 or 403
-Your function runs, and knows who called
-```
-
-Two more tools don't belong to an API. An identity pool can give keys to **guests**, and **IAM Identity Center** signs in your staff.
-
-> There are no screenshots in this level. The steps follow the AWS documentation, so a button may have a slightly different name.
-
-### Step 9.1: Credentials for guests
-
-A visitor should see the menu without an account. Sign Ana in again in CloudShell, because she signed out in Level 8:
-
-```bash
-./sign-in.sh ana && ./get-keys.sh ana
-```
-
-Put the menu in the bucket:
+A visitor should see the menu without an account. Put the menu in the bucket:
 
 ```bash
 echo "Tea 3, coffee 4" > menu.txt
@@ -959,7 +857,32 @@ A guest gets keys **without any token**, and can read the menu. Ana's file gives
 - [ ] A guest can read the menu, and nothing else
 - [ ] You know that one identity pool can have two roles
 
-### Step 9.2: A REST API that checks tokens
+> **Exam link:** "users upload directly to S3 or DynamoDB with temporary credentials" and "guest access" both mean an **identity pool**.
+
+## Level 8: A REST API with three kinds of authorisation
+
+**Goal:** protect an API in three ways, and see each of them refuse somebody.
+
+### Four ways to refuse a stranger
+
+An HTTP API checks JWTs, and can also use your own code or IAM. A **REST API** has those last two as well, and adds a ready-made Cognito authoriser and a place for a firewall. They work in this order:
+
+```flow
+The request reaches the REST API
+**AWS WAF** looks for attacks, bad addresses and floods: 403
+**The authoriser** of the method checks the caller: 401 or 403
+Your function runs, and knows who called
+```
+
+> Step 7.4 and Levels 8, 9 and 11 have no screenshots. The steps follow the AWS documentation, so a button may have a slightly different name.
+
+Tokens and keys last one hour, so start with fresh ones for Ana. Run this in CloudShell:
+
+```bash
+./sign-in.sh ana && ./get-keys.sh ana
+```
+
+### Step 8.1: Check tokens with Cognito
 
 1. In **IAM**, create two roles for **Lambda** with only `AWSLambdaBasicExecutionRole`. Name them `dva-lab-user-who-role` and `dva-lab-user-check-key-role`.
 2. In **Lambda**, create the function `dva-lab-who` with your runtime and **arm64**. Turn on **Custom execution role**, and choose `dva-lab-user-who-role`.
@@ -1055,7 +978,7 @@ You see 200, 401, 200 and 401. The method's scopes decide which token this autho
 
 > **Exam link:** "REST API", "Cognito" and "least work" together mean a **Cognito user pool authoriser**. REST APIs have also had JWT authorisers since November 2026, but older questions don't know that.
 
-### Step 9.3: Your own check
+### Step 8.2: Check a key with your own code
 
 A bakery wants to read your API. It has no user in your pool, only a key that you gave it. No ready-made authoriser knows that key, so write one. Make the key in CloudShell, and print its hash:
 
@@ -1147,7 +1070,7 @@ You see 401, 403 and 200. Without the header, API Gateway refused the call and y
 - [ ] The bakery gets in with its key, and your function knows its name
 - [ ] You can explain why one refusal is 401 and the other 403
 
-### Step 9.4: Callers with AWS credentials
+### Step 8.3: Accept callers with AWS credentials
 
 Ana already has temporary AWS keys from the identity pool. With **IAM authorisation**, a caller signs the request with such keys, and no token or code is needed.
 
@@ -1210,11 +1133,17 @@ Now it works, and the function sees the role that called. Ana's keys are the sam
 
 > **Exam link:** "another AWS service or account calls the API" means **IAM authorisation** with a request signed by **Signature Version 4**.
 
-### Step 9.5: A firewall
+## Level 9: A firewall in front of the API
+
+**Goal:** stop attacks, bad addresses and floods before they reach an authoriser.
+
+### What a web ACL does
 
 **AWS WAF** looks at a request before any authoriser does. Its rules live in a **web ACL**, which the newer console also calls a **protection pack**.
 
-> **Cost:** about 1 US cent for each hour that the web ACL exists, and much less for the requests. Do this step in one go, and delete the web ACL at the end.
+> **Cost:** about 1 US cent for each hour that the web ACL exists, and much less for the requests. Do this level in one go, and delete the web ACL at the end.
+
+### Step 9.1: Create the firewall
 
 1. Open **WAF & Shield**. These steps use the **standard** console. If you see the new one, open the standard one from the menu on the left.
 2. Choose **IP sets**, then **Create IP set**. Name it `dva-lab-bad-addresses`, and choose the Region **Asia Pacific (Singapore)** and **IPv4**. Enter `192.0.2.1/32`, an address that belongs to nobody.
@@ -1228,6 +1157,8 @@ Now it works, and the function sees the role that called. Ana's keys are the sam
 | `floods` | **Add my own rules**, **Rule builder**, **Rate-based rule**, limit `100`, 5 minutes, **Block** |
 
 5. Keep **Allow** as the default action, and put the rules in the order of the table. Go to the last page, and create the web ACL.
+
+### Step 9.2: Attack your own API
 
 Wait a minute. Then make a harmless call without a token:
 
@@ -1249,7 +1180,7 @@ Print the address of your CloudShell:
 curl -s https://checkip.amazonaws.com
 ```
 
-6. Add that address to the IP set, with `/32` at the end. Wait half a minute, and call the API with Ana's valid token:
+1. Add that address to the IP set, with `/32` at the end. Wait half a minute, and call the API with Ana's valid token:
 
 ```bash
 ./call-rest.sh ana /with-id id
@@ -1257,7 +1188,7 @@ curl -s https://checkip.amazonaws.com
 
 You get `403`: a valid token doesn't help while the address is blocked.
 
-7. Delete the address from the IP set. Wait half a minute, then send 150 requests:
+2. Delete the address from the IP set. Wait half a minute, then send 150 requests:
 
 ```bash
 for i in $(seq 1 150); do curl -s -o /dev/null "$REST_URL/with-id"; done
@@ -1271,7 +1202,9 @@ Call the API once more as Ana:
 
 You get `403` again, because your address sent too much. WAF counts often but not at once. If you see 200, wait half a minute and call again. The block ends by itself, about 5 minutes after the flood.
 
-8. **Delete the firewall now.** Open the web ACL, and choose **Associated AWS resources**. Select the stage, and choose **Disassociate**. Then delete the web ACL, and after it the IP set.
+### Step 9.3: Delete the firewall
+
+**Delete the firewall now.** Open the web ACL, and choose **Associated AWS resources**. Select the stage, and choose **Disassociate**. Then delete the web ACL, and after it the IP set.
 
 The same web ACL can protect a **user pool**. It can't protect an HTTP API. There you would put CloudFront in front of the API, and WAF on CloudFront.
 
@@ -1280,9 +1213,73 @@ The same web ACL can protect a **user pool**. It can't protect an HTTP API. Ther
 
 > **Exam link:** WAF blocks with `403`. API Gateway's own throttling answers `429`.
 
-### Step 9.6: Sign-in for your staff (optional)
+## Level 10: Sign out
+
+**Goal:** see what happens to tokens after a sign-out.
+
+### What a sign-out can't do
+
+Signing a user out revokes the **refresh token**. But an access token carries everything that API Gateway needs, so nobody asks Cognito about it. It keeps working until it expires.
+
+Keep access tokens short, for example 15 minutes, and let the app refresh them. If you must lock somebody out at once, your code has to check a list of its own.
+
+### Step 10.1: Refresh, then sign out
+
+1. Paste this into CloudShell. The refresh gets new tokens without a password:
+
+```bash
+cat > refresh.sh <<'END'
+#!/bin/bash
+source "$1.tokens" || exit 1
+aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
+  --auth-flow REFRESH_TOKEN_AUTH --auth-parameters "REFRESH_TOKEN=$REFRESH_TOKEN" \
+  --query "AuthenticationResult.[TokenType, ExpiresIn]" --output text
+END
+chmod +x refresh.sh
+```
+
+Sign in as Ana:
+
+```bash
+./sign-in.sh ana
+```
+
+Get new tokens for her:
+
+```bash
+./refresh.sh ana
+```
+
+2. In the user pool, open Ana's page. Choose **Actions**, then **Sign out user**, and confirm.
+
+![The administrator's actions for one user.](images/cognito/user-actions.webp)
+
+3. Try both again:
+
+```bash
+./refresh.sh ana
+```
+
+Call the API with the token she already has:
+
+```bash
+./call.sh ana GET /notes
+```
+
+The refresh fails with `Refresh Token has been revoked`. The API call **still works**.
+
+- [ ] You saw a token work after a sign-out
+- [ ] You can explain why short access tokens are safer
+
+## Level 11: Staff sign-in, and the right tool for each job
+
+**Goal:** sign in the people who run your AWS accounts, and choose between all the tools of this lab.
+
+### Customers and colleagues
 
 Cognito is for the users of your app. **IAM Identity Center** is for the people who work on your AWS accounts. They sign in once and get temporary keys, so nobody needs an IAM user with permanent ones.
+
+### Step 11.1: Sign in your staff (optional)
 
 > **Read this before you start.** Identity Center itself is free, but access to accounts needs **AWS Organizations**. If your account isn't in an organisation, turning it on creates one. An account on the AWS **Free Plan** then changes to a paid plan, and **its free credits expire immediately**. If that is your account, only read this step. Also only read it if the account belongs to your company.
 
@@ -1305,18 +1302,36 @@ Keeping Identity Center costs nothing, and it is a good way to sign in to your o
 
 > **Exam link:** "employees", "many AWS accounts" and "single sign-on" mean **IAM Identity Center**. "Customers" or "app users" mean **Cognito**.
 
-## Level 10: Rebuild it from a template
+### Step 11.2: Choose the right tool
+
+| You need | Choose | Try it in |
+| --- | --- | --- |
+| Sign-up and sign-in for an app | User pool | Level 1 |
+| AWS credentials for app users | Identity pool | Level 7 |
+| AWS credentials for guests | Identity pool with guest access | Step 7.4 |
+| Token checks on an HTTP API | JWT authoriser | Level 3 |
+| Token checks on a REST API | Cognito user pool authoriser | Step 8.1 |
+| Your own rules, or tokens that aren't JWTs | Lambda authoriser | Step 8.2 |
+| Callers that have AWS credentials | IAM authorisation | Step 8.3 |
+| A block on SQL injection, bad IP addresses or floods of requests | AWS WAF | Level 9 |
+| Sign-in for your employees across AWS accounts | IAM Identity Center | Step 11.1 |
+
+AWS WAF can protect a REST API and a user pool, but it doesn't attach to an HTTP API. That is one reason to choose a REST API.
+
+- [ ] You can choose between the four authorisers
+
+## Level 12: Rebuild it from a template
 
 **Goal:** describe users, trigger, API and function in one file.
 
-### Theory: Safe defaults in a template
+### Safe defaults in a template
 
 - `DefaultAuthorizer` protects **every** route, so a new one can't be left open by accident.
 - The `Cognito` event connects the trigger and adds the permission to call the function.
 - `AccessTokenValidity: 15` with the unit `minutes` makes access tokens short.
 - Some changes, such as `UsernameAttributes`, **replace** the pool and lose its users. For a real pool, add `DeletionPolicy: Retain` and turn on deletion protection.
 
-### Step 10.1: Prepare the files
+### Step 12.1: Prepare the files
 
 ::: python
 On your computer, make `notes.zip` and `check_sign_up.zip` with the code from Steps 3.2 and 6.1. Each contains one file named `lambda_function.py`, at the top of the zip and not in a folder.
@@ -1441,7 +1456,7 @@ Outputs:
 
 Upload the three files to the top of your `dva-lab-files-` bucket. The app users can't read them, because their role allows only their own folder.
 
-### Step 10.2: Create a role for CloudFormation
+### Step 12.2: Create a role for CloudFormation
 
 Without its own role, the stack would use all of your permissions. Make a narrower role first.
 
@@ -1515,7 +1530,7 @@ Without its own role, the stack would use all of your permissions. Make a narrow
 
 Tables, functions and roles are limited by name. A user pool's ARN contains a random ID instead of its name, so that part can't be limited in the same way. Delete this role as soon as the lab is finished.
 
-### Step 10.3: Create the stack
+### Step 12.3: Create the stack
 
 1. Open this **quick create** link. Replace `YOUR-BUCKET` twice:
 
@@ -1534,7 +1549,7 @@ https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-sout
 3. Under **Permissions**, select `dva-lab-cfn-role`.
 4. Read the boxes at the end, tick them, and choose **Create stack**. It takes about two minutes.
 
-### Step 10.4: Try it
+### Step 12.4: Try it
 
 Take the two values from the **Outputs** tab, and paste this into CloudShell:
 
